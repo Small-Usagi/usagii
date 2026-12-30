@@ -8,10 +8,12 @@ import { createVirtualizer } from '../../primitives/virtual/createVirtualizer';
 import { listViewport } from '../../primitives/virtual/list-viewport';
 import { ContextItemRow } from './ContextItemRow';
 import type { PruneOptions } from './context-items-store';
-import { type ContextOrder, type ListRow, largestRow } from './context-list';
+import type { ContextOrder, ListRow } from './context-list';
+import type { ItemPreviews } from './item-preview';
 
 /** Row heights before a row is measured, as in `context-xray.css`. */
 const LINE_HEIGHT = 34;
+const ITEM_HEIGHT = 50;
 const NOTE_HEIGHT = 30;
 
 type ItemRow = ListRow & { readonly kind: 'item' };
@@ -24,6 +26,9 @@ export interface ContextItemListProps {
   readonly working: (id: string) => boolean;
   readonly onPrune: (row: ItemRow, options?: PruneOptions) => void;
   readonly onRestore: (row: ItemRow) => void;
+  readonly previews: ItemPreviews;
+  /** The way to a message, when the chat shows it. */
+  readonly onGoTo: (turnId: string) => (() => void) | undefined;
 }
 
 /**
@@ -39,7 +44,6 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [scrollEl, setScrollEl] = createSignal<HTMLElement>();
   const [asking, setAsking] = createSignal<string | null>(null);
-  const largest = createMemo(() => largestRow(props.rows));
 
   const virtualizer = createVirtualizer<HTMLElement, HTMLElement>({
     ...listViewport,
@@ -53,8 +57,9 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
       const rows = props.rows;
       return (index: number) => {
         const row = rows[index];
-        const note = row?.kind === 'item' && row.item.exclusion !== null && !row.withMessage;
-        return note ? LINE_HEIGHT + NOTE_HEIGHT : LINE_HEIGHT;
+        if (row?.kind !== 'item') return LINE_HEIGHT;
+        const note = row.item.exclusion !== null && !row.withMessage;
+        return note ? ITEM_HEIGHT + NOTE_HEIGHT : ITEM_HEIGHT;
       };
     },
     get getItemKey() {
@@ -130,7 +135,14 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
                           <ContextItemRow
                             item={current().item}
                             withMessage={current().withMessage}
-                            largest={largest()}
+                            open={props.previews.isOpen(current().id)}
+                            preview={props.previews.of(current().id)}
+                            onToggle={() => void props.previews.toggle(current().item)}
+                            onGoTo={
+                              current().item.turnId
+                                ? props.onGoTo(current().item.turnId ?? '')
+                                : undefined
+                            }
                             bust={props.bust(current().id)}
                             asking={asking() === current().id}
                             working={props.working(current().id)}
@@ -154,17 +166,12 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
                       </Match>
                       <Match when={fixedRow()}>
                         {(current) => (
-                          <div class="ura-prune-item" data-part={current().id}>
-                            <div class="ura-prune-line">
+                          <div class="ura-prune-item">
+                            <div class="ura-prune-line" data-fixed="true">
                               <Lock class="stroke-icon w-4 h-4 ura-prune-icon" aria-hidden="true" />
                               <span class="ura-prune-label">
                                 {t(`chat.composer.xray.${current().id}`)}
                               </span>
-                              <span
-                                class="ura-prune-size"
-                                aria-hidden="true"
-                                style={{ '--ura-prune-share': current().tokens / largest() }}
-                              />
                               <span class="ura-prune-tokens">
                                 {formatXRayTokens(current().tokens)}
                               </span>

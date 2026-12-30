@@ -270,13 +270,102 @@
 .ura-prune-item:focus-within {
   background-color: var(--ura-element-fill-rest);
 }
+.ura-prune-item[data-open="true"] {
+  background-color: var(--ura-element-fill-rest);
+}
 .ura-prune-line {
-  display: grid;
-  height: 34px;
-  grid-template-columns: 16px minmax(0, 1fr) 44px 40px 28px;
+  display: flex;
+  min-height: 50px;
   align-items: center;
-  column-gap: var(--ura-space-2);
-  padding-inline-start: var(--ura-space-2);
+  gap: var(--ura-space-1);
+}
+.ura-prune-line[data-fixed] {
+  min-height: 34px;
+  gap: var(--ura-space-2);
+  padding-inline: var(--ura-space-2) 36px;
+}
+.ura-prune-line[data-fixed] > .ura-prune-label {
+  flex: 1;
+}
+/* The words are the way in; the tokens and × beside them stay their own. */
+.ura-prune-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: 0 0 0 var(--ura-space-2);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ura-prune-open:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(-1 * var(--ura-focus-ring-width));
+}
+.ura-prune-chevron {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+.ura-prune-item[data-open="true"] .ura-prune-chevron {
+  transform: rotate(90deg);
+}
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-prune-chevron {
+  transition: none;
+}
+.ura-prune-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.ura-prune-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+}
+.ura-prune-control {
+  display: flex;
+  width: 28px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.ura-prune-body {
+  padding: 0 var(--ura-space-3) var(--ura-space-2) 30px;
+}
+/* Tool output can be many short lines, so the lines are limited as well as the text. */
+.ura-prune-preview {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 9;
+}
+.ura-prune-body > .ura-prune-note {
+  margin: 0;
+}
+.ura-prune-body-foot {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  margin-top: var(--ura-space-1);
 }
 .ura-prune-icon {
   color: var(--ura-fg-muted);
@@ -287,21 +376,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* How big the item is next to the largest one. */
-.ura-prune-size {
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background-color: var(--ura-element-fill-rest);
-}
-.ura-prune-size::before {
-  display: block;
-  width: max(2px, calc(var(--ura-prune-share) * 100%));
-  height: 100%;
-  border-radius: inherit;
-  background-color: var(--ura-prune-color);
-  content: "";
-}
 .ura-prune-tokens {
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
@@ -309,7 +383,7 @@
   text-align: end;
 }
 .ura-prune-in-summary {
-  grid-column: 3 / -1;
+  flex-shrink: 0;
   padding-inline-end: var(--ura-space-2);
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
@@ -326,15 +400,12 @@
 .ura-prune-item[data-state="active"] .ura-prune-label {
   text-decoration: line-through;
 }
-.ura-prune-item[data-state="active"] .ura-prune-size::before {
-  opacity: 0.25;
-}
 .ura-prune-sub {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px var(--ura-space-2);
-  padding: 0 var(--ura-space-2) 6px 32px;
+  padding: 0 var(--ura-space-2) 6px 30px;
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
 }
@@ -350,9 +421,9 @@
 /* Always clear on a touch screen; quieter under a mouse until the row is pointed at. */
 @media (hover: hover) {
   .ura-prune-control:not([data-shown]) {
-    opacity: 0.5;
+    opacity: 0;
   }
-  .ura-prune-item:is(:hover, :focus-within) .ura-prune-control {
+  .ura-prune-item:is(:hover, :focus-within, [data-open="true"]) .ura-prune-control {
     opacity: 1;
   }
 }

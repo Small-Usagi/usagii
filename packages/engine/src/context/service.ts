@@ -22,6 +22,7 @@ export type ContextInboundMessage = Extract<
       | 'context.switch.preflight'
       | 'context.compact.run'
       | 'context.items.list'
+      | 'context.item.preview'
       | 'context.item.exclude'
       | 'context.item.restore'
       | 'context.reseed';
@@ -36,6 +37,7 @@ export const CONTEXT_INBOUND_TYPES = new Set<string>([
   'context.switch.preflight',
   'context.compact.run',
   'context.items.list',
+  'context.item.preview',
   'context.item.exclude',
   'context.item.restore',
   'context.reseed',
@@ -118,6 +120,7 @@ export class ContextService {
         };
       }
       case 'context.items.list':
+      case 'context.item.preview':
       case 'context.item.exclude':
       case 'context.item.restore':
       case 'context.reseed':
@@ -150,6 +153,7 @@ export class ContextService {
       {
         readonly type:
           | 'context.items.list'
+          | 'context.item.preview'
           | 'context.item.exclude'
           | 'context.item.restore'
           | 'context.reseed';
@@ -165,6 +169,12 @@ export class ContextService {
           ...reply,
           type: 'context.items.list.result',
           payload: await items.list(msg.payload.threadId),
+        };
+      case 'context.item.preview':
+        return {
+          ...reply,
+          type: 'context.item.preview.result',
+          payload: await items.preview(msg.payload),
         };
       case 'context.item.exclude':
         return {

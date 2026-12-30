@@ -1,26 +1,28 @@
 import { Dynamic, type JSX } from '@solidjs/web';
-import type { ContextItem } from '@usagii/shared';
-import { Match, Show, Switch } from 'solid-js';
+import type { ContextItem, ContextItemPreview } from '@usagii/shared';
+import { createUniqueId, Match, Show, Switch } from 'solid-js';
 import { formatXRayTokens } from '../../components/chat/composer/ContextXRay';
-import { Button, IconButton } from '../../primitives';
+import { Button, IconButton, UnstyledButton } from '../../primitives';
 import {
   Brain,
+  ChatBot,
+  ChatRound,
+  ChevronRight,
   FileText,
   Image,
   ListCollapse,
-  MessageSquare,
   RotateCcw,
-  Sparkles,
   Terminal,
   X,
 } from '../../primitives/icon';
+import { Collapse } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { PruneOptions } from './context-items-store';
 
 const KIND_ICONS: Record<ContextItem['kind'], (props: { class?: string }) => JSX.Element> = {
-  prompt: MessageSquare,
+  prompt: ChatRound,
   attachment: FileText,
-  reply: Sparkles,
+  reply: ChatBot,
   thinking: Brain,
   tool: Terminal,
   plan: ListCollapse,
@@ -30,8 +32,11 @@ export interface ContextItemRowProps {
   readonly item: ContextItem;
   /** Removed along with the message it belongs to, so the message's own Undo brings it back. */
   readonly withMessage: boolean;
-  /** Tokens of the largest row, which the size bar is measured against. */
-  readonly largest: number;
+  readonly open: boolean;
+  /** The start of its text; `undefined` until read, `null` when that failed. */
+  readonly preview: ContextItemPreview | null | undefined;
+  readonly onToggle: () => void;
+  readonly onGoTo: (() => void) | undefined;
   /** Tokens the agent would have had to read again, when known. */
   readonly bust: number | undefined;
   readonly asking: boolean;
@@ -44,17 +49,21 @@ export interface ContextItemRowProps {
 
 /**
  * @feature ContextItemRow
- * @invariants One item of the context: what it is, how much of the context it takes and `[×]`, which
+ * @invariants One item of the context: how it starts, what it is, how much of the context it takes and `[×]`, which
  * turns into Undo in the same place, so focus and pointer stay on it. A pinned item and the chat's
  * first message ask first, in the row. An item a compaction replaced has no control. A removed item
  * says whether the agent can still look it up, and lets the user change that.
+ * The row opens to the start of its text and the way to its message; the whole text is never shown.
  * @consumers `ContextItemList`
  */
 export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const icon = () =>
     props.item.partKey.startsWith('image:') ? Image : KIND_ICONS[props.item.kind];
-  const label = () => props.item.label || t(`context.inspector.kind.${props.item.kind}`);
+  const kind = () => t(`context.inspector.kind.${props.item.kind}`);
+  /** One line of plain words, without the marks of its Markdown. */
+  const label = () => props.item.label.replace(/`+|\*\*|^#+\s+/g, '').trim() || kind();
+  const bodyId = `ura-context-item-${createUniqueId()}`;
   const state = () => props.item.exclusion?.state;
   const blocked = () => props.item.exclusion?.recallPolicy === 'block_recall';
   const press = (): void => {
@@ -66,23 +75,29 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
     <div
       class="ura-prune-item"
       data-state={props.item.compacted ? 'compacted' : state()}
-      data-part={props.item.kind === 'attachment' ? 'files' : 'messages'}
+      data-open={props.open ? 'true' : 'false'}
       data-working={props.working ? 'true' : undefined}
     >
       <div class="ura-prune-line">
-        <Dynamic component={icon()} class="stroke-icon w-4 h-4 ura-prune-icon" aria-hidden="true" />
-        <span class="ura-prune-label" title={label()}>
-          {label()}
-        </span>
+        <UnstyledButton
+          variant="context-row"
+          aria-expanded={props.open ? 'true' : 'false'}
+          aria-controls={bodyId}
+          onClick={() => props.onToggle()}
+        >
+          <ChevronRight class="stroke-icon w-3.5 h-3.5 ura-prune-chevron" aria-hidden="true" />
+          <span class="ura-prune-words">
+            <span class="ura-prune-label">{label()}</span>
+            <span class="ura-prune-kind">
+              <Dynamic component={icon()} class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+              {kind()}
+            </span>
+          </span>
+        </UnstyledButton>
         <Show
           when={!props.item.compacted}
           fallback={<span class="ura-prune-in-summary">{t('context.inspector.compacted')}</span>}
         >
-          <span
-            class="ura-prune-size"
-            aria-hidden="true"
-            style={{ '--ura-prune-share': props.item.tokens / props.largest }}
-          />
           <span class="ura-prune-tokens">{formatXRayTokens(props.item.tokens)}</span>
         </Show>
         <Show when={!props.item.compacted && !props.withMessage}>
@@ -106,6 +121,36 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
           </span>
         </Show>
       </div>
+      <Collapse id={bodyId} open={props.open && props.preview !== undefined} lazy>
+        <div class="ura-prune-body">
+          <Show
+            when={props.preview?.text}
+            fallback={
+              <p class="ura-prune-note">
+                {t(
+                  props.preview === null
+                    ? 'context.inspector.noPreview'
+                    : 'context.inspector.noText',
+                )}
+              </p>
+            }
+          >
+            <p class="ura-prune-preview">{props.preview?.text}</p>
+          </Show>
+          <div class="ura-prune-body-foot">
+            <span class="ura-prune-note">
+              <Show when={props.preview?.length}>
+                {(length) => t('context.inspector.length', { count: length().toLocaleString() })}
+              </Show>
+            </span>
+            <Show when={props.onGoTo}>
+              <Button size="xs" variant="secondary" onClick={() => props.onGoTo?.()}>
+                {t('context.inspector.goTo')}
+              </Button>
+            </Show>
+          </div>
+        </div>
+      </Collapse>
       <Switch>
         <Match when={!props.withMessage && state() === 'active'}>
           <div class="ura-prune-sub">

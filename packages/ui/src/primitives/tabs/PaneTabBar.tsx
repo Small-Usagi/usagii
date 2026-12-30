@@ -195,7 +195,9 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                         >
                           <Show when={closable() || tab().icon}>
                             <span aria-hidden="true" class="ura-tab-icon-slot">
-                              <Show when={tab().icon}>{(renderIcon) => renderIcon()()}</Show>
+                              <Show when={tab().icon} keyed>
+                                {(renderIcon) => renderIcon()}
+                              </Show>
                             </span>
                           </Show>
                           <FadeTruncate text={tab().label} class="min-w-0 flex-1" />

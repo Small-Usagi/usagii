@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type ContextItem, serializeUserTurnEnvelope } from '@usagii/shared';
 import type { AdapterEvent } from '../src/adapters/contract';
+import { previewOf, readTurnImages, toolText } from '../src/context/context-item-text';
 import { createContextExclusionStore } from '../src/db/context-exclusion-store';
 import { SessionReadHashTracker } from '../src/tools/read-hashes';
 import { recallThreadHistory } from '../src/tools/recall-history';
@@ -85,6 +86,49 @@ describe('context items', () => {
     expect(list.map((i) => i.rootGoal)).toEqual([true, false, false, false, false]);
     expect(list[1]).toMatchObject({ label: 'run tc-1', pinned: false, exclusion: null });
     expect(list[1]?.tokens).toBeGreaterThan(3_000);
+  });
+
+  test('previews the start of one item, never the whole of a long one', async () => {
+    const { contextItems, threadId, find } = await chat();
+    const preview = async (match: Partial<ContextItem>) => {
+      const { eventId, partKey } = await find(match);
+      return contextItems.preview({ threadId, eventId, partKey });
+    };
+    const log = await preview({ kind: 'tool' });
+    expect(log.text).toBe(LOG.slice(0, 600).trimEnd());
+    expect(log.length).toBe(LOG.trim().length);
+    expect(await preview({ kind: 'prompt', rootGoal: true })).toMatchObject({
+      text: 'build it',
+      length: 8,
+    });
+    expect(await contextItems.preview({ threadId, eventId: 'missing', partKey: '' })).toMatchObject(
+      { text: '', length: 0 },
+    );
+  });
+
+  test('a preview reads a stored output, and does not cut a character in half', () => {
+    const calls = [{ command: 'cat a.log' }, { outputRef: { digest: 'd1', byteLength: 9_000 } }];
+    expect(toolText(calls)).toEqual({ text: 'cat a.log', outputDigest: 'd1' });
+    expect(previewOf(`${'a'.repeat(599)}\u{1F600}tail`)).toEqual({
+      text: 'a'.repeat(599),
+      length: 605,
+    });
+  });
+
+  test('asks for the pictures of a few turns at a time', async () => {
+    let now = 0;
+    let most = 0;
+    const ids = Array.from({ length: 30 }, (_, n) => `t${n}`);
+    const images = await readTurnImages(ids, async (id) => {
+      now += 1;
+      most = Math.max(most, now);
+      await Promise.resolve();
+      now -= 1;
+      return [{ ordinal: 0, label: id }];
+    });
+    expect(most).toBe(8);
+    expect([...images.keys()]).toEqual(ids);
+    expect(images.get('t29')?.[0]?.label).toBe('t29');
   });
 
   test('prune, start again, restore: the agent sees the stub, then the exact item', async () => {

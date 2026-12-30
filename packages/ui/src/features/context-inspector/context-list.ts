@@ -98,13 +98,3 @@ export function buildListRows(input: {
   }
   return rows;
 }
-
-/** The size every row's little bar is measured against. */
-export function largestRow(rows: readonly ListRow[]): number {
-  let most = 1;
-  for (const row of rows) {
-    if (row.kind === 'item' && !row.item.compacted) most = Math.max(most, row.item.tokens);
-    if (row.kind === 'fixed') most = Math.max(most, row.tokens);
-  }
-  return most;
-}

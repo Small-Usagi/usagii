@@ -10,10 +10,8 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, Loading, onCleanup, Show, untrack } from 'solid-js';
 import { ChatBackgroundTasks } from '../../features/background';
-import { ContextInspectorPane } from '../../features/context-inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
-import { selectedModelWindow } from '../../lib/context-window';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import type { ShellIpcInput } from '../../lib/noop-ipc';
@@ -28,7 +26,6 @@ import {
   GitBranch,
   Globe,
   History,
-  Layers,
   ListCollapse,
   MessageSquare,
   SquareTerminal,
@@ -42,6 +39,7 @@ import {
 } from '../../registries';
 import { DraftTargetBar } from '../chat/composer/DraftTargetBar';
 import { CompactionSummaryDoc } from '../chat/timeline/ContextDividers';
+import { contextItemsPane } from './contextItemsPane';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {
@@ -507,20 +505,13 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         </Loading>
       ),
     },
-    {
-      kind: 'context-inspector',
+    contextItemsPane({
       label: i18n.t('context.inspector.title'),
-      icon: () => <Layers class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: false,
-      component: (paneProps) => (
-        <ContextInspectorPane
-          chat={chatSession}
-          contextSession={contextSession}
-          modelWindow={selectedModelWindow(chatSession, composerModels)}
-          hidden={paneProps.hidden?.()}
-        />
-      ),
-    },
+      chatSession,
+      contextSession,
+      models: composerModels,
+      layout: shellLayout,
+    }),
     {
       kind: 'compaction-summary',
       get label() {

@@ -35,6 +35,8 @@ function open(start: readonly ContextItem[], reported = true) {
   let answer: Partial<PayloadOf<'context.exclusion.result'>> = { outcome: 'excluded' };
   const sent: [string, unknown][] = [];
   let lists = 0;
+  const previews: string[] = [];
+  const jumps: string[] = [];
   const [threadId, setThreadId] = createSignal<string | null>('thread-1');
   const [running, setRunning] = createSignal(false);
   const [hidden, setHidden] = createSignal(false);
@@ -55,6 +57,10 @@ function open(start: readonly ContextItem[], reported = true) {
         appliedMode,
         reseedTokens: 12_000,
       };
+    },
+    previewItem: async (input) => {
+      previews.push(input.eventId);
+      return { ...input, text: `The start of ${input.eventId}`, length: 15_480 };
     },
     excludeItem: async (input) => {
       sent.push(['exclude', input]);
@@ -96,6 +102,7 @@ function open(start: readonly ContextItem[], reported = true) {
     <ContextInspectorPane
       chat={{ activeThreadId: threadId, activeThread: () => ({ turns: turns() }) }}
       modelWindow={50_000}
+      onGoToMessage={(turnId) => jumps.push(turnId)}
       hidden={hidden()}
       contextSession={{ items: ipc, lastCompaction: () => null }}
     />
@@ -107,6 +114,8 @@ function open(start: readonly ContextItem[], reported = true) {
     /** Changes sent to the engine, and how often the list was read. */
     sent,
     lists: () => lists,
+    previews,
+    jumps,
     setHidden,
     row,
     setThreadId,
@@ -114,6 +123,9 @@ function open(start: readonly ContextItem[], reported = true) {
     answer: (next: typeof answer) => (answer = { outcome: 'excluded', ...next }),
   };
 }
+
+/** The controls that change an item, unlike the row itself, which opens it. */
+const CHANGES = /^(Remove|Undo)/;
 
 describe('ContextInspectorPane', () => {
   test('by message, groups items and counts the system prompt and tools', async () => {
@@ -173,7 +185,7 @@ describe('ContextInspectorPane', () => {
     await waitFor(() => row('Old log'));
     const names = view.getAllByRole('button').map((button) => button.textContent);
     expect(names.filter((name) => name === 'Hide It')).toHaveLength(1);
-    expect(within(row('Old talk')).queryAllByRole('button')).toEqual([]);
+    expect(within(row('Old talk')).queryAllByRole('button', { name: CHANGES })).toEqual([]);
     expect(within(row('Old log')).queryByRole('button', { name: /^Undo/ })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Hide It' }));
     await waitFor(() => within(row('Old log')).getByText('Hidden from the agent'));
@@ -231,8 +243,8 @@ describe('ContextInspectorPane', () => {
       item('Ancient', { compacted: true }),
     ]);
     await waitFor(() => row('Ancient'));
-    expect(within(row('shot.png')).queryAllByRole('button')).toHaveLength(0);
-    expect(within(row('Ancient')).queryAllByRole('button')).toHaveLength(0);
+    expect(within(row('shot.png')).queryAllByRole('button', { name: CHANGES })).toHaveLength(0);
+    expect(within(row('Ancient')).queryAllByRole('button', { name: CHANGES })).toHaveLength(0);
     expect(view.getAllByRole('button', { name: /^Undo/ })).toHaveLength(1);
   });
 
@@ -297,6 +309,28 @@ describe('ContextInspectorPane', () => {
     await waitFor(() => row('Log'));
     expect(view.container.querySelector('.ura-prune-head')?.textContent).toContain('of 50k tokens');
     expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
+  });
+
+  test('a row opens to the start of its text, one at a time, and leads to its message', async () => {
+    const { view, row, previews, jumps } = open([
+      item('`Big` **log**', { eventId: 'big', turnId: 'turn-1' }),
+      item('Gone', { eventId: 'gone', turnId: 'turn-9' }),
+    ]);
+    await waitFor(() => row('Big log'));
+    expect(previews).toEqual([]);
+    const big = view.getByRole('button', { name: /^Big log/ });
+    expect(big.textContent).toBe('Big logTool');
+    fireEvent.click(big);
+    await waitFor(() => within(row('Big log')).getByText('The start of big'));
+    within(row('Big log')).getByText('15,480 characters');
+    fireEvent.click(view.getByRole('button', { name: 'Go to Message' }));
+    expect(jumps).toEqual(['turn-1']);
+    fireEvent.click(view.getByRole('button', { name: /^Gone/ }));
+    await waitFor(() => within(row('Gone')).getByText('The start of gone'));
+    expect(big.getAttribute('aria-expanded')).toBe('false');
+    // The chat does not show that message, so there is nowhere to go.
+    expect(within(row('Gone')).queryByRole('button', { name: 'Go to Message' })).toBeNull();
+    expect(previews).toEqual(['big', 'gone']);
   });
 
   test('a hidden pane reads nothing until it is shown', async () => {

@@ -36,6 +36,7 @@ export type UnstyledButtonVariant =
   | 'summary-row'
   | 'disclosure-row'
   | 'history-row'
+  | 'context-row'
   | 'inline-link'
   | 'auto-sum-chip'
   | 'auto-tab';
@@ -57,6 +58,7 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'summary-row': 'ura-summary-row',
   // History & Blame: a file, name then folder, that opens or is picked.
   'history-row': 'ura-history-row-button',
+  'context-row': 'ura-prune-open',
   // An underlined action inside small text.
   'inline-link': 'ura-inline-link',
   // Automations builder: a recipe summary chip under the title.

@@ -10,12 +10,14 @@ import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { ContextItemList } from './ContextItemList';
 import { createContextItemsStore } from './context-items-store';
 import { buildListRows, type ContextOrder, itemTotals } from './context-list';
+import { createItemPreviews } from './item-preview';
 
 /**
  * @feature ContextInspectorPane
  * @invariants
  * - Lists the open chat's context, largest item first or by message, with `[×]` and Undo on each.
  *   Removing changes only what the agent is sent, never the chat itself.
+ * - A row opens to the start of its text, read only then, and from there to its message in the chat.
  * - The total and its bar are what the next message sends: the last turn's system prompt and tools
  *   plus the items that are left. The bar is always there: until a turn reports the
  *   window, it is measured against the picked model's, as the ring in the composer is.
@@ -35,6 +37,8 @@ export function ContextInspectorPane(props: {
   /** The picked model's window, used until a turn reports one. */
   readonly modelWindow?: number;
   readonly hidden?: boolean;
+  /** Scrolls the chat to a message; without it the rows do not offer that. */
+  readonly onGoToMessage?: (turnId: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [order, setOrder] = createSignal<ContextOrder>('size');
@@ -47,6 +51,11 @@ export function ContextInspectorPane(props: {
     revision: () => turns().map((turn) => `${turn.turnId}:${turn.status}`),
     compaction: () => props.contextSession.lastCompaction(),
     onRefused: (reason) => spawnToast('error', t('context.inspector.refused', { reason })),
+  });
+
+  const previews = createItemPreviews({
+    ipc: () => props.contextSession.items,
+    threadId: () => props.chat.activeThreadId(),
   });
 
   const items = () => store.list()?.items ?? [];
@@ -65,6 +74,7 @@ export function ContextInspectorPane(props: {
   const turnIds = createMemo(() => turns().map((turn) => turn.turnId), {
     equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
   });
+  const inChat = createMemo(() => new Set(turnIds()));
   const rows = createMemo(() =>
     buildListRows({
       items: items(),
@@ -164,6 +174,12 @@ export function ContextInspectorPane(props: {
           truncated={store.list()?.truncated === true}
           bust={store.bust}
           working={store.working}
+          previews={previews}
+          onGoTo={(turnId) =>
+            props.onGoToMessage && inChat().has(turnId)
+              ? () => props.onGoToMessage?.(turnId)
+              : undefined
+          }
           onPrune={(row, options) => void store.prune(row.item, options)}
           onRestore={(row) => void store.restore(row.item)}
         />

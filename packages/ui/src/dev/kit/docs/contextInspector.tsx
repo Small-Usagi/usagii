@@ -74,6 +74,16 @@ export function demoEngine(start: readonly ContextItem[] = ITEMS): ContextItemsI
   };
   return {
     listItems: () => Promise.resolve(list()),
+    previewItem: ({ threadId, eventId, partKey }) => {
+      const text = partKey.startsWith('image:') ? '' : `${eventId}\n\n`.repeat(12).trim();
+      return Promise.resolve({
+        threadId,
+        eventId,
+        partKey,
+        text: text.slice(0, 600),
+        length: text.length,
+      });
+    },
     excludeItem: ({ threadId, eventId, partKey, applyNow, recallPolicy }) => {
       const { tokens = 0, exclusion = null } = items.find((i) => i.eventId === eventId) ?? {};
       const net = tokens - STUB - 1.15 * RESEED_TOKENS;
@@ -119,6 +129,7 @@ function ContextInspectorDemo() {
       <ContextInspectorPane
         chat={{ activeThreadId: () => THREAD, activeThread: () => ({ turns: turns() }) }}
         contextSession={{ items: engine, lastCompaction: () => null }}
+        onGoToMessage={() => {}}
       />
     </div>
   );
@@ -132,7 +143,7 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The side pane behind View Items in the context card. It lists what the agent is sent, largest item first or by message, with the tokens of each item and a bar for its size. [×] takes an item out and turns into Undo in the same place. Hide It keeps the agent from searching the chat for a removed item. The chat itself doesn't change. Only the rows in view exist, so a chat with thousands of items scrolls like a short one.",
+      "The side pane behind View Items in the context card. It lists what the agent is sent, largest item first or by message, with what each item is and its tokens. A row opens to the start of its text and a button to its message. [×] takes an item out and turns into Undo in the same place. Hide It keeps the agent from searching the chat for a removed item. The chat itself doesn't change. Only the rows in view exist, so a chat with thousands of items scrolls like a short one.",
     guidelines: {
       doUse: [
         'Show the state the engine reports: removed, leaving later, or still remembered by a running agent.',
@@ -161,6 +172,11 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
         name: 'modelWindow',
         type: 'number',
         description: "The picked model's window, used until a turn reports one.",
+      },
+      {
+        name: 'onGoToMessage',
+        type: '(turnId: string) => void',
+        description: 'Scrolls the chat to a message; without it the rows do not offer that.',
       },
       {
         name: 'hidden',
