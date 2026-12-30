@@ -2,8 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import { ChromeIconButton } from '../../../primitives/controls/ChromeIconButton';
 import {
+  AiChat,
   Archive,
-  Archive2,
   ComputerTerminal,
   Folder,
   Laptop,
@@ -35,7 +35,7 @@ export interface SidebarSegmentPicker {
 
 const segmentIcon = (id: string): JSX.Element =>
   id === '' ? (
-    <Archive2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+    <AiChat class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
   ) : (
     <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
   );

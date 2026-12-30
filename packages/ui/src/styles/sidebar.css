@@ -322,7 +322,7 @@ aside[data-dragging] * {
   min-block-size: 28px;
   padding: 2px 4px;
   border: 0;
-  border-radius: var(--ura-radius-control);
+  border-radius: var(--ura-radius-row);
   background: transparent;
   display: flex;
   align-items: center;
@@ -613,17 +613,6 @@ aside[data-dragging] * {
 /* With no branch, the last reply's start sits under the name; italic when there is none yet. */
 .ura-thread-row-preview[data-empty="true"] {
   font-style: italic;
-}
-
-/* The preview fades out at the end of the line instead of ending in an ellipsis. */
-.ura-thread-row-preview-text {
-  display: block;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
-  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
 }
 
 /* On the name's line, so the age reads with the name and the second line keeps its width. */

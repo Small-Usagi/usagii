@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
-import { Archive2, ChevronRight, Pin, Plus } from '../../../primitives/icon';
+import { AiChat, ChevronRight, Pin, Plus } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 
@@ -28,7 +28,7 @@ export function PinnedSection(props: {
             data-open={props.open ? 'true' : undefined}
           />
         </span>
-        <span class="ura-sidebar-group-name truncate font-heading">
+        <span class="ura-sidebar-group-name ura-fade-end font-heading">
           {t('chat.threads.section.pinned')}
         </span>
       </button>
@@ -68,7 +68,7 @@ export function WorkspaceSection(props: WorkspaceSectionProps): JSX.Element {
           class="ura-sidebar-group-toggle ura-icon-pressable"
         >
           <span class="ura-sidebar-swap" aria-hidden="true">
-            <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+            <AiChat class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
             <ChevronRight
               class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
               data-open={props.open ? 'true' : undefined}
@@ -82,7 +82,7 @@ export function WorkspaceSection(props: WorkspaceSectionProps): JSX.Element {
           onClick={() => props.onToggle()}
           class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-heading cursor-pointer"
         >
-          <span class="truncate">{t('chat.threads.chatGroup')}</span>
+          <span class="ura-fade-end">{t('chat.threads.chatGroup')}</span>
         </button>
         <Show when={props.canCreate}>
           <div class="ura-sidebar-group-trail">

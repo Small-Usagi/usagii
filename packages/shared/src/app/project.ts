@@ -7,6 +7,7 @@ import {
   switchReplayModeSchema,
 } from '../context-protocol';
 import { agentIdSchema, permissionLevelSchema, sendQueueModeSchema } from '../model-controls';
+import { subagentColorSchema } from '../subagents';
 import {
   type AppEventMap,
   type AppMethodMap,
@@ -71,6 +72,8 @@ export const projectOverridesSchema = z.strictObject({
   subagents: z.boolean().nullable().default(null),
   subagentLimit: z.int().min(1).max(4).nullable().default(null),
   roles: switches.default({}),
+  /** The color of its icon in the session list. The app gives a new project a random one. */
+  color: subagentColorSchema.nullable().default(null),
 });
 export type ProjectOverrides = z.output<typeof projectOverridesSchema>;
 export const PROJECT_OVERRIDES_DEFAULTS: ProjectOverrides = projectOverridesSchema.parse({});

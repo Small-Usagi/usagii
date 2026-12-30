@@ -21,6 +21,7 @@ import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { NewSessionDraft } from '../../lib/new-session-drafts';
 import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
+import type { ProjectColors } from '../../lib/project-colors';
 import { reloadThreadDoneMap, threadDoneMap, toggleThreadDone } from '../../lib/thread-done';
 import {
   reloadThreadTitleOverrides,
@@ -50,7 +51,7 @@ import { DraftRow } from './sidebar/DraftRow';
 import { LimitedThreadList } from './sidebar/LimitedThreadList';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
-import { archiveAll, markAllDone } from './sidebar/project-bulk';
+import { archiveAll, copyPath, markAllDone } from './sidebar/project-bulk';
 import {
   createSessionHoverController,
   type SessionCardInfo,
@@ -163,6 +164,8 @@ export interface ThreadSidebarProps {
   readonly onEditProject?: (projectId: string) => void;
   /** Shows "Open in Explorer" in each project's menu when given. */
   readonly onRevealProject?: (projectId: string) => void;
+  /** The colors of the project icons; the project menu changes them. */
+  readonly projectColors?: ProjectColors;
   /** Shows "Open in split pane" in the menu of every session but the open one, when given. */
   readonly onOpenBeside?: (threadId: string) => void;
   /** The pull requests of a session's branch, for its hover card. */
@@ -781,6 +784,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       status,
       attention: status === 'needs_input' ? statusTracker.attentionFor(item) : undefined,
       project: home?.name ?? null,
+      projectColor: (home && props.projectColors?.of(home.projectId)) ?? null,
       projectRoot: home?.rootPath ?? null,
       branch: branch?.branch ?? null,
       worktree: branch?.worktree ?? false,
@@ -1074,6 +1078,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     visibleThreads().filter(
       (item) => !item.archived && threadProjects()[item.threadId] === projectId,
     );
+  const undoneOf = (projectId: string): ThreadListItem[] =>
+    unarchivedOf(projectId).filter((item) => !isDone(item));
   const renderProject = (projectId: string, groupId: string | null, index: () => number) => (
     <Show
       when={(showActive() || projectThreads(projectId).length > 0) && projectsById().get(projectId)}
@@ -1082,6 +1088,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         <ProjectThreadGroup
           projectId={projectId}
           projectName={proj().name}
+          colors={props.projectColors}
           showActive
           folders={renderFolders(projectId)}
           hasContent={
@@ -1092,19 +1099,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           onNewFolder={showActive() ? () => handleNewFolder(projectId) : undefined}
           onEdit={props.onEditProject ? () => props.onEditProject?.(projectId) : undefined}
           onReveal={props.onRevealProject ? () => props.onRevealProject?.(projectId) : undefined}
-          onCopyPath={() =>
-            void navigator.clipboard?.writeText(proj().rootPath).catch(() => undefined)
-          }
-          onMarkAllDone={
-            showActive()
-              ? () =>
-                  markAllDone(
-                    t,
-                    unarchivedOf(projectId).filter((item) => !isDone(item)),
-                  )
-              : undefined
-          }
-          canMarkAllDone={unarchivedOf(projectId).some((item) => !isDone(item))}
+          onCopyPath={() => copyPath(proj().rootPath)}
+          onMarkAllDone={showActive() ? () => markAllDone(t, undoneOf(projectId)) : undefined}
+          canMarkAllDone={undoneOf(projectId).length > 0}
           onArchiveAll={
             archiveMode()
               ? undefined

@@ -37,6 +37,7 @@ import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { ContextSession } from '../../lib/context-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
+import { resetProject } from '../../lib/project-colors';
 import type { ProjectSettingsStore } from '../../lib/project-settings';
 import { createPickedProject } from '../../lib/project-settings-request';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
@@ -426,7 +427,7 @@ function ProjectSettings(
 
   /** Everything here that differs from the app. A role, skill or plugin deleted in the app no longer counts. */
   const changed = createMemo(() => {
-    const { roles: ownRoles, agents: ownAgents, ...fields } = own();
+    const { roles: ownRoles, agents: ownAgents, color: _look, ...fields } = own();
     return (
       Object.values(fields).filter((value) => value !== null).length +
       roles().filter((role) => ownRoles[role.id] !== undefined).length +
@@ -438,11 +439,8 @@ function ProjectSettings(
       pluginList.count(plugins().map((plugin) => plugin.id))
     );
   });
-  const followAll = (): void => {
-    for (const list of [setting, browser, computer, skillSwitches, pluginSwitches, mcpSwitches]) {
-      void list.reset({ project: root });
-    }
-  };
+  const followAll = (): void =>
+    resetProject(root, setting, [browser, computer, skillSwitches, pluginSwitches, mcpSwitches]);
 
   /** Integrations first, then the user's own servers; the first list shown is where the Tools tab leads. */
   const serverSections = createMemo(() => {

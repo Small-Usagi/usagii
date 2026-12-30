@@ -9,6 +9,7 @@ export {
   ContextMenuSub,
   type ContextMenuSubProps,
 } from './ContextMenu';
+export { ContextMenuSwatches } from './ContextMenuSwatches';
 export { GlassMenu, type GlassMenuItem, type GlassMenuProps } from './GlassMenu';
 export { GlassPopover, type GlassPopoverProps } from './GlassPopover';
 export {

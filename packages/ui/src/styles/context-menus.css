@@ -142,6 +142,60 @@
   font-weight: var(--ura-label-weight);
 }
 
+/* A thin icon or a small disc in a role color. In light mode the text colors all look brown or black at that size,
+   so it takes the brighter dot color instead, brought to one lightness that keeps 4.5:1 on the panes. */
+.ura-role-ink {
+  color: var(--ura-role-fg, var(--ura-fg-muted));
+}
+
+[data-mode="light"] .ura-role-ink[data-role-color] {
+  --ura-icon-stroke: 2;
+  color: oklch(from var(--ura-role-dot) 0.52 c h);
+}
+
+.ura-context-menu-swatches {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px 4px;
+}
+
+/* A 14px disc in a 24px target; the chosen one wears a ring of its own color. */
+/* Three levels deep to win over the row look (corners, height, fill) every menu choice gets. */
+.ura-context-menu .ura-context-menu-swatches .ura-context-menu-swatch {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ura-context-menu-swatch::before {
+  content: "";
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: inherit;
+  background: currentColor;
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-context-menu-swatch:hover::before {
+  transform: scale(1.15);
+}
+
+.ura-context-menu-swatch[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.ura-context-menu-swatch:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: 0;
+}
+
 .ura-context-menu-sep {
   flex-shrink: 0;
   border: 0;

@@ -10,6 +10,7 @@ import {
   Add01Icon,
   AddCircleIcon,
   AiBrain03Icon,
+  AiChat02Icon,
   AiContentGenerator01Icon,
   AiProgrammingIcon,
   AiSchedulingIcon,
@@ -82,7 +83,6 @@ import {
   FitToScreenIcon,
   FlashIcon,
   Folder01Icon,
-  Folder02Icon,
   FolderAddIcon,
   FolderOpenIcon,
   FolderRemoveIcon,
@@ -208,7 +208,9 @@ export type { SemanticIconProps } from './make-icon';
 export const Activity = makeIcon(Activity01Icon);
 /** @primitive Archive @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Archive), `SidebarFooter` and the archive drawer (archived sessions). */
 export const Archive = makeIcon(ArchiveIcon);
-/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project). */
+/** @primitive AiChat @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `WorkspaceSection`, `SessionHoverCard`, `SidebarFooter` and `DraftTargetBar` (General: sessions with no project). */
+export const AiChat = makeIcon(AiChat02Icon);
+/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `InspectorContent` (the project card). */
 export const Archive2 = makeIcon(Archive02Icon);
 /** @primitive ArchiveRestore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (restore an archived session). */
 export const ArchiveRestore = makeIcon(ArchiveRestoreIcon);
@@ -416,7 +418,7 @@ export const ClockFading = makeIcon(ClockFadingIcon);
 /** @primitive ListSetting @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Display mode button). */
 export const ListSetting = makeIcon(ListSettingIcon);
 /** @primitive ProjectFolder @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectFolderBlock` (a folder of sessions inside a project). */
-export const ProjectFolder = makeIcon(Folder02Icon);
+export const ProjectFolder = makeIcon(FolderOpenIcon);
 /** @primitive UnfoldMore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `SidebarFooter` (segmented project picker). */
 export const UnfoldMore = makeIcon(UnfoldMoreIcon);
 export const Type = makeIcon(TextFontIcon);

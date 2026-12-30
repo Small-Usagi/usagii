@@ -1,6 +1,25 @@
 /* A session's status mark, the "Show more" row and the hover card of the sessions pane.
    The card's glass, radius and bloom belong to GlassPopover. */
 
+/* One line of text that fades out over its last 16px when it is cut. Its own scroll timeline only runs while it
+   overflows, so text that fits is never faded. */
+.ura-fade-end {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: ura-fade-end linear both;
+  animation-timeline: scroll(self inline);
+}
+
+@keyframes ura-fade-end {
+  from,
+  to {
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+  }
+}
+
 /* Under the age, at the end of the row's second line. */
 .ura-thread-row-mark {
   position: absolute;
@@ -23,8 +42,9 @@
 
 .ura-sidebar-folder {
   margin-inline: -6px;
-  padding: var(--ura-space-1) 6px;
-  border-radius: var(--ura-radius-control);
+  padding: 6px;
+  /* The rows' 8px corners plus the 6px around them, so both curves share one centre. */
+  border-radius: calc(var(--ura-radius-row) + 6px);
   background: rgb(from var(--ura-bg-subtle) calc(r - 9) calc(g - 9) calc(b - 9));
 }
 
@@ -51,7 +71,7 @@
   margin: 0;
   padding: 3px 9px 5px;
   border: 0;
-  border-radius: var(--ura-radius-control);
+  border-radius: var(--ura-radius-row);
   background: transparent;
   font: inherit;
   font-size: 11.5px;
@@ -174,7 +194,7 @@ button.ura-sidebar-empty:focus-visible {
   block-size: 28px;
   padding: 0 9px;
   border: 0;
-  border-radius: var(--ura-radius-control);
+  border-radius: var(--ura-radius-row);
   background: transparent;
   font: inherit;
   font-size: var(--ura-type-caption);

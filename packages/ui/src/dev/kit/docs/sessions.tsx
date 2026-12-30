@@ -8,13 +8,14 @@ import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createDraftTarget } from '../../../lib/draft-target';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import { createOrderedDraft } from '../../../lib/ordered-draft';
+import type { ProjectColors } from '../../../lib/project-colors';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { SegmentedControl, Switch, toast } from '../../../primitives';
 import { formatForDisplay } from '../../../primitives/hotkeys';
 import { appHotkeys } from '../../../registries/appHotkeys';
 import { KIT_PROJECTS, type KitThread, kitPullRequests, sampleThreads } from '../session-samples';
-import { seedStoredMap, seedThreadMaps } from '../session-seed';
+import { createKitProjectColors, seedStoredMap, seedThreadMaps } from '../session-seed';
 import { type ComponentDocEntry, type KitFrameHeight, kitFrameHeightClass } from '../types';
 
 const strip = ({ project: _p, worktree: _w, branch: _b, ...item }: KitThread): ThreadListItem =>
@@ -28,6 +29,7 @@ const strip = ({ project: _p, worktree: _w, branch: _b, ...item }: KitThread): T
 function createKitSessions(options: { readonly empty: () => boolean }): {
   readonly session: ChatSession;
   readonly workspace: WorkspaceSession;
+  readonly colors: ProjectColors;
   readonly createProjectThread: (projectId: string) => Promise<{ threadId: string } | null>;
   readonly deleteThread: (threadId: string) => void;
   readonly removeProject: (projectId: string) => void;
@@ -174,26 +176,13 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
       setActiveProject(projectId);
     },
     importProject: async (rootPath: string) => {
-      const name = rootPath.split(/[\\/]/).filter(Boolean).pop() ?? rootPath;
-      counter += 1;
-      setProjects((list) => [
-        ...list,
-        { ...KIT_PROJECTS[0], projectId: `kit-added-${counter}`, name, rootPath } as ProjectRecord,
-      ]);
-      return true;
+      return workspace.createProject({ mode: 'blank', rootPath });
     },
     createProject: async (input: { rootPath: string; name?: string }) => {
       const name = input.name ?? input.rootPath.split(/[\\/]/).filter(Boolean).pop() ?? 'project';
       counter += 1;
-      setProjects((list) => [
-        ...list,
-        {
-          ...KIT_PROJECTS[0],
-          projectId: `kit-added-${counter}`,
-          name,
-          rootPath: input.rootPath,
-        } as ProjectRecord,
-      ]);
+      const added = { projectId: `kit-added-${counter}`, name, rootPath: input.rootPath };
+      setProjects((list) => [...list, { ...KIT_PROJECTS[0], ...added } as ProjectRecord]);
       return true;
     },
   } as unknown as WorkspaceSession;
@@ -211,7 +200,8 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
     setProjects((list) => list.filter((project) => project.projectId !== projectId));
   };
 
-  return { session, workspace, createProjectThread, deleteThread, removeProject };
+  const colors = createKitProjectColors(projects);
+  return { session, workspace, colors, createProjectThread, deleteThread, removeProject };
 }
 
 /** A bordered box of the app's sidebar height, since the pane fills its parent. */
@@ -264,6 +254,7 @@ function SessionsDemo(): JSX.Element {
               onRevealProject={() => toast.info('Opens the folder in Explorer.')}
               onOpenBeside={() => toast.info('Opens the session in a pane beside the chat.')}
               findPullRequests={kitPullRequests}
+              projectColors={kit.colors}
               newSessionShortcut={formatForDisplay(appHotkeys['thread.new'].hotkey ?? 'Mod+N')}
             />
           }
@@ -361,6 +352,11 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
         name: 'onEditProject',
         type: '(projectId: string) => void',
         description: "Optional. Adds Edit project to each project menu: the project's settings.",
+      },
+      {
+        name: 'projectColors',
+        type: 'ProjectColors',
+        description: 'Optional. Colors each project icon, and adds the choices to its menu.',
       },
       {
         name: 'onRevealProject',

@@ -324,7 +324,7 @@ export const EN_CATALOG = {
 
   'chat.threads.heading': 'Sessions',
   'chat.threads.projectGroup': 'Workspace',
-  'chat.threads.chatGroup': 'Chat',
+  'chat.threads.chatGroup': 'General',
   'chat.threads.new': 'New session',
   'chat.threads.newWorktree': 'New worktree session',
   'chat.draftTarget.label': 'Where the new session runs',

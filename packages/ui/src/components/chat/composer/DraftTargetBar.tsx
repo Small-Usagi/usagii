@@ -7,7 +7,7 @@ import { focusField } from '../../../lib/focus-field';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { Button } from '../../../primitives/controls/Button';
 import {
-  Archive2,
+  AiChat,
   ChevronDown,
   Folder,
   FolderPlus,
@@ -128,7 +128,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
         onClick={() => setMenu((prev) => (prev === 'project' ? null : 'project'))}
         leadingIcon={
           projectId() === null ? (
-            <Archive2 class={CHIP_ICON} aria-hidden="true" />
+            <AiChat class={CHIP_ICON} aria-hidden="true" />
           ) : (
             <Folder class={CHIP_ICON} aria-hidden="true" />
           )
@@ -157,7 +157,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
           <ContextMenuItem
             kind="radio"
             checked={projectId() === null}
-            icon={<Archive2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            icon={<AiChat class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
             hint={t('chat.draftTarget.workspaceHint')}
             onSelect={() => pickProject(null)}
           >

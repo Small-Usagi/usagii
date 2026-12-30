@@ -1269,8 +1269,8 @@ describe('sidebar display mode', () => {
     expect(view.getByRole('button', { name: 'New group' }).hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(picker);
-    fireEvent.click(await waitFor(() => view.getByRole('menuitemradio', { name: 'Chat' })));
-    await waitFor(() => view.getByRole('button', { name: 'Project to show: Chat' }));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitemradio', { name: 'General' })));
+    await waitFor(() => view.getByRole('button', { name: 'Project to show: General' }));
     expect(view.container.textContent).toContain('Loose session');
     expect(view.container.textContent).not.toContain('Main folder session');
   });
@@ -1352,7 +1352,7 @@ describe('ThreadSidebar By date view', () => {
     expect(row.hasAttribute('data-sb-drag')).toBe(false);
     // A session in no project shows the Workspace's name, and with no branch its last reply.
     const loose = rowOf(view.container, 'Loose session');
-    expect(loose.querySelector('.ura-thread-row-project')?.textContent).toBe('Chat');
+    expect(loose.querySelector('.ura-thread-row-project')?.textContent).toBe('General');
     expect(loose.getAttribute('data-three-line')).toBe('true');
     const preview = loose.querySelector('.ura-thread-row-preview');
     expect(preview?.textContent).toBe('The fix is in parser.ts now.');

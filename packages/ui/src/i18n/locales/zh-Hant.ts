@@ -315,7 +315,7 @@ export const ZH_HANT_CATALOG = {
 
   'chat.threads.heading': '工作階段',
   'chat.threads.projectGroup': '工作區',
-  'chat.threads.chatGroup': '對話',
+  'chat.threads.chatGroup': '一般',
   'chat.threads.new': '新增工作階段',
   'chat.threads.newWorktree': '新增工作樹工作階段',
   'chat.draftTarget.label': '新工作階段的執行位置',

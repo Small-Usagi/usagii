@@ -143,7 +143,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
 
   const projectLine = (): JSX.Element => (
     <Show when={props.project}>
-      {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
+      {(project) => <span class="ura-thread-row-project ura-fade-end">{project()}</span>}
     </Show>
   );
   /** The branch, or else the last reply's start: every row has a line under its name. */
@@ -165,7 +165,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                 <GitWorktree class="stroke-icon w-3 h-3" aria-hidden="true" />
               </span>
             </Show>
-            <span class="truncate">{branch()}</span>
+            <span class="ura-fade-end">{branch()}</span>
           </span>
         )}
       </Show>
@@ -174,9 +174,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           class="ura-thread-row-meta ura-thread-row-preview"
           data-empty={props.item.lastReply ? undefined : 'true'}
         >
-          <span class="ura-thread-row-preview-text">
-            {props.item.lastReply ?? t('chat.threads.noReplyYet')}
-          </span>
+          <span class="ura-fade-end">{props.item.lastReply ?? t('chat.threads.noReplyYet')}</span>
         </span>
       </Show>
     </>
@@ -244,7 +242,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                   'text-fg-secondary': !props.selected,
                 })}
               >
-                <span class="truncate">{props.title}</span>
+                <span class="ura-fade-end">{props.title}</span>
                 <Show when={props.item.automated}>
                   <span class="ura-thread-row-auto" title={t('automation.badgeTitle')}>
                     {t('automation.badge')}

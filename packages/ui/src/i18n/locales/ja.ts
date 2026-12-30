@@ -330,7 +330,7 @@ export const JA_CATALOG = {
 
   'chat.threads.heading': 'セッション',
   'chat.threads.projectGroup': 'ワークスペース',
-  'chat.threads.chatGroup': 'チャット',
+  'chat.threads.chatGroup': '一般',
   'chat.threads.new': '新しいセッション',
   'chat.threads.newWorktree': '新しいワークツリーセッション',
   'chat.draftTarget.label': '新しいセッションの実行先',

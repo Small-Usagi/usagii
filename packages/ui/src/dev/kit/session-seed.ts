@@ -1,4 +1,6 @@
 /** Files the kit's sample sessions under projects, folders and groups, in the storage the sessions pane reads. */
+import { type ProjectOverrides, type ProjectRecord, projectOverridesSchema } from '@usagii/shared';
+import { createSignal } from 'solid-js';
 import {
   addFolder,
   readFolderState,
@@ -11,6 +13,7 @@ import {
   readSidebarLayout,
   writeSidebarLayout,
 } from '../../components/chat/sidebar/sidebar-layout';
+import { createProjectColors, type ProjectColors } from '../../lib/project-colors';
 import { KIT_PROJECTS, type KitThread } from './session-samples';
 
 /** The sample group the kit files the two usagii projects under. */
@@ -89,4 +92,17 @@ function seedKitGroup(): void {
   } catch {
     // Storage may be off; the projects then show without the group.
   }
+}
+
+/** Random project colors, as in the app, kept in memory. */
+export function createKitProjectColors(projects: () => readonly ProjectRecord[]): ProjectColors {
+  const [saved, setSaved] = createSignal<Readonly<Record<string, Partial<ProjectOverrides>>>>({});
+  return createProjectColors(projects, {
+    ready: () => true,
+    value: (root) => projectOverridesSchema.parse(saved()[root ?? ''] ?? {}),
+    save: async (patch, root) => {
+      setSaved((all) => ({ ...all, [root ?? '']: patch }));
+      return true;
+    },
+  });
 }

@@ -1,6 +1,7 @@
 /** The rail's two session drawers: the sessions pane and the archived sessions. */
 import { createMemo, onCleanup } from 'solid-js';
 import { createBranchPullRequests } from '../../lib/branch-pull-requests';
+import { createProjectColors } from '../../lib/project-colors';
 import { openProjectSettings } from '../../lib/project-settings-request';
 import { createSyncedSignal } from '../../lib/sync-signal';
 import { Archive, Comment } from '../../primitives/icon';
@@ -17,6 +18,10 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
 
   const pullRequests = createBranchPullRequests(sessions.appRpc);
   onCleanup(pullRequests.dispose);
+  const projectColors = createProjectColors(
+    workspaceSession.projects,
+    sessions.appSettings.setting('project'),
+  );
 
   // "Open in split pane" shows a session in a Side chat tab, which adopts its thread instead of starting one.
   const [besideTabs, setBesideTabs] = createSyncedSignal<ReadonlySet<string>>(new Set<string>());
@@ -81,6 +86,7 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
           }
           onOpenBeside={openBeside}
           findPullRequests={pullRequests.find}
+          projectColors={projectColors}
           projectSharing={profileSession.projectSharing}
           onShareProject={sessions.handleShareProject}
           pickDirectory={args.pickDirectory}
@@ -119,6 +125,7 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
           parallelSession={sessions.parallelSession}
           pickDirectory={args.pickDirectory}
           findPullRequests={pullRequests.find}
+          projectColors={projectColors}
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
           onToggleArchive={() => openDrawer('threads')}

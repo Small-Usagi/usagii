@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type {
   GithubBranchPr,
+  SubagentColorId,
   ThreadAttentionSummary,
   ThreadListItem,
   ThreadReviewStatus,
@@ -10,7 +11,7 @@ import type { FindBranchPullRequests } from '../../../lib/branch-pull-requests';
 import { cn } from '../../../lib/cn';
 import { timeAgo } from '../../../lib/github-attach';
 import {
-  Archive2,
+  AiChat,
   Folder,
   GitBranch,
   GitMerge,
@@ -36,6 +37,7 @@ export interface SessionCardInfo {
   readonly attention: ThreadAttentionSummary | undefined;
   /** The project's name; null for a session in none. */
   readonly project: string | null;
+  readonly projectColor: SubagentColorId | null;
   /** The project's folder, to look its pull requests up. */
   readonly projectRoot: string | null;
   readonly branch: string | null;
@@ -58,8 +60,8 @@ export interface SessionHoverController {
 
 /**
  * The timing of the one card all session rows share: it opens after a rest, glides from row to row while open, and
- * closes shortly after the pointer leaves the rows; the card itself never holds it open. A row that is drawn anew keeps its card if the pointer still rests
- * on it. `rowOf` finds a session's row, or nothing once it left the list.
+ * closes shortly after the pointer leaves the rows; the card itself never holds it open. A row that is drawn anew
+ * keeps its card if the pointer still rests on it. `rowOf` finds a session's row, or nothing once it left the list.
  */
 export function createSessionHoverController(
   rowOf: (threadId: string) => HTMLElement | null | undefined,
@@ -236,13 +238,16 @@ export function SessionHoverCard(props: SessionHoverCardProps): JSX.Element {
               <span class="ura-session-card-fact">
                 <Show
                   when={info().project}
-                  fallback={
-                    <Archive2 class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  }
+                  fallback={<AiChat class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                 >
-                  <Folder class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span
+                    class="inline-flex ura-role-tint ura-role-ink"
+                    data-role-color={info().projectColor ?? undefined}
+                  >
+                    <Folder class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </span>
                 </Show>
-                <span class="truncate">{info().project ?? t('chat.threads.chatGroup')}</span>
+                <span class="ura-fade-end">{info().project ?? t('chat.threads.chatGroup')}</span>
               </span>
               <Show when={info().branch}>
                 {(branch) => (
@@ -258,7 +263,7 @@ export function SessionHoverCard(props: SessionHoverCardProps): JSX.Element {
                         aria-hidden="true"
                       />
                     </Show>
-                    <span class="truncate">{branch()}</span>
+                    <span class="ura-fade-end">{branch()}</span>
                     <Show when={info().item.diffStats}>
                       {(diff) => (
                         <span class="ura-session-card-diff">
@@ -285,7 +290,7 @@ export function SessionHoverCard(props: SessionHoverCardProps): JSX.Element {
                       <GitMerge class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </Show>
                     <span class="ura-session-card-pr">#{pr.number}</span>
-                    <span class="truncate">{pr.title}</span>
+                    <span class="ura-fade-end">{pr.title}</span>
                     <span class="ura-session-card-pr-state">
                       {t(`chat.threads.pr.${pr.state === 'open' && pr.draft ? 'draft' : pr.state}`)}
                     </span>

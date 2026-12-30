@@ -45,7 +45,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
         </span>
         <span class="ura-thread-row-text">
           <Show when={props.project}>
-            {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
+            {(project) => <span class="ura-thread-row-project ura-fade-end">{project()}</span>}
           </Show>
           <span
             class={cn('ura-thread-row-title font-label italic', {
@@ -53,7 +53,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
               'text-fg-secondary': !props.selected,
             })}
           >
-            <span class="truncate">{props.title}</span>
+            <span class="ura-fade-end">{props.title}</span>
           </span>
           {/* Every row has a line under its name: a draft says it isn't sent yet (the pencil names it). */}
           <span
@@ -61,7 +61,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
             data-empty="true"
             aria-hidden="true"
           >
-            <span class="ura-thread-row-preview-text">{t('chat.threads.draftNotSent')}</span>
+            <span class="ura-fade-end">{t('chat.threads.draftNotSent')}</span>
           </span>
         </span>
       </button>

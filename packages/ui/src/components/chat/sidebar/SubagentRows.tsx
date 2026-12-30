@@ -71,7 +71,7 @@ export function SubagentRows(props: SubagentRowsProps): JSX.Element {
                     >
                       <span class="ura-thread-row-title font-label text-fg-secondary">
                         <Bot class="stroke-icon ura-thread-subagent-icon" aria-hidden="true" />
-                        <span class="truncate">{subagentRunLabel(run())}</span>
+                        <span class="ura-fade-end">{subagentRunLabel(run())}</span>
                       </span>
                     </button>
                     <span class="ura-thread-subagent-trail">

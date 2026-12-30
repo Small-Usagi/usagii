@@ -41,3 +41,8 @@ export async function archiveAll(
     () => void each(false),
   );
 }
+
+/** Copies a project's folder path; without clipboard access nothing happens. */
+export function copyPath(path: string): void {
+  void navigator.clipboard?.writeText(path).catch(() => undefined);
+}

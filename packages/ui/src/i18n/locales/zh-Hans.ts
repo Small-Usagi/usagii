@@ -315,7 +315,7 @@ export const ZH_HANS_CATALOG = {
 
   'chat.threads.heading': '会话',
   'chat.threads.projectGroup': '工作区',
-  'chat.threads.chatGroup': '对话',
+  'chat.threads.chatGroup': '常规',
   'chat.threads.new': '新建会话',
   'chat.threads.newWorktree': '新建工作树会话',
   'chat.draftTarget.label': '新会话的运行位置',
