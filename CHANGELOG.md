@@ -24,6 +24,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   Usagii.
 - **Step Code.** Chat with StepFun's coding agent, with its own sign-in or a key you added in Usagii. Set up in
   Settings runs StepFun's installer, whose Windows version is a beta.
+- **Typo.** Install and chat with Freepi's coding agent, with its own sign-in or a key you added in Usagii. Its page says
+  what Freepi may do with chats that use Freepi's own models.
 - **Blackbox CLI.** Install and chat with Blackbox AI's coding agent, with its own setup or a key you added in Usagii.
 - **Aider.** Set up and chat with Aider on a key you added in Usagii, in chats with full access.
 - **Set up Hermes from Usagii.** Set up in Settings runs Hermes's own installer and opens its setup.

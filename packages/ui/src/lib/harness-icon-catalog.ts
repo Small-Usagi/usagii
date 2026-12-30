@@ -134,6 +134,10 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g @charmland/crush',
     connect: 'crush',
   },
+  typo: {
+    install: 'npm install -g free-typo-code',
+    connect: 'typo',
+  },
   'step-code': {
     install: inPowerShell(
       `irm 'https://static-openapi.stepfun.com/stepcode/install.ps1' | iex; ${NEW_PATH}; step login`,

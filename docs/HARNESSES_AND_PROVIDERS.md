@@ -90,6 +90,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **Jouzu** (`jouzu`, alias `jz`): `jouzu acp` (0.2.7 or newer; npm package; needs Node.js 22.19; only in chats with full access)
 - **Crush** (`crush`): `crush acp --normal` (1.2.0 or newer; npm package `@charmland/crush`)
 - **Step Code** (`step-code`, alias `stepcode`): `step --mode acp --approval-mode confirm` (0.3.0 or newer; StepFun's own installer)
+- **Typo** (`typo`): `typo acp --permission-mode ask` (0.1.55 or newer; npm package `free-typo-code`)
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
@@ -115,6 +116,7 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | GitLab Duo, IBM Bob | They ask by default over ACP |
 | Crush | `--normal` and session mode `normal`. Tools the user allowed in Crush's own settings (`permissions.allowed_tools`) still run without a request |
 | Step Code | `--approval-mode confirm`, over any permission tier saved in it. Tools the user set to `allow` in its own settings still run without a request |
+| Typo | `--permission-mode ask` and session mode `ask`. Tools the user allowed in Typo's own `permissions.json` still run without a request |
 | oh-my-pi | `--approval-mode always-ask` |
 | Grok Build, Qoder | `--permission-mode default` |
 | Auggie | `--permission <tool>:ask-user` |
@@ -139,6 +141,15 @@ With a provider's key, Usagii tells Crush that the model holds 128,000 tokens an
 Crush also runs on what is set up in Crush itself: run `crush` and pick a provider. Its models then show in the model picker, **Azure**, **Amazon Bedrock** (Claude models) and **Google Vertex AI** included; for those, `AZURE_OPENAI_API_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `AWS_PROFILE`, `AWS_REGION`, `VERTEXAI_PROJECT` and `VERTEXAI_LOCATION` are passed on, but no variable with a key. It has no Databricks entry of its own. `CRUSH_DISABLE_METRICS` and `DO_NOT_TRACK` are passed on too.
 
 Step Code is set up from its source and its documentation; the program has not been run with Usagii. It uses its own sign-in and models (`step login`), or a key from **Settings → Providers**. It refuses a chat that brings MCP servers, so its chats have no subagents, browser tools or MCP servers from Usagii; servers set up in Step Code itself still work. Its text arrives in whole blocks. StepFun calls its Windows version a beta and recommends WSL. Other programs are called `step` too; Usagii takes only one that answers over ACP.
+
+Typo is Freepi's coding agent, a port of Pi to Rust and still a beta. It is set up from its source; the program has not been run with Usagii. It uses what is set up in Typo itself (run `typo`, then `/login`), or a key from **Settings → Providers**, which runs in a folder of its own without the user's Typo sign-ins. In these chats:
+
+- It asks before edits and commands, and read-only mode refuses both.
+- An MCP tool call may take a minute at most, so Usagii doesn't offer the questions that wait for an answer as a tool.
+- Freepi's own models need a yes to Freepi's terms in Typo's terminal screen first. Freepi may store those chats, train on them and sell them; requests paid with bought credits are left out of training and sale. The harness page says so (`HARNESS_DATA_NOTES`). Chats on other providers' models don't go to Freepi, except for the text of a web search once the user is signed in to Freepi.
+- `FREEPI_NO_GRAVITY_PIXEL` and `TYPO_OFFLINE` are passed on.
+
+Freepi's first command line, `free-pi-cli`, is not a harness: it only runs in a terminal. Its inference API is not a provider, because Freepi is retiring it.
 
 Blackbox CLI is installed from Blackbox's npm package, last updated in January 2026. It uses what `blackbox configure` saved, or a **Blackbox AI** key from **Settings → Providers**. It was set up from the package's code; the program has not been run with Usagii.
 
@@ -243,7 +254,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | GitLab Duo | GitLab | An access token for gitlab.com with the `api` scope; Duo picks the model |
 | IBM Bob | IBM Bob | Asks to accept IBM's license in the first chat; it picks the model |
 | Autohand Code | Autohand | Also works with its own sign-in |
-| Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe, Qwen Code, Junie, Hermes, Grok Build, DeepSeek Harness, Step Code | Every OpenAI-style and Anthropic-style provider | Pi, Hermes, Grok Build (except with an xAI key) and DeepSeek Harness (except with a DeepSeek key) don't load the user's own settings in these chats. Hermes starts slowly and installs a package on the first message to an Anthropic-style provider; that message fails |
+| Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe, Qwen Code, Junie, Hermes, Grok Build, DeepSeek Harness, Step Code, Typo | Every OpenAI-style and Anthropic-style provider | Pi, Hermes, Grok Build (except with an xAI key) and DeepSeek Harness (except with a DeepSeek key) don't load the user's own settings in these chats. Hermes starts slowly and installs a package on the first message to an Anthropic-style provider; that message fails |
 | Kimi Code | Every OpenAI-style and Anthropic-style provider | |
 | CodeBuddy | Every OpenAI-style provider, WorkBuddy | |
 | Command Code | Command Code | Also works with its own sign-in |

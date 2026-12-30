@@ -288,10 +288,11 @@ describe('provider session: custom endpoints', () => {
         'poolside',
         'crush',
         'step-code',
+        'typo',
       ],
     );
     expect(session.bindingTargets({ providerId: '', apiStyle: 'custom' }).map((t) => t.id)).toEqual(
-      ['pi', 'oh-my-pi', 'deepseek-harness', 'step-code'],
+      ['pi', 'oh-my-pi', 'deepseek-harness', 'step-code', 'typo'],
     );
     expect(
       session.bindingTargets({ providerId: '', apiStyle: 'anthropic' }).map((t) => t.id),
@@ -316,6 +317,7 @@ describe('provider session: custom endpoints', () => {
       'deepagents',
       'crush',
       'step-code',
+      'typo',
     ]);
     expect(
       session.bindingTargets({ providerId: 'gitlab', apiStyle: 'openai' }).map((t) => t.id),

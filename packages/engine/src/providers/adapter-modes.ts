@@ -48,4 +48,5 @@ export const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry
     jouzu: 'acp',
     crush: 'acp',
     'step-code': 'acp',
+    typo: 'acp',
   };

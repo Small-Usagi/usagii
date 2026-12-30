@@ -97,6 +97,10 @@ const ACCOUNT_ENV: Readonly<Record<string, (place: AccountPlace) => Env>> = {
     // Its sign-in is saved beside this folder.
     STEP_CODING_AGENT_DIR: place.join(place.dir, 'step-code', 'agent'),
   }),
+  typo: (place) => ({
+    ...privateHome(place),
+    TYPO_AGENT_DIR: place.join(place.dir, 'typo', 'agent'),
+  }),
   cline: (place) => ({
     ...privateHome(place),
     CLINE_DIR: place.join(place.dir, 'cline'),

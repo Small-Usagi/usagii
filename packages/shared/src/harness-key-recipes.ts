@@ -11,7 +11,7 @@ const byStyle = (recipes: ByStyle) => ({
   byStyle: recipes,
 });
 
-/** Pi's names for the formats. Oh My Pi, DeepSeek Harness and Step Code are built on the same library. */
+/** Pi's names for the formats. Oh My Pi, DeepSeek Harness and Step Code are built on the same library; Typo is a port of Pi. */
 const piFormats = (recipe: (api: string, url: string) => EndpointRecipe) =>
   byStyle({
     openai: recipe('openai-completions', '{apiUrl}'),
@@ -200,6 +200,21 @@ const stepCode = (api: string, url: string): EndpointRecipe => ({
   modelOption: { configId: 'model', value: '["usagii","{model}"]' },
 });
 
+/** `--model` keeps it on this key from the start. In a folder of its own it finds no Freepi sign-in either. */
+const typo = (api: string, url: string): EndpointRecipe => ({
+  env: {
+    [KEY]: '{apiKey}',
+    TYPO_AGENT_DIR: '{folder}',
+    TYPO_SESSION_DIR: '{folder}/../sessions',
+  },
+  args: ['--model', 'usagii/{model}'],
+  file: {
+    name: 'models.json',
+    content: `{"providers":{"usagii":{"name":"Usagii","baseUrl":${url},"api":${quoted(api)},"apiKey":"$${KEY}","models":[{"id":{model}}]}}}`,
+  },
+  modelOption: { configId: 'model', value: 'usagii/{model}' },
+});
+
 const MUSE_ELSEWHERE: EndpointRecipe = {
   env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' },
   args: ['-c', 'endpoint_transport.base_url="{apiUrl}"', '-c', 'endpoint_transport.auth="bearer"'],
@@ -351,6 +366,7 @@ export const HARNESS_KEY_RECIPES = {
     },
   },
   'step-code': piFormats(stepCode),
+  typo: piFormats(typo),
   'mimo-code': openCodeFork('MIMOCODE_CONFIG'),
   'muse-code': {
     ...byStyle({ 'openai-responses': MUSE_ELSEWHERE }),

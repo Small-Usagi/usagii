@@ -106,6 +106,9 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': 'Command',
     'harnessesPage.facts.version': 'Version',
     'harnessesPage.facts.website': 'Website',
+    'harnessesPage.facts.data': 'Your data',
+    'harnessesPage.data.typo':
+      "Freepi may store chats that use its own models. It may also train on them and sell them, unless you pay with credits you bought. Chats on other providers' models are not included. Once you sign in to Freepi, web searches go there from any model.",
     'harnessesPage.can.approvals': 'Approvals',
     'harnessesPage.can.fullAccess': 'Full access only',
     'harnessesPage.can.readOnly': 'Read-only',
@@ -265,6 +268,9 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': 'コマンド',
     'harnessesPage.facts.version': 'バージョン',
     'harnessesPage.facts.website': 'ウェブサイト',
+    'harnessesPage.facts.data': 'あなたのデータ',
+    'harnessesPage.data.typo':
+      'Freepi 自身のモデルを使うチャットは、Freepi に保存されることがあります。購入したクレジットで支払う場合を除き、学習に使われたり販売されたりすることもあります。ほかのプロバイダーのモデルを使うチャットは対象外です。Freepi にサインインすると、どのモデルでもウェブ検索は Freepi に送られます。',
     'harnessesPage.can.approvals': '承認',
     'harnessesPage.can.fullAccess': 'フルアクセスのみ',
     'harnessesPage.can.readOnly': '読み取り専用',
@@ -421,6 +427,9 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': '命令',
     'harnessesPage.facts.version': '版本',
     'harnessesPage.facts.website': '网站',
+    'harnessesPage.facts.data': '你的数据',
+    'harnessesPage.data.typo':
+      '使用 Freepi 自有模型的聊天可能会被 Freepi 存储。除非用购买的额度付费，这些聊天还可能被用于训练或出售。使用其他提供商模型的聊天不在此列。登录 Freepi 后，任何模型的网页搜索都会发送给 Freepi。',
     'harnessesPage.can.approvals': '批准',
     'harnessesPage.can.fullAccess': '仅完全访问',
     'harnessesPage.can.readOnly': '只读',
@@ -570,6 +579,9 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': '命令',
     'harnessesPage.facts.version': '版本',
     'harnessesPage.facts.website': '網站',
+    'harnessesPage.facts.data': '你的資料',
+    'harnessesPage.data.typo':
+      '使用 Freepi 自有模型的聊天可能會被 Freepi 儲存。除非以購買的點數付費，這些聊天還可能被用於訓練或出售。使用其他供應商模型的聊天不在此列。登入 Freepi 後，任何模型的網頁搜尋都會傳送給 Freepi。',
     'harnessesPage.can.approvals': '核准',
     'harnessesPage.can.fullAccess': '僅完整存取',
     'harnessesPage.can.readOnly': '唯讀',
