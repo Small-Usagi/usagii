@@ -6,6 +6,7 @@ import type { DevServerAgentEvent } from '@usagii/shared';
 import { DevServerManager, extractLoopbackUrls } from '../src/devserver/dev-server-manager';
 import { probeLoopbackReady } from '../src/devserver/port-probe';
 import { hostReadableRoot, ProjectDetector } from '../src/devserver/project-detector';
+import { endWithCommand } from '../src/devserver/shell-command';
 import { type PtySpawnFn, PtyTerminalManager } from '../src/pty/manager';
 
 const tempDirs: string[] = [];
@@ -372,6 +373,41 @@ describe('DevServerManager', () => {
     expect(events.some((e) => e.kind === 'dev_server_stopped' && e.status === 'idle')).toBe(true);
 
     await devServer.dispose();
+  });
+
+  test('a crash ends the shell, keeps the chat and says why', async () => {
+    const dir = makeTempWorkspace('web-crash');
+    writeJson(join(dir, 'package.json'), {
+      scripts: { dev: 'vite' },
+      devDependencies: { vite: '^6.0.0' },
+    });
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const devServer = new DevServerManager({ pty, batchMs: 0, probeReady: async () => true });
+    const before = Date.now();
+    const launched = await devServer.launch(dir, 'web', 'thread-web');
+    expect(launched.threadId).toBe('thread-web');
+    expect(launched.startedAt).toBeGreaterThanOrEqual(before);
+
+    sessions[0]?.emitData('\u001b[31mError: Port 5173 is already in use\u001b[0m\r\n');
+    sessions[0]?.emitData('error: script "dev" exited with code 1\r\n');
+    sessions[0]?.exit(1);
+    await Bun.sleep(10);
+    expect(devServer.list(dir)[0]).toMatchObject({
+      status: 'error',
+      threadId: 'thread-web',
+      errorMessage: 'Error: Port 5173 is already in use',
+    });
+    expect(devServer.list(dir)[0]?.startedAt).toBeUndefined();
+
+    // Starting again clears the error.
+    expect((await devServer.launch(dir, 'web', 'thread-web')).errorMessage).toBeUndefined();
+    await devServer.dispose();
+  });
+
+  test('the typed line ends each kind of shell with the server', () => {
+    expect(endWithCommand('bun dev', 'cmd')).toBe('bun dev && exit 0 || exit 1');
+    expect(endWithCommand('bun dev', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');
+    expect(endWithCommand('bun dev', 'wsl')).toBe('bun dev; exit $?');
   });
 
   test('probeLoopbackReady retries with backoff and aborts cleanly on AbortSignal', async () => {

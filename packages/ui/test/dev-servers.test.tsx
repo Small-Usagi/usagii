@@ -1,0 +1,371 @@
+import './setup-dom';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import type { JSX } from '@solidjs/web';
+import type { DevTarget } from '@usagii/shared';
+import { flush } from 'solid-js';
+import { SessionStatusMark } from '../src/components/chat/sidebar/SessionStatusMark';
+import { DevServerButton } from '../src/features/devserver/DevServerButton';
+import { DevServerCards } from '../src/features/devserver/DevServerCard';
+import { DevServersDrawer } from '../src/features/devserver/DevServersDrawer';
+import { DevServersContext, type DevServersHost } from '../src/features/devserver/host';
+import { anchorTurnId } from '../src/features/devserver/runs';
+import {
+  type OpenBrowserPreviewOptions,
+  useDevServerStore,
+} from '../src/features/devserver/useDevServerStore';
+import { createI18n } from '../src/i18n/catalog';
+import { PrimitiveI18nProvider } from '../src/primitives';
+
+afterEach(cleanup);
+
+const WEB: DevTarget = {
+  id: 'web',
+  label: 'Vite',
+  kind: 'web',
+  command: 'bun run dev',
+  cwd: '/repo',
+  packageManager: 'bun',
+  autoOpenPreview: true,
+  status: 'idle',
+};
+
+const settle = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  flush();
+};
+
+/** An engine with one server per folder, and the shell around it. */
+function setup(folders: readonly string[] = ['/repo'], openThread: string | null = 'chat-1') {
+  const calls: string[] = [];
+  const opened: { url: string; options: OpenBrowserPreviewOptions }[] = [];
+  const asked: string[] = [];
+  const terminals: string[] = [];
+  let failLaunch = false;
+  const store = useDevServerStore({
+    ipc: {
+      listDevServers: async ({ worktreePath, distro }) => {
+        calls.push(`list ${worktreePath}${distro ? ` in ${distro}` : ''}`);
+        return { worktreePath, targets: [WEB] };
+      },
+      launchDevServer: async ({ worktreePath, targetId, threadId, distro }) => {
+        calls.push(`launch ${worktreePath} for ${threadId}${distro ? ` in ${distro}` : ''}`);
+        if (failLaunch) throw new Error('no terminal');
+        const target: DevTarget = {
+          ...WEB,
+          id: targetId,
+          status: 'running',
+          ptyId: `pty-${worktreePath}`,
+          url: 'http://127.0.0.1:5173',
+          startedAt: Date.now(),
+          ...(threadId ? { threadId } : {}),
+        };
+        return { worktreePath, target };
+      },
+      stopDevServer: async ({ worktreePath }) => {
+        calls.push(`stop ${worktreePath}`);
+        return { worktreePath, target: WEB };
+      },
+    },
+    getActiveWorktreePath: () => '/repo',
+    getActiveThreadId: () => openThread,
+    getDistro: (path) => (path.startsWith('/home') ? 'Ubuntu' : null),
+    onOpenBrowserPreview: (url, options) => opened.push({ url, options }),
+    onFocusTerminal: (ptyId) => terminals.push(ptyId),
+  });
+  const host: DevServersHost = {
+    store,
+    placeOf: (path) => path.slice(1),
+    offers: () => true,
+    sessionTitle: () => 'Checkout page',
+    openSession: (id) => calls.push(`open ${id}`),
+    openDrawer: () => calls.push('drawer'),
+    refreshAll: () => {
+      for (const folder of folders) void store.refresh(folder);
+    },
+    askToFix: ({ target }) => asked.push(target.errorMessage ?? ''),
+    report: (work) => void work.catch(() => calls.push('failed')),
+    stopAll: () => void store.stopAll(),
+  };
+  const show = (view: () => JSX.Element) =>
+    render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <DevServersContext value={host}>{view()}</DevServersContext>
+      </PrimitiveI18nProvider>
+    ));
+  const crash = (path = '/repo'): void => {
+    store.handleEvent({
+      v: 1,
+      kind: 'dev_server_stopped',
+      worktreePath: path,
+      targetId: 'web',
+      status: 'error',
+      exitCode: 1,
+      errorMessage: 'Port 5173 is already in use',
+    });
+    flush();
+  };
+  return {
+    store,
+    host,
+    calls,
+    opened,
+    asked,
+    terminals,
+    show,
+    crash,
+    failLaunches: () => {
+      failLaunch = true;
+    },
+  };
+}
+
+const READY = {
+  v: 1,
+  kind: 'dev_server_ready',
+  worktreePath: '/repo',
+  port: 5173,
+  url: 'http://127.0.0.1:5173',
+} as const;
+
+describe('dev server store', () => {
+  test('a web server opens its preview once, without focus, and not again after it was closed', () => {
+    const { store, opened } = setup();
+    const target: DevTarget = { ...WEB, status: 'running', detectedPort: 5173 };
+    store.handleEvent({ ...READY, threadId: 'chat-1', target });
+    expect(opened).toEqual([
+      {
+        url: 'http://127.0.0.1:5173',
+        options: { preserveFocus: true, port: 5173, threadId: 'chat-1' },
+      },
+    ]);
+    store.recordPreviewDismissed('chat-1', 5173);
+    store.handleEvent({ ...READY, threadId: 'chat-1', target });
+    expect(opened).toHaveLength(1);
+  });
+
+  test('servers of another chat, another project and desktop apps never open a preview', () => {
+    const { store, opened } = setup();
+    const target: DevTarget = { ...WEB, status: 'running', detectedPort: 5173 };
+    store.handleEvent({ ...READY, threadId: 'chat-2', target });
+    store.handleEvent({ ...READY, worktreePath: '/other', target });
+    store.handleEvent({ ...READY, target: { ...target, kind: 'desktop-tauri' } });
+    store.handleEvent({ ...READY, target: { ...target, suppressedRendererPort: 5173 } });
+    expect(opened).toEqual([]);
+  });
+
+  test('belongs to the open chat only in the open checkout, and passes on the WSL distro', async () => {
+    const { store, calls } = setup();
+    await store.launch('web');
+    await store.launch('web', '/home/me/site');
+    expect(calls).toEqual([
+      'launch /repo for chat-1',
+      'launch /home/me/site for undefined in Ubuntu',
+    ]);
+    expect(store.servesThread('chat-1')).toBe(true);
+    expect(store.servesThread('chat-2')).toBe(false);
+  });
+
+  test('a restart keeps the chat and its one card; a stop ends it', async () => {
+    const { store, calls } = setup();
+    await store.launch('web');
+    const anchor = store.runs()[0]?.anchorAt;
+    await store.restart('/repo', 'web');
+    expect(calls).toEqual(['launch /repo for chat-1', 'stop /repo', 'launch /repo for chat-1']);
+    expect(store.runs()).toHaveLength(1);
+    expect(store.runs()[0]).toMatchObject({ anchorAt: anchor, threadId: 'chat-1' });
+    expect(store.runs()[0]?.endedAt).toBeUndefined();
+
+    await store.stop('web');
+    expect(store.runs()[0]?.endedAt).toBeNumber();
+    // Started anew, it gets a card of its own where the chat is now.
+    await Bun.sleep(2);
+    await store.launch('web');
+    expect(store.runs()).toHaveLength(2);
+  });
+
+  test('a restart that fails leaves the server stopped, not starting forever', async () => {
+    const { store, failLaunches } = setup();
+    await store.launch('web');
+    failLaunches();
+    await expect(store.restart('/repo', 'web')).rejects.toThrow('no terminal');
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    expect(store.runs()[0]?.endedAt).toBeNumber();
+  });
+
+  test('stop all can be undone, for the same chats', async () => {
+    const { store, calls } = setup();
+    await store.launch('web');
+    await store.launch('web', '/other');
+    const undo = await store.stopAll();
+    expect(store.entries().every(({ target }) => target.status === 'idle')).toBe(true);
+    calls.length = 0;
+    await undo();
+    expect(calls.toSorted()).toEqual(['launch /other for undefined', 'launch /repo for chat-1']);
+    expect(store.runs()).toHaveLength(1);
+    expect(store.runs()[0]?.endedAt).toBeUndefined();
+  });
+
+  test('a card follows the last message sent before the server started', () => {
+    const turns = [
+      { turnId: 'a', startedAt: 100 },
+      { turnId: 'b', startedAt: 200 },
+      { turnId: 'sending' },
+    ];
+    expect(anchorTurnId(150, turns)).toBe('a');
+    expect(anchorTurnId(900, turns)).toBe('b');
+    expect(anchorTurnId(50, turns)).toBe('a');
+    expect(anchorTurnId(50, [])).toBeUndefined();
+  });
+});
+
+describe('title bar button', () => {
+  test('starts on the first click and opens a menu once the server is up', async () => {
+    const { store, show, calls, opened, terminals } = setup();
+    const view = show(() => <DevServerButton />);
+    expect(view.queryByRole('button')).toBeNull();
+    await store.refresh();
+    flush();
+    fireEvent.click(view.getByLabelText('Start dev server'));
+    await settle();
+    expect(calls).toContain('launch /repo for chat-1');
+
+    const press = (name: string): void => {
+      fireEvent.click(view.getByLabelText('Dev server running'));
+      flush();
+      fireEvent.click(view.getByText(name));
+      flush();
+    };
+    press('Open preview');
+    expect(opened[0]?.options.preserveFocus).toBe(false);
+    press('Show terminal');
+    expect(terminals).toEqual(['pty-/repo']);
+    press('All dev servers');
+    expect(calls).toContain('drawer');
+    press('Stop dev server');
+    await settle();
+    expect(view.getByLabelText('Start dev server')).toBeTruthy();
+  });
+
+  test('after a crash it says so and offers to start again', async () => {
+    const { store, show, crash, calls } = setup();
+    const view = show(() => <DevServerButton />);
+    await store.launch('web');
+    crash();
+    fireEvent.click(view.getByLabelText('Dev server crashed'));
+    flush();
+    expect(view.queryByText('Stop dev server')).toBeNull();
+    fireEvent.click(view.getByText('Start again'));
+    await settle();
+    expect(calls.filter((call) => call.startsWith('launch'))).toHaveLength(2);
+    expect(view.getByLabelText('Dev server running')).toBeTruthy();
+  });
+});
+
+describe('chat card', () => {
+  const turns = [{ turnId: 'turn-1', startedAt: 1 }];
+  const card = (threadId: string) => () => (
+    <DevServerCards threadId={threadId} turnId="turn-1" turns={turns} />
+  );
+
+  test('shows in its own chat only, and folds to one line once stopped', async () => {
+    const { store, show } = setup();
+    await store.launch('web');
+    const other = show(card('chat-2'));
+    expect(other.container.querySelector('.ura-dev-card')).toBeNull();
+    other.unmount();
+
+    const view = show(card('chat-1'));
+    expect(view.getByText('Vite in repo')).toBeTruthy();
+    expect(view.queryByText('bun run dev')).toBeNull();
+    fireEvent.click(view.getByText('Stop'));
+    await settle();
+    expect(view.getByText('Dev server ran for less than a minute')).toBeTruthy();
+    fireEvent.click(view.getByText('Start again'));
+    await settle();
+    expect(view.container.querySelectorAll('.ura-dev-card')).toHaveLength(1);
+    expect(view.getByText('Running')).toBeTruthy();
+  });
+
+  test('a crash shows the reason and hands it to the agent', async () => {
+    const { store, show, crash, asked, terminals } = setup();
+    await store.launch('web');
+    const view = show(card('chat-1'));
+    crash();
+    expect(view.getByText('Port 5173 is already in use')).toBeTruthy();
+    fireEvent.click(view.getByText('Ask agent to fix'));
+    expect(asked).toEqual(['Port 5173 is already in use']);
+    fireEvent.click(view.getByLabelText('Show terminal'));
+    expect(terminals).toEqual(['pty-/repo']);
+  });
+});
+
+describe('drawer', () => {
+  const names = (container: HTMLElement): string[] =>
+    [...container.querySelectorAll('.ura-dev-line, .ura-dev-heading')].map(
+      (el) => el.textContent ?? '',
+    );
+
+  test('lists every project once, the running ones first', async () => {
+    const { show, calls } = setup(['/repo', '/other']);
+    const view = show(() => <DevServersDrawer />);
+    expect(view.getByText('No dev servers found')).toBeTruthy();
+    await settle();
+    expect(names(view.container)).toEqual(['Ready to start', 'repo', 'other']);
+
+    const start = view.getAllByLabelText('Start dev server')[1];
+    if (!start) throw new Error('no start button');
+    fireEvent.click(start);
+    await settle();
+    expect(calls).toContain('launch /other for undefined');
+    expect(names(view.container)).toEqual(['other, running', 'Ready to start', 'repo']);
+    expect(view.getByLabelText('Restart dev server')).toBeTruthy();
+    fireEvent.click(view.getByLabelText('Stop dev server'));
+    await settle();
+    expect(names(view.container)).toEqual(['Ready to start', 'repo', 'other']);
+  });
+
+  test('a row opens onto its session and command; a crash opens it by itself', async () => {
+    const { store, show, crash, calls, asked } = setup();
+    await store.launch('web');
+    const view = show(() => <DevServersDrawer />);
+    flush();
+    const row = (): HTMLElement => view.getByRole('button', { name: /Vite/ });
+    store.handleEvent({
+      v: 1,
+      kind: 'dev_server_detected',
+      worktreePath: '/repo',
+      targets: [{ ...WEB, status: 'running', threadId: 'chat-1', startedAt: Date.now() }],
+    });
+    flush();
+    expect(row().getAttribute('aria-expanded')).toBe('false');
+    crash();
+    expect(row().getAttribute('aria-expanded')).toBe('true');
+    expect(view.getByText('Port 5173 is already in use')).toBeTruthy();
+    expect(view.getByText('bun run dev')).toBeTruthy();
+    fireEvent.click(view.getByText('Checkout page'));
+    expect(calls).toContain('open chat-1');
+    fireEvent.click(view.getByText('Ask agent to fix'));
+    expect(asked).toHaveLength(1);
+    fireEvent.click(row());
+    flush();
+    expect(row().getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+test('a session that started a running server is marked, unless it has a state of its own', async () => {
+  const { store, show } = setup();
+  await store.launch('web');
+  const view = show(() => (
+    <>
+      <SessionStatusMark item={{ threadId: 'chat-1', activeTurnId: null }} status="idle" />
+      <SessionStatusMark item={{ threadId: 'chat-2', activeTurnId: null }} status="idle" />
+      <SessionStatusMark item={{ threadId: 'chat-1', activeTurnId: null }} status="completed" />
+      <SessionStatusMark item={{ threadId: 'chat-1', activeTurnId: 'turn' }} status="running" />
+    </>
+  ));
+  expect(view.getAllByLabelText('Dev server running')).toHaveLength(1);
+  await store.stop('web');
+  flush();
+  expect(view.queryByLabelText('Dev server running')).toBeNull();
+});

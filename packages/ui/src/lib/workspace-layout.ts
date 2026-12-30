@@ -1,7 +1,8 @@
 import { createSignal } from 'solid-js';
+import { isLeftPanelId, type LeftPanelId } from './left-panels';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
-export type LeftPanelId = 'threads' | 'archive' | 'explorer' | 'parallel' | 'git' | 'automation';
+export type { LeftPanelId };
 
 export const LEFT_WIDTH_MIN_PX = 220;
 export const LEFT_WIDTH_MAX_PX = 420;
@@ -18,14 +19,6 @@ export const TERMINAL_HEIGHT_DEFAULT_PX = 220;
 export const WORKSPACE_LRU_LIMIT = 50;
 export const DEFAULT_LAYOUT_STORAGE_KEY = 'usagii.layout.v1';
 
-const LEFT_PANEL_IDS: ReadonlySet<LeftPanelId> = new Set([
-  'threads',
-  'archive',
-  'explorer',
-  'parallel',
-  'git',
-  'automation',
-]);
 const SPLIT_PANELS = [
   'preview',
   'terminal',
@@ -52,10 +45,6 @@ export function migrateSplitPanelId(value: unknown): unknown {
   return typeof value === 'string' && Object.hasOwn(LEGACY_SPLIT_PANEL_IDS, value)
     ? LEGACY_SPLIT_PANEL_IDS[value]
     : value;
-}
-
-function isLeftPanelId(value: unknown): value is LeftPanelId {
-  return typeof value === 'string' && LEFT_PANEL_IDS.has(value as LeftPanelId);
 }
 
 export function isSplitPanelId(value: unknown): value is SplitPanelId {

@@ -15,7 +15,6 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'soli
 import { registerDefaultChatInlineBlocks } from '../../features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from '../../features/composer/bind-mention-providers';
 import type { InstructionTagSources } from '../../features/composer/instruction-tags';
-import { useDevServerStore } from '../../features/devserver/useDevServerStore';
 import { registerGenUiInlineBlocks } from '../../features/genui';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
@@ -119,6 +118,7 @@ import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queri
 import { readStoredMap } from '../chat/sidebar/sidebar-prefs';
 import { createRewindFlow } from './createRewindFlow';
 import { preloadHeavyPaneModules } from './lazyShellViews';
+import { createShellDevServerStore } from './shellDevServers';
 
 /** `/spawn:` approval polling cadence, and how long to poll before the run is first seen. */
 const DISPATCH_APPROVAL_POLL_MS = 1_000;
@@ -961,53 +961,15 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     onOpenInRightSplit: (url, title) => callbacks.onOpenBrowserPreview(url, title),
   });
 
-  const devServerStore = useDevServerStore({
+  const devServerStore = createShellDevServerStore({
     ipc: workspaceIpc,
-    getActiveWorktreePath: () => workspaceSession.activeWorktreePath() ?? null,
-    getActiveThreadId: () => chatSession.activeThreadId(),
-    getActiveDistro: () =>
-      workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
-        ?.distro ?? undefined,
-    onOpenBrowserPreview: (url, opts) => {
-      const prevFocused =
-        opts.preserveFocus && typeof document !== 'undefined'
-          ? (document.activeElement as HTMLElement | null)
-          : null;
-      callbacks.onOpenBrowserPreview(url, 'Preview');
-      if (prevFocused?.isConnected) {
-        queueMicrotask(() => {
-          if (prevFocused.isConnected) prevFocused.focus?.();
-        });
-      }
-    },
-    onPtyLaunched: (ptyId, target) => {
-      void terminalSessions.attach(ptyId, {
-        label: target.label,
-        select: false,
-      });
-    },
-    onFocusTerminal: (ptyId, target) => {
-      callbacks.onFocusTerminal(ptyId, target?.label);
-    },
-    onOpenExternalUrl: (url) => {
-      if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
-    },
+    workspaceSession,
+    chatSession,
+    terminalSessions,
+    ready: () => appearanceSession.ready(),
+    openPreview: callbacks.onOpenBrowserPreview,
+    focusTerminal: callbacks.onFocusTerminal,
   });
-
-  createEffect(
-    () =>
-      [
-        appearanceSession.ready(),
-        workspaceSession.activeWorktreePath(),
-        workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
-          ?.distro ?? null,
-      ] as const,
-    ([ready, worktreePath]) => {
-      if (ready && worktreePath) {
-        void devServerStore.refresh(worktreePath);
-      }
-    },
-  );
 
   // On UI reload the controller starts with baseUrl=null and no server.ready replays, so ask once
   // the engine connection is ready; the controller's subscription still handles later updates.
@@ -1027,7 +989,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   onCleanup(() => {
     unsubscribeEngineReconnected?.();
     mockPreviewController.dispose();
-    devServerStore.dispose();
   });
 
   const activeSubagentRuns = (): readonly SubagentRunState[] =>

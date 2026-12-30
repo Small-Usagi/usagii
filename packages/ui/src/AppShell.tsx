@@ -24,8 +24,7 @@ import {
 import { ShellDrawerActions } from './components/shell/ShellDrawerActions';
 import { ShellRail } from './components/shell/ShellRail';
 import { ShellTitlebar } from './components/shell/ShellTitlebar';
-import { registerShellAutomations } from './components/shell/shellAutomations';
-import { AutomationsContext } from './features/automations/useAutomationsStore';
+import { registerShellFeatures, ShellFeaturesProvider } from './components/shell/shellFeatures';
 import { ProfileNotes } from './features/profiles/ProfileSwitcher';
 import type { SupportedLocale } from './i18n/types';
 import type { AhpClientPort } from './lib/ahp-client';
@@ -165,7 +164,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     shellLayout,
   });
 
-  const automations = registerShellAutomations(sessions, shellLayout, panes);
+  const features = registerShellFeatures(sessions, shellLayout, panes);
 
   const modals = registerShellModals({
     sessions,
@@ -192,7 +191,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <AppSettingsContext value={sessions.appSettings}>
           <PrimitiveI18nProvider i18n={i18n}>
             <ChatDetailContext value={() => sessions.appearanceSession.state().settings}>
-              <AutomationsContext value={automations}>
+              <ShellFeaturesProvider value={features}>
                 <HotkeysProvider
                   appHotkeys={appHotkeys}
                   customHotkeys={sessions.hotkeySettings.customHotkeys()}
@@ -247,7 +246,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           rightPanesVisible={shellLayout.allRightPanesVisible()}
                           onToggleSidePanes={shellLayout.toggleSidePanes}
                           shortcutLabelFor={sessions.shortcutLabelFor}
-                          devServerStore={sessions.devServerStore}
                           chatSession={sessions.chatSession}
                           workspaceSession={sessions.workspaceSession}
                           onOpenPane={shellLayout.openSplitPane}
@@ -309,8 +307,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           headerActions={
                             <ShellDrawerActions sessions={sessions} shellLayout={shellLayout} />
                           }
-                          detail={automations.renderDetail}
-                          detailOpen={automations.detailOpen()}
+                          detail={features.automations.renderDetail}
+                          detailOpen={features.automations.detailOpen()}
                           detailAriaLabel={i18n.t('shell.view.automation')}
                           onClose={() => layout.setLeftOpen(false)}
                           onResizeWidth={(next, commit) => layout.setLeftWidthPx(next, commit)}
@@ -518,7 +516,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                     />
                   </PaneViewKeeperProvider>
                 </HotkeysProvider>
-              </AutomationsContext>
+              </ShellFeaturesProvider>
             </ChatDetailContext>
           </PrimitiveI18nProvider>
         </AppSettingsContext>

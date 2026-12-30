@@ -2,21 +2,20 @@ import type { DevServerAgentEvent, DevTarget } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../../lib/sync-signal';
+import { type DevServerRun, isLive, latestRuns, serverKey } from './runs';
 
 /**
  * @feature useDevServerStore (`packages/ui/src/features/devserver/useDevServerStore.ts`)
  * @invariants
- * - Solid 2.0 imperative store (`EXTERNAL_STORE_SIGNAL` + `syncFlush`) managing per-worktree
- *   `DevTarget[]` state from `dev_server_detected`, `dev_server_ready`, and `dev_server_stopped`.
- * - Enforces the Web-only anti-thrash auto-open invariant: `dev_server_ready` automatically opens
- *   the `'browser'` pane in `<RightSplitHost />` only when `target.kind === 'web'`,
- *   `target.autoOpenPreview === true`, `autoOpenEnabled() === true`, and `target.suppressedRendererPort !== port`,
- *   at most once per `(threadId, port)` and never stealing keyboard focus from `ComposerBar`.
- * - Manual close of a preview pane records `(threadId, port)` in session dismissal state so HMR
- *   restarts never force-reopen it; the pill remains active for one-click manual reopen.
- * - Never auto-opens WebView2 for `desktop-tauri`, `desktop-electron`, `desktop-native`, or
- *   `api-backend` targets.
- * @consumers `<DevServerPill />`, `AppShell.tsx`, `dev-server-pill.test.tsx`, future Browser Error Radar
+ * - Solid 2.0 imperative store (`EXTERNAL_STORE_SIGNAL` + `syncFlush`) with the `DevTarget[]` of every checkout it was
+ *   told about, kept current by `dev_server_detected`, `dev_server_ready` and `dev_server_stopped`.
+ * - A server belongs to the chat it was started from. Started for a checkout that is not open, it belongs to none.
+ * - `runs` holds one entry per start from a chat, in memory only: its card stays where the server was started, through
+ *   restarts, and keeps how long the server ran once it stopped.
+ * - `dev_server_ready` opens the `'browser'` pane by itself only for `web` targets with `autoOpenPreview`, at most once
+ *   per `(threadId, port)`, never on a suppressed renderer port and never stealing focus from the composer. Closing
+ *   that pane is remembered, so a restart does not open it again.
+ * @consumers `shellDevServers.tsx`, `DevServersContext`
  */
 
 export interface OpenBrowserPreviewOptions {
@@ -34,193 +33,199 @@ export interface CreateDevServerStoreOptions {
   readonly ipc?: DevServerStoreIpc;
   readonly getActiveWorktreePath: () => string | null;
   readonly getActiveThreadId: () => string | null;
-  readonly getActiveDistro?: () => string | null | undefined;
+  /** The WSL distro a checkout lives in. */
+  readonly getDistro?: (worktreePath: string) => string | null | undefined;
   readonly onOpenBrowserPreview: (url: string, options: OpenBrowserPreviewOptions) => void;
   readonly onFocusTerminal?: (ptyId: string, target?: DevTarget) => void;
   readonly onPtyLaunched?: (ptyId: string, target: DevTarget) => void;
-  readonly onOpenExternalUrl?: (url: string) => void;
-  readonly onCopyUrl?: (url: string) => void;
-  readonly initialAutoOpenEnabled?: boolean;
+}
+
+/** One dev server and the checkout it belongs to. */
+export interface DevServerEntry {
+  readonly path: string;
+  readonly target: DevTarget;
 }
 
 export interface DevServerStore {
-  readonly targetsForWorktree: (worktreePath: string | null) => readonly DevTarget[];
+  /** Every known server of every checkout. */
+  readonly entries: () => readonly DevServerEntry[];
+  readonly find: (path: string, targetId: string) => DevTarget | undefined;
   readonly activeTargets: () => readonly DevTarget[];
   readonly primaryTarget: () => DevTarget | null;
-  readonly autoOpenEnabled: () => boolean;
-  readonly setAutoOpenEnabled: (enabled: boolean) => void;
+  readonly runs: () => readonly DevServerRun[];
+  /** Whether a server started from this chat is up. */
+  readonly servesThread: (threadId: string) => boolean;
   readonly refresh: (worktreePath?: string | null) => Promise<readonly DevTarget[]>;
   readonly launch: (targetId: string, worktreePath?: string | null) => Promise<DevTarget | null>;
   readonly stop: (targetId: string, worktreePath?: string | null) => Promise<DevTarget | null>;
-  readonly openInWebView: (url: string, port?: number) => void;
+  /** Stops it if it is up and starts it again, for the same chat and in the same card. */
+  readonly restart: (path: string, targetId: string) => Promise<DevTarget | null>;
+  /** Stops every server that is up. Resolves to what starts those same ones again. */
+  readonly stopAll: () => Promise<() => Promise<void>>;
+  readonly openPreview: (target: DevTarget) => void;
   readonly focusTerminal: (ptyId: string) => void;
-  readonly openExternal: (url: string) => void;
-  readonly copyUrl: (url: string) => void;
   readonly recordPreviewDismissed: (threadId: string, port: number) => void;
-  readonly isPreviewDismissed: (threadId: string, port: number) => boolean;
   readonly handleEvent: (event: DevServerAgentEvent) => void;
   readonly dispose: () => void;
+}
+
+/** The address a server answers on, for a desktop app the one of its web part. */
+export function previewUrl(target: DevTarget): string | null {
+  if (target.url) return target.url;
+  const port = target.detectedPort ?? target.suppressedRendererPort;
+  return port === undefined ? null : `http://127.0.0.1:${port}`;
 }
 
 function dismissKey(threadId: string, port: number): string {
   return `${threadId}:${port}`;
 }
 
-function upsertTarget(list: readonly DevTarget[], updated: DevTarget): readonly DevTarget[] {
-  const idx = list.findIndex((item) => item.id === updated.id);
-  if (idx === -1) return [...list, updated];
-  return list.map((item, i) => (i === idx ? updated : item));
-}
+type Targets = Readonly<Record<string, readonly DevTarget[]>>;
 
 /** Creates a reactive Solid 2.0 dev-server store for the workspace. */
 export function useDevServerStore(options: CreateDevServerStoreOptions): DevServerStore {
-  const [targetsByWorktree, rawSetTargetsByWorktree] = createSignal<
-    Readonly<Record<string, readonly DevTarget[]>>
-  >({}, EXTERNAL_STORE_SIGNAL);
-  const [autoOpenEnabled, rawSetAutoOpenEnabled] = createSignal<boolean>(
-    options.initialAutoOpenEnabled ?? true,
-    EXTERNAL_STORE_SIGNAL,
-  );
+  const [targetsByPath, setTargetsByPath] = createSignal<Targets>({}, EXTERNAL_STORE_SIGNAL);
+  const [runs, setRuns] = createSignal<readonly DevServerRun[]>([], EXTERNAL_STORE_SIGNAL);
 
   const autoOpenedKeys = new Set<string>();
   const dismissedKeys = new Set<string>();
+  /** Servers between the stop and the start of a restart: shown as starting, not as stopped. */
+  const restarting = new Set<string>();
 
-  const setWorktreeTargets = (worktreePath: string, targets: readonly DevTarget[]): void => {
-    syncFlush(() =>
-      rawSetTargetsByWorktree((prev) => ({
-        ...prev,
-        [worktreePath]: targets,
-      })),
-    );
+  const find = (path: string, targetId: string): DevTarget | undefined =>
+    targetsByPath()[path]?.find((target) => target.id === targetId);
+
+  const updatePath = (
+    path: string,
+    change: (list: readonly DevTarget[]) => readonly DevTarget[],
+  ): void => {
+    syncFlush(() => {
+      const list = change(targetsByPath()[path] ?? []).map((target) =>
+        target.status === 'idle' && restarting.has(serverKey(path, target.id))
+          ? { ...target, status: 'starting' as const }
+          : target,
+      );
+      setTargetsByPath((prev) => ({ ...prev, [path]: list }));
+      setRuns((prev) => latestRuns(prev, path, list, restarting, Date.now()));
+    });
   };
 
-  const patchTarget = (worktreePath: string, target: DevTarget): void => {
-    syncFlush(() =>
-      rawSetTargetsByWorktree((prev) => ({
-        ...prev,
-        [worktreePath]: upsertTarget(prev[worktreePath] ?? [], target),
-      })),
+  const patchTarget = (path: string, updated: DevTarget): void =>
+    updatePath(path, (list) =>
+      list.some((item) => item.id === updated.id)
+        ? list.map((item) => (item.id === updated.id ? updated : item))
+        : [...list, updated],
     );
-  };
 
   const handleEvent = (event: DevServerAgentEvent): void => {
     switch (event.kind) {
-      case 'dev_server_detected': {
-        setWorktreeTargets(event.worktreePath, event.targets);
+      case 'dev_server_detected':
+        updatePath(event.worktreePath, () => event.targets);
         return;
-      }
       case 'dev_server_ready': {
         patchTarget(event.worktreePath, event.target);
-
-        const isWebAutoOpen =
-          autoOpenEnabled() &&
-          event.target.kind === 'web' &&
-          event.target.autoOpenPreview &&
-          event.target.suppressedRendererPort !== event.port;
-
-        if (!isWebAutoOpen) return;
+        const { target, port } = event;
+        if (target.kind !== 'web' || !target.autoOpenPreview) return;
+        if (target.suppressedRendererPort === port) return;
 
         const activeThreadId = options.getActiveThreadId();
-        if (event.threadId && activeThreadId && event.threadId !== activeThreadId) {
-          return;
-        }
-        const scopeThread = event.threadId ?? activeThreadId ?? 'default';
-        const key = dismissKey(scopeThread, event.port);
-        if (dismissedKeys.has(key) || autoOpenedKeys.has(key)) {
-          return;
-        }
+        if (event.threadId) {
+          if (activeThreadId && event.threadId !== activeThreadId) return;
+        } else if (event.worktreePath !== options.getActiveWorktreePath()) return;
 
+        const scopeThread = event.threadId ?? activeThreadId ?? 'default';
+        const key = dismissKey(scopeThread, port);
+        if (dismissedKeys.has(key) || autoOpenedKeys.has(key)) return;
         autoOpenedKeys.add(key);
         options.onOpenBrowserPreview(event.url, {
           preserveFocus: true,
-          port: event.port,
+          port,
           threadId: scopeThread,
         });
         return;
       }
-      case 'dev_server_stopped': {
-        syncFlush(() =>
-          rawSetTargetsByWorktree((prev) => {
-            const current = prev[event.worktreePath];
-            if (!current) return prev;
-            return {
-              ...prev,
-              [event.worktreePath]: current.map((item) =>
-                item.id === event.targetId
-                  ? {
-                      ...item,
-                      status: event.status,
-                      ptyId: undefined,
-                      detectedPort: undefined,
-                      url: undefined,
-                      errorMessage: event.errorMessage,
-                    }
-                  : item,
-              ),
-            };
+      case 'dev_server_stopped':
+        updatePath(event.worktreePath, (list) =>
+          list.map((item) => {
+            if (item.id !== event.targetId) return item;
+            const { ptyId, threadId, startedAt: _, detectedPort: __, url: ___, ...rest } = item;
+            // A crashed server keeps its chat and terminal, where the reason can be read.
+            return event.status === 'error'
+              ? { ...rest, ptyId, threadId, status: 'error', errorMessage: event.errorMessage }
+              : { ...rest, status: 'idle', errorMessage: undefined };
           }),
         );
-      }
     }
   };
 
-  const unsubscribe = options.ipc?.subscribeDevServerEvents?.((event) => {
-    handleEvent(event);
-  });
+  const unsubscribe = options.ipc?.subscribeDevServerEvents?.(handleEvent);
 
-  const targetsForWorktree = (worktreePath: string | null): readonly DevTarget[] => {
-    if (!worktreePath) return [];
-    return targetsByWorktree()[worktreePath] ?? [];
-  };
+  const entries = (): readonly DevServerEntry[] =>
+    Object.entries(targetsByPath()).flatMap(([path, targets]) =>
+      targets.map((target) => ({ path, target })),
+    );
 
   const activeTargets = (): readonly DevTarget[] =>
-    targetsForWorktree(options.getActiveWorktreePath());
+    targetsByPath()[options.getActiveWorktreePath() ?? ''] ?? [];
 
   const primaryTarget = (): DevTarget | null => {
     const list = activeTargets();
-    if (list.length === 0) return null;
-    // Prefer an actively running target, then starting, otherwise the first declared target.
-    return (
-      list.find((t) => t.status === 'running') ??
-      list.find((t) => t.status === 'starting') ??
-      list[0] ??
-      null
-    );
+    const inState = (status: DevTarget['status']): DevTarget | undefined =>
+      list.find((target) => target.status === status);
+    return inState('running') ?? inState('starting') ?? inState('error') ?? list[0] ?? null;
+  };
+
+  const distroOf = (path: string): { distro?: string } => {
+    const distro = options.getDistro?.(path);
+    return distro ? { distro } : {};
   };
 
   const refresh = async (worktreePath?: string | null): Promise<readonly DevTarget[]> => {
     const path = worktreePath ?? options.getActiveWorktreePath();
     if (!path || !options.ipc?.listDevServers) return [];
-    const threadId = options.getActiveThreadId() ?? undefined;
-    const distro = options.getActiveDistro?.() ?? undefined;
-    const reply = await options.ipc.listDevServers({
-      worktreePath: path,
-      ...(threadId ? { threadId } : {}),
-      ...(distro ? { distro } : {}),
-    });
-    setWorktreeTargets(reply.worktreePath, reply.targets);
+    const reply = await options.ipc.listDevServers({ worktreePath: path, ...distroOf(path) });
+    updatePath(reply.worktreePath, () => reply.targets);
     return reply.targets;
+  };
+
+  const start = async (
+    path: string,
+    targetId: string,
+    threadId: string | null | undefined,
+  ): Promise<DevTarget | null> => {
+    if (!options.ipc?.launchDevServer) return null;
+    const reply = await options.ipc.launchDevServer({
+      worktreePath: path,
+      targetId,
+      ...(threadId ? { threadId } : {}),
+      ...distroOf(path),
+    });
+    restarting.delete(serverKey(path, targetId));
+    patchTarget(reply.worktreePath, reply.target);
+    if (reply.target.ptyId) options.onPtyLaunched?.(reply.target.ptyId, reply.target);
+    return reply.target;
   };
 
   const launch = async (
     targetId: string,
     worktreePath?: string | null,
   ): Promise<DevTarget | null> => {
-    const path = worktreePath ?? options.getActiveWorktreePath();
-    if (!path || !options.ipc?.launchDevServer) return null;
-    const threadId = options.getActiveThreadId() ?? undefined;
-    const distro = options.getActiveDistro?.() ?? undefined;
-    const reply = await options.ipc.launchDevServer({
-      worktreePath: path,
-      targetId,
-      ...(threadId ? { threadId } : {}),
-      ...(distro ? { distro } : {}),
-    });
-    patchTarget(reply.worktreePath, reply.target);
-    if (reply.target.ptyId) {
-      options.onPtyLaunched?.(reply.target.ptyId, reply.target);
+    const open = options.getActiveWorktreePath();
+    const path = worktreePath ?? open;
+    if (!path) return null;
+    if (find(path, targetId)?.status === 'error') {
+      // The crash is dealt with by starting anew here, so its card goes.
+      syncFlush(() =>
+        setRuns((prev) =>
+          prev.filter(
+            (run) =>
+              run.endedAt !== undefined ||
+              serverKey(run.path, run.targetId) !== serverKey(path, targetId),
+          ),
+        ),
+      );
     }
-    return reply.target;
+    return start(path, targetId, path === open ? options.getActiveThreadId() : null);
   };
 
   const stop = async (
@@ -229,70 +234,88 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
   ): Promise<DevTarget | null> => {
     const path = worktreePath ?? options.getActiveWorktreePath();
     if (!path || !options.ipc?.stopDevServer) return null;
-    const reply = await options.ipc.stopDevServer({
-      worktreePath: path,
-      targetId,
-    });
+    const reply = await options.ipc.stopDevServer({ worktreePath: path, targetId });
     patchTarget(reply.worktreePath, reply.target);
     return reply.target;
   };
 
-  const openInWebView = (url: string, port?: number): void => {
-    const threadId = options.getActiveThreadId() ?? 'default';
-    options.onOpenBrowserPreview(url, {
-      preserveFocus: false,
-      ...(port !== undefined ? { port } : {}),
-      threadId,
-    });
-  };
-
-  const focusTerminal = (ptyId: string): void => {
-    const matched = activeTargets().find((t) => t.ptyId === ptyId);
-    options.onFocusTerminal?.(ptyId, matched);
-  };
-
-  const openExternal = (url: string): void => {
-    if (options.onOpenExternalUrl) {
-      options.onOpenExternalUrl(url);
-    } else if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(url, '_blank', 'noopener,noreferrer');
+  /** Starts it for `threadId`, in the card its last run there has. */
+  const resume = async (
+    path: string,
+    targetId: string,
+    threadId: string | undefined,
+  ): Promise<DevTarget | null> => {
+    const key = serverKey(path, targetId);
+    const last = runs().findLast(
+      (run) => serverKey(run.path, run.targetId) === key && run.threadId === threadId,
+    );
+    const live = isLive(find(path, targetId));
+    restarting.add(key);
+    if (last) {
+      syncFlush(() =>
+        setRuns((prev) =>
+          prev.map((run) => (run.id === last.id ? { ...run, endedAt: undefined } : run)),
+        ),
+      );
+    }
+    try {
+      if (live) await stop(targetId, path);
+      return await start(path, targetId, threadId);
+    } catch (error) {
+      restarting.delete(key);
+      await refresh(path);
+      throw error;
     }
   };
 
-  const copyUrl = (url: string): void => {
-    if (options.onCopyUrl) {
-      options.onCopyUrl(url);
-    } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url);
-    }
+  const restart = (path: string, targetId: string): Promise<DevTarget | null> => {
+    const known = runs().findLast((run) => run.path === path && run.targetId === targetId);
+    return resume(path, targetId, find(path, targetId)?.threadId ?? known?.threadId);
   };
 
-  const recordPreviewDismissed = (threadId: string, port: number): void => {
-    dismissedKeys.add(dismissKey(threadId, port));
-  };
-
-  const isPreviewDismissed = (threadId: string, port: number): boolean =>
-    dismissedKeys.has(dismissKey(threadId, port));
-
-  const setAutoOpenEnabled = (enabled: boolean): void => {
-    syncFlush(() => rawSetAutoOpenEnabled(enabled));
+  const stopAll = async (): Promise<() => Promise<void>> => {
+    const live = entries().filter(({ target }) => isLive(target));
+    const results = await Promise.allSettled(live.map(({ path, target }) => stop(target.id, path)));
+    const stopped = live.filter((_, index) => results[index]?.status === 'fulfilled');
+    if (stopped.length < live.length) throw new Error('devserver_stop_failed');
+    return async () => {
+      await Promise.all(
+        stopped.map(({ path, target }) => resume(path, target.id, target.threadId)),
+      );
+    };
   };
 
   return {
-    targetsForWorktree,
+    entries,
+    find,
     activeTargets,
     primaryTarget,
-    autoOpenEnabled,
-    setAutoOpenEnabled,
+    runs,
+    servesThread: (threadId) =>
+      entries().some(({ target }) => target.threadId === threadId && isLive(target)),
     refresh,
     launch,
     stop,
-    openInWebView,
-    focusTerminal,
-    openExternal,
-    copyUrl,
-    recordPreviewDismissed,
-    isPreviewDismissed,
+    restart,
+    stopAll,
+    openPreview: (target) => {
+      const url = previewUrl(target);
+      const port = target.detectedPort ?? target.suppressedRendererPort;
+      if (!url) return;
+      options.onOpenBrowserPreview(url, {
+        preserveFocus: false,
+        ...(port !== undefined ? { port } : {}),
+        threadId: options.getActiveThreadId() ?? 'default',
+      });
+    },
+    focusTerminal: (ptyId) =>
+      options.onFocusTerminal?.(
+        ptyId,
+        entries().find(({ target }) => target.ptyId === ptyId)?.target,
+      ),
+    recordPreviewDismissed: (threadId, port) => {
+      dismissedKeys.add(dismissKey(threadId, port));
+    },
     handleEvent,
     dispose() {
       unsubscribe?.();

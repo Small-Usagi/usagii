@@ -4,7 +4,7 @@ import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 
 /**
  * Every rail drawer id the app registers itself (`threads`, `archive`, `explorer`, `git`,
- * `automation`) plus reserved ones; see `BUILT_IN_PANE_KINDS`.
+ * `automation`, `devservers`) plus reserved ones; see `BUILT_IN_PANE_KINDS`.
  */
 export const BUILT_IN_DRAWER_IDS = [
   'threads',
@@ -12,6 +12,7 @@ export const BUILT_IN_DRAWER_IDS = [
   'explorer',
   'git',
   'automation',
+  'devservers',
   'agents',
   'workflows',
   'checklist',
@@ -41,6 +42,8 @@ export interface DrawerRegistration {
   readonly hideHeader?: boolean;
   /** Keeps the drawer off the activity rail; something inside another drawer opens it instead. */
   readonly hideFromRail?: boolean;
+  /** A count shown on the rail button, such as how many things run; `0` shows none. */
+  readonly badge?: () => number;
   /** Optional module preload callback fired on rail item hover. */
   readonly onPreload?: () => void;
   readonly component: Component<DrawerComponentProps>;

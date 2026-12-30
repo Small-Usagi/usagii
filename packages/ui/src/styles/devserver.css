@@ -1,0 +1,293 @@
+/* features/devserver: the drawer list, the card in chat and the title bar menu. */
+.ura-dev-drawer {
+  padding: 0 var(--ura-space-2) var(--ura-space-3);
+  font-family: var(--ura-font-ui);
+}
+
+.ura-dev-rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-dev-heading {
+  padding: var(--ura-space-3) var(--ura-space-2) var(--ura-space-1);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-dev-row {
+  border-radius: var(--ura-radius-row);
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-dev-row:is(:hover, [data-open="true"]) {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-dev-row-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--ura-space-1_5) var(--ura-space-1_5) var(--ura-space-1_5) var(--ura-space-2);
+}
+
+.ura-dev-name,
+.ura-dev-line,
+.ura-dev-command {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-dev-name {
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-dev-line,
+.ura-dev-status,
+.ura-dev-details,
+.ura-dev-card-place {
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-dev-row[data-status="error"] .ura-dev-line,
+.ura-dev-row-reason {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-dev-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  padding: 0 var(--ura-space-2) var(--ura-space-2_5);
+  overflow-wrap: anywhere;
+}
+
+.ura-dev-command {
+  display: block;
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-dev-actions,
+.ura-dev-actions-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+}
+
+.ura-dev-actions {
+  margin-top: var(--ura-space-1_5);
+}
+
+.ura-dev-actions-end {
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+/* The state, with a dot in front: filled while the server is up, red after a crash. */
+.ura-dev-row .ura-dev-name::before,
+.ura-dev-status::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: var(--ura-space-1_5);
+  border: 1.5px solid currentcolor;
+  border-radius: var(--ura-radius-pill);
+  color: var(--ura-fg-muted);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-dev-row[data-status="running"] .ura-dev-name::before,
+.ura-dev-status[data-status="running"]::before {
+  border-color: var(--ura-status-success-fg);
+  background: var(--ura-status-success-fg);
+}
+
+.ura-dev-row[data-status="starting"] .ura-dev-name::before,
+.ura-dev-status[data-status="starting"]::before {
+  border-color: var(--ura-safety-warning-fg);
+  background: var(--ura-safety-warning-fg);
+}
+
+.ura-dev-row[data-status="error"] .ura-dev-name::before,
+.ura-dev-status[data-status="error"]::before {
+  border-color: var(--ura-safety-error-fg);
+  background: var(--ura-safety-error-fg);
+}
+
+.ura-dev-row .ura-dev-line,
+.ura-dev-details {
+  padding-inline-start: calc(8px + var(--ura-space-1_5));
+}
+
+.ura-dev-details {
+  padding-inline-start: calc(8px + var(--ura-space-1_5) + var(--ura-space-2));
+}
+
+.ura-dev-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Play turns into restart once the server is up. */
+.ura-dev-swap {
+  display: grid;
+}
+
+.ura-dev-swap > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-motion-medium) var(--ura-ease-expo-out);
+}
+
+.ura-dev-swap:not([data-live]) > :last-child,
+.ura-dev-swap[data-live] > :first-child {
+  opacity: 0;
+  transform: scale(0.5) rotate(-60deg);
+}
+
+/* In chat. */
+.ura-dev-card {
+  margin-top: var(--ura-space-3);
+  padding: var(--ura-space-3) var(--ura-space-4);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  border-radius: 12px;
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+}
+
+.ura-dev-card-top {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+.ura-dev-card:is([data-status="running"], [data-status="starting"]) .ura-dev-card-top > svg {
+  color: var(--ura-status-info-fg);
+}
+
+.ura-dev-card[data-status="error"] .ura-dev-card-top > svg {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-dev-card-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-dev-card-place {
+  margin: var(--ura-space-1) 0 0;
+}
+
+.ura-dev-card .ura-dev-actions {
+  margin-top: var(--ura-space-2_5);
+}
+
+.ura-dev-reason {
+  display: block;
+  margin-top: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-safety-error-bg);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  overflow-wrap: anywhere;
+}
+
+/* Stopped: one quiet line, without the card around it. */
+.ura-dev-card[data-status="ended"] {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-dev-card[data-status="ended"] .ura-dev-card-title {
+  flex: none;
+  font-weight: inherit;
+}
+
+/* Title bar menu. */
+.ura-dev-menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 260px;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+}
+
+.ura-dev-menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+}
+
+.ura-dev-menu-head .ura-dev-command {
+  color: var(--ura-fg-secondary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(
+    .ura-dev-row[data-status="starting"] .ura-dev-name,
+    .ura-dev-status[data-status="starting"]
+  )::before {
+    animation: ura-dev-wait 0.9s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes ura-dev-wait {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-dev-row,
+  .ura-dev-swap > * {
+    transition: none;
+  }
+}
+
+/* The number on a rail button (`DrawerRegistration.badge`). */
+.ura-rail-badge {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-status-info-fg);
+  color: var(--ura-bg-surface);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* In the sessions pane: a dev server started from this session is up. */
+.ura-thread-status-indicator[data-status="dev-server"] {
+  color: var(--ura-status-info-fg);
+}
