@@ -449,6 +449,8 @@ export const EN_CATALOG = {
   'chat.threads.archiveAll': 'Archive all sessions',
   'chat.threads.allDone.one': '1 session marked as done',
   'chat.threads.allDone.many': '{count} sessions marked as done',
+  'chat.threads.archiveFailed.one': "1 session couldn't be archived.",
+  'chat.threads.archiveFailed.many': "{count} sessions couldn't be archived.",
   'chat.threads.allArchived.one': '1 session archived',
   'chat.threads.allArchived.many': '{count} sessions archived',
   'chat.threads.lastActive': 'Last active',

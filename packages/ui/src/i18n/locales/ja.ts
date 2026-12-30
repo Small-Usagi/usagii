@@ -472,6 +472,8 @@ export const JA_CATALOG = {
   'chat.threads.archiveAll': 'すべてのセッションをアーカイブ',
   'chat.threads.allDone.one': '1 件のセッションを完了にしました',
   'chat.threads.allDone.many': '{count} 件のセッションを完了にしました',
+  'chat.threads.archiveFailed.one': '1 件のセッションをアーカイブできませんでした。',
+  'chat.threads.archiveFailed.many': '{count} 件のセッションをアーカイブできませんでした。',
   'chat.threads.allArchived.one': '1 件のセッションをアーカイブしました',
   'chat.threads.allArchived.many': '{count} 件のセッションをアーカイブしました',
   'chat.threads.lastActive': '最終アクティブ',

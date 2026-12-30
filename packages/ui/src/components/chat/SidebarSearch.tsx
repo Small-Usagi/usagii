@@ -58,6 +58,8 @@ export function SidebarSearch(props: SidebarSearchProps): JSX.Element {
       started = true;
       if (open) {
         setKept(true);
+        // Opened again on its way out: the field is still there, so its ref does not focus it.
+        if (!first) queueMicrotask(() => input?.focus());
         // A search that was already there when the pane appeared is simply shown.
         if (!first && field && canAnimate(field)) void slide(field, true);
         return undefined;

@@ -3,7 +3,6 @@ import { createMemo, onCleanup } from 'solid-js';
 import { createBranchPullRequests } from '../../lib/branch-pull-requests';
 import { createProjectColoring } from '../../lib/project-look';
 import { openProjectSettings } from '../../lib/project-settings-request';
-import { createSyncedSignal } from '../../lib/sync-signal';
 import { Archive, Comment } from '../../primitives/icon';
 import { spawnToast } from '../../primitives/shared';
 import type { DrawerRegistration } from '../../registries';
@@ -21,24 +20,21 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
   createProjectColoring(workspaceSession.projects, sessions.appSettings.setting('project'));
 
   // "Open in split pane" shows a session in a Side chat tab, which adopts its thread instead of starting one.
-  const [besideTabs, setBesideTabs] = createSyncedSignal<ReadonlySet<string>>(new Set<string>());
-  const sessionInTab = (tabId: string | null): string | null =>
-    tabId !== null && besideTabs().has(tabId)
-      ? sideChatLifecycle.getSideChatStore(tabId).threadId()
-      : null;
+  const sessionIn = (
+    tab: { readonly id: string; readonly kind: string } | undefined,
+  ): string | null =>
+    tab?.kind === 'side-chat' ? sideChatLifecycle.getSideChatStore(tab.id).threadId() : null;
   const openBeside = (threadId: string): void => {
     const held = [...shellLayout.rightPanes(), ...shellLayout.detached.panes()]
       .flatMap((pane) => pane.tabs)
-      .find((tab) => tab.kind === 'side-chat' && sessionInTab(tab.id) === threadId);
+      .find((tab) => sessionIn(tab) === threadId);
     const tabId = shellLayout.openSideChatTab(held?.id);
-    if (held) return;
-    void sideChatLifecycle.getSideChatStore(tabId).adoptThread?.(threadId);
-    setBesideTabs(new Set([...besideTabs(), tabId]));
+    if (!held) void sideChatLifecycle.getSideChatStore(tabId).adoptThread?.(threadId);
   };
   /** Sessions on screen beside Main count as seen, and their rows say so. */
   const openSessionIds = createMemo<ReadonlySet<string>>(() => {
     const beside = visibleRightPanes().flatMap((pane) => {
-      const threadId = sessionInTab(pane.activeTabId);
+      const threadId = sessionIn(pane.tabs.find((tab) => tab.id === pane.activeTabId));
       return threadId ? [threadId] : [];
     });
     return new Set([...shellLayout.secondaryOpenSessionIds(), ...beside]);
@@ -57,6 +53,9 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
       .catch(() => false);
     if (!opened) spawnToast('error', i18n.t('chat.threads.openInExplorerFailed'));
   };
+  const onRevealProject = args.workspaceIpc?.openExternal
+    ? (projectId: string) => void revealProject(projectId)
+    : undefined;
 
   return [
     {
@@ -76,11 +75,7 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void sessions.handleRemoveProject(projectId)}
           onEditProject={openProjectSettings}
-          onRevealProject={
-            args.workspaceIpc?.openExternal
-              ? (projectId) => void revealProject(projectId)
-              : undefined
-          }
+          onRevealProject={onRevealProject}
           onOpenBeside={openBeside}
           findPullRequests={pullRequests.find}
           projectSharing={profileSession.projectSharing}
@@ -113,6 +108,8 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
       component: () => (
         <ThreadSidebar
           mode="archive"
+          onEditProject={openProjectSettings}
+          onRevealProject={onRevealProject}
           importedProjects={importSession.homes()}
           session={chatSession}
           onDeleteThread={sessions.handleDeleteThread}

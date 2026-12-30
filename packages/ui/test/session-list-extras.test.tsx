@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import type { GithubBranchPr, ProjectRecord, ThreadListItem } from '@usagii/shared';
 import { flush } from 'solid-js';
+import { LimitedThreadList } from '../src/components/chat/sidebar/LimitedThreadList';
+import { archiveAll } from '../src/components/chat/sidebar/project-bulk';
 import { ThreadSidebar, type ThreadSidebarProps } from '../src/components/chat/ThreadSidebar';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
 import { createSyncedSignal } from '../src/lib/sync-signal';
-import { threadDoneMap } from '../src/lib/thread-done';
+import { setThreadsDone, threadDoneMap } from '../src/lib/thread-done';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
-import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { GlobalToastStack, PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const item = (index: number, extra: Partial<ThreadListItem> = {}): ThreadListItem => ({
   threadId: `t${index}`,
@@ -128,6 +130,39 @@ describe('Sessions per list', () => {
   });
 });
 
+test('an open list can still be folded after its order changed', () => {
+  const [threads, setThreads] = createSyncedSignal<readonly ThreadListItem[]>(many(9));
+  const view = render(() => (
+    <PrimitiveI18nProvider i18n={createI18n('en')}>
+      <LimitedThreadList
+        threads={threads()}
+        limit={6}
+        keepShown={() => false}
+        renderRow={(entry) => <li>{entry().title}</li>}
+      />
+    </PrimitiveI18nProvider>
+  ));
+  fireEvent.click(view.getByRole('button', { name: 'Show 3 more' }));
+  setThreads(threads().toReversed());
+  flush();
+  fireEvent.click(view.getByRole('button', { name: 'Show less' }));
+  flush();
+  expect(view.getByRole('button', { name: 'Show 3 more' })).toBeTruthy();
+});
+
+test('another limit folds an open list and applies at once', async () => {
+  const view = show(many(9));
+  fireEvent.click(view.getByRole('button', { name: 'Show 3 more' }));
+  fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Sessions per list/ }));
+  const choices = await screen.findAllByRole('menuitemradio', { name: /^\d+$/ });
+  const other = choices.find((choice) => Number(choice.textContent) < 6) as HTMLElement;
+  fireEvent.click(other);
+  flush();
+  const more = view.getByRole('button', { name: `Show ${9 - Number(other.textContent)} more` });
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+});
+
 describe('session and project menus', () => {
   const openProjectMenu = async (view: ReturnType<typeof show>) => {
     const head = view.container.querySelector('[data-sb-project="p"] [data-sb-head]') as Element;
@@ -176,6 +211,51 @@ describe('session and project menus', () => {
     );
     await waitFor(() => expect(view.threads().every((entry) => entry.archived)).toBe(true));
   });
+});
+
+test('Archive all sessions in the Done view leaves the others alone', async () => {
+  const view = show(many(3));
+  setThreadsDone(['t2'], true);
+  fireEvent.click(view.getByRole('button', { name: 'Done' }));
+  flush();
+  fireEvent.contextMenu(
+    view.container.querySelector('[data-sb-project="p"] [data-sb-head]') as Element,
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive all sessions' }));
+  await waitFor(() => expect(view.threads().filter((entry) => entry.archived)).toHaveLength(1));
+  expect(view.threads().find((entry) => entry.archived)?.threadId).toBe('t2');
+});
+
+test('Archive all says how many it could not archive, and Undo restores only its own', async () => {
+  const i18n = createI18n('en');
+  const calls: string[] = [];
+  const [threads, setThreads] = createSyncedSignal<readonly ThreadListItem[]>(many(3));
+  render(() => <GlobalToastStack />);
+  await archiveAll(
+    i18n.t,
+    {
+      threads,
+      archiveThread: async (id, archived) => {
+        calls.push(`${id} ${archived}`);
+        // The session layer swallows a failure, so the list is the only sign of it.
+        if (id !== 't2') {
+          setThreads(
+            threads().map((entry) => (entry.threadId === id ? { ...entry, archived } : entry)),
+          );
+        }
+      },
+    },
+    threads(),
+  );
+  flush();
+  expect(document.body.textContent).toContain('2 sessions archived');
+  expect(document.body.textContent).toContain("1 session couldn't be archived.");
+  calls.length = 0;
+  const toast = [...document.querySelectorAll<HTMLElement>('.ura-toast-card')].find((entry) =>
+    entry.textContent?.includes('2 sessions archived'),
+  ) as HTMLElement;
+  fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls).toEqual(['t1 false', 't3 false']));
 });
 
 test('the hover card shows the last reply, the branch and its pull requests, asked for once open', async () => {

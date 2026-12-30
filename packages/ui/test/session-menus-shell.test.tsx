@@ -29,12 +29,20 @@ const project = (projectId: string, name: string): ProjectRecord => ({
 
 async function openShell() {
   const fake = createStatefulChatIpc();
+  let paneAction: Parameters<NonNullable<typeof fake.ipc.subscribeSideChatPaneAction>>[0] =
+    () => {};
   const opened: unknown[] = [];
   const second = await fake.ipc.createThread('Beta session');
   const view = render(() => (
     <AppShell
       ipc={createFakeAppearanceIpc()}
-      chatIpc={fake.ipc}
+      chatIpc={{
+        ...fake.ipc,
+        subscribeSideChatPaneAction: (listener) => {
+          paneAction = listener;
+          return () => {};
+        },
+      }}
       workspaceIpc={{
         ...createNoopWorkspaceIpc(),
         listProjects: async () => ({
@@ -58,7 +66,11 @@ async function openShell() {
     fireEvent.click(await view.findByRole('menuitem', { name }));
     await flush();
   };
-  return { fake, view, opened, second: second.threadId, choose };
+  const act = async (action: Parameters<typeof paneAction>[0]) => {
+    paneAction(action);
+    await flush();
+  };
+  return { fake, view, opened, second: second.threadId, choose, act };
 }
 
 test('Open in split pane shows the session beside the open one, once', async () => {
@@ -76,6 +88,18 @@ test('Open in split pane shows the session beside the open one, once', async () 
   expect(first?.querySelector('[aria-current="true"]')).toBeTruthy();
   await choose(row(), 'Open in split pane');
   expect(tabs()).toHaveLength(1);
+});
+
+test('Open in split pane finds a session an agent already opened beside the chat', async () => {
+  const { view, second, choose, act } = await openShell();
+  const row = () => view.container.querySelector(`li[data-sb-id="${second}"]`) as Element;
+  const first = view.container.querySelector(`li[data-sb-id]:not([data-sb-id="${second}"])`);
+  fireEvent.click(first?.querySelector('.ura-thread-row-main') as Element);
+  await flush();
+  await act({ action: 'open_side_chat', parentThreadId: second, threadId: second });
+  await waitFor(() => expect(row().getAttribute('data-open-secondary')).toBe('true'));
+  await choose(row(), 'Open in split pane');
+  expect(view.container.querySelectorAll('[data-right-pane-id] [data-pane-tab]')).toHaveLength(1);
 });
 
 test("a project's menu opens its own settings and its folder", async () => {

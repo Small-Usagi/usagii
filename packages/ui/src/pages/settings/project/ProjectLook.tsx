@@ -20,7 +20,8 @@ export function ProjectLook(props: { readonly root: string }): JSX.Element {
         colors={SUBAGENT_COLOR_IDS}
         glyphs={PROJECT_GLYPHS}
         icon={setting.value(props.root).icon ?? 'folder'}
-        color={setting.value(props.root).color ?? ''}
+        // Without a color the icon is drawn gray.
+        color={setting.value(props.root).color ?? 'slate'}
         preview={<ProjectMark root={props.root} class="w-4 h-4" />}
         colorLabel={(color) => t(`profiles.color.${color}`)}
         iconLabel={(icon) => t(`projectPage.glyph.${icon}` as CatalogKey)}

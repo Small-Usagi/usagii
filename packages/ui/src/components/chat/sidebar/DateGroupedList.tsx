@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
 import { createFlipList } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { type DateBucket, groupByDate, msUntilNextDay } from './sidebar-dates';
@@ -13,9 +13,9 @@ export interface DateGroupedListProps {
   /** Unsent new sessions, shown at the top of Today. */
   readonly drafts: () => JSX.Element;
   readonly hasDrafts: boolean;
-  /** One day's sessions (a `LimitedThreadList`), under the drafts if given. */
+  /** One day's sessions (a `LimitedThreadList`), under the drafts if given. Reads them live, so an update keeps the list. */
   readonly renderList: (
-    threads: readonly ThreadListItem[],
+    threads: () => readonly ThreadListItem[],
     drafts?: () => JSX.Element,
   ) => JSX.Element;
   /** The clock, for tests. */
@@ -93,11 +93,14 @@ export function DateGroupedList(props: DateGroupedListProps): JSX.Element {
         {(group) => (
           <section class="ura-sidebar-group" data-date-group={group().key}>
             <h3 class="ura-sidebar-date-heading">{label(group().bucket)}</h3>
-            {props.renderList(group().threads, () => (
-              <Show when={group().bucket.kind === 'today' && props.hasDrafts}>
-                {props.drafts()}
-              </Show>
-            ))}
+            {untrack(() => props.renderList)(
+              () => group().threads,
+              () => (
+                <Show when={group().bucket.kind === 'today' && props.hasDrafts}>
+                  {props.drafts()}
+                </Show>
+              ),
+            )}
           </section>
         )}
       </For>

@@ -452,6 +452,8 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.archiveAll': '封存所有工作階段',
   'chat.threads.allDone.one': '已將 1 個工作階段標記為已完成',
   'chat.threads.allDone.many': '已將 {count} 個工作階段標記為已完成',
+  'chat.threads.archiveFailed.one': '1 個工作階段無法封存。',
+  'chat.threads.archiveFailed.many': '{count} 個工作階段無法封存。',
   'chat.threads.allArchived.one': '已封存 1 個工作階段',
   'chat.threads.allArchived.many': '已封存 {count} 個工作階段',
   'chat.threads.lastActive': '上次活動',

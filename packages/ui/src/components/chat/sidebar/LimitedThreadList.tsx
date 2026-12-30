@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
-import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { ChevronDown } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -18,6 +18,7 @@ export interface LimitedThreadListProps {
 }
 
 interface Split {
+  readonly limit: number;
   readonly shown: readonly ThreadListItem[];
   readonly rest: readonly ThreadListItem[];
 }
@@ -35,16 +36,25 @@ export function LimitedThreadList(props: LimitedThreadListProps): JSX.Element {
   const [expanded, setExpanded] = createSignal(false);
   const split = createMemo((prev: Split | undefined): Split => {
     const all = props.threads;
-    if (props.limit <= 0 || all.length <= props.limit) return { shown: all, rest: [] };
-    const before = expanded() && prev ? new Set(prev.shown.map((item) => item.threadId)) : null;
+    const limit = props.limit;
+    if (limit <= 0 || all.length <= limit) return { limit, shown: all, rest: [] };
+    const before =
+      expanded() && prev?.limit === limit ? new Set(prev.shown.map((item) => item.threadId)) : null;
     const shown: ThreadListItem[] = [];
     const rest: ThreadListItem[] = [];
     for (const [index, item] of all.entries()) {
-      const keep =
-        index < props.limit || (before ? before.has(item.threadId) : props.keepShown(item));
+      const keep = index < limit || (before ? before.has(item.threadId) : props.keepShown(item));
       (keep ? shown : rest).push(item);
     }
-    return { shown, rest };
+    return { limit, shown, rest };
+  });
+  // While open, new or re-sorted sessions can leave nothing to fold; "Show less" stays all the same.
+  const cut = (): boolean => props.limit > 0 && props.threads.length > props.limit;
+  const canFold = (): boolean => split().rest.length > 0 || (expanded() && cut());
+  // Another limit, or a list that fits in it: it starts folded again.
+  const foldKey = createMemo(() => (cut() ? props.limit : 0));
+  createEffect(foldKey, () => {
+    setExpanded(false);
   });
   return (
     <div class="ura-thread-lists">
@@ -54,7 +64,7 @@ export function LimitedThreadList(props: LimitedThreadListProps): JSX.Element {
           {(item) => props.renderRow(item)}
         </For>
       </ul>
-      <Show when={split().rest.length > 0}>
+      <Show when={canFold()}>
         <Collapse id={restId} open={expanded()} lazy>
           <ul class="ura-thread-list" ref={restFlipRef}>
             <For each={split().rest} keyed={(item) => item.threadId}>

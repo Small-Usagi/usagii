@@ -451,6 +451,8 @@ export const ZH_HANS_CATALOG = {
   'chat.threads.archiveAll': '归档所有会话',
   'chat.threads.allDone.one': '已将 1 个会话标记为已完成',
   'chat.threads.allDone.many': '已将 {count} 个会话标记为已完成',
+  'chat.threads.archiveFailed.one': '1 个会话无法归档。',
+  'chat.threads.archiveFailed.many': '{count} 个会话无法归档。',
   'chat.threads.allArchived.one': '已归档 1 个会话',
   'chat.threads.allArchived.many': '已归档 {count} 个会话',
   'chat.threads.lastActive': '上次活动',

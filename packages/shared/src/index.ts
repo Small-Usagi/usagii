@@ -84,6 +84,7 @@ export {
   type AppSettingKey,
   type AppSettingValue,
   appSettingDef,
+  projectScope,
   resolveAppSetting,
   type StoredAppSetting,
 } from './app';

@@ -1098,9 +1098,12 @@ describe('folders inside projects', () => {
     expect(folderOfThread(state, 't-main', 'p-app')).toBeNull();
     // A sent draft hands its folder to its session, and a session moved since keeps its own.
     const draft = setThreadFolder(EMPTY_FOLDERS, 'd-1', 'f1');
-    expect(fileSentDraft(draft, 't-new', 'd-1').threadFolders).toEqual({ 't-new': 'f1' });
+    expect(fileSentDraft(draft, 't-new', 'd-1').threadFolders).toEqual({
+      'd-1': 'f1',
+      't-new': 'f1',
+    });
     const moved = setThreadFolder(draft, 't-new', 'f2');
-    expect(fileSentDraft(moved, 't-new', 'd-1').threadFolders).toEqual({ 't-new': 'f2' });
+    expect(fileSentDraft(moved, 't-new', 'd-1').threadFolders['t-new']).toBe('f2');
     writeFolderState(window.localStorage, setThreadFolder(state, 't-wt', null));
     expect(readFolderState(window.localStorage)).toEqual({ folders: [], threadFolders: {} });
   });
@@ -1160,6 +1163,18 @@ describe('folders inside projects', () => {
     expect(folder()?.textContent).not.toContain('No sessions yet');
     setSent({ threadId: 't-new', projectId: 'p-app', draftKey: '__new__:d-1' });
     flush();
+    // Until the message is accepted the draft may still come back, so it keeps its folder.
+    expect(readFolderState(window.localStorage).threadFolders).toEqual({
+      'd-1': 'f1',
+      't-new': 'f1',
+    });
+    setDrafts([]);
+    flush();
+    expect(readFolderState(window.localStorage).threadFolders).toEqual({ 't-new': 'f1' });
+    // The New session button takes the same blank draft again, outside the folder.
+    fireEvent.click(add);
+    expect(readFolderState(window.localStorage).threadFolders['d-1']).toBe('f1');
+    fireEvent.click(getByRole('button', { name: /^New session$/ }));
     expect(readFolderState(window.localStorage).threadFolders).toEqual({ 't-new': 'f1' });
     // The project's own + starts outside the folder, also when it takes the same blank draft again.
     fireEvent.click(getByRole('button', { name: 'New session in app' }));

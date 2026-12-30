@@ -108,11 +108,28 @@ export function removeFolder(state: FolderState, folderId: string): FolderState 
   return { folders: state.folders.filter((folder) => folder.id !== folderId), threadFolders };
 }
 
-/** A draft's first message made its thread: the thread takes the draft's folder, unless it has one already. */
+/**
+ * A draft's first message made its thread: the thread takes the draft's folder, unless it has one already. The draft
+ * keeps the folder too, because it stays when the send is refused.
+ */
 export function fileSentDraft(state: FolderState, threadId: string, draftId: string): FolderState {
   const folderId = state.threadFolders[threadId] ?? state.threadFolders[draftId] ?? null;
-  return setThreadFolder(setThreadFolder(state, draftId, null), threadId, folderId);
+  return setThreadFolder(state, threadId, folderId);
 }
+
+/** True the first time it is asked about a record. */
+function onceEach(): (record: object) => boolean {
+  const seen = new WeakSet<object>();
+  return (record) => {
+    if (seen.has(record)) return false;
+    seen.add(record);
+    return true;
+  };
+}
+
+// A pane that opens again gets the last sent draft's record again; these outlive the pane, so it files nothing twice.
+export const firstFiled = onceEach();
+export const firstSent = onceEach();
 
 /** Puts a session in a folder, or (with null) takes it out of any folder. */
 export function setThreadFolder(

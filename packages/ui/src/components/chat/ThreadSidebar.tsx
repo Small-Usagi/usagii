@@ -72,6 +72,8 @@ import {
   addFolder,
   type FolderState,
   fileSentDraft,
+  firstFiled,
+  firstSent,
   folderOfThread,
   foldersOfProject,
   newFolderId,
@@ -520,19 +522,22 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return branch ? { branch, worktree: false } : null;
   };
 
+  /** Opens a blank draft in the project. It keeps the folder until sent; one used again loses its last folder. */
+  const startDraft = (projectId: string | null, folderId: string | null = null): void => {
+    props.session.startNewSession(projectId);
+    const draftId = props.session.openDraftId?.();
+    if (draftId) updateFolders((current) => setThreadFolder(current, draftId, folderId));
+    props.onSessionStarted?.();
+  };
+
   const createProjectThread = async (
     projectId: string,
     worktree: boolean,
     folderId: string | null = null,
   ): Promise<void> => {
     if (!worktree) {
-      // A plain new session is a blank draft in the project: its thread is made (and joins this
-      // project) when the first message is sent.
-      props.session.startNewSession(projectId);
-      const draftId = props.session.openDraftId?.();
-      // The draft keeps the folder until then. A blank one is used again, so its last folder goes.
-      if (draftId) updateFolders((current) => setThreadFolder(current, draftId, folderId));
-      props.onSessionStarted?.();
+      // Only a blank draft: its thread is made, and joins this project, with the first message.
+      startDraft(projectId, folderId);
       if (projectId !== activeProjectId()) void props.workspaceSession?.selectProject(projectId);
       return;
     }
@@ -601,16 +606,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   // A new session is only a blank draft until its first message creates the thread. The top button
   // opens one in the shown project in the segmented view, else in the Workspace.
-  const handleNewThread = (): void => {
-    props.session.startNewSession(segmented() ? segmentProjectId() || null : null);
-    props.onSessionStarted?.();
-  };
-
-  /** New session in the Workspace (sessions in no project), from its header + or empty row. */
-  const handleNewWorkspaceThread = (): void => {
-    props.session.startNewSession(null);
-    props.onSessionStarted?.();
-  };
+  const handleNewThread = (): void => startDraft(segmented() ? segmentProjectId() || null : null);
 
   /** Goes back to an unsent new session, with its project's Git and explorer beside it. */
   const openDraft = (id: string, projectId: string | null): void => {
@@ -623,17 +619,24 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   // A draft's first message made its thread: file it under the draft's project.
   createEffect(
-    () => props.session.lastNewSessionThread?.() ?? null,
-    (created) => {
+    () => {
+      const created = props.session.lastNewSessionThread?.() ?? null;
+      const draftId = created?.draftKey?.split(':').at(-1) ?? '';
+      const sent = !props.session.newSessionDrafts?.().some((draft) => draft.id === draftId);
+      return { created, draftId, sent };
+    },
+    ({ created, draftId, sent }) => {
       if (!created?.projectId) return;
-      // Keep a folder the session was moved into since; a reopened pane replays this record.
-      const draftId = created.draftKey?.split(':').at(-1) ?? '';
-      updateFolders((current) => fileSentDraft(current, created.threadId, draftId));
-      const folderId = untrack(folderState).threadFolders[created.threadId] ?? null;
-      assignThreadProject(created.threadId, created.projectId, folderId);
-      // A draft started in a new worktree shows that worktree's branch, like New worktree does.
-      if (created.worktree && created.branch)
-        assignThreadWorktree(created.threadId, created.branch);
+      if (firstFiled(created)) {
+        updateFolders((current) => fileSentDraft(current, created.threadId, draftId));
+        const folderId = untrack(folderState).threadFolders[created.threadId] ?? null;
+        assignThreadProject(created.threadId, created.projectId, folderId);
+        // A draft started in a new worktree shows that worktree's branch, like New worktree does.
+        if (created.worktree && created.branch)
+          assignThreadWorktree(created.threadId, created.branch);
+      }
+      // Only now: a refused send leaves the draft, in its folder.
+      if (sent && firstSent(created)) updateFolders((now) => setThreadFolder(now, draftId, null));
     },
   );
 
@@ -866,7 +869,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         oldestFirst={sortMode() === 'oldest'}
         drafts={() => renderDrafts(() => allDrafts().filter(keep))}
         hasDrafts={allDrafts().some(keep)}
-        renderList={(threads, drafts) => renderThreadList(() => threads, drafts)}
+        renderList={renderThreadList}
       />
     );
   };
@@ -1076,6 +1079,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     );
   const undoneOf = (projectId: string): ThreadListItem[] =>
     unarchivedOf(projectId).filter((item) => !isDone(item));
+  /** What "Archive all sessions" takes: in the Done view only the done ones, which are all it shows. */
+  const archivableOf = (projectId: string): ThreadListItem[] =>
+    showActive() ? unarchivedOf(projectId) : unarchivedOf(projectId).filter(isDone);
   const renderProject = (projectId: string, groupId: string | null, index: () => number) => (
     <Show
       when={(showActive() || projectThreads(projectId).length > 0) && projectsById().get(projectId)}
@@ -1101,9 +1107,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           onArchiveAll={
             archiveMode()
               ? undefined
-              : () => void archiveAll(t, props.session, unarchivedOf(projectId))
+              : () => void archiveAll(t, props.session, archivableOf(projectId))
           }
-          canArchiveAll={unarchivedOf(projectId).length > 0}
+          canArchiveAll={archivableOf(projectId).length > 0}
           canCreateThread={showActive() && Boolean(props.onCreateProjectThread)}
           creatingProjectThread={props.creatingProjectThread}
           open={!closedProjects().has(projectId)}
@@ -1367,7 +1373,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                       onToggle={() => setGroupOpen((prev) => !prev)}
                       canCreate={showActive()}
                       hasContent={workspaceThreads().length > 0 || draftsOf(null).length > 0}
-                      onCreate={handleNewWorkspaceThread}
+                      onCreate={() => startDraft(null)}
                     >
                       {renderThreadList(workspaceThreads, () => renderDrafts(() => draftsOf(null)))}
                     </WorkspaceSection>
