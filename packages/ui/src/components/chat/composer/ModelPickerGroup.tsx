@@ -15,7 +15,6 @@ export interface PickerModel {
   providerId?: string;
   /** For the provider's mark, where it isn't `providerId`. */
   iconId?: string;
-  needsKey?: boolean;
   /** Token count, or an already-formatted label from the catalog ("1M", "200K"). */
   contextWindow?: number | string;
   tag?: string;
@@ -228,7 +227,6 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                               count: compactContext(model.contextWindow),
                             }),
                         model.tag,
-                        model.needsKey ? t('chat.composer.model.keyHint') : '',
                       ]
                         .filter(Boolean)
                         .join(' · ') || undefined
@@ -247,9 +245,6 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                     </Show>
                     <Show when={model.tag}>
                       <span class="ura-cmp-tag">{model.tag}</span>
-                    </Show>
-                    <Show when={model.needsKey}>
-                      <span class="ura-cmp-tag">{t('chat.composer.model.keyHint')}</span>
                     </Show>
                   </button>
                   <button

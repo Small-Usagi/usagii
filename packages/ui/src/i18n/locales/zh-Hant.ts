@@ -1460,7 +1460,6 @@ export const ZH_HANT_CATALOG = {
   'providers.endpoint.invalidModelsPath': '請輸入以斜線開頭的模型清單相對路徑。',
   'chat.composer.missingKey': '{label} 沒有 API 金鑰',
   'chat.composer.openProviders': '前往設定',
-  'chat.composer.model.keyHint': '金鑰',
   'chat.error.keyRequired': '請在設定 → 提供者中設定 API 金鑰，再重新嘗試。',
   'chat.error.notFound': '所選端點或模型已無法使用。請檢查設定 → 提供者，或選擇其他模型。',
   'chat.error.planDisabled': '此執行器使用的方案已關閉。請在設定 → 模型提供者中開啟。',

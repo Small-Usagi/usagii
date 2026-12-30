@@ -6,6 +6,7 @@ import {
   endpointModelSchema,
   type HarnessManifest,
   type HarnessRosterEntry,
+  MAX_LIST_MODELS,
   type Message,
   type ModelRouteRecord,
   OPENROUTER_MODELS_ENDPOINT,
@@ -728,7 +729,7 @@ export class ProviderRegistryService {
             seen.add(m.modelId);
             models.push(parsed.data);
           }
-          if (models.length >= 256) break;
+          if (models.length >= MAX_LIST_MODELS) break;
         }
         return {
           v: PROTOCOL_VERSION,

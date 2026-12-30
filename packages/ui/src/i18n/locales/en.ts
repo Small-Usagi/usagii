@@ -1497,7 +1497,6 @@ export const EN_CATALOG = {
   'providers.endpoint.invalidModelsPath': 'Enter a relative model list path starting with a slash.',
   'chat.composer.missingKey': 'No API key for {label}',
   'chat.composer.openProviders': 'Set up in Settings',
-  'chat.composer.model.keyHint': 'key',
   'chat.error.keyRequired': 'Set an API key in Settings → Providers, then try again.',
   'chat.error.notFound':
     'The selected endpoint or model is no longer available. Check Settings → Providers or choose another model.',

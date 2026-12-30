@@ -124,7 +124,7 @@ export const providerRecordSchema = z.strictObject({
   /** Multi-harness bindings (deduped). When omitted or empty, `[useWith]` is the canonical list. */
   useWiths: providerRecordUseWithsSchema.optional(),
   /** Editable models for custom endpoints and OpenRouter. */
-  models: z.array(endpointModelSchema).max(256).default([]),
+  models: z.array(endpointModelSchema).max(MAX_LIST_MODELS).default([]),
   /** Derived and read-only: true when the engine holds a key for this provider in memory. */
   hasKey: z.boolean().default(false),
   /** Optional prompt-cache governance policy (TTL, cache_control, sticky routing, cache sensitivity). */
@@ -237,7 +237,7 @@ export const customProviderUpsertSchema = z.strictObject({
   useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
   baseUrl: z.string().url().max(256),
   /** May be empty: a server that needs a key can only list its models once the key is saved. */
-  models: z.array(endpointModelSchema).max(256),
+  models: z.array(endpointModelSchema).max(MAX_LIST_MODELS),
   modelsEndpoint: safeStr(128).optional(),
   compatibility: z.enum(['openai-compatible', 'anthropic-compatible']).optional(),
   accessMode: z.enum(['api_key', 'local']).optional(),
@@ -304,7 +304,7 @@ export type ProviderModelsProbe = z.infer<typeof providerModelsProbeSchema>;
 export const providerModelsProbeResultSchema = z.strictObject({
   ok: z.boolean(),
   errorCode: safeStr(64).nullable(),
-  models: z.array(endpointModelSchema).max(256),
+  models: z.array(endpointModelSchema).max(MAX_LIST_MODELS),
 });
 export type ProviderModelsProbeResult = z.infer<typeof providerModelsProbeResultSchema>;
 

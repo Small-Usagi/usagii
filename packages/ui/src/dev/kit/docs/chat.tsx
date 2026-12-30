@@ -160,7 +160,7 @@ const KIT_PROVIDERS: readonly {
     models: [
       { modelId: 'or-qwen', displayName: 'Qwen Coder', contextWindow: '256K' },
       { modelId: 'or-kimi', displayName: 'Kimi', contextWindow: '128K' },
-      { modelId: 'or-glm', displayName: 'GLM', contextWindow: '128K', needsKey: true },
+      { modelId: 'or-glm', displayName: 'GLM', contextWindow: '128K' },
     ],
   },
   {
@@ -178,9 +178,7 @@ const KIT_PROVIDERS: readonly {
   {
     id: 'mistral',
     name: 'Mistral',
-    models: [
-      { modelId: 'devstral', displayName: 'Devstral', contextWindow: '128K', needsKey: true },
-    ],
+    models: [{ modelId: 'devstral', displayName: 'Devstral', contextWindow: '128K' }],
   },
 ];
 

@@ -7,6 +7,7 @@ import {
   endpointModelSchema,
   type FetchModelsDiff,
   type HarnessBlockerCode,
+  MAX_LIST_MODELS,
   type ModelCapabilities,
   type ModelRouteRecord,
   makeModelRouteId,
@@ -54,7 +55,7 @@ export interface StoredHarnessCertificationRow {
 
 function parseEndpointModels(raw: string): EndpointModel[] {
   try {
-    const parsed = z.array(endpointModelSchema).max(256).safeParse(JSON.parse(raw));
+    const parsed = z.array(endpointModelSchema).max(MAX_LIST_MODELS).safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : [];
   } catch {
     return [];
@@ -425,7 +426,7 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
         ...(input.uiTier !== undefined ? { uiTier: input.uiTier } : {}),
       };
       const existingIdx = current.models.findIndex((m) => m.modelId === input.modelId);
-      if (existingIdx < 0 && current.models.length >= 256) {
+      if (existingIdx < 0 && current.models.length >= MAX_LIST_MODELS) {
         return { limitExceeded: true };
       }
       const nextModels: EndpointModel[] =
@@ -571,7 +572,7 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
               });
               if (parsed.success) additions.push(parsed.data);
             }
-            const room = Math.max(0, 256 - latest.models.length);
+            const room = Math.max(0, MAX_LIST_MODELS - latest.models.length);
             if (additions.length > 0 && room > 0) {
               const merged = [...latest.models, ...additions.slice(0, room)];
               db.query(

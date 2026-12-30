@@ -1526,7 +1526,6 @@ export const JA_CATALOG = {
     'スラッシュから始まるモデル一覧の相対パスを入力してください。',
   'chat.composer.missingKey': '{label} の API キーがありません',
   'chat.composer.openProviders': '設定を開く',
-  'chat.composer.model.keyHint': 'キー',
   'chat.error.keyRequired': '設定 → プロバイダーで API キーを設定してから再試行してください。',
   'chat.error.notFound':
     '選択したエンドポイントまたはモデルは利用できません。設定 → プロバイダーで確認するか、別のモデルを選んでください。',

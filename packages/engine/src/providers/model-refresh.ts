@@ -24,7 +24,7 @@ export interface ModelListRefresherOptions {
  * @primitive ModelListRefresher
  * @invariants
  * - Reads the models of every provider that is switched on and connected: once its key arrives after the start, and
- *   then every six hours. Never blocks the start, and never asks a provider without a key.
+ *   then every six hours. Never blocks the start. Until a provider is connected nothing is asked for, models.dev included.
  * - A failure only shows in Settings when the user asks for the list there; it is tried again, less often each time.
  * @consumers `registerProvidersFeature`
  */
@@ -74,9 +74,6 @@ export class ModelListRefresher {
   private async readDue(): Promise<void> {
     const { lists, facts, onChange } = this.options;
     if (this.disposed) return;
-    const first = !this.started;
-    this.started = true;
-    await facts?.refresh(first ? 0 : MODEL_FACTS_MAX_AGE_MS);
     const due = (await lists.providers()).filter(
       (provider) =>
         provider.enabled &&
@@ -86,6 +83,9 @@ export class ModelListRefresher {
           (provider.accessMode === 'local' && providerBindingsOf(provider).length > 0)) &&
         (this.next.get(provider.providerId)?.at ?? 0) <= this.now(),
     );
+    if (due.length === 0) return;
+    await facts?.refresh(this.started ? MODEL_FACTS_MAX_AGE_MS : 0);
+    this.started = true;
     let changed = false;
     const readNext = async (): Promise<void> => {
       for (let provider = due.shift(); provider && !this.disposed; provider = due.shift()) {

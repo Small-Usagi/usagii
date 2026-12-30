@@ -95,7 +95,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Sign-in and API key are told apart.** When an agent offers a provider both ways, the model picker marks the API key
   one with "(API)".
 - **Big model lists load.** Providers with more than 512 models, such as OpenRouter, NanoGPT and Vercel AI Gateway, could
-  end up without any. When a list can't be read, the provider's page now says so.
+  end up without any. A custom endpoint can have up to 4,096 models instead of 256. When a list can't be read, the
+  provider's page now says so.
+- **Only models you can use.** The model picker no longer lists models of a provider whose key isn't saved.
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
 - **Keys work in every profile.** Outside the Default profile, Gemini CLI, Pi, Hermes, Grok Build, Crush, DeepSeek
   Harness and Step Code ignored the key you picked for a chat.

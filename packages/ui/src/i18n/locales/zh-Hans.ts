@@ -1459,7 +1459,6 @@ export const ZH_HANS_CATALOG = {
   'providers.endpoint.invalidModelsPath': '请输入以斜杠开头的模型列表相对路径。',
   'chat.composer.missingKey': '{label} 没有 API 密钥',
   'chat.composer.openProviders': '前往设置',
-  'chat.composer.model.keyHint': '密钥',
   'chat.error.keyRequired': '请在设置 → 提供方中设置 API 密钥，然后重试。',
   'chat.error.notFound': '所选端点或模型已不可用。请检查设置 → 提供方，或选择其他模型。',
   'chat.error.planDisabled': '该运行器使用的套餐已关闭。请在设置 → 模型提供方中开启。',

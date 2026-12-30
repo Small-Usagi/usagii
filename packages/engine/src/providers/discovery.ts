@@ -1,9 +1,9 @@
 import {
   BUILTIN_PROVIDER_MODELS,
   type FetchModelsDiff,
+  MAX_LIST_MODELS,
   type ModelCapabilities,
   type ModelRouteRecord,
-  MAX_LIST_MODELS,
   makeModelRouteId,
   modelRouteRecordSchema,
   PROVIDERS_WITH_UNDOCUMENTED_LIST,
@@ -21,7 +21,6 @@ const DEFAULT_TIMEOUT_MS = 20_000;
 /** These are about the key or the address, which another list can't make up for. */
 const NO_BACKUP: ReadonlySet<string> = new Set([
   'auth_failed',
-  'key_required',
   'auth_outside_policy',
   'https_required',
   'invalid_endpoint',
@@ -244,7 +243,9 @@ function usable(providerId: string, entry: ListedModel): ListedModel[] {
   if (!modelRouteRecordSchema.shape.modelId.safeParse(entry.modelId).success) return [];
   // OpenAI's models take tools only on Runware's Responses address, which isn't the one used here.
   if (providerId === 'runware' && entry.modelId.startsWith('openai')) return [];
-  return [{ ...entry, displayName: entry.displayName.trim().slice(0, 128) || entry.modelId }];
+  const displayName = entry.displayName.trim().slice(0, 128);
+  const readable = modelRouteRecordSchema.shape.displayName.safeParse(displayName).success;
+  return [{ ...entry, displayName: readable ? displayName : entry.modelId }];
 }
 
 /** The provider's own list, or the code of what went wrong. */
@@ -256,10 +257,6 @@ async function readOwnList(
   if (endpointErr) return endpointErr;
 
   const credential = options.getCredential?.(provider.providerId);
-  if (provider.accessMode === 'api_key' && !credential && !options.allowUnauthenticated) {
-    return 'key_required';
-  }
-
   const fetchFn = options.fetchFn ?? defaultFetchFn();
   const base = new URL(provider.baseUrl);
   const collected = new Map<string, ListedModel>();
@@ -424,6 +421,14 @@ export async function fetchProviderModels(
     models: merged?.models ?? [...prior],
   });
 
+  // Nothing is asked for, not even a public list, before the provider is connected.
+  if (
+    provider.accessMode === 'api_key' &&
+    !options.allowUnauthenticated &&
+    !options.getCredential?.(provider.providerId)
+  ) {
+    return outcome(false, 'key_required');
+  }
   const unlisted = PROVIDERS_WITHOUT_MODEL_LIST.has(provider.providerId);
   let own = unlisted ? 'no_list' : await readOwnList(provider, options);
   // Whatever such an address answers, it says nothing about the key.

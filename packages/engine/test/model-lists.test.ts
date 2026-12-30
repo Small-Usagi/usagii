@@ -7,11 +7,15 @@ import {
   BUILTIN_HARNESS_MANIFESTS,
   BUILTIN_PROVIDER_MODELS,
   BUILTIN_PROVIDERS,
+  decodeMessage,
+  encodeMessage,
   type FetchModelsDiff,
   type ModelRouteRecord,
   makeModelRouteId,
-  type ProviderRecord,
+  PROTOCOL_VERSION,
   PROVIDERS_WITHOUT_MODEL_LIST,
+  type ProviderRecord,
+  providerRecordSchema,
 } from '@usagii/shared';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
@@ -20,6 +24,7 @@ import { AgentModels, type AgentModelsOptions } from '../src/providers/agent-mod
 import { type BackupList, backupLists } from '../src/providers/backup-lists';
 import { fetchProviderModels } from '../src/providers/discovery';
 import { type ListedModel, ModelFacts } from '../src/providers/model-facts';
+import { ModelLists } from '../src/providers/model-lists';
 import { ModelListRefresher } from '../src/providers/model-refresh';
 
 const roots: string[] = [];
@@ -138,6 +143,19 @@ describe('the list of one provider', () => {
     const { diff, models } = await read('groq', answer('', 401));
     expect(diff).toMatchObject({ ok: false, errorCode: 'auth_failed' });
     expect(models).toEqual([]);
+  });
+
+  test('before a key is saved nothing is asked for', async () => {
+    const asked = () => Promise.reject(new Error('asked'));
+    for (const id of ['groq', 'openrouter', 'alibaba-coding-plan', 'factory', 'deploy']) {
+      const { diff, models } = await fetchProviderModels(provider(id), {
+        fetchFn: asked,
+        backup: asked,
+        getCredential: () => undefined,
+      });
+      expect(diff, id).toMatchObject({ ok: false, errorCode: 'key_required' });
+      expect(models, id).toEqual([]);
+    }
   });
 
   test('without any list the reason comes back', async () => {
@@ -337,6 +355,49 @@ test('what the user did to a model while its list was on its way stays', () => {
   expect(left).not.toContain('b');
 });
 
+test('a list as long as the one of OpenRouter gets through to the window, again and again', async () => {
+  const db = new Database(':memory:', { strict: true });
+  runMigrations(db, MIGRATIONS);
+  const store = createProviderStore(db, () => 2);
+  store.seedDefaults();
+  const ops: Record<string, (input: never) => unknown> = {
+    listModels: () => store.listModels(),
+    applyDiscoveredModels: (input) => store.applyDiscoveredModels(input),
+  };
+  const ids = Array.from({ length: 1_500 }, (_, index) => `vendor-${index % 60}/model-${index}`);
+  const lists = new ModelLists({
+    worker: { providerOp: async (op: string, input: never) => ops[op]?.(input) } as never,
+    providers: async () => store.listProviders(),
+    getCredential: () => 'key',
+    fetchFn: answer({
+      data: ids.map((id) => ({
+        id,
+        name: `Vendor: ${id}\u0007`,
+        context_length: 200_000,
+        description: 'x'.repeat(3_000),
+      })),
+    }),
+  });
+  for (const id of ['openrouter', 'nanogpt', 'vercel', 'openrouter']) {
+    const { diff, models } = await lists.fetch(id);
+    expect(diff, id).toMatchObject({ ok: true, errorCode: null });
+    const sent = decodeMessage(
+      encodeMessage({
+        v: PROTOCOL_VERSION,
+        id: 'request-1',
+        type: 'provider.models.fetch.result',
+        payload: { diff, models },
+      }),
+    );
+    if (sent.type !== 'provider.models.fetch.result') throw new Error(sent.type);
+    const received = sent.payload.models.filter((model) => model.providerId === id);
+    expect(live(received), id).toEqual(expect.arrayContaining(ids));
+  }
+  // What the window reads at its next start.
+  expect(live(store.listModels()).length).toBeGreaterThanOrEqual(3 * ids.length);
+  for (const saved of store.listProviders()) providerRecordSchema.parse(saved);
+});
+
 describe('the background refresh', () => {
   const HOUR = 60 * 60_000;
   const setup = (providers: ProviderRecord[], ok = true) => {
@@ -401,6 +462,36 @@ describe('the background refresh', () => {
       expect(state.changed).toBe(1);
       refresher.keyArrived('groq');
       expect(await at(2 + 6 * HOUR)).toEqual(['groq']);
+    } finally {
+      refresher.dispose();
+    }
+  });
+
+  test('downloads nothing until a provider is connected', async () => {
+    let connected = false;
+    let downloads = 0;
+    const refresher = new ModelListRefresher({
+      lists: {
+        providers: async () => [
+          on('groq', { hasKey: connected }),
+          on('ollama', { hasKey: false, useWiths: [] }),
+        ],
+        fetch: () => Promise.reject(new Error('offline')),
+      },
+      facts: {
+        refresh: async () => {
+          downloads += 1;
+        },
+      },
+      onChange: () => undefined,
+      settleMs: 60_000,
+    });
+    try {
+      await refresher.refresh();
+      expect(downloads).toBe(0);
+      connected = true;
+      await refresher.refresh();
+      expect(downloads).toBe(1);
     } finally {
       refresher.dispose();
     }
