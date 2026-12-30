@@ -160,7 +160,7 @@ describe('opening a chat', () => {
     window.ResizeObserver = native;
   });
 
-  test('measures a new row while a pane slides, and an old one only afterwards', () => {
+  test('measures a new row while a pane slides, and an old one only afterwards', async () => {
     let height = 300;
     const row = document.createElement('div');
     row.setAttribute('data-index', '0');
@@ -191,7 +191,10 @@ describe('opening a chat', () => {
       expect(list?.getTotalSize()).toBe(300);
     } finally {
       settle();
-      scroller.remove();
     }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    flush();
+    expect(list?.getTotalSize()).toBe(500);
+    scroller.remove();
   });
 });

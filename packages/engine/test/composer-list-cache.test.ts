@@ -26,6 +26,21 @@ describe.each([
     expect(reads).toBe(2);
   });
 
+  test('searches that overlap share one read', async () => {
+    let reads = 0;
+    const source = create({
+      root: '.',
+      listFiles: async () => {
+        reads += 1;
+        await Bun.sleep(5);
+        return ['src/a.ts'];
+      },
+    });
+    const found = await Promise.all([source.search(''), source.search('a'), source.search('')]);
+    expect(found[0]).toHaveLength(1);
+    expect(reads).toBe(1);
+  });
+
   test('a failed read is not kept', async () => {
     let reads = 0;
     const source = create({
