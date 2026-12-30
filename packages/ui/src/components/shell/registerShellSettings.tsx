@@ -8,7 +8,6 @@ import type { DesktopSettingsPort } from '../../lib/desktop-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import { openInBrowser } from '../../lib/open-in-browser';
 import { createProjectSettings } from '../../lib/project-settings';
-import { onProjectSettingsRequest } from '../../lib/project-settings-request';
 import {
   AboutPage,
   AgentsPage,
@@ -35,7 +34,6 @@ import {
 } from '../../pages/settings/lazy-pages';
 import { projectSettingsEntries } from '../../pages/settings/project/project-entries';
 import { harnessInstalled } from '../../pages/settings/providers/provider-data';
-import type { IndexLeaveGuardApi } from '../../primitives';
 import {
   AiProgramming,
   Bell,
@@ -63,6 +61,7 @@ import { createSettingsRegistry, usageMeterRegistry } from '../../registries';
 import { APP_HOTKEY_I18N, APP_HOTKEY_IDS } from '../../registries/appHotkeys';
 import type { ShellSessions } from './createShellSessions';
 import type { SettingsTab } from './settings-tabs';
+import { createSettingsNavigation } from './settingsNavigation';
 
 export interface PendingSettingsLeave {
   readonly proceed: () => void;
@@ -108,11 +107,6 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
   const [settingsTab, setSettingsTab] = createSignal<SettingsTab>('general');
   const [pendingProviderId, setPendingProviderId] = createSignal<string | null>(null);
   const [startNewProfile, setStartNewProfile] = createSignal(false);
-  // Unsaved-changes guard for the Settings hub: the host hands us its check, and a pending leave shows the confirm.
-  let settingsGuard: IndexLeaveGuardApi | undefined;
-  const setSettingsGuard = (api: IndexLeaveGuardApi | undefined): void => {
-    settingsGuard = api;
-  };
   const [pendingLeave, setPendingLeave] = createSignal<PendingSettingsLeave | null>(null);
   const [leaveSaving, setLeaveSaving] = createSignal(false);
 
@@ -130,19 +124,11 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
   // The page on screen loads first; the others follow one by one while the app is idle.
   createEffect(settingsOpen, (open) => (open ? preloadSettingsPages() : undefined));
 
-  const leaveSettings = (proceed: () => void): void => {
-    if (settingsOpen() && settingsGuard) settingsGuard.requestLeave(proceed);
-    else proceed();
-  };
-  const openSettingsOn = (target: SettingsTab, entryId?: string): void => {
-    if (settingsOpen() && settingsGuard) settingsGuard.goToSection(target, entryId);
-    else if (settingsOpen()) setSettingsTab(target);
-    else {
-      setSettingsTab(target);
-      setSettingsOpen(true);
-    }
-  };
-  onProjectSettingsRequest(() => openSettingsOn('project'));
+  const { setSettingsGuard, leaveSettings, openSettingsOn } = createSettingsNavigation({
+    settingsOpen,
+    setSettingsOpen,
+    setSettingsTab,
+  });
   const openProviderPage = (providerId: string): void => {
     setPendingProviderId(providerId);
     setSettingsTab('providers');

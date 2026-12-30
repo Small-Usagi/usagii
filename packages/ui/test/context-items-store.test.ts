@@ -14,6 +14,45 @@ const settle = async (): Promise<void> => {
   flush();
 };
 
+test('a list shown again is read again, and keeps saying the new session was started', async () => {
+  let reads = 0;
+  const ipc = {
+    listItems: async (id: string) => {
+      reads += 1;
+      return { threadId: id, items: [] };
+    },
+    reseed: async (id: string) => ({ threadId: id, reseeded: true, activated: 0 }),
+  } as unknown as ContextItemsIpc;
+  const [hidden, setHidden] = createSyncedSignal(false);
+  const store = createRoot((stop) => {
+    dispose = stop;
+    return createContextItemsStore({
+      ipc: () => ipc,
+      threadId: () => 'a',
+      hidden,
+      // An open turn that adds replies and tools: its status stays the same.
+      revision: () => ['turn:open'],
+      compaction: () => null,
+      onRefused: () => {},
+    });
+  });
+  flush();
+  await settle();
+  await store.reseed();
+  await settle();
+  expect(store.applied()).toBe(true);
+  const before = reads;
+  setHidden(true);
+  flush();
+  await settle();
+  expect(reads).toBe(before);
+  setHidden(false);
+  flush();
+  await settle();
+  expect(reads).toBe(before + 1);
+  expect(store.applied()).toBe(true);
+});
+
 /** Two chats with one item each. Changes wait for `release`. */
 function twoChats() {
   const removed = new Set<string>();

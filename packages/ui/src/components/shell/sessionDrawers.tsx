@@ -36,7 +36,8 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
   let lastChange = new Map<string, string>();
   createEffect(
     () =>
-      tabs().flatMap((tab) => {
+      // Also a tab that was dragged into Main.
+      [...tabs(), ...shellLayout.mainPaneState().tabs].flatMap((tab) => {
         const threadId = sessionIn(tab);
         const item = chatSession.threads().find((entry) => entry.threadId === threadId);
         return item

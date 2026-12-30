@@ -3,39 +3,7 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
-## Unreleased
-
-### Better
-
-- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
-  Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
-  closed, and the list fades at the top as you scroll.
-- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
-  waiting for.
-- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
-- **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
-  project's settings.
-- **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
-  its name.
-- **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
-  screen.
-- **General.** Sessions without a project now sit under General instead of Chat.
-- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
-- **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
-  rename the session.
-- **Context Items, redesigned.** This is the new name of the Context Inspector. Items are grouped by type, largest
-  first, or by prompt. Open one to see how it starts or to go to its message, and × removes it. Chats with thousands of
-  items scroll smoothly. Find it under View Items in the context card.
-- **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
-  weight in Appearance.
-- **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.
-- **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
-- **Calmer icon buttons.** Icons no longer grow when you point at them.
-- **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.
-- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
-  mark or archive all its sessions at once.
-
-## 0.1.0 - 2026-12-29
+## 0.1.0 - 2026-12-30
 
 ### New
 
@@ -44,10 +12,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Rewind you can undo.** Take back only the files or the conversation too, and undo it until the next message in that
   folder. Where Usagii can take a Git snapshot, that includes changes made by commands. Elsewhere it covers the files
   the agent edited with its own tools.
-- **Context Inspector.** See Every Item in the context card lists what fills the chat's context. Prune single items and
-  bring them back.
+- **Context Items.** View Items in the context card lists what fills the chat's context, by type with the largest
+  first, or by prompt. Open one to see how it starts or to go to its message. × removes it, and Undo brings it back.
 - **Chat lookup for agents.** After a summary or a switch of agents, an agent can search earlier parts of its own chat.
-  Block Lookup in the Context Inspector keeps a pruned item out of it.
+  Hide It in Context Items keeps a removed item out of it.
 - **See when an agent controls your computer.** A small pill names the app it is using and has a Stop button. You can
   also stop it from the tray, and change the shortcut in Keybindings.
 - **Devices in the browser's bar.** Pick phones, tablets and desktops in the bar and star your favourites. Drag the edges
@@ -79,10 +47,34 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Better
 
+- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
+  Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
+  closed, and the list fades at the top as you scroll.
+- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
+  waiting for.
+- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
+- **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
+  project's settings.
+- **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
+  its name.
+- **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
+  screen.
+- **General.** Sessions without a project now sit under General instead of Chat.
+- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
+- **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
+  rename the session.
+- **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
+  weight in Appearance.
+- **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.
+- **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
+- **Calmer icon buttons.** Icons no longer grow when you point at them.
+- **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.
+- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
+  mark or archive all its sessions at once.
 - **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
   changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
 - **Local providers in More.** Ollama and LM Studio also show on the More page of Add provider, with a Local filter.
-- **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
+- **Tidier Git card.** The Session Overview's commit list matches History & Blame, and a click opens that commit there.
   In both, a branch shows as a small icon; point at it for the name.
 - **Tab menu.** Right-click a tab to move it to the other pane or close all tabs. The active tab stands out more, and a
   button folds the pane.

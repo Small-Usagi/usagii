@@ -224,7 +224,8 @@ function endpointModels(
         providerId: provider.providerId,
         iconId: providerIconId(provider),
         needsKey,
-        windowSize: route?.contextWindow ?? undefined,
+        // A copied endpoint has no routes yet, only its models.
+        windowSize: route?.contextWindow ?? model.contextWindow ?? undefined,
         favorite: favorite(model.modelId),
         reasoningEffort:
           route?.capabilities.reasoningEffort === 'unsupported' ? 'unsupported' : 'supported',

@@ -66,6 +66,10 @@ export function demoEngine(start: readonly ContextItem[] = ITEMS): ContextItemsI
       items: [...items],
       truncated: false,
       totalTokens: items.reduce((n, i) => n + i.tokens, 0),
+      fileTokens: items.reduce(
+        (n, i) => n + (i.kind === 'attachment' && !isActive(i.exclusion) ? i.tokens : 0),
+        0,
+      ),
       prunedTokens: saved,
       stagedTokens: 0,
       appliedMode: stale ? 'pending_reseed' : 'next_turn',
