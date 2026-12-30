@@ -46,6 +46,7 @@ export interface SemanticSnapshotInput {
   readonly tokenCounter: TokenCounter;
   readonly targetFamily: string;
   readonly maxTokens?: number;
+  readonly rootGoalPrompt?: string;
 }
 
 export interface SemanticSnapshotResult {
@@ -79,6 +80,7 @@ function extractPinnedGoalAndCorrections(
   rows: readonly HandoffSourceRow[],
   extraFailedCommands: readonly FailedCommandRecord[] = [],
   extraRevertedHunks: readonly RevertedHunkRecord[] = [],
+  rootGoalPrompt?: string,
 ): {
   readonly goal: string;
   readonly corrections: readonly string[];
@@ -91,7 +93,7 @@ function extractPinnedGoalAndCorrections(
     return ai < bi ? -1 : ai > bi ? 1 : 0;
   });
 
-  let goal = '';
+  let goal = rootGoalPrompt?.trim() ? truncateMiddle(rootGoalPrompt.trim(), 600) : '';
   const corrections: string[] = [];
   let lastTerminalFailed: string | null = null;
   const negativeCandidates: string[] = [];
@@ -297,6 +299,7 @@ export class SemanticSnapshotBuilder {
       input.rows,
       input.failedCommands,
       input.revertedHunks,
+      input.rootGoalPrompt,
     );
     const goal = redactSensitiveText(extracted.goal);
     const corrections = extracted.corrections.map((value) => redactSensitiveText(value));
@@ -415,14 +418,9 @@ export class SemanticSnapshotBuilder {
       }
     }
 
-    const sections: Array<{
-      readonly label: string;
-      readonly body: string;
-    }> = [];
+    const sections: Array<{ readonly label: string; readonly body: string }> = [];
     if (branch) sections.push({ label: 'Branch', body: branch });
-    if (goal) {
-      sections.push({ label: 'Pinned Goal', body: goal });
-    }
+    if (goal) sections.push({ label: 'Pinned Goal', body: goal });
     if (input.checklistItems && input.checklistItems.length > 0) {
       sections.push({
         label: 'Active Checklist',
@@ -458,9 +456,7 @@ export class SemanticSnapshotBuilder {
         body: corrections.map((c) => `- ${c}`).join('\n'),
       });
     }
-    if (lastError) {
-      sections.push({ label: 'Last Non-Zero Execution Error', body: lastError });
-    }
+    if (lastError) sections.push({ label: 'Last Non-Zero Execution Error', body: lastError });
     if (input.latestCheckpoint?.summaryMd) {
       sections.push({
         label: 'Prior Compaction Checkpoint',

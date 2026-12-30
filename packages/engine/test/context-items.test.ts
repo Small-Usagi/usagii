@@ -366,4 +366,58 @@ describe('context items', () => {
     expect(third).not.toContain('reply to build it');
     expect(third).not.toContain(trailingHeading);
   });
+
+  test('second compaction preserves Turn 1 root goal in Stage 1 snapshot and deduplicates verbatim pins', async () => {
+    const { deduplicatePinnedContextMessages } = await import('../src/context/handoff-helpers');
+    const { live, threadId } = await chat();
+    for (const n of [3, 4, 5, 6, 7]) await live.send(`step ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    for (const n of [8, 9, 10, 11]) await live.send(`later ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    const latest =
+      live.db
+        .query<{ summary_md: string }, []>(
+          'SELECT summary_md FROM compaction_checkpoints ORDER BY rowid DESC LIMIT 1',
+        )
+        .get()?.summary_md ?? '';
+    expect(latest).toContain('build it');
+
+    const msgs = [
+      { role: 'user', content: 'build it', pinned: true },
+      { role: 'user', content: 'keep me', pinned: true },
+      { role: 'assistant', content: 'build it', pinned: false },
+    ];
+    expect(deduplicatePinnedContextMessages(msgs, '### Pinned Goal\n  build it')).toEqual([
+      { role: 'user', content: 'keep me', pinned: true },
+      { role: 'assistant', content: 'build it', pinned: false },
+    ]);
+  });
+
+  test('allow_recall active exclusion enables recall_thread_history on the next turn', async () => {
+    const live = await liveChat({
+      root: temps.make('usagii-recall-prune-'),
+      subagentBridgePipeName: 'test-pipe',
+    });
+    open.push(live);
+    await live.send('walrus details');
+    const reply = (await live.chat.contextItems.list(live.threadId)).items.find(
+      (i) => i.kind === 'reply',
+    );
+    if (!reply) throw new Error('no reply');
+    await live.chat.contextItems.exclude({
+      threadId: live.threadId,
+      eventId: reply.eventId,
+      partKey: '',
+      recallPolicy: 'allow_recall',
+      forceUnpin: false,
+      confirmRootGoal: false,
+      applyNow: true,
+    });
+    await live.send('follow up');
+    const env = Object.assign(
+      {},
+      ...(live.agentTurns.at(-1)?.mcpServers ?? []).map((s) => s.env ?? {}),
+    );
+    expect((env.USAGII_SUBAGENT_TOOLS ?? '').split(',')).toContain('recall_thread_history');
+  });
 });

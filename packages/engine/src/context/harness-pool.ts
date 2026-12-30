@@ -38,6 +38,7 @@ export function buildHarnessKey(identity: {
   readonly providerId?: string | null;
   readonly profileId?: string | null;
   readonly worktreePath?: string | null;
+  readonly distro?: string | null;
 }): string {
   const harness = identity.harnessId ?? identity.route;
   const provider = identity.providerId ?? '';
@@ -46,7 +47,8 @@ export function buildHarnessKey(identity: {
     : `${identity.route}:${harness}`;
   const profilePrefix = identity.profileId ? `profile:${identity.profileId}|` : '';
   const worktreeSuffix = identity.worktreePath ? `|wt:${identity.worktreePath}` : '';
-  return `${profilePrefix}${base}${worktreeSuffix}`;
+  const distroSuffix = identity.distro ? `|distro:${identity.distro}` : '';
+  return `${profilePrefix}${base}${worktreeSuffix}${distroSuffix}`;
 }
 
 export class HarnessPool {

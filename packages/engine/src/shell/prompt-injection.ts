@@ -10,6 +10,14 @@ import {
 export interface InlineShellPromptSource {
   getPendingPromptRuns(threadId: string): readonly InlineShellRun[];
   markRunsAttached(threadId: string, runIds: readonly string[], turnId: string): void;
+  getArtifactStore?(): {
+    get(artifactId: string): { readonly threadId: string; readonly content: string } | null;
+    searchArtifact(
+      artifactId: string,
+      query: string,
+      limit?: number,
+    ): ReadonlyArray<{ readonly lineNo: number; readonly text: string }>;
+  };
 }
 
 /** Maximum persisted user-turn prompt size in UTF-8 bytes (matches `turn-store.ts`). */

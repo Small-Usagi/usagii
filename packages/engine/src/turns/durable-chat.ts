@@ -1,8 +1,8 @@
 import { Database } from 'bun:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import {
   AGENT_EVENT_VERSION,
@@ -133,6 +133,7 @@ import {
   HandoffCompiler,
   type RouteEndpointIdentity,
 } from '../context/handoff-compiler';
+import { deduplicatePinnedContextMessages } from '../context/handoff-helpers';
 import { buildHarnessKey, HarnessPool, type WarmHarnessSession } from '../context/harness-pool';
 import { type AcpMcpServerEntry, gateMcpServersForTurn } from '../context/mcp-gate';
 import { cachePricesFor } from '../context/prune-economics';
@@ -317,46 +318,20 @@ import {
 } from './rewind/rewind-reply';
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList } from './thread-status';
+import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
+import {
+  boundedWorkspaceText,
+  parseContextWindow,
+  readGlobalRulesText,
+} from './workspace-rules-reader';
+
+export { readGlobalRulesText };
 
 /** `thread.send` / `startTurn` prompt limit (UTF-8 bytes); composer expansion must fit it. */
 const THREAD_SEND_PROMPT_MAX_BYTES = USER_TURN_PROMPT_MAX_BYTES;
 /** Shown on a block whose in-place edit ended with the turn stopped or failed. */
 const GENUI_EDIT_INTERRUPTED_MESSAGE = 'The edit was interrupted; kept the previous version.';
-
-/** Outcome of one bounded read: the text, a regular file over the cap, or no usable file. */
-type BoundedTextResult =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'oversized' }
-  | { readonly kind: 'unavailable' };
-
-async function readBoundedText(
-  root: string,
-  entry: string,
-  maxBytes: number,
-): Promise<BoundedTextResult> {
-  try {
-    const directory = await realpath(root);
-    const path = await realpath(join(directory, entry));
-    const inside = relative(directory, path);
-    if (
-      !inside ||
-      isAbsolute(inside) ||
-      inside === '..' ||
-      inside.startsWith('../') ||
-      inside.startsWith('..\\')
-    ) {
-      return { kind: 'unavailable' };
-    }
-    const file = Bun.file(path);
-    const info = await file.stat();
-    if (!info.isFile()) return { kind: 'unavailable' };
-    if (info.size > maxBytes) return { kind: 'oversized' };
-    return { kind: 'text', text: await file.text() };
-  } catch {
-    return { kind: 'unavailable' };
-  }
-}
 
 interface ProjectLaunch {
   /** The user's MCP servers and integrations the chat can use. */
@@ -377,71 +352,7 @@ const inProject = (
   const enabled = own?.roles[profile.id];
   return enabled === undefined ? profile : { ...profile, enabled };
 };
-
-async function boundedWorkspaceText(
-  root: string,
-  entry: string,
-  maxBytes: number,
-): Promise<string> {
-  const result = await readBoundedText(root, entry, maxBytes);
-  return result.kind === 'text' ? result.text : '';
-}
-
-/**
- * @primitive readGlobalRulesText
- * @invariants Reads the global rules file `entry` (relative, e.g. `AGENTS.md` or
- * `harnesses/<id>/AGENTS.md`) from `~/.usagii` in a single attempt (no exists-then-read race):
- * realpath-contained inside `~/.usagii`, a regular file, at most `maxBytes`. A regular `~/.usagii`
- * file over the cap still wins and yields `''` (the new location is authoritative). On any other
- * failure (missing, a directory, escaping the root, read error) it falls back to the pre-rename
- * `~/.uraura/<entry>` under the same rules. Never throws; yields `''` when neither is usable.
- * @consumers `DurableChatService` (global and per-harness AGENTS.md rules),
- * `packages/engine/test/global-rules-legacy.test.ts`
- */
-export async function readGlobalRulesText(
-  entry: string,
-  maxBytes: number,
-  home: string = homedir(),
-): Promise<string> {
-  const current = await readBoundedText(join(home, '.usagii'), entry, maxBytes);
-  if (current.kind === 'text') return current.text;
-  if (current.kind === 'oversized') return '';
-  return boundedWorkspaceText(join(home, '.uraura'), entry, maxBytes);
-}
-
-function parseContextWindow(value: string | number | null | undefined): number | undefined {
-  if (typeof value === 'number') return value;
-  const match = value?.trim().match(/^(\d+(?:\.\d+)?)([KM])?$/i);
-  if (!match) return undefined;
-  const suffix = match[2]?.toUpperCase();
-  return Math.floor(Number(match[1]) * (suffix === 'M' ? 1_000_000 : suffix === 'K' ? 1_000 : 1));
-}
 const DISPLAY_TAIL_BYTES = 16 * 1024;
-/**
- * Full tool outputs up to this UTF-8 size are persisted inline on the `tool.update` payload;
- * larger ones go to the text-blob store and the payload carries only an `outputRef`
- * (`{ digest, byteLength }`, fetched on demand via `blob.get` with `kind: 'text'`). Either way
- * the output is display-only: token estimation strips `output`/`outputRef` and handoff replay
- * keeps using `summary`.
- */
-export const TOOL_OUTPUT_INLINE_MAX_BYTES = 16 * 1024;
-
-function toolOutputFields(
-  blobStore: DiskBlobStore,
-  output: string,
-): { readonly output?: string; readonly outputRef?: { digest: string; byteLength: number } } {
-  const byteLength = Buffer.byteLength(output, 'utf8');
-  if (byteLength <= TOOL_OUTPUT_INLINE_MAX_BYTES) return { output };
-  try {
-    if (typeof blobStore.putText === 'function') {
-      const ref = blobStore.putText(output);
-      return { outputRef: { digest: ref.digest, byteLength: ref.byteLength } };
-    }
-  } catch {
-    // Blob IO must never fail turn persistence: fall through to the capped inline output.
-  }
-  return { output };
-}
 const DEFAULT_FLUSH_INTERVAL_MS = 2_000;
 /** Most of a conversation a restarted agent session is given back (48 KB of text). */
 const RESEED_MAX_TOKENS = 12_000;
@@ -1818,7 +1729,10 @@ export class DurableChatService implements ContextChatDelegate {
         ...(snapshotTemp ? { tempRoot: snapshotTemp } : {}),
       });
     this.recallHistoryRegistry = new RecallHistoryRegistry();
-    this.threadRecall = new ThreadRecall(this.worker, this.recallHistoryRegistry);
+    this.threadRecall = new ThreadRecall(this.worker, this.recallHistoryRegistry, {
+      shellArtifacts: createShellArtifactSearchPort(() => this.inlineShellPrompts),
+      readTextBlob: (digest) => this.blobStore.getText(digest).contentText ?? null,
+    });
     this.artifactRegistry = new EphemeralArtifactRegistry();
     this.readHashTracker = options.readHashTracker ?? new SessionReadHashTracker();
     this.subagentBridgePipeName = options.subagentBridgePipeName;
@@ -1885,6 +1799,7 @@ export class DurableChatService implements ContextChatDelegate {
       readThreadRows: (tid) => this.readAllThreadRows(tid),
       readChecklist: (tid, rows) => this.loadLatestChecklist(tid, rows),
       activateStagedExclusions: (tid) => this.contextItems.activateStaged(tid),
+      isTurnActive: (tid) => this.activeTurns.has(tid),
       onCompactionCut: (tid) => {
         this.agentSessions.endCurrent(tid);
         this.agentSessions.markOutOfDate(tid);
@@ -1995,7 +1910,10 @@ export class DurableChatService implements ContextChatDelegate {
    */
   private resolveWarmTargetSession(
     threadId: string,
-    target: Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'>,
+    target: Pick<
+      RouteEndpointIdentity,
+      'route' | 'harnessId' | 'providerId' | 'worktreePath' | 'distro'
+    >,
   ): WarmHarnessSession | null {
     if (target.route !== 'acp') return null;
     const entry = this.harnessPool.getWarmSession(threadId, buildHarnessKey(target));
@@ -4213,6 +4131,7 @@ export class DurableChatService implements ContextChatDelegate {
         (await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId }))
           ?.rootPath ?? this.defaultWorktreeRoot,
       restartSession: (threadId) => this.restartAgentSession(threadId),
+      onRecallablePrune: (tid) => this.recallHistoryRegistry.markCompacted(tid),
       reseedTokens: RESEED_MAX_TOKENS,
     });
   }
@@ -6164,8 +6083,11 @@ export class DurableChatService implements ContextChatDelegate {
             envKind: spec.kind,
             distro: spec.distro ?? null,
           });
-          // A session belongs to one folder: in another one the next message starts a new session.
-          if (saved.rootPath !== (before?.rootPath ?? this.defaultWorktreeRoot)) {
+          // A session belongs to one folder and distro: otherwise the next message starts a new session.
+          if (
+            saved.rootPath !== (before?.rootPath ?? this.defaultWorktreeRoot) ||
+            (saved.distro ?? null) !== (before?.distro ?? null)
+          ) {
             this.agentSessions.markOutOfDate(threadId);
             this.agentSessions.endCurrent(threadId);
             this.harnessPool.clearThread(threadId);
@@ -6281,13 +6203,6 @@ export class DurableChatService implements ContextChatDelegate {
               ? Math.max(2_000, Math.floor(budgetBytes / 4))
               : settings.switchBudgetTokens);
 
-          const target: RouteEndpointIdentity = {
-            route: targetRoute,
-            harnessId: targetHarnessId ?? null,
-            modelId: targetModelId ?? null,
-            providerId: targetProviderId ?? null,
-          };
-
           const [binding, latestCheckpoint, mcpState, checklistItems, pins] = await Promise.all([
             this.worker
               .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
@@ -6303,6 +6218,21 @@ export class DurableChatService implements ContextChatDelegate {
             this.loadLatestChecklist(threadId, allRows),
             this.worker.contextOp<ContextPin[]>('listContextPins', { threadId }),
           ]);
+          const switchRoot = binding?.rootPath ?? this.defaultWorktreeRoot;
+          const switchDistro = binding?.distro ?? null;
+          const sourceWithRoot: RouteEndpointIdentity = {
+            ...resolvedSource,
+            worktreePath: switchRoot,
+            distro: switchDistro,
+          };
+          const target: RouteEndpointIdentity = {
+            route: targetRoute,
+            harnessId: targetHarnessId ?? null,
+            modelId: targetModelId ?? null,
+            providerId: targetProviderId ?? null,
+            worktreePath: switchRoot,
+            distro: switchDistro,
+          };
           const latestSourceTurnId = [...allRows]
             .reverse()
             .find((row) => row.kind === 'turn.started' && typeof row.turnId === 'string')?.turnId;
@@ -6316,7 +6246,7 @@ export class DurableChatService implements ContextChatDelegate {
                 .catch(() => null)
             : null;
 
-          const transitionKind = classifyTransition(resolvedSource, target);
+          const transitionKind = classifyTransition(sourceWithRoot, target);
           const mcpGate = gateMcpServersForTurn({
             servers: mcpState.mcpServers,
             transitionKind,
@@ -6335,7 +6265,7 @@ export class DurableChatService implements ContextChatDelegate {
                   binding?.distro ?? undefined,
                 )
               : undefined;
-          const sourceSessionId = this.agentSessions.last(threadId, resolvedSource);
+          const sourceSessionId = this.agentSessions.last(threadId, sourceWithRoot);
           const warmTargetSession = this.resolveWarmTargetSession(threadId, target);
           const compiled = await this.handoffCompiler.compile({
             packetId,
@@ -6343,11 +6273,11 @@ export class DurableChatService implements ContextChatDelegate {
             rows: allRows,
             checklistItems,
             pins,
-            source: resolvedSource,
+            source: sourceWithRoot,
             target,
             mode: effectiveMode,
             budgetTokens: effectiveBudget,
-            worktreeRoot: binding?.rootPath ?? this.defaultWorktreeRoot,
+            worktreeRoot: switchRoot,
             distro: binding?.distro ?? undefined,
             ...(this.handoffGitExec ? { gitExec: this.handoffGitExec } : {}),
             latestCheckpoint,
@@ -6359,6 +6289,7 @@ export class DurableChatService implements ContextChatDelegate {
           });
 
           if (!compiled.shouldInjectReplay || !compiled.packet) {
+            await this.worker.acpOp('discardPendingHandoffs', { threadId }).catch(() => undefined);
             return {
               v: PROTOCOL_VERSION,
               id: msg.id,
@@ -6442,6 +6373,7 @@ export class DurableChatService implements ContextChatDelegate {
                   omittedCount: packet.omittedCount,
                   targetRoute: packet.targetRoute,
                   targetHarnessId: packet.targetHarnessId,
+                  targetProviderId: targetProviderId ?? null,
                   replayMode: compiled.mode,
                   transitionKind: compiled.transitionKind,
                   estimatedTokens: compiled.estimatedTokens,
@@ -7983,7 +7915,7 @@ export class DurableChatService implements ContextChatDelegate {
       }
       const { outcome } = await adapter.settle();
       if (stopped || outcome !== 'completed' || !text.trim()) throw new Error('summary_failed');
-      return text.trim();
+      return capCompactionSummary(text.trim()).text;
     } finally {
       clearTimeout(timer);
       if (adapter instanceof AcpAdapter) await adapter.dispose().catch(() => undefined);
@@ -8779,6 +8711,16 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   async runManualCompaction(threadId: string): Promise<CompactionOutcome> {
+    if (this.activeTurns.has(threadId) || this.rewindingThreads.has(threadId)) {
+      return {
+        compacted: false,
+        stage: 'none',
+        checkpointId: null,
+        summaryTokens: 0,
+        sourceTokens: 0,
+        reason: 'already_compacting',
+      };
+    }
     return this.compactor.compactNow(threadId);
   }
 
@@ -9192,6 +9134,8 @@ export class DurableChatService implements ContextChatDelegate {
         (pendingProvider === undefined || (pendingProvider ?? null) === (providerId ?? null))
       ) {
         pendingHandoff = pending;
+      } else if (pending) {
+        await this.worker.acpOp('discardPendingHandoffs', { threadId }).catch(() => undefined);
       }
       if (!pendingHandoff) {
         const latestTurnId = await this.worker.threadOp<string | null>('getLatestTurnId', {
@@ -9199,16 +9143,24 @@ export class DurableChatService implements ContextChatDelegate {
           threadId,
         });
         if (latestTurnId) {
-          const source = await this.worker.threadOp<RouteEndpointIdentity>('getTurnPromptMeta', {
+          const rawSource = await this.worker.threadOp<RouteEndpointIdentity>('getTurnPromptMeta', {
             principalId: this.principalId,
             threadId,
             turnId: latestTurnId,
           });
+          const effectiveDistro = distro ?? null;
+          const source: RouteEndpointIdentity = {
+            ...rawSource,
+            worktreePath: effectiveRoot,
+            distro: effectiveDistro,
+          };
           const target: RouteEndpointIdentity = {
             route,
             harnessId,
             providerId,
             modelId: input.modelId,
+            worktreePath: effectiveRoot,
+            distro: effectiveDistro,
           };
           const switched = classifyTransition(source, target) === 'cross_provider';
           // A rewound or pruned conversation reaches the same agent only in a new session.
@@ -9231,7 +9183,7 @@ export class DurableChatService implements ContextChatDelegate {
                 ? { mode: settings.switchReplayMode, budgetTokens: settings.switchBudgetTokens }
                 : { mode: 'full', budgetTokens: RESEED_MAX_TOKENS, forceColdCrossProfile: true }),
               checklistItems: await this.loadLatestChecklist(threadId, rows),
-              worktreeRoot: worktreeRoot ?? this.defaultWorktreeRoot,
+              worktreeRoot: effectiveRoot,
               distro,
               ...(this.handoffGitExec ? { gitExec: this.handoffGitExec } : {}),
               latestCheckpoint: contextCheckpoint,
@@ -9984,10 +9936,15 @@ export class DurableChatService implements ContextChatDelegate {
         providerId: controls?.providerId ?? null,
         checkpointId: input.contextCheckpoint?.id ?? null,
       };
-      const launchIdentity: Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'> = {
+      const launchIdentity: Pick<
+        RouteEndpointIdentity,
+        'route' | 'harnessId' | 'providerId' | 'worktreePath' | 'distro'
+      > = {
         route: 'acp',
         harnessId: input.launch.manifest.harnessId,
         providerId: controls?.providerId ?? null,
+        worktreePath: root,
+        distro: input.distro ?? null,
       };
       const hydratedPending = input.pendingHandoff
         ? hydrateStoredHandoffPacket(input.pendingHandoff.packetJson)
@@ -10024,13 +9981,17 @@ export class DurableChatService implements ContextChatDelegate {
                 source: {
                   route: pendingPacket.sourceRoute as Route,
                   harnessId: pendingPacket.sourceHarnessId,
-                  providerId: null,
+                  providerId: hydratedPending?.sourceProviderId ?? null,
+                  worktreePath: root,
+                  distro: input.distro ?? null,
                 },
                 target: {
                   ...launchIdentity,
                   modelId: controls?.modelId ?? null,
                 },
                 mode: 'lean',
+                forceColdCrossProfile: true,
+                skipPoolUpdate: true,
                 budgetTokens: settings.switchBudgetTokens,
                 worktreeRoot: root,
                 distro: input.distro,
@@ -10308,7 +10269,12 @@ export class DurableChatService implements ContextChatDelegate {
             handoffPrefix = hydrated.renderedReplay;
           }
         } else {
+          const dedupedContext = checkpoint
+            ? deduplicatePinnedContextMessages(context, checkpoint.summaryMd)
+            : context;
           if (checkpoint) {
+            context.length = 0;
+            context.push(...dedupedContext);
             context.unshift({
               role: 'user',
               content: `<context_checkpoint>\n${checkpoint.summaryMd}\n</context_checkpoint>`,
@@ -10401,9 +10367,10 @@ export class DurableChatService implements ContextChatDelegate {
           activeSkillPaths: input.activeSkillPaths,
           bundle: genUiBundle,
         });
-        const systemTokens = this.tokenCounter.countTokens(staticPrefix.instructions);
+        const systemTokens = this.tokenCounter.countTokens(staticPrefix.instructions, targetFamily);
         const toolTokens = this.tokenCounter.countTokens(
           staticPrefix.tools.length ? JSON.stringify(staticPrefix.tools) : '',
+          targetFamily,
         );
         contextMeasurement = {
           contextTokens: estimatedInputTokens + systemTokens + toolTokens,
@@ -10686,6 +10653,22 @@ export class DurableChatService implements ContextChatDelegate {
                         typeof effectiveArgs.artifactId === 'string'
                           ? effectiveArgs.artifactId
                           : '';
+                      if (artifactId.startsWith('shell_art_')) {
+                        const hit = await this.threadRecall.call(
+                          input.threadId,
+                          effectiveArgs,
+                          'search_artifact',
+                        );
+                        return {
+                          ok: hit.ok,
+                          artifactId,
+                          content: hit.text,
+                          tokens: this.tokenCounter.countTokens(hit.text, targetFamily),
+                          truncated: false,
+                          matchCount: hit.ok ? 1 : 0,
+                          ...(hit.ok ? {} : { error: 'artifact_not_found' }),
+                        };
+                      }
                       const query =
                         typeof effectiveArgs.query === 'string' ? effectiveArgs.query : '';
                       const maxTokens =
@@ -11011,6 +10994,8 @@ export class DurableChatService implements ContextChatDelegate {
               route: 'acp',
               harnessId: input.launch?.manifest.harnessId ?? input.harnessId,
               providerId: controls?.providerId ?? null,
+              worktreePath: sessionSlot?.root ?? input.worktreeRoot ?? this.defaultWorktreeRoot,
+              distro: input.distro ?? null,
             },
             recordedSessionId,
           );

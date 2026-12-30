@@ -440,6 +440,9 @@ export function applyTurnRow(turn: MutableTurn, row: CommittedRow, payload: RowP
       omittedCount: typeof payload.omittedCount === 'number' ? payload.omittedCount : 0,
       targetRoute: typeof payload.targetRoute === 'string' ? payload.targetRoute : 'acp',
       targetHarnessId: typeof payload.targetHarnessId === 'string' ? payload.targetHarnessId : null,
+      ...(typeof payload.targetProviderId === 'string' || payload.targetProviderId === null
+        ? { targetProviderId: payload.targetProviderId }
+        : {}),
     });
   } else if (row.kind === 'handoff_event') {
     const handoff = readContextHandoff(payload);

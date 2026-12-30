@@ -271,15 +271,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       const currentHarnessId = handoff ? handoff.targetHarnessId : lastTurn?.harnessId;
       const targetRoute = props.session.route();
       const targetHarnessId = targetRoute === 'acp' ? props.session.selectedHarnessId() : null;
-      if (
-        !currentRoute ||
-        (currentRoute === targetRoute &&
-          (targetRoute !== 'acp' || currentHarnessId === targetHarnessId))
-      ) {
-        return { ctx, request: null };
-      }
-      const modelId = props.session.modelId();
       const providerId = props.session.providerId();
+      const curProvider = handoff ? handoff.targetProviderId : (lastTurn?.providerId ?? null);
+      const sameAcp =
+        currentHarnessId === targetHarnessId &&
+        (curProvider === undefined || curProvider === providerId);
+      if (!currentRoute) return { ctx, request: null };
+      if (currentRoute === targetRoute && (targetRoute !== 'acp' || sameAcp))
+        return { ctx, request: null };
+      const modelId = props.session.modelId();
       const replayMode = props.session.switchReplayOverride();
       return {
         ctx,

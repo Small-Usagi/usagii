@@ -31,6 +31,39 @@ function maskAndBound(raw: string, emptyFallback: string): string {
  *   rewind took back are not found. Secrets are masked as in a replay.
  * @consumers `DurableChatService`, `packages/engine/test/thread-recall.test.ts`
  */
+export interface ShellArtifactSearchPort {
+  search(input: {
+    readonly threadId: string;
+    readonly artifactId: string;
+    readonly query: string;
+    readonly maxTokens?: number;
+  }): { readonly ok: boolean; readonly content: string } | null;
+}
+
+const OUTPUT_REF_MARKER_RE = /\[outputRef digest=([0-9a-f]{32,128})(?: bytes=\d+)?\]/g;
+const OUTPUT_REF_EXCERPT_CHARS = 4_000;
+
+function expandOutputRefs(
+  text: string,
+  readTextBlob: ((digest: string) => string | null) | undefined,
+): string {
+  if (!readTextBlob || !text.includes('[outputRef digest=')) return text;
+  let budget = 2;
+  return text.replace(OUTPUT_REF_MARKER_RE, (full, digest: string) => {
+    if (budget <= 0) return full;
+    budget -= 1;
+    try {
+      const content = readTextBlob(digest);
+      if (!content) return full;
+      return content.length > OUTPUT_REF_EXCERPT_CHARS
+        ? `${content.slice(0, OUTPUT_REF_EXCERPT_CHARS)}\n[truncated]`
+        : content;
+    } catch {
+      return full;
+    }
+  });
+}
+
 export class ThreadRecall {
   constructor(
     private readonly worker: Pick<SqliteWorkerClient, 'contextOp'>,
@@ -38,6 +71,10 @@ export class ThreadRecall {
       RecallHistoryRegistry,
       'isRegistered' | 'markCrossHarnessSwitch'
     >,
+    private readonly options?: {
+      readonly shellArtifacts?: ShellArtifactSearchPort;
+      readonly readTextBlob?: (digest: string) => string | null;
+    },
   ) {}
 
   /** The lookup tools of a turn; `startedLate`: its session begins with earlier turns behind it. */
@@ -65,6 +102,17 @@ export class ThreadRecall {
       if (!parsed.success) {
         return { ok: false, text: 'Pass artifactId and query (and optional maxTokens).' };
       }
+      if (parsed.data.artifactId.startsWith('shell_art_')) {
+        const shellHit = this.options?.shellArtifacts?.search({
+          threadId,
+          ...parsed.data,
+        });
+        if (!shellHit) return { ok: false, text: 'Artifact not found.' };
+        return {
+          ok: shellHit.ok,
+          text: maskAndBound(shellHit.content, 'Artifact not found.'),
+        };
+      }
       const found = await this.worker.contextOp<SearchArtifactResult>('searchArtifact', {
         threadId,
         ...parsed.data,
@@ -80,6 +128,7 @@ export class ThreadRecall {
       threadId,
       ...parsed.data,
     });
-    return { ok: true, text: maskAndBound(found.content, 'Nothing found.') };
+    const expanded = expandOutputRefs(found.content, this.options?.readTextBlob);
+    return { ok: true, text: maskAndBound(expanded, 'Nothing found.') };
   }
 }

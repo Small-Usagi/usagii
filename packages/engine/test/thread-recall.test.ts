@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { ThreadRecall } from '../src/context/thread-recall';
 import {
   createMcpSpawnBridgeHandler,
   SUBAGENT_BRIDGE_TOKEN_ENV,
@@ -195,5 +196,51 @@ describe('the chat lookup', () => {
     ]);
     const allow = { evaluateRules: () => ({ decision: 'allow', rule: null }) } as never;
     expect(bridgeToolAsksItself('mcp__usagii-subagents__search_artifact', allow)).toBe(true);
+  });
+
+  test('routes shell_art_* to shellArtifacts (thread-scoped) and expands outputRef blobs in recall', async () => {
+    const digest = 'a'.repeat(64);
+    const secret = `sk-ant-api03-${'z9Y8x7W6'.repeat(12)}`;
+    const recall = new ThreadRecall(
+      {
+        contextOp: async () => ({
+          content: `tool summary\n[outputRef digest=${digest} bytes=4096]`,
+          truncated: false,
+          matches: [],
+        }),
+      } as never,
+      { isRegistered: () => true, markCrossHarnessSwitch: () => undefined },
+      {
+        shellArtifacts: {
+          search: ({ threadId, artifactId, query }) =>
+            threadId === 't1' && artifactId === 'shell_art_1'
+              ? { ok: true, content: `hit for ${query} (${secret})` }
+              : null,
+        },
+        readTextBlob: (d) => (d === digest ? `expanded log body ${secret}` : null),
+      },
+    );
+
+    const sameThread = await recall.call(
+      't1',
+      { artifactId: 'shell_art_1', query: 'needle' },
+      'search_artifact',
+    );
+    expect(sameThread.ok).toBe(true);
+    expect(sameThread.text).toContain('hit for needle');
+    expect(sameThread.text).not.toContain(secret);
+
+    const crossThread = await recall.call(
+      't2',
+      { artifactId: 'shell_art_1', query: 'needle' },
+      'search_artifact',
+    );
+    expect(crossThread).toEqual({ ok: false, text: 'Artifact not found.' });
+
+    const expanded = await recall.call('t1', { query: 'summary' }, 'recall_thread_history');
+    expect(expanded.ok).toBe(true);
+    expect(expanded.text).toContain('expanded log body');
+    expect(expanded.text).not.toContain('[outputRef digest=');
+    expect(expanded.text).not.toContain(secret);
   });
 });

@@ -66,6 +66,8 @@ export interface ContextItemsOptions {
   readonly restartSession: (threadId: string) => Promise<void>;
   /** Most tokens of conversation a restarted session gets. */
   readonly reseedTokens: number;
+  /** Marks thread recall history available when a pruned item becomes active with allow_recall. */
+  readonly onRecallablePrune?: (threadId: string) => void;
 }
 
 const oneLine = (text: string): string => {
@@ -365,6 +367,9 @@ export class ContextItems {
     if (state === 'active' && item.ownExclusion?.state !== 'active') {
       await this.becameActive(threadId, [{ item, eventId: item.eventId }]);
     }
+    if (state === 'active' && input.recallPolicy === 'allow_recall') {
+      this.options.onRecallablePrune?.(threadId);
+    }
     return {
       ...at,
       outcome: 'excluded',
@@ -439,6 +444,9 @@ export class ContextItems {
         item: items.find((i) => i.partKey === e.partKey && i.events.includes(e.eventId)),
       })),
     );
+    if (activated.some((e) => e.recallPolicy === 'allow_recall')) {
+      this.options.onRecallablePrune?.(threadId);
+    }
     return activated.length;
   }
 
