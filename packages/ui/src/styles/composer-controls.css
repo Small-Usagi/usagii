@@ -1317,7 +1317,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 
 .ura-cmp-capsule-harness {
   font-size: var(--ura-type-caption);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   color: var(--ura-fg-muted);
   white-space: nowrap;
   flex-shrink: 0;

@@ -291,7 +291,7 @@ export const BUILTIN_THEMES: Readonly<Record<BuiltinThemeId, ThemeColorMap>> = {
     '--ura-element-opaque-rest': '#332D28',
     '--ura-element-opaque-hover': '#3A3530',
     '--ura-element-opaque-selected': '#413C37',
-    '--ura-fg-primary': '#F4F2EE',
+    '--ura-fg-primary': '#EAE7E1',
     '--ura-fg-secondary': '#CBC5BC',
     '--ura-fg-muted': '#ADA79E',
     '--ura-fg-disabled': '#5B5650',

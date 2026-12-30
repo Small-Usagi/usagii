@@ -237,7 +237,9 @@ export const EN_CATALOG = {
   'appearance.interfaceFontSize.label': 'Interface font size',
   'appearance.chatFontSize.label': 'Chat font size',
   'appearance.interfaceFontWeight.label': 'Font weight',
-  'appearance.interfaceFontWeight.info': 'How bold labels look on controls, tabs and settings.',
+  'appearance.interfaceFontWeight.info':
+    'How thick labels look. Light also makes chat and other text thinner.',
+  'appearance.interfaceFontWeight.light': 'Light',
   'appearance.interfaceFontWeight.regular': 'Regular',
   'appearance.interfaceFontWeight.balanced': 'Balanced',
   'appearance.interfaceFontWeight.strong': 'Strong',

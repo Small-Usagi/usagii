@@ -6,6 +6,7 @@ import {
   type BuiltinThemeId,
   builtinThemeForSlot,
   DEFAULT_APPEARANCE_SETTINGS,
+  interfaceFontWeightSchema,
   type ThemeSlotKind,
   type ThemeSnapshot,
 } from '@usagii/shared';
@@ -457,11 +458,10 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                   <SegmentedControl
                     ariaLabel={t('appearance.interfaceFontWeight.label')}
                     value={settings().interfaceFontWeight}
-                    options={[
-                      { value: 'regular', label: t('appearance.interfaceFontWeight.regular') },
-                      { value: 'balanced', label: t('appearance.interfaceFontWeight.balanced') },
-                      { value: 'strong', label: t('appearance.interfaceFontWeight.strong') },
-                    ]}
+                    options={interfaceFontWeightSchema.options.map((value) => ({
+                      value,
+                      label: t(`appearance.interfaceFontWeight.${value}`),
+                    }))}
                     disabled={!ready()}
                     error={errorFor('interfaceFontWeight')}
                     onChange={(weight) => save('interfaceFontWeight', weight)}

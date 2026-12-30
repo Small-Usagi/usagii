@@ -41,7 +41,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
 | Control Fill (Rest / Hover / Selected) | `--ura-element-fill-{rest,hover,selected}` | `#26221D0A` / `12` / `1A` | `#F5F2EC0D` / `14` / `1D` | Translucent hover/press fills for buttons, rows, icons |
 | Opaque Control Fill | `--ura-element-opaque-{rest,hover,selected}` | `#DFD8D0` / `#D9D2CA` / `#D5CEC6` | `#332D28` / `#3A3530` / `#413C37` | Non-translucent fills where glass/layer bleed is unwanted |
 | Borders (Subtle / Strong) | `--ura-border-{subtle,strong}` | `#26221D14` / `#787066` | `#F5F2EC14` / `#908A82` | `1px` hairlines (fields, menus, dividers) vs active/emphasis outlines; cards and dropdown buttons use the transparent `--ura-edge-container` instead |
-| Text (Primary / Secondary / Muted / Disabled) | `--ura-fg-{primary,secondary,muted,disabled}` | `#181614` / `#433E38` / `#575049` / `#9E968D` | `#F4F2EE` / `#CBC5BC` / `#ADA79E` / `#5B5650` | Hierarchy across chrome and chat |
+| Text (Primary / Secondary / Muted / Disabled) | `--ura-fg-{primary,secondary,muted,disabled}` | `#181614` / `#433E38` / `#575049` / `#9E968D` | `#EAE7E1` / `#CBC5BC` / `#ADA79E` / `#5B5650` | Hierarchy across chrome and chat |
 
 ### 1.2 Accent, Status, Safety & Role Tints
 

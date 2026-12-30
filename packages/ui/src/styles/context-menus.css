@@ -111,14 +111,14 @@
 
 .ura-context-menu-description {
   color: var(--ura-fg-muted);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
 }
 
 .ura-context-menu-hint {
   flex-shrink: 0;
   color: var(--ura-fg-muted);
   font-size: calc(var(--ura-type-caption) - 1px);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   letter-spacing: 0.02em;
 }
 

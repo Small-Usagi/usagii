@@ -272,7 +272,7 @@ li[data-index="0"] > .ura-prune-turn {
 }
 .ura-prune-turn > .ura-prune-tokens {
   margin-inline-start: auto;
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
 }
 .ura-prune-turn[data-of="request"] > .ura-prune-turn-label {
   flex: 1;
@@ -280,7 +280,7 @@ li[data-index="0"] > .ura-prune-turn {
 .ura-prune-count {
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   font-variant-numeric: tabular-nums;
 }
 .ura-prune-item {

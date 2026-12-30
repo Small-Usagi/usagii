@@ -242,7 +242,9 @@ export const JA_CATALOG = {
   'appearance.interfaceFontSize.label': 'UI フォントサイズ',
   'appearance.chatFontSize.label': 'チャットフォントサイズ',
   'appearance.interfaceFontWeight.label': 'フォントの太さ',
-  'appearance.interfaceFontWeight.info': 'コントロール、タブ、設定のラベルの太さです。',
+  'appearance.interfaceFontWeight.info':
+    'ラベルの太さです。「細め」ではチャットなどの文字も細くなります。',
+  'appearance.interfaceFontWeight.light': '細め',
   'appearance.interfaceFontWeight.regular': '標準',
   'appearance.interfaceFontWeight.balanced': 'バランス',
   'appearance.interfaceFontWeight.strong': '太め',
