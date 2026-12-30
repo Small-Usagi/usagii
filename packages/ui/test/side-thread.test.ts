@@ -372,6 +372,39 @@ describe('side-thread store', () => {
     }
   });
 
+  test('a slow read that ends after a newer one does not hide the turn that started', async () => {
+    const { ipc, state } = createFakeIpc();
+    const slow = Promise.withResolvers<void>();
+    let reads = 0;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (...args) => {
+          reads += 1;
+          const first = reads === 1;
+          const snap = await ipc.openThread(...args);
+          if (first) await slow.promise;
+          return snap;
+        },
+      },
+      { pollIntervalMs: 1000 },
+    );
+    try {
+      const older = store.adoptThread?.(TID);
+      await Promise.resolve();
+      await Promise.resolve();
+      state.rows = [row(1, 'turn.started', TURN, { prompt: 'from Main' })];
+      await store.adoptThread?.(TID);
+      expect(store.busy()).toBe(true);
+      slow.resolve();
+      await older;
+      expect(store.turns().map((turn) => turn.prompt)).toEqual(['from Main']);
+      expect(store.busy()).toBe(true);
+    } finally {
+      store.dispose();
+    }
+  });
+
   test('reset stops an open turn before clearing', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5 });

@@ -1,23 +1,17 @@
-import {
-  type ApprovalDecision,
-  type CommittedRow,
-  type HydratedMessagePart,
-  type MessagePartDescriptor,
-  type PendingApprovalItem,
-  type PermissionLevel,
-  type ReasoningEffort,
-  type SendQueueMode,
-  THREAD_OPEN_MAX_LIMIT,
+import type {
+  ApprovalDecision,
+  HydratedMessagePart,
+  MessagePartDescriptor,
+  PendingApprovalItem,
+  PermissionLevel,
+  ReasoningEffort,
+  SendQueueMode,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
-import {
-  fitSessionContext,
-  type HydratedTurn,
-  parseRowsIntoTurns,
-  sessionContextHeader,
-} from './chat-session';
+import { type HydratedTurn, parseRowsIntoTurns } from './chat-session';
 import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
 import { codeOf } from './error-code';
+import { expandAttachedSessions, fetchAllRows } from './side-thread-rows';
 import type { SideThreadAttachedSession, SideThreadSendSelection } from './side-thread-send';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
@@ -207,74 +201,6 @@ export interface SideThreadStore {
 }
 
 const ENCODER = new TextEncoder();
-/** `thread.open` page size: the wire caps `limit` at `THREAD_OPEN_MAX_LIMIT`, anything larger is `malformed`. */
-export const ROW_PAGE_LIMIT = THREAD_OPEN_MAX_LIMIT;
-const ATTACHED_SESSION_MAX_PAGES = 4_096;
-
-/** Reads every committed row of the side thread, paginating `thread.open` without silent truncation. */
-async function fetchAllRows(
-  ipc: ChatSessionIpc,
-  threadId: string,
-  peek = false,
-  maxPages = Number.POSITIVE_INFINITY,
-): Promise<{ title: string; rows: readonly CommittedRow[] }> {
-  let afterSeq: string | null = null;
-  const rows: CommittedRow[] = [];
-  const seenCursors = new Set<string>();
-  let title = '';
-  let pages = 0;
-  while (pages < maxPages) {
-    pages += 1;
-    const snap = await ipc.openThread(threadId, afterSeq, ROW_PAGE_LIMIT, peek);
-    title = snap.title;
-    rows.push(...snap.rows);
-    if (!snap.nextAfterSeq || seenCursors.has(snap.nextAfterSeq)) break;
-    seenCursors.add(snap.nextAfterSeq);
-    afterSeq = snap.nextAfterSeq;
-  }
-  return { title, rows };
-}
-
-/** Expands attached session references into bounded transcripts using Main's `fitSessionContext`. */
-async function expandAttachedSessions(
-  ipc: ChatSessionIpc,
-  prompt: string,
-  attachedSessions: readonly SideThreadAttachedSession[] | undefined,
-): Promise<string> {
-  if (!attachedSessions || attachedSessions.length === 0) return prompt;
-  const seen = new Set<string>();
-  const found: { header: string; transcript: string }[] = [];
-  for (const ref of attachedSessions) {
-    if (!ref.threadId || seen.has(ref.threadId)) continue;
-    seen.add(ref.threadId);
-    try {
-      const { title, rows } = await fetchAllRows(
-        ipc,
-        ref.threadId,
-        true,
-        ATTACHED_SESSION_MAX_PAGES,
-      );
-      const transcript = parseRowsIntoTurns(rows, new Map(), ref.threadId)
-        .map((turn) =>
-          [
-            `User: ${turn.prompt.trim()}`,
-            turn.assistantText.trim() && `Assistant: ${turn.assistantText.trim()}`,
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
-        )
-        .join('\n\n');
-      if (!transcript) continue;
-      found.push({
-        header: sessionContextHeader(title || ref.label, ref.refId),
-        transcript,
-      });
-    } catch {
-      // Unreadable session: the bracketed reference in the prompt still names it.
-    }
-  }
-  return fitSessionContext(prompt, found);
-}
 
 export function createSideThreadStore(
   ipc: ChatSessionIpc,
@@ -284,6 +210,8 @@ export function createSideThreadStore(
   const completionRecheckMs = options.completionRecheckMs ?? 1000;
   let disposed = false;
   let lifecycleGen = 0;
+  let hydrateSeq = 0;
+  let shownSeq = 0;
   // The side thread this store created. Side chats are ephemeral until promoted: the store deletes
   // the thread it owns when it resets (Clear chat, Promote) or is disposed (its tab closed). An
   // adopted thread belongs to someone else and is never deleted here.
@@ -379,11 +307,16 @@ export function createSideThreadStore(
   const hydrate = async (gen: number = lifecycleGen): Promise<void> => {
     const tid = threadId();
     if (!tid || !isCurrent(gen)) return;
+    // Reads of one thread can overlap: one that ends after a newer one was shown is dropped.
+    hydrateSeq += 1;
+    const seq = hydrateSeq;
+    const stale = (): boolean => !isCurrent(gen) || threadId() !== tid || seq < shownSeq;
     const { title: nextTitle, rows } = await fetchAllRows(ipc, tid);
-    if (!isCurrent(gen) || threadId() !== tid) return;
+    if (stale()) return;
     setTitle(nextTitle);
     const parts = await messageParts(tid, rows);
-    if (!isCurrent(gen) || threadId() !== tid) return;
+    if (stale()) return;
+    shownSeq = seq;
     const parsed = parseRowsIntoTurns(rows, parts, tid);
     if (parsed.length > lastTurnCount && queuedFollowUps > 0) {
       queuedFollowUps = Math.max(0, queuedFollowUps - (parsed.length - lastTurnCount));
@@ -423,7 +356,7 @@ export function createSideThreadStore(
     if (!hasOpen && queuedFollowUps > 0 && ipc.listQueue) {
       try {
         const queueSnap = await ipc.listQueue(tid);
-        if (!isCurrent(gen) || threadId() !== tid) return;
+        if (stale()) return;
         queuedFollowUps = queueSnap.items.length;
       } catch {
         // Transient queue query failure; retry on next poll tick.
@@ -433,7 +366,7 @@ export function createSideThreadStore(
     const approvals = await ipc
       .listApprovals(tid)
       .catch(() => [] as readonly PendingApprovalItem[]);
-    if (!isCurrent(gen) || threadId() !== tid) return;
+    if (stale()) return;
     setPendingApprovals(approvals);
     if (hasOpen || queuedFollowUps > 0) ensurePolling(tid, gen);
     else stopPolling();

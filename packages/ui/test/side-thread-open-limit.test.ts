@@ -8,7 +8,8 @@ import {
 } from '@usagii/shared';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
-import { createSideThreadStore, ROW_PAGE_LIMIT } from '../src/lib/side-thread';
+import { createSideThreadStore } from '../src/lib/side-thread';
+import { ROW_PAGE_LIMIT } from '../src/lib/side-thread-rows';
 
 const TID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 

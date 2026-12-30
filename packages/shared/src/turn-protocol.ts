@@ -148,7 +148,7 @@ const threadCreate = durableEnvelope(
  * @primitive `THREAD_OPEN_MAX_LIMIT`
  * @invariants Largest `thread.open` page size the wire accepts; a larger `limit` fails
  * `encodeMessage` / `decodeMessage` as `malformed`. Clients paginate with `nextAfterSeq` instead.
- * @consumers `thread.open` schema, `packages/ui/src/lib/side-thread.ts` (`ROW_PAGE_LIMIT`)
+ * @consumers `thread.open` schema, `packages/ui/src/lib/side-thread-rows.ts` (`ROW_PAGE_LIMIT`)
  */
 export const THREAD_OPEN_MAX_LIMIT = 16;
 

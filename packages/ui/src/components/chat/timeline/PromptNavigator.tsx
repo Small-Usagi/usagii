@@ -79,8 +79,24 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
   const [pointed, setPointed] = createSignal(false);
   // Only focus from the keyboard: a clicked tick keeps its focus after the pointer has left.
   const [focused, setFocused] = createSignal(false);
+  // The chat's column gets shorter as the message box grows.
+  const [height, setHeight] = createSignal(0);
   createEffect(
-    () => ({ index: props.currentIndex ?? -1, held: pointed() || focused() }),
+    () => undefined,
+    () => {
+      const el = viewport;
+      if (!el || typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(() => setHeight(el.clientHeight));
+      observer.observe(el);
+      return () => observer.disconnect();
+    },
+  );
+  createEffect(
+    () => ({
+      index: props.currentIndex ?? -1,
+      held: pointed() || focused(),
+      height: height(),
+    }),
     ({ index, held }) => {
       const tick = viewport?.querySelectorAll<HTMLElement>('.ura-prompt-nav-btn')[index];
       // Not while the ticks are in use: the one about to be clicked stays where it is.

@@ -107,7 +107,7 @@
   inline-size: 7px;
   block-size: 2px;
   border-radius: var(--ura-radius-pill);
-  background: color-mix(in srgb, var(--ura-border-strong) 70%, transparent);
+  background: var(--ura-border-strong);
   transition:
     background-color var(--ura-motion-fast) var(--ura-motion-ease),
     inline-size var(--ura-motion-base) var(--ura-ease-expo-out);
@@ -119,7 +119,6 @@
 
 .ura-prompt-nav-btn:is(:hover + *, :has(+ :hover))::before {
   inline-size: 11px;
-  background: var(--ura-border-strong);
 }
 
 .ura-prompt-nav-btn:is(:hover, :focus-visible, [aria-current])::before {
