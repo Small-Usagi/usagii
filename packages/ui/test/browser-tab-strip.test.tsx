@@ -167,6 +167,7 @@ describe('BrowserTabStrip', () => {
     const { list, fake } = await renderStrip([{ ...snapshot(0), faviconUrl, loading: true }]);
     const tab = () => list.getByRole('tab', { name: /Page 0/ });
     expect(tab().firstElementChild).toBe(within(tab()).getByRole('status'));
+    expect(within(tab()).getByRole('status').querySelector('svg.animate-spin')).not.toBeNull();
     expect(tab().querySelectorAll('.ura-tab-icon-slot')).toHaveLength(1);
     expect(tab().querySelector('img')).toBeNull();
     fake.emit({ tabId: 'preview-0', navigationGeneration: 1, kind: 'completed' });
