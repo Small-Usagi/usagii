@@ -116,9 +116,10 @@ describe('ContextPage', () => {
   test('shows live cache savings and namespaces and clears the cache', async () => {
     const page = mount();
     await settle();
+    expect(page.view.container.textContent).toContain('Cache tokens saved (est.)');
     expect(page.view.container.textContent).toContain('2M');
     expect(page.view.container.textContent).toContain(
-      '32 cache entries and 9 saved chat summaries on this device.',
+      '32 local cache entries and 9 saved chat summaries on this device.',
     );
     expect(page.view.container.textContent).toContain('Compacting chats');
     expect(page.view.container.textContent).toContain('Git diffs');

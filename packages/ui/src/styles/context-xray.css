@@ -459,3 +459,15 @@ li[data-index="0"] > .ura-prune-turn {
 .ura-prune-foot .ura-prune-note {
   color: var(--ura-fg-secondary);
 }
+.ura-prune-foot-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+}
+.ura-prune-foot-staged {
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}

@@ -1784,6 +1784,14 @@ export const ZH_HANT_CATALOG = {
   'context.inspector.applied': '已套用。你的下一則訊息會開始新工作階段。',
   'context.inspector.waiting.one': '1 項會在下次重新開始、壓縮或切換代理時移除。',
   'context.inspector.waiting.many': '{count} 項會在下次重新開始、壓縮或切換代理時移除。',
+  'context.inspector.waiting.oneTokens':
+    '1 項（{tokens} 個 token）會在下次重新開始、壓縮或切換代理時移除。',
+  'context.inspector.waiting.manyTokens':
+    '{count} 項（{tokens} 個 token）會在下次重新開始、壓縮或切換代理時移除。',
+  'context.inspector.staleStaged.one': '另有 1 項（{tokens} 個 token）會在本次重新開始時移除。',
+  'context.inspector.staleStaged.many':
+    '另有 {count} 項（{tokens} 個 token）會在本次重新開始時移除。',
+  'context.inspector.staleStaged.some': '另有部分項會在本次重新開始時移除。',
   'context.inspector.undoItem': '復原移除 {item}',
   'context.inspector.lookupAllowed': '代理仍可查找',
   'context.inspector.order': '排序',
