@@ -284,7 +284,6 @@ export class BackgroundCompactor {
         };
       }
 
-      starting();
       return this.runCompaction(
         threadId,
         settings,
@@ -294,6 +293,7 @@ export class BackgroundCompactor {
         false,
         contextTokens,
         targetFamily,
+        starting,
       );
     });
   }
@@ -326,6 +326,7 @@ export class BackgroundCompactor {
     forceUtilityIfConfigured = false,
     threadContextTokens?: number,
     targetFamily = 'openai',
+    starting?: () => void,
   ): Promise<CompactionOutcome> {
     // Manual compaction is the only caller that forces the utility model (`compactNow`).
     const manual = forceUtilityIfConfigured;
@@ -358,6 +359,7 @@ export class BackgroundCompactor {
       }
 
       announced = true;
+      starting?.();
       this.notifyState(threadId, 'running', manual);
       // The summary starts a new cache anyway, and must not hold what waits to be pruned.
       if (await this.options.activateStagedExclusions?.(threadId)) {
