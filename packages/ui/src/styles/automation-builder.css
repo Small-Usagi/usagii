@@ -256,3 +256,148 @@
 .ura-auto-builder .ura-segmented-btn[aria-pressed="true"] .ura-segmented-icon {
   color: var(--ura-accent-fg);
 }
+
+/* When: schedule stage */
+.ura-auto-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-card);
+}
+
+.ura-auto-stage-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3_5);
+  padding: var(--ura-space-4);
+}
+
+.ura-auto-time-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-4) var(--ura-space-5);
+}
+
+.ura-auto-time-hero.is-split {
+  justify-content: space-between;
+}
+
+.ura-auto-month-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ura-space-4) var(--ura-space-5);
+}
+
+.ura-auto-month-grid {
+  flex: 1 1 252px;
+  max-width: 280px;
+}
+
+.ura-auto-month-grid .ura-toggle-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.ura-auto-month-side {
+  display: flex;
+  flex: 1 1 150px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  max-width: 200px;
+}
+
+/* As tall as the time beside it. */
+.ura-auto-week {
+  display: grid;
+  gap: var(--ura-space-1);
+}
+
+/* Next runs */
+.ura-auto-stage .ura-auto-runs {
+  display: block;
+  padding: var(--ura-space-3_5) var(--ura-space-4);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-auto-when {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+}
+
+.ura-auto-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+/* Where: the session kind and the rows below it */
+.ura-auto-where-note {
+  min-height: 17px;
+}
+
+.ura-auto-stage-main:has(.ura-auto-where-note) {
+  gap: var(--ura-space-2_5);
+  padding-bottom: var(--ura-space-3_5);
+}
+
+@container (max-width: 370px) {
+  .ura-auto-where-note {
+    min-height: 34px;
+  }
+}
+
+.ura-auto-picks {
+  padding-block: var(--ura-space-1_5);
+}
+
+.ura-auto-stage-main + .ura-auto-picks {
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+/* Prompt: markdown editor */
+.ura-auto-prompt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  min-height: 100%;
+}
+
+.ura-auto-prompt-panel .ura-auto-stage {
+  transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-auto-prompt-panel .ura-auto-stage:has(textarea:focus-visible) {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
+}
+
+/* A command or script: the card is the field's box. */
+.ura-auto-command {
+  display: grid;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+}
+
+/* The card shows the focus, so the field inside draws no ring of its own. */
+.ura-auto-command textarea:focus-visible {
+  box-shadow: none;
+}
+
+.ura-auto-command textarea {
+  min-height: 180px;
+  padding: var(--ura-space-1);
+  border: 0;
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-auto-prompt-panel .ura-auto-stage {
+    transition: none;
+  }
+}
