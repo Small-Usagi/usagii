@@ -145,12 +145,23 @@ function createPagedEngine(turnCount: number) {
 const sessions: ChatSession[] = [];
 afterEach(() => {
   for (const session of sessions.splice(0)) session.dispose();
+  restoreTimers();
 });
 const start = (engine: ReturnType<typeof createPagedEngine>): ChatSession => {
   const session = createChatSession(engine.ipc, { pollIntervalMs: 100_000 });
   sessions.push(session);
   return session;
 };
+/** Makes the waits before a retry pass at once. */
+const skipRetryWaits = (): void => {
+  const real = globalThis.setTimeout;
+  const quick = (run: () => void, ms?: number) => real(run, ms === 500 || ms === 2_000 ? 1 : ms);
+  globalThis.setTimeout = quick as typeof setTimeout;
+  restoreTimers = () => {
+    globalThis.setTimeout = real;
+  };
+};
+let restoreTimers = (): void => {};
 const settle = async (check: () => boolean): Promise<void> => {
   for (let i = 0; i < 200 && !check(); i += 1) await new Promise((r) => setTimeout(r, 1));
   expect(check()).toBe(true);
@@ -309,13 +320,29 @@ describe('reading a long thread', () => {
     expect(shown(session)).toEqual(range(1, 300));
   });
 
+  test('a jump right after coming back finds turns that arrived meanwhile', async () => {
+    const engine = createPagedEngine(100);
+    const release = engine.holdOlder();
+    const session = start(engine);
+    await session.selectThread(A);
+    await session.selectThread(B);
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    const back = session.selectThread(A);
+    session.jumpToTurn(turnId(2));
+    for (let i = 0; i < 50 && !session.turnJump?.(); i += 1) await Promise.resolve();
+    expect(session.turnJump?.()?.turnId).toBe(turnId(2));
+    expect(shown(session)).toEqual(range(1, 100));
+    await back;
+    expect(shown(session)).toEqual(range(1, 100));
+  });
+
   test('an older page that fails once is asked for again', async () => {
     const engine = createPagedEngine(300);
     engine.failOlder(1);
+    skipRetryWaits();
     const session = start(engine);
     await session.selectThread(A);
-    expect(shown(session).length).toBeLessThan(300);
-    await new Promise((r) => setTimeout(r, 550));
     await settle(() => shown(session).length === 300);
     expect(session.errorCode()).toBeNull();
   });
@@ -323,9 +350,9 @@ describe('reading a long thread', () => {
   test('older pages that keep failing are reported, and a jump goes on from there', async () => {
     const engine = createPagedEngine(300);
     engine.failOlder(3);
+    skipRetryWaits();
     const session = start(engine);
     await session.selectThread(A);
-    await new Promise((r) => setTimeout(r, 2_600));
     await settle(() => session.errorCode() !== null);
     session.jumpToTurn(turnId(2));
     await settle(() => shown(session).length === 300);

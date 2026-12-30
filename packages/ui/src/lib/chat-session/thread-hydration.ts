@@ -241,6 +241,16 @@ export function createThreadHydration(deps: {
       if (!source || source === last) return;
       readRest(source);
       await fills.get(source);
+      // The rest may have arrived while another thread was open: then all is read, but not shown yet.
+      const shown = activeThread();
+      if (
+        source.olderThan === null &&
+        requestedThreadId === source.threadId &&
+        shown?.threadId === source.threadId &&
+        shown.turns.length < parse(source).turns.length
+      ) {
+        publish(source, shown);
+      }
       last = source;
     }
   };

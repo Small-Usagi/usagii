@@ -8,7 +8,8 @@ export function cachedList(
   let loading: Promise<readonly string[]> | null = null;
   const read = async (): Promise<readonly string[]> => {
     try {
-      const items = await load();
+      // Started a moment later, so that even a load that throws at once is cleared after it was stored.
+      const items = await Promise.resolve().then(load);
       cache = { at: Date.now(), items };
       return items;
     } finally {

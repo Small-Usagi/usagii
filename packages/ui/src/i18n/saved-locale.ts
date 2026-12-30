@@ -1,15 +1,14 @@
 import { appearanceLocaleSchema } from '@usagii/shared';
 import { createEffect } from 'solid-js';
 import type { AppearanceSession } from '../lib/appearance-session';
+import { hasProfileState } from '../lib/profile-storage';
 import { type I18nInstance, resolveLocale } from './catalog';
 import type { SupportedLocale } from './types';
 
 /** The language the settings had last, so a window can start in it before the engine answers. */
 const LOCALE_KEY = 'usagii.locale.v1';
-/** Written on every start, also by versions that did not remember the language. */
-const RAN_BEFORE_KEY = 'usagii.theme.mode.v1';
 
-/** Whether the app ran here before it remembered languages. Its English may then be someone's choice. */
+/** Whether the profile was used before the app remembered languages. Its English may then be someone's choice. */
 let upgraded = false;
 
 /** `null` when none was saved yet, `undefined` when that can't be known. */
@@ -33,7 +32,7 @@ function saveLocale(locale: SupportedLocale): void {
 /** The language to start in: the saved one, or the one Windows uses. */
 export function startLocale(): SupportedLocale {
   const saved = savedLocale();
-  upgraded = saved === null && localStorage.getItem(RAN_BEFORE_KEY) !== null;
+  upgraded = saved === null && hasProfileState(localStorage);
   return saved ?? resolveLocale(navigator.language);
 }
 
