@@ -1875,6 +1875,7 @@ export const JA_CATALOG = {
     'さらに 1 件（{tokens} トークン）が、この新規開始で外れます。',
   'context.inspector.staleStaged.many':
     'さらに {count} 件（{tokens} トークン）が、この新規開始で外れます。',
+  'context.inspector.staleStaged.some': 'さらに一部の項目が、この新規開始で外れます。',
   'context.inspector.undoItem': '{item} の削除を元に戻す',
   'context.inspector.lookupAllowed': 'エージェントはまだ検索できます',
   'context.inspector.order': '並び順',

@@ -1846,6 +1846,7 @@ export const EN_CATALOG = {
     '1 more item ({tokens} tokens) leaves with this fresh start.',
   'context.inspector.staleStaged.many':
     '{count} more items ({tokens} tokens) leave with this fresh start.',
+  'context.inspector.staleStaged.some': 'Some more items leave with this fresh start.',
   'context.inspector.undoItem': 'Undo removing {item}',
   'context.inspector.lookupAllowed': 'The agent can still look it up',
   'context.inspector.order': 'Order',

@@ -1791,6 +1791,7 @@ export const ZH_HANS_CATALOG = {
   'context.inspector.staleStaged.one': '另有 1 项（{tokens} 个 token）会在本次重新开始时移除。',
   'context.inspector.staleStaged.many':
     '另有 {count} 项（{tokens} 个 token）会在本次重新开始时移除。',
+  'context.inspector.staleStaged.some': '另有部分项会在本次重新开始时移除。',
   'context.inspector.undoItem': '撤销移除 {item}',
   'context.inspector.lookupAllowed': '代理仍可查找',
   'context.inspector.order': '排序',

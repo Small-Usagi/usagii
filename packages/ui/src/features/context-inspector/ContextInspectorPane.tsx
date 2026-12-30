@@ -228,16 +228,20 @@ export function ContextInspectorPane(props: {
                   tokens: formatXRayTokens(store.list()?.reseedTokens ?? 0),
                 })}
               </span>
-              <Show when={waiting() > 0 && stagedTokens() > 0}>
+              <Show
+                when={waiting() > 0 && (stagedTokens() > 0 || store.list()?.truncated === true)}
+              >
                 <span class="ura-prune-foot-staged">
-                  {waiting() === 1
-                    ? t('context.inspector.staleStaged.one', {
-                        tokens: formatXRayTokens(stagedTokens()),
-                      })
-                    : t('context.inspector.staleStaged.many', {
-                        count: waiting(),
-                        tokens: formatXRayTokens(stagedTokens()),
-                      })}
+                  {stagedTokens() === 0
+                    ? t('context.inspector.staleStaged.some')
+                    : waiting() === 1
+                      ? t('context.inspector.staleStaged.one', {
+                          tokens: formatXRayTokens(stagedTokens()),
+                        })
+                      : t('context.inspector.staleStaged.many', {
+                          count: waiting(),
+                          tokens: formatXRayTokens(stagedTokens()),
+                        })}
                 </span>
               </Show>
             </div>
