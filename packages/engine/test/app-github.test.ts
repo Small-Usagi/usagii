@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setSystemTime, test } from 'bun:test';
 import type { AppEventData, AppEventTopic, ChatPlace, Message } from '@usagii/shared';
 import { attachGithub, type ChatClone } from '../src/app/github';
 import { parseGithubTarget, repoFromRemotes } from '../src/app/github-items';
@@ -270,6 +270,21 @@ describe('github.branchPrs', () => {
     await endless.router.call('github.branchPrs', { id: 'c', chat: {}, branch: 'feat/start' });
     expect((await endless.next('github.branchPrs')).items).toEqual([]);
     expect(endless.calls).toHaveLength(5);
+
+    // Slow answers: what was found so far comes back while the window still waits.
+    let now = Date.now();
+    const slow = setup(() => {
+      now += 15_000;
+      setSystemTime(now);
+      return paged([pull(9, 'OPEN', 'acme')], 'more');
+    });
+    try {
+      await slow.router.call('github.branchPrs', { id: 'd', chat: {}, branch: 'feat/start' });
+      expect((await slow.next('github.branchPrs')).items).toHaveLength(2);
+      expect(slow.calls).toHaveLength(2);
+    } finally {
+      setSystemTime();
+    }
   });
 
   test('a branch everyone shares has none, and signed out says so', async () => {

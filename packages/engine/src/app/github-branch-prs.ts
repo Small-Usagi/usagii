@@ -2,6 +2,8 @@ import { GITHUB_BRANCH_PR_MAX, type GithubBranchPr } from '@usagii/shared';
 
 /** Pages of 20 pull requests looked through for one branch, so a name many forks use ends too. */
 const BRANCH_PAGES = 5;
+/** No page is asked for after this: with one more request (30 s at most) the answer is still within the 70 s the window waits. */
+const BRANCH_SCAN_MS = 30_000;
 const BRANCH_QUERY = `query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) {
   defaultBranchRef { name }
   pullRequests(first: 20, after: $after, headRefName: $branch, orderBy: { field: UPDATED_AT, direction: DESC }) {
@@ -49,6 +51,7 @@ export async function findBranchPrs(
   const owners = ownersOf(remotes);
   const own: BranchNode[] = [];
   let after: string | null | undefined;
+  const started = Date.now();
   for (let page = 0; page < BRANCH_PAGES; page += 1) {
     const { repository } = await ask(BRANCH_QUERY, {
       owner,
@@ -64,6 +67,7 @@ export async function findBranchPrs(
     }
     after = pullRequests.pageInfo?.hasNextPage ? pullRequests.pageInfo.endCursor : null;
     if (!after || own.length >= GITHUB_BRANCH_PR_MAX) break;
+    if (Date.now() - started >= BRANCH_SCAN_MS) break;
   }
   return own.slice(0, GITHUB_BRANCH_PR_MAX).map((node) => {
     const state = node.state.toLowerCase();
