@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
-import { CATALOGS, createI18n } from '../src/i18n/catalog';
+import { createI18n } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { Input } from '../src/primitives/controls/Input';
@@ -12,6 +12,7 @@ import {
 } from '../src/primitives/controls/Select';
 import { Badge, type BadgeTone } from '../src/primitives/display/Badge';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { CATALOGS } from './helpers/catalogs';
 
 const ALL_LOCALES: readonly SupportedLocale[] = ['en', 'zh-Hans', 'zh-Hant', 'ja'];
 const HIDDEN_CLASSES = new Set(['sr-only', 'hidden', 'invisible', 'opacity-0']);

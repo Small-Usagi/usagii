@@ -60,6 +60,7 @@ import {
   type SwitchPreflight,
   type SwitchReplayMode,
   subscriptionProviderForHarness,
+  THREAD_OPEN_MAX_LIMIT,
   type ThreadFilter,
   type ToolPermissionRule,
   type UiCapabilityTier,
@@ -312,6 +313,7 @@ import {
   createContextUsageRecorder,
 } from './context-events';
 import { DisplayController } from './display';
+import { createFlushQueue, createSliceWriter } from './flush-slices';
 import {
   askGates,
   checkToolCall,
@@ -1020,15 +1022,11 @@ interface ActiveTurnState {
   readonly thoughtChunks: Uint8Array[];
   totalBytes: number;
   thoughtTotalBytes: number;
-  committedByteEnd: number;
-  thoughtCommittedByteEnd: number;
-  thoughtSeq: number;
   committedSeq: string | null;
   stopRequested: boolean;
   finished: boolean;
   flushTimer?: ReturnType<typeof setInterval>;
   displayTimer?: ReturnType<typeof setInterval>;
-  flushChain: Promise<void>;
   done: Promise<void>;
   tailStartByte: number;
   tailBytes: Uint8Array;
@@ -5041,18 +5039,14 @@ export class DurableChatService implements ContextChatDelegate {
       case 'thread.open': {
         const snapshot = await this.worker.threadOp<ReturnType<ThreadOpsStore['openThreadFull']>>(
           'openThreadFull',
-          {
-            principalId: this.principalId,
-            threadId: msg.payload.threadId,
-            afterSeq: msg.payload.afterSeq,
-            limit: msg.payload.limit,
-          },
+          { ...msg.payload, principalId: this.principalId, profile: this.profileId },
         );
+        const { afterSeq, beforeSeq, peek, resume } = msg.payload;
         // Resume follow-ups restored after an engine restart once a client opens the idle thread.
         // A peek (reading another session's transcript to attach it) never resumes them.
         if (
-          msg.payload.afterSeq === null &&
-          msg.payload.peek !== true &&
+          (resume === true || (beforeSeq === undefined ? afterSeq : beforeSeq) === null) &&
+          peek !== true &&
           !this.isTurnActive(msg.payload.threadId)
         ) {
           const threadId = msg.payload.threadId;
@@ -9438,7 +9432,7 @@ export class DurableChatService implements ContextChatDelegate {
         principalId: this.principalId,
         threadId,
         afterSeq,
-        limit: 16,
+        limit: THREAD_OPEN_MAX_LIMIT,
       });
       for (const r of page.rows) {
         if (r.kind && r.payloadJson && r.presetId) {
@@ -10122,13 +10116,9 @@ export class DurableChatService implements ContextChatDelegate {
       thoughtChunks: [],
       totalBytes: 0,
       thoughtTotalBytes: 0,
-      committedByteEnd: 0,
-      thoughtCommittedByteEnd: 0,
-      thoughtSeq: 0,
       committedSeq: input.committedSeq,
       stopRequested: false,
       finished: false,
-      flushChain: Promise.resolve(),
       done: Promise.resolve(),
       tailStartByte: 0,
       tailBytes: new Uint8Array(0),
@@ -10149,77 +10139,35 @@ export class DurableChatService implements ContextChatDelegate {
     const harnessId = input.launch?.manifest.harnessId;
     this.notifyLifecycle((l) => l.onTurnStarted?.(input.threadId, input.turnId, harnessId));
 
-    let flushSeq = 0;
-    const queueFlush = (): Promise<void> => {
-      active.flushChain = active.flushChain.then(async () => {
-        if (active.totalBytes > active.committedByteEnd) {
-          const full = Buffer.concat(active.chunks, active.totalBytes);
-          while (active.committedByteEnd < full.length) {
-            const remaining = full.length - active.committedByteEnd;
-            let end = Math.min(full.length, active.committedByteEnd + 65_536);
-            while (end > active.committedByteEnd && end < full.length) {
-              const byte = full[end];
-              if (byte === undefined || (byte & 0xc0) !== 0x80) break;
-              end -= 1;
-            }
-            if (end <= active.committedByteEnd && remaining > 0) {
-              end = full.length;
-            }
-            const sliceText = full.subarray(active.committedByteEnd, end).toString('utf8');
-            if (!sliceText) break;
-            flushSeq += 1;
-            const receipt = await this.worker.turn<Receipt>('appendText', {
-              principalId: this.principalId,
-              threadId: active.threadId,
-              turnId: active.turnId,
-              commandId: `flush:${active.turnId}:${flushSeq}`,
-              startByte: active.committedByteEnd,
-              text: sliceText,
-            });
-            active.committedByteEnd = end;
-            active.committedSeq = receipt.lastSeq;
-          }
-        }
-
-        if (active.thoughtTotalBytes > active.thoughtCommittedByteEnd) {
-          const fullThought = Buffer.concat(active.thoughtChunks, active.thoughtTotalBytes);
-          while (active.thoughtCommittedByteEnd < fullThought.length) {
-            const remaining = fullThought.length - active.thoughtCommittedByteEnd;
-            let end = Math.min(fullThought.length, active.thoughtCommittedByteEnd + 65_536);
-            while (end > active.thoughtCommittedByteEnd && end < fullThought.length) {
-              const byte = fullThought[end];
-              if (byte === undefined || (byte & 0xc0) !== 0x80) break;
-              end -= 1;
-            }
-            if (end <= active.thoughtCommittedByteEnd && remaining > 0) {
-              end = fullThought.length;
-            }
-            const sliceText = fullThought
-              .subarray(active.thoughtCommittedByteEnd, end)
-              .toString('utf8');
-            if (!sliceText) break;
-            active.thoughtSeq += 1;
-            const key = `th:${active.turnId.slice(0, 32)}:${active.thoughtSeq}`;
-            const appended = await this.worker.acpOp<{ seq: string }>('appendAcpEvent', {
-              principalId: this.principalId,
-              threadId: active.threadId,
-              turnId: active.turnId,
-              presetId: active.presetId,
-              kind: 'thought.range',
-              eventId: `ev-${key}`,
-              idempotencyKey: key,
-              payload: {
-                startByte: active.thoughtCommittedByteEnd,
-                text: sliceText,
-              },
-            });
-            active.thoughtCommittedByteEnd = end;
-            active.committedSeq = appended.seq;
-          }
-        }
+    const writeText = createSliceWriter(async ({ startByte, text }, n) => {
+      const receipt = await this.worker.turn<Receipt>('appendText', {
+        principalId: this.principalId,
+        threadId: active.threadId,
+        turnId: active.turnId,
+        commandId: `flush:${active.turnId}:${n}`,
+        startByte,
+        text,
       });
-      return active.flushChain;
-    };
+      active.committedSeq = receipt.lastSeq;
+    });
+    const writeThoughts = createSliceWriter(async ({ startByte, text }, n) => {
+      const key = `th:${active.turnId.slice(0, 32)}:${n}`;
+      const appended = await this.worker.acpOp<{ seq: string }>('appendAcpEvent', {
+        principalId: this.principalId,
+        threadId: active.threadId,
+        turnId: active.turnId,
+        presetId: active.presetId,
+        kind: 'thought.range',
+        eventId: `ev-${key}`,
+        idempotencyKey: key,
+        payload: { startByte, text },
+      });
+      active.committedSeq = appended.seq;
+    });
+    const flushes = createFlushQueue(async () => {
+      await writeText(active.chunks, active.totalBytes);
+      await writeThoughts(active.thoughtChunks, active.thoughtTotalBytes);
+    });
 
     const pendingGenUiFrames: Message[] = [];
     const flushGenUiFrames = (): void => {
@@ -10237,7 +10185,7 @@ export class DurableChatService implements ContextChatDelegate {
     active.displayTimer.unref?.();
 
     active.flushTimer = setInterval(() => {
-      void queueFlush().catch(() => undefined);
+      void flushes.flush().catch(() => undefined);
     }, this.flushIntervalMs);
     active.flushTimer.unref?.();
 
@@ -11032,7 +10980,9 @@ export class DurableChatService implements ContextChatDelegate {
         this.displayController.reset(input.turnId);
         this.displayController.reset(`${input.turnId}:thought`);
 
-        await queueFlush().catch(() => undefined);
+        await flushes.flushLast().catch(() => {
+          console.warn('[durable-chat] the end of a reply could not be saved');
+        });
         if (pendingGenUiPersists.length > 0) {
           await Promise.allSettled(pendingGenUiPersists);
         }

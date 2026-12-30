@@ -8,6 +8,6 @@
     "jsxImportSource": "@solidjs/web",
     "types": ["vite/client", "bun"]
   },
-  "include": ["src", "test", "vite.config.ts"],
+  "include": ["src", "test", "vite.config.ts", "vite-locale-split.ts"],
   "references": [{ "path": "../shared" }]
 }

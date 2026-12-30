@@ -10,7 +10,7 @@ import {
 } from '@usagii/shared';
 import { settingsFieldKey, settingsValueKey } from '../src/components/chat/SettingsChangeView';
 import { ApprovalGateBlock } from '../src/features/chat/ChatInlineBlocks';
-import { CATALOGS } from '../src/i18n/catalog';
+import { CATALOGS } from './helpers/catalogs';
 
 afterEach(cleanup);
 

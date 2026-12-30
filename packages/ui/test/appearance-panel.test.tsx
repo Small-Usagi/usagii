@@ -8,7 +8,7 @@ import {
   type ThemeSnapshot,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { CATALOGS, createI18n, translate } from '../src/i18n/catalog';
+import { createI18n, translate } from '../src/i18n/catalog';
 import type { CatalogKey, SupportedLocale } from '../src/i18n/types';
 import { AppRpcContext, createAppRpc } from '../src/lib/app-rpc';
 import {
@@ -31,6 +31,7 @@ import {
   type ResolvedAppearance,
   resolveEffectiveAppearance,
 } from '../src/theme/media-queries';
+import { CATALOGS } from './helpers/catalogs';
 import { flushMacrotasks } from './helpers/timing';
 
 const PANEL_MODULE = '../src/pages/AppearancePanel';

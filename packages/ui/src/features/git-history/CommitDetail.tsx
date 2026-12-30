@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { GitCommitDetail, GitHistoryStore } from '../../lib/git-history-store';
 import { copyText } from '../../lib/own-window';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
-import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
+import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code/useShikiTokens';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';

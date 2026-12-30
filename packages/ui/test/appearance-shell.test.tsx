@@ -38,6 +38,7 @@ import {
   QUERY_REDUCED_TRANSPARENCY,
 } from '../src/theme/media-queries';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
+import { CATALOGS } from './helpers/catalogs';
 import { flushMacrotasks } from './helpers/timing';
 
 // happy-dom only: real Windows settings and the NSIS installer are covered by S4.19 and the P4 manual matrix.
@@ -240,6 +241,7 @@ const roots: HTMLElement[] = [];
 
 beforeEach(() => {
   window.localStorage.removeItem('usagii.layout.v1');
+  window.localStorage.removeItem('usagii.locale.v1');
 });
 
 afterEach(() => {
@@ -311,7 +313,8 @@ async function mountShell(
   } = {},
 ): Promise<Mounted> {
   const { AppShell } = await loadShell();
-  const server = options.server ?? createServer(makeState());
+  const server =
+    options.server ?? createServer(makeState(options.locale ? { locale: options.locale } : {}));
   const port = createFakeMediaPort();
   const themeRoot = document.createElement('div');
   document.body.appendChild(themeRoot);
@@ -1207,7 +1210,8 @@ describe('AppShell settings hub integration', () => {
 
       const host = settingsHub();
       const navName = textOf(host, '.ura-index-nav-toggle-name');
-      expect(navName).toBe(translate(locale, 'settings.navToggle'));
+      expect(navName).toBe(CATALOGS[locale]['settings.navToggle']);
+      expect(navName).not.toBe(CATALOGS.en['settings.navToggle']);
       expect(navName).not.toMatch(/[?�]/);
       expect(textOf(settingsDialog(), '[data-modal-header="true"]')).toContain(
         translate(locale, 'shell.view.settings'),
@@ -1279,7 +1283,7 @@ describe('entrypoint', () => {
     expect(source).toContain('createEngineIpc(');
     expect(source).toContain('createTauriPreviewIpc(');
     expect(source).toContain('createFilePicker(');
-    expect(source).toContain('resolveLocale(navigator.language)');
+    expect(source).toContain('startLocale()');
     expect(source).not.toContain('startThemeController(');
 
     expect(source).toContain("import './styles/index.css'");

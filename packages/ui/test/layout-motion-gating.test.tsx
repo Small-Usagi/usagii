@@ -3,7 +3,7 @@ import { cleanup, render } from '@solidjs/testing-library';
 import { DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
 import { createSignal as createSolidSignal, flush as flushSolid, Show } from 'solid-js';
 import { AppShell, createNoopChatIpc } from '../src/AppShell';
-import { observeTimelineElementRect } from '../src/components/chat/Timeline';
+import { observeTimelineElementRect } from '../src/components/chat/timeline/virtual-viewport';
 import { Inspector } from '../src/features/inspector';
 import {
   INSPECTOR_NARROW_QUERY,

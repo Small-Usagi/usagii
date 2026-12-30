@@ -5,6 +5,7 @@ import { createI18n } from '../src/i18n/catalog';
 import { type ControlPillState, createControlPillPort } from '../src/lib/control-pill';
 import { ControlPillWindow } from '../src/pages/ControlPillWindow';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import './helpers/catalogs';
 
 afterEach(cleanup);
 

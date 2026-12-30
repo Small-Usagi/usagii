@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { render } from '@solidjs/testing-library';
-import { CATALOGS, createI18n } from '../src/i18n/catalog';
+import { createI18n } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import {
@@ -23,6 +23,7 @@ import {
   SuccessIcon,
   WarningIcon,
 } from '../src/primitives/shared-icons';
+import { CATALOGS } from './helpers/catalogs';
 
 const ICONS = [
   ['SpinnerIcon', SpinnerIcon],

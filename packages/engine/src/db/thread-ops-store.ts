@@ -20,9 +20,9 @@ import { lastReplySql } from '../threads/reply-preview';
 import { createContextExclusionStore } from './context-exclusion-store';
 import { DbError } from './errors';
 import { isCanonicalCursor } from './event-journal';
-import { hasEventMetadataColumns } from './event-metadata';
 import { createQueuedFollowupsOps, type QueuedFollowupsOps } from './queued-followups-store';
 import { mapThreadListRow, type ThreadListRow } from './thread-list-mapper';
+import { readThreadPage, type ThreadPage } from './thread-page';
 import {
   readTurnContextMessages,
   type TurnContextMessages,
@@ -202,26 +202,21 @@ export interface ThreadOpsStore {
     principalId: string;
     threadId: string;
     afterSeq: string | null;
+    beforeSeq?: string | null;
     limit: number;
-  }): {
+    /** Set to also read the message parts of the turns that start on the page. */
+    withParts?: boolean;
+    /** Whose grants decide what those parts show; needed with `withParts`. */
+    profile?: string;
+  }): ThreadPage & {
     readonly threadId: string;
     readonly title: string;
     readonly archived: boolean;
     readonly pinned: boolean;
-    readonly rows: Array<{
-      readonly seq: string;
-      readonly eventId: string;
-      readonly turnId: string | null;
-      readonly kind: string;
-      readonly presetId: string;
-      readonly presetVersion: number;
-      readonly createdAt: number;
-      readonly payloadJson: string;
-      readonly tokenCount?: number;
-      readonly isPinned?: boolean;
-      readonly pinKind?: string | null;
+    readonly turnParts?: Array<{
+      readonly turnId: string;
+      readonly parts: HydratedMessagePart[];
     }>;
-    readonly nextAfterSeq: string | null;
   };
   saveMessageParts(input: {
     principalId: string;
@@ -459,6 +454,83 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         [input.sourceId, input.threadId, pretokenize(input.title), pretokenize(input.body)],
       );
     }).immediate();
+  }
+
+  function readMessageParts(
+    principalId: string,
+    threadId: string,
+    turnId: string,
+    afterOrdinal: number,
+    profile: string,
+  ): HydratedMessagePart[] {
+    assertOwnedThread(principalId, threadId);
+    const rows = db
+      .query<
+        {
+          ordinal: number;
+          kind: string;
+          text: string | null;
+          digest: string | null;
+          blob_ref: string | null;
+        },
+        [string, number, string]
+      >(
+        `SELECT ordinal, kind, text, digest, blob_ref
+         FROM message_part
+         WHERE message_id = ?1 AND ordinal >= ?2
+           AND (EXISTS (SELECT 1 FROM turn WHERE turn_id = ?1 AND thread_id = ?3)
+             OR EXISTS (SELECT 1 FROM event_log WHERE turn_id = ?1 AND thread_id = ?3))
+         ORDER BY ordinal ASC`,
+      )
+      .all(turnId, afterOrdinal, threadId);
+
+    return rows.map((r) => {
+      if (r.kind === 'text') {
+        return {
+          ordinal: r.ordinal,
+          kind: 'text',
+          text: r.text ?? '',
+        };
+      }
+      let parsed: Record<string, unknown> = {};
+      if (r.blob_ref) {
+        try {
+          parsed = JSON.parse(r.blob_ref) as Record<string, unknown>;
+        } catch {
+          parsed = {};
+        }
+      }
+      if (parsed.kind === 'forge_ref' && typeof parsed.refId === 'string') {
+        const granted = checkGrant(profile, parsed.refId, principalId);
+        return {
+          ordinal: r.ordinal,
+          kind: 'forge_ref',
+          refId: parsed.refId,
+          label: granted
+            ? typeof parsed.label === 'string'
+              ? parsed.label
+              : parsed.refId
+            : '[unavailable]',
+          resourceKind: parsed.resourceKind === 'pr' ? 'pr' : 'issue',
+          denied: !granted,
+        };
+      }
+      return {
+        ordinal: r.ordinal,
+        kind: 'image',
+        digest: r.digest ?? undefined,
+        mediaType:
+          parsed.mediaType === 'image/png' ||
+          parsed.mediaType === 'image/jpeg' ||
+          parsed.mediaType === 'image/webp' ||
+          parsed.mediaType === 'image/gif'
+            ? parsed.mediaType
+            : undefined,
+        width: typeof parsed.width === 'number' ? parsed.width : undefined,
+        height: typeof parsed.height === 'number' ? parsed.height : undefined,
+        label: typeof parsed.label === 'string' ? parsed.label : 'image',
+      };
+    });
   }
 
   function getTurnCommittedTextInternal(threadId: string, turnId: string): Buffer {
@@ -762,63 +834,31 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         .immediate();
     },
 
-    openThreadFull({ principalId, threadId, afterSeq, limit }) {
+    openThreadFull({ principalId, threadId, afterSeq, beforeSeq, limit, withParts, profile }) {
       const meta = assertOwnedThread(principalId, threadId);
-      if (afterSeq !== null && !isCanonicalCursor(afterSeq)) {
-        throw new DbError('malformed', 'invalid cursor');
-      }
-      const safeLimit = Math.max(1, Math.min(limit, 16));
       const filterRow = db
         .query<{ archived_at: number | null; pinned_rank: number | null }, [string]>(
           'SELECT archived_at, pinned_rank FROM thread_filter WHERE thread_id = ?1',
         )
         .get(threadId);
-
-      const visible = visibleTurnSql(db, 'turn_id');
-      const hasMeta = hasEventMetadataColumns(db);
-      const selectCols = hasMeta
-        ? 'CAST(seq AS TEXT) AS seq, event_id, turn_id, kind, preset_id, preset_version, created_at, payload_json, token_count, is_pinned, pin_kind'
-        : 'CAST(seq AS TEXT) AS seq, event_id, turn_id, kind, preset_id, preset_version, created_at, payload_json';
-      const rows =
-        afterSeq === null
-          ? db
-              .query<RawEventRow, [string, number]>(
-                `SELECT ${selectCols}
-                 FROM event_log
-                 WHERE thread_id = ?1 AND ${visible}
-                 ORDER BY event_log.seq ASC
-                 LIMIT ?2`,
-              )
-              .all(threadId, safeLimit)
-          : db
-              .query<RawEventRow, [string, string, number]>(
-                `SELECT ${selectCols}
-                 FROM event_log
-                 WHERE thread_id = ?1 AND event_log.seq > CAST(?2 AS INTEGER) AND ${visible}
-                 ORDER BY event_log.seq ASC
-                 LIMIT ?3`,
-              )
-              .all(threadId, afterSeq, safeLimit);
-
+      const page = readThreadPage(db, { threadId, afterSeq, beforeSeq, limit });
+      const startedTurns = new Set(
+        page.rows.flatMap((r) => (r.kind === 'turn.started' && r.turnId ? [r.turnId] : [])),
+      );
       return {
         threadId,
         title: meta.title,
         archived: (filterRow?.archived_at ?? null) !== null,
         pinned: (filterRow?.pinned_rank ?? null) !== null,
-        rows: rows.map((r) => ({
-          seq: r.seq,
-          eventId: r.event_id,
-          turnId: r.turn_id,
-          kind: r.kind,
-          presetId: r.preset_id,
-          presetVersion: r.preset_version,
-          createdAt: r.created_at,
-          payloadJson: r.payload_json,
-          ...(r.token_count !== undefined ? { tokenCount: r.token_count } : {}),
-          ...(r.is_pinned !== undefined ? { isPinned: r.is_pinned === 1 } : {}),
-          ...(r.pin_kind !== undefined ? { pinKind: r.pin_kind } : {}),
-        })),
-        nextAfterSeq: rows.length === safeLimit ? (rows[rows.length - 1]?.seq ?? null) : null,
+        ...page,
+        ...(withParts && profile !== undefined
+          ? {
+              turnParts: [...startedTurns].flatMap((turnId) => {
+                const parts = readMessageParts(principalId, threadId, turnId, 0, profile);
+                return parts.length > 0 ? [{ turnId, parts }] : [];
+              }),
+            }
+          : {}),
       };
     },
 
@@ -880,74 +920,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
     },
 
     getMessageParts({ principalId, threadId, turnId, afterOrdinal, profile }) {
-      assertOwnedThread(principalId, threadId);
-      const rows = db
-        .query<
-          {
-            ordinal: number;
-            kind: string;
-            text: string | null;
-            digest: string | null;
-            blob_ref: string | null;
-          },
-          [string, number, string]
-        >(
-          `SELECT ordinal, kind, text, digest, blob_ref
-           FROM message_part
-           WHERE message_id = ?1 AND ordinal >= ?2
-             AND (EXISTS (SELECT 1 FROM turn WHERE turn_id = ?1 AND thread_id = ?3)
-               OR EXISTS (SELECT 1 FROM event_log WHERE turn_id = ?1 AND thread_id = ?3))
-           ORDER BY ordinal ASC`,
-        )
-        .all(turnId, afterOrdinal, threadId);
-
-      return rows.map((r) => {
-        if (r.kind === 'text') {
-          return {
-            ordinal: r.ordinal,
-            kind: 'text',
-            text: r.text ?? '',
-          };
-        }
-        let parsed: Record<string, unknown> = {};
-        if (r.blob_ref) {
-          try {
-            parsed = JSON.parse(r.blob_ref) as Record<string, unknown>;
-          } catch {
-            parsed = {};
-          }
-        }
-        if (parsed.kind === 'forge_ref' && typeof parsed.refId === 'string') {
-          const granted = checkGrant(profile, parsed.refId, principalId);
-          return {
-            ordinal: r.ordinal,
-            kind: 'forge_ref',
-            refId: parsed.refId,
-            label: granted
-              ? typeof parsed.label === 'string'
-                ? parsed.label
-                : parsed.refId
-              : '[unavailable]',
-            resourceKind: parsed.resourceKind === 'pr' ? 'pr' : 'issue',
-            denied: !granted,
-          };
-        }
-        return {
-          ordinal: r.ordinal,
-          kind: 'image',
-          digest: r.digest ?? undefined,
-          mediaType:
-            parsed.mediaType === 'image/png' ||
-            parsed.mediaType === 'image/jpeg' ||
-            parsed.mediaType === 'image/webp' ||
-            parsed.mediaType === 'image/gif'
-              ? parsed.mediaType
-              : undefined,
-          width: typeof parsed.width === 'number' ? parsed.width : undefined,
-          height: typeof parsed.height === 'number' ? parsed.height : undefined,
-          label: typeof parsed.label === 'string' ? parsed.label : 'image',
-        };
-      });
+      return readMessageParts(principalId, threadId, turnId, afterOrdinal, profile);
     },
 
     upsertSearchDoc(input) {

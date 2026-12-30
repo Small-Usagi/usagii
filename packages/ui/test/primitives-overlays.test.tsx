@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import { CATALOGS, createI18n } from '../src/i18n/catalog';
+import { createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { GlassPopover } from '../src/primitives/overlay/GlassPopover';
 import { Menu } from '../src/primitives/overlay/Menu';
 import { Sheet } from '../src/primitives/overlay/Sheet';
 import { Tooltip } from '../src/primitives/overlay/Tooltip';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { CATALOGS } from './helpers/catalogs';
 
 function requireItem(items: readonly HTMLButtonElement[], index: number): HTMLButtonElement {
   const item = items[index];
