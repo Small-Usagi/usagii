@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { createPrimitiveId, PrimitiveErrorNote } from '../shared';
 
 /** Props for {@link TitleInput}. */
@@ -38,6 +38,7 @@ export interface TitleInputProps {
 export function TitleInput(props: TitleInputProps): JSX.Element {
   const fieldId = createPrimitiveId('title-input', props.id);
   const [field, setField] = createSignal<HTMLInputElement>();
+  const fieldRef = createMemo(() => props.fieldRef);
   createEffect(
     () => (props.autofocus ? field() : undefined),
     (el) => {
@@ -60,7 +61,7 @@ export function TitleInput(props: TitleInputProps): JSX.Element {
         <input
           ref={(el) => {
             setField(el);
-            props.fieldRef?.(el);
+            fieldRef()?.(el);
           }}
           id={fieldId}
           type="text"

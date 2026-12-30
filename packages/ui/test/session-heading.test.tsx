@@ -261,6 +261,9 @@ describe('SessionHeading', () => {
     renameInput.focus();
     fireEvent.input(renameInput, { target: { value: 'Never mind' } });
     fireEvent.keyDown(renameInput, { key: 'Escape' });
+    expect(calls).toHaveLength(saved);
+    expect(renameInput.value).toBe('Refactor auth flow');
+    renameInput.focus();
     fireEvent.input(renameInput, { target: { value: '  ' } });
     fireEvent.blur(renameInput);
     expect(calls).toHaveLength(saved);
