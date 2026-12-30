@@ -16,7 +16,7 @@ const old = existsSync(history) ? readFileSync(history, 'utf8') : '';
 appendFileSync(history, '#### ' + message.trim() + '\\n');
 const say = (line) => { appendFileSync(history, '> ' + line + '  \\n'); console.log(line); };
 if (message.includes('fail')) { console.error('no such option'); process.exit(2); }
-if (message.includes('denied')) { console.log('litellm.AuthenticationError: bad key'); process.exit(0); }
+if (message.includes('denied')) { say('litellm.AuthenticationError: bad key'); process.exit(0); }
 writeFileSync('a.py', 'new');
 for (const line of ['Aider v0.86.2', 'Model: openai/m with whole edit format', 'Git repo: none', 'a.py']) say(line);
 console.log(JSON.stringify({ message, old: old.includes('first'), noGit: args.includes('--no-git'), first: args[0] }));
@@ -140,8 +140,16 @@ test('stopping a message ends Aider', async () => {
   const session = await bridge.open();
   const answer = bridge.prompt(session, 'hang');
   while (!bridge.updates().some((update) => update.kind === 'edit')) await Bun.sleep(20);
+  // Loading it now would lose track of that Aider.
+  const other = temp();
+  const params = { sessionId: session, cwd: other };
+  expect((await bridge.call('session/load', params)).error?.message).toContain('still working');
   bridge.send({ method: 'session/cancel', params: { sessionId: session } });
   expect((await answer).result).toEqual({ stopReason: 'cancelled' });
+  // Once it is idle, it moves to the folder it is loaded with.
+  expect((await bridge.call('session/load', params)).result).toEqual({});
+  await bridge.prompt(session, 'again');
+  expect(readFileSync(join(other, 'a.py'), 'utf8')).toBe('new');
   // The chat's process going away does the same.
   void bridge.prompt(session, 'hang');
   await Bun.sleep(50);
