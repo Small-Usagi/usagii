@@ -9,8 +9,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 - **Separate windows.** Move a tab or a whole pane into its own window, with its running shells, drafts and scroll
   position. Close the window to bring it back. Browser tabs stay in the main window for now.
-- **Rewind you can undo.** Take back only the files or the conversation too, including changes made by commands. Undo it
-  until the next message in that folder.
+- **Rewind you can undo.** Take back only the files or the conversation too, and undo it until the next message in that
+  folder. Where Usagii can take a Git snapshot, that includes changes made by commands. Elsewhere it covers the files
+  the agent edited with its own tools.
 - **Context Inspector.** See Every Item in the context card lists what fills the chat's context. Prune single items and
   bring them back.
 - **Chat lookup for agents.** After a summary or a switch of agents, an agent can search earlier parts of its own chat.
@@ -58,6 +59,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 - **Computer Use stays in its window.** Clicks and typing go only to the window you allowed, and nothing more happens
   after you stop it.
+- **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
+  agent's own sign-in.
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
 
 ## 0.1.0-beta.3 - 2026-12-27

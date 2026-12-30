@@ -7,8 +7,19 @@ import {
   type SubagentCandidateDeps,
 } from '../src/orchestrator/subagent-endpoint';
 
-const PROVIDER = { providerId: 'custom:work', models: [] } as unknown as ProviderRecord;
-const LAUNCH = {} as LaunchResolution;
+const PROVIDER = {
+  providerId: 'custom:work',
+  displayName: 'Work',
+  baseUrl: 'https://models.example.com/v1',
+  apiStyle: 'anthropic',
+  models: [{ modelId: 'work-1' }],
+} as unknown as ProviderRecord;
+
+function launchOf(harnessId: string): LaunchResolution {
+  const manifest = BUILTIN_HARNESS_MANIFESTS.find((entry) => entry.harnessId === harnessId);
+  if (!manifest) throw new Error(`no manifest: ${harnessId}`);
+  return { manifest, args: [] } as unknown as LaunchResolution;
+}
 
 /** Resolves one role model while only the providers in `on` can be used. */
 async function resolve(
@@ -28,7 +39,7 @@ async function resolve(
       if (!found) throw new Error('not_found');
       return found;
     },
-    resolveLaunch: async () => LAUNCH,
+    resolveLaunch: async (harnessId) => launchOf(harnessId),
   };
   const found = await resolveSubagentCandidate(deps, {
     modelId: 'default',
@@ -53,6 +64,14 @@ describe('resolveSubagentCandidate', () => {
     ]) {
       expect(await resolve(model)).toEqual([]);
     }
+  });
+
+  test('a provider the harness has no model for is skipped, so the next backup is tried', async () => {
+    const bare = { ...PROVIDER, models: [] };
+    const goose = { harnessId: 'goose', providerId: 'custom:work' };
+    expect(await resolve(goose, { on: [bare] })).toEqual([]);
+    expect(await resolve({ ...goose, modelId: 'work-2' }, { on: [bare] })).toEqual(['custom:work']);
+    expect(await resolve(goose, { on: [PROVIDER] })).toEqual(['custom:work']);
   });
 
   test("the parent's provider is not swapped for the parent's own login either", async () => {

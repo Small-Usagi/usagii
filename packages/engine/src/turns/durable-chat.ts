@@ -8078,6 +8078,7 @@ export class DurableChatService implements ContextChatDelegate {
     const candidateDeps = {
       parentHarnessId: bridge.parentHarnessId,
       parentProviderId: bridge.parentProviderId,
+      parentModelId: bridge.parentModelId,
       distro: bridge.distro,
       disabledSubscriptions,
       isDualAuthProvider,

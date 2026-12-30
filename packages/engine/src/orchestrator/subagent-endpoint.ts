@@ -3,11 +3,12 @@ import {
   type ProviderRecord,
   planPartner,
   repoAgentSourceKindSchema,
+  SUBAGENT_HARNESS_DEFAULT_MODEL_ID,
   subscriptionProviderForHarness,
   unifiedApiPeerId,
 } from '@usagii/shared';
 import type { LaunchResolution } from '../acp/registry';
-import { applyEndpoint } from '../providers/endpoint';
+import { applyEndpoint, buildEndpointLaunch } from '../providers/endpoint';
 import { SOURCE_HARNESS, SOURCE_PROVIDER } from './repo-agents';
 import type { subagentModelCandidates } from './subagent-orchestrator';
 
@@ -24,6 +25,7 @@ export function withPlanModelOption(launch: LaunchResolution): LaunchResolution 
 export interface SubagentCandidateDeps {
   readonly parentHarnessId: string;
   readonly parentProviderId?: string | null;
+  readonly parentModelId?: string | null;
   readonly distro?: string;
   readonly disabledSubscriptions: ReadonlySet<string> | 'unreadable';
   readonly isDualAuthProvider: (id: string) => boolean;
@@ -64,12 +66,25 @@ function namesOwnLogin(harnessId: string, providerId: string, modelId: string): 
   );
 }
 
+/** False when the harness can't be pointed at `endpoint`, e.g. it needs a model and there is none. */
+function canUseEndpoint(
+  { manifest }: LaunchResolution,
+  endpoint: ProviderRecord,
+  modelId: string | null,
+): boolean {
+  const model = modelId ?? endpoint.models[0]?.modelId ?? null;
+  // Only asks whether a launch can be built: no key, no file and no real folder.
+  const place = { folder: '', inWsl: false };
+  return buildEndpointLaunch(manifest, endpoint, undefined, model, null, place) !== null;
+}
+
 /**
  * @primitive resolveSubagentCandidate
  * @invariants
  * - `[]` when the model can't run, so the caller goes on to the role's next backup model.
- * - A provider that is off, removed or not given to the harness drops the candidate. It never runs
- *   on the harness's own login instead: that would use, and bill, another account.
+ * - A provider that is off, removed, not given to the harness or not usable by it (no model to send)
+ *   drops the candidate. It never runs on the harness's own login instead: that would use, and bill,
+ *   another account.
  * - A provider that only names that own login ({@link namesOwnLogin}) runs on it, unless its plan
  *   is off.
  * @consumers `DurableChatService.runSubagentForParent`,
@@ -109,6 +124,9 @@ export async function resolveSubagentCandidate(
   }
   try {
     const launch = await deps.resolveLaunch(harnessId, endpoint, deps.distro);
+    const ownModel = ref.modelId === SUBAGENT_HARNESS_DEFAULT_MODEL_ID ? null : ref.modelId;
+    const modelId = inherits ? (deps.parentModelId ?? null) : ownModel;
+    if (endpoint && !canUseEndpoint(launch, endpoint, modelId)) return [];
     return [{ ...ref, inherits, harnessId, launch, endpoint }];
   } catch {
     return [];
