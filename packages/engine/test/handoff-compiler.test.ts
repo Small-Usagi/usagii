@@ -572,4 +572,179 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     const strategies = [first.strategy, second.strategy];
     expect(strategies.filter((s) => s === 'warm-session-delta')).toHaveLength(1);
   });
+
+  test('Wave 2: distro scoping, skipPoolUpdate, sourceProviderId, multi-turn warm summary, and caller budgetTokens', async () => {
+    const { classifyTransition } = await import('../src/context/handoff-compiler');
+    const { extractWarmDeltaSummary, filterUnduplicatedPins } = await import(
+      '../src/context/handoff-helpers'
+    );
+
+    // Explicit distro mismatch triggers cold cross_provider switch, while missing distro does not.
+    expect(classifyTransition({ ...CLAUDE, distro: null }, { ...CLAUDE, distro: 'Ubuntu' })).toBe(
+      'cross_provider',
+    );
+    expect(classifyTransition(CLAUDE, { ...CLAUDE, distro: 'Ubuntu' })).toBe('same_model');
+    expect(buildHarnessKey({ ...CLAUDE, distro: 'Ubuntu' })).toContain('|distro:Ubuntu');
+
+    // skipPoolUpdate leaves HarnessPool and onCrossHarnessSwitch untouched.
+    const pool = new HarnessPool();
+    let switchedCount = 0;
+    const tokenCounter = new TokenCounter();
+    const compiler = new HandoffCompiler({
+      astLedger: new AstWorkingSetLedger({ tokenCounter }),
+      tokenCounter,
+      harnessPool: pool,
+      onCrossHarnessSwitch: () => {
+        switchedCount += 1;
+      },
+    });
+    const compiled = await compiler.compile({
+      packetId: 'pkt-skip',
+      threadId: 't-skip',
+      rows: makeRows(),
+      source: { ...CLAUDE, providerId: 'anthropic' },
+      target: { ...CODEX, providerId: 'openai' },
+      mode: 'lean',
+      skipPoolUpdate: true,
+      budgetTokens: 6_000,
+      worktreeRoot: RT_REPO,
+      gitExec: fakeSwitchGit({ head: SHA_A }),
+    });
+    expect(pool.listWarm('t-skip')).toHaveLength(0);
+    expect(switchedCount).toBe(0);
+    const parsedPacket = JSON.parse(compiled.packet?.packetJson ?? '{}') as {
+      sourceProviderId?: string | null;
+      targetProviderId?: string | null;
+    };
+    expect(parsedPacket.sourceProviderId).toBe('anthropic');
+    expect(parsedPacket.targetProviderId).toBe('openai');
+
+    // extractWarmDeltaSummary preserves multiple recent non-thought turns.
+    const multiSummary = extractWarmDeltaSummary([
+      { itemId: 'turn:t1:user', seq: '1', kind: 'turn', role: 'user', text: 'fix parser' },
+      { itemId: 'turn:t1:thought:0', seq: '2', kind: 'thought', role: 'assistant', text: 'hmm' },
+      {
+        itemId: 'turn:t1:assistant',
+        seq: '3',
+        kind: 'turn',
+        role: 'assistant',
+        text: 'edited a.ts',
+      },
+      {
+        itemId: 'turn:t2:assistant',
+        seq: '4',
+        kind: 'turn',
+        role: 'assistant',
+        text: 'tests pass',
+      },
+    ]);
+    expect(multiSummary).toContain('fix parser');
+    expect(multiSummary).toContain('edited a.ts');
+    expect(multiSummary).toContain('tests pass');
+    expect(multiSummary).not.toContain('hmm');
+
+    const budgetedSummary = extractWarmDeltaSummary(
+      [
+        {
+          itemId: 'turn:t1:user',
+          seq: '1',
+          kind: 'turn',
+          role: 'user',
+          text: `long request ${'context '.repeat(450)}`,
+        },
+        {
+          itemId: 'turn:t1:assistant',
+          seq: '2',
+          kind: 'turn',
+          role: 'assistant',
+          text: 'FINAL_DECISION_KEEP_SQLITE',
+        },
+      ],
+      { maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS, tokenCounter },
+    );
+    expect(budgetedSummary).toContain('FINAL_DECISION_KEEP_SQLITE');
+    expect(tokenCounter.countTokens(budgetedSummary)).toBeLessThanOrEqual(
+      WARM_DELTA_SUMMARY_MAX_TOKENS,
+    );
+
+    const chronological = extractWarmDeltaSummary(
+      [
+        { itemId: 'turn:t1:assistant', seq: '1', kind: 'turn', role: 'assistant', text: 'ready' },
+        { itemId: 'turn:t2:user', seq: '2', kind: 'turn', role: 'user', text: 'Use Redis' },
+        {
+          itemId: 'turn:t3:user',
+          seq: '3',
+          kind: 'turn',
+          role: 'user',
+          text: 'Use Postgres instead',
+        },
+      ],
+      { maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS, tokenCounter },
+    );
+    expect(chronological.indexOf('Use Redis')).toBeLessThan(
+      chronological.indexOf('Use Postgres instead'),
+    );
+
+    // filterUnduplicatedPins suppresses only complete matching blocks, never substrings.
+    const kept = filterUnduplicatedPins(
+      [
+        {
+          id: 'p1',
+          threadId: 't',
+          kind: 'message',
+          target: 'turn:1:user',
+          tokenCount: 2,
+          createdAt: 1,
+        },
+        {
+          id: 'p2',
+          threadId: 't',
+          kind: 'message',
+          target: 'turn:2:user',
+          tokenCount: 2,
+          createdAt: 2,
+        },
+        {
+          id: 'p3',
+          threadId: 't',
+          kind: 'message',
+          target: 'turn:3:user',
+          tokenCount: 2,
+          createdAt: 3,
+        },
+      ],
+      [
+        { itemId: 'turn:1:user', seq: '1', kind: 'turn', role: 'user', text: 'Do not use Redis' },
+        { itemId: 'turn:2:user', seq: '2', kind: 'turn', role: 'user', text: 'use Redis' },
+        { itemId: 'turn:3:user', seq: '3', kind: 'turn', role: 'user', text: 'beta constraint' },
+      ],
+      '### Pinned Goal\nDo not use Redis',
+    );
+    expect(kept.map((p) => p.id)).toEqual(['p2', 'p3']);
+
+    // Lean preflight stays capped at SNAPSHOT_TOKEN_LIMIT while full mode honors budgetTokens.
+    const preflightLean = await compiler.preflight({
+      threadId: 't-budget',
+      rows: makeRows(),
+      source: CLAUDE,
+      target: CODEX,
+      mode: 'lean',
+      budgetTokens: 8_000,
+      worktreeRoot: RT_REPO,
+      gitExec: fakeSwitchGit({ head: SHA_A }),
+    });
+    expect(preflightLean.budgetTokens).toBe(SNAPSHOT_TOKEN_LIMIT);
+
+    const preflightFull = await compiler.preflight({
+      threadId: 't-budget',
+      rows: makeRows(),
+      source: CLAUDE,
+      target: CODEX,
+      mode: 'full',
+      budgetTokens: 8_000,
+      worktreeRoot: RT_REPO,
+      gitExec: fakeSwitchGit({ head: SHA_A }),
+    });
+    expect(preflightFull.budgetTokens).toBe(8_000);
+  });
 });

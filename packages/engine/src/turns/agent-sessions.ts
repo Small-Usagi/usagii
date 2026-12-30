@@ -1,7 +1,10 @@
 import type { RouteEndpointIdentity } from '../context/handoff-compiler';
 import { buildHarnessKey } from '../context/harness-pool';
 
-type AgentIdentity = Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'>;
+type AgentIdentity = Pick<
+  RouteEndpointIdentity,
+  'route' | 'harnessId' | 'providerId' | 'worktreePath' | 'distro'
+>;
 
 const MAX_SESSIONS = 128;
 

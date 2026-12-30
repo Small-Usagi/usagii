@@ -141,11 +141,17 @@ export function createSending(deps: {
       const handoff = lastTurn?.handoffs.at(-1);
       const currentRoute = handoff?.targetRoute ?? lastTurn?.route;
       const currentHarnessId = handoff ? handoff.targetHarnessId : lastTurn?.harnessId;
+      const currentProviderId = handoff ? handoff.targetProviderId : (lastTurn?.providerId ?? null);
+      const providerChanged =
+        selection.route === 'acp' &&
+        currentProviderId !== undefined &&
+        (currentProviderId ?? null) !== (selection.providerId ?? null);
       if (
         targetThreadId &&
         currentRoute &&
         (currentRoute !== selection.route ||
-          (selection.route === 'acp' && currentHarnessId !== selection.harnessId))
+          (selection.route === 'acp' &&
+            (currentHarnessId !== selection.harnessId || providerChanged)))
       ) {
         if (
           !(await switchThreadHarness(selection.route, selection.harnessId, {

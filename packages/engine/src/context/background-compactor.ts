@@ -11,11 +11,7 @@ import {
   type ResolveCachePolicyInput,
   type TaskProgressRunSnapshot,
 } from '@usagii/shared';
-import {
-  buildReplayItemsFromRows,
-  type HandoffReplayItem,
-  type HandoffSourceRow,
-} from '../acp/handoff';
+import { buildReplayItemsFromRows, type HandoffSourceRow } from '../acp/handoff';
 import {
   createOpenRouterAdapter,
   type OpenRouterFetchResponse,
@@ -27,18 +23,21 @@ import { chatCompletionsUrl, isLocalEndpoint } from '../providers/endpoint';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import {
-  buildPrunedToolStub,
-  extractTurnId,
+  DEFAULT_KEEP_RECENT_TURNS,
   formatPinnedVerbatimSection,
   formatUnpinnedTranscript,
   groupTurnIds,
+  pruneHistoryDeterministic,
   splitTranscript,
   stripTrailingPinnedSection,
   turnsBeganAt,
 } from './compaction-text';
 import type { HandoffCompiler } from './handoff-compiler';
+import { findRootGoalPrompt } from './handoff-helpers';
 import { SemanticSnapshotBuilder } from './snapshot-builder';
-import type { TokenCounter } from './tokenizer';
+import { inferProviderFamily, type TokenCounter } from './tokenizer';
+
+export { DEFAULT_KEEP_RECENT_TURNS, pruneHistoryDeterministic };
 
 const COMPACTION_PROMPT =
   'Summarize the earlier unpinned conversation turns into a concise, high-signal technical checkpoint. Preserve exact file paths, symbol names, architectural decisions, rejected approaches, and remaining blockers. Omit verbose tool logs.';
@@ -50,20 +49,18 @@ const AUTO_PREFERRED_MODELS = [
 ] as const;
 
 export const DEFAULT_STAGE2_THRESHOLD_TOKENS = 45_000;
-export const DEFAULT_KEEP_RECENT_TURNS = 4;
 
 /** Shortest gap between two live summary pushes while a utility model writes the summary. */
 export const LIVE_SUMMARY_INTERVAL_MS = 250;
 
-export interface Stage1PruneResult {
-  readonly items: readonly HandoffReplayItem[];
-  readonly prunedText: string;
-  readonly prunedTokens: number;
-  readonly unpinnedPrunedTokens: number;
-  readonly prunedToolCount: number;
-  readonly preservedPinnedItems: readonly HandoffReplayItem[];
-  readonly toolReferences: readonly string[];
-}
+const ALREADY_COMPACTING: CompactionOutcome = {
+  compacted: false,
+  stage: 'none',
+  checkpointId: null,
+  summaryTokens: 0,
+  sourceTokens: 0,
+  reason: 'already_compacting',
+};
 
 export interface CompactionOutcome {
   readonly compacted: boolean;
@@ -138,6 +135,8 @@ export interface BackgroundCompactorOptions {
   ) => Promise<readonly TaskProgressRunSnapshot[]>;
   /** Makes items staged for pruning active; returns how many. Called right before a compaction. */
   readonly activateStagedExclusions?: (threadId: string) => Promise<number>;
+  /** True while a turn is running on the thread; prevents auto-compaction from committing mid-turn. */
+  readonly isTurnActive?: (threadId: string) => boolean;
   readonly onCompactionCut?: (threadId: string) => void;
   readonly onCompacted?: (
     threadId: string,
@@ -164,115 +163,6 @@ export interface BackgroundCompactorOptions {
     url: string,
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
-}
-
-/**
- * @primitive pruneHistoryDeterministic
- * @invariants
- * - Zero-LLM Stage 1 pruning operating strictly on unpinned history (`WHERE is_pinned = 0`).
- * - Preserves Turn 1's initial prompt, all `is_pinned = 1` rows (`Plan` mode, `PLAN.md`/`SPEC.md`/`docs/*.md`,
- *   checklist/roadmap mutations), all user `context_pins`, and the newest `keepRecent` turns 100% verbatim.
- * - Collapses older unpinned `fs_read`, `rg_search`, `terminal_exec`, and stale tool outputs into 1-line
- *   pointer stubs tagged with their SQLite `event_id` (`seq`).
- * @consumers `BackgroundCompactor`, `HandoffCompiler`, `context-handoff.test.ts`
- */
-export const DEFAULT_MAX_AUTO_PINNED_TOKENS = 12_000;
-
-export function pruneHistoryDeterministic(input: {
-  readonly rows: readonly HandoffSourceRow[];
-  readonly pins?: readonly ContextPin[];
-  readonly tokenCounter: TokenCounter;
-  readonly keepRecentTurns?: number;
-  readonly targetFamily?: string;
-  readonly maxAutoPinnedTokens?: number;
-}): Stage1PruneResult {
-  const keepRecent = Math.max(0, input.keepRecentTurns ?? DEFAULT_KEEP_RECENT_TURNS);
-  const maxAutoPinnedTokens = Math.max(
-    0,
-    input.maxAutoPinnedTokens ?? DEFAULT_MAX_AUTO_PINNED_TOKENS,
-  );
-  const family = input.targetFamily ?? 'openai';
-  const turnIds = groupTurnIds(input.rows);
-  const firstTurnId = turnIds[0] ?? null;
-  const recentTurnIds = keepRecent > 0 ? new Set(turnIds.slice(-keepRecent)) : new Set<string>();
-  const pinnedMessageTargets = new Set(
-    (input.pins ?? [])
-      .filter((pin) => pin.kind === 'message' || pin.kind === 'user' || pin.kind === 'plan')
-      .map((pin) => pin.target),
-  );
-
-  const rawItems = buildReplayItemsFromRows(input.rows);
-
-  // Select newest auto-pinned (`pin_kind === 'plan'`) items within `maxAutoPinnedTokens` so
-  // unbounded Plan-mode transcripts never deadlock compaction. Explicit user pins are always kept.
-  const keptAutoPinnedIds = new Set<string>();
-  let autoPinnedUsed = 0;
-  for (let i = rawItems.length - 1; i >= 0; i -= 1) {
-    const item = rawItems[i];
-    if (!item) continue;
-    const isAutoPlanPin =
-      (item.isPinned === true && item.pinKind !== 'user') ||
-      item.kind === 'plan' ||
-      item.kind === 'checklist';
-    if (!isAutoPlanPin || pinnedMessageTargets.has(item.itemId)) continue;
-    const cost = input.tokenCounter.countTokens(item.text, family);
-    if (autoPinnedUsed + cost <= maxAutoPinnedTokens || keptAutoPinnedIds.size === 0) {
-      keptAutoPinnedIds.add(item.itemId);
-      autoPinnedUsed += cost;
-    }
-  }
-
-  const outItems: HandoffReplayItem[] = [];
-  const preservedPinnedItems: HandoffReplayItem[] = [];
-  const toolReferences: string[] = [];
-  const unpinnedLines: string[] = [];
-  let prunedToolCount = 0;
-
-  for (const item of rawItems) {
-    const turnId = extractTurnId(item.itemId);
-    const isTurn1Prompt = firstTurnId !== null && item.itemId === `turn:${firstTurnId}:user`;
-    const isRecent = turnId !== null && recentTurnIds.has(turnId);
-    const isUserPin =
-      pinnedMessageTargets.has(item.itemId) || (item.isPinned === true && item.pinKind === 'user');
-    const isKeptAutoPin = keptAutoPinnedIds.has(item.itemId);
-
-    if (isTurn1Prompt || isUserPin || isKeptAutoPin) {
-      outItems.push(item);
-      if (isUserPin || isKeptAutoPin) preservedPinnedItems.push(item);
-      continue;
-    }
-
-    if (isRecent) {
-      outItems.push(item);
-      unpinnedLines.push(`[${item.kind}/${item.role}] ${item.text}`);
-      continue;
-    }
-
-    if (item.kind === 'tool') {
-      const stub = buildPrunedToolStub(item);
-      outItems.push({ ...item, text: stub });
-      toolReferences.push(
-        `- Archived tool (event_id=${item.seq}): ${item.text.split(' -> ', 1)[0]?.slice(0, 160) ?? ''}`,
-      );
-      unpinnedLines.push(`[${item.kind}/${item.role}] ${stub}`);
-      prunedToolCount += 1;
-      continue;
-    }
-
-    outItems.push(item);
-    unpinnedLines.push(`[${item.kind}/${item.role}] ${item.text}`);
-  }
-
-  const prunedText = outItems.map((item) => `[${item.kind}/${item.role}] ${item.text}`).join('\n');
-  return {
-    items: outItems,
-    prunedText,
-    prunedTokens: input.tokenCounter.countTokens(prunedText, family),
-    unpinnedPrunedTokens: input.tokenCounter.countTokens(unpinnedLines.join('\n'), family),
-    prunedToolCount,
-    preservedPinnedItems,
-    toolReferences: [...new Set(toolReferences)].slice(-16),
-  };
 }
 
 /**
@@ -307,133 +197,135 @@ export class BackgroundCompactor {
     return (await this.options.projectSettings?.(app, threadId)) ?? app;
   }
 
+  private async withLock(
+    threadId: string,
+    fn: () => Promise<CompactionOutcome>,
+  ): Promise<CompactionOutcome> {
+    if (this.inFlight.has(threadId)) return ALREADY_COMPACTING;
+    this.inFlight.add(threadId);
+    try {
+      return await fn();
+    } finally {
+      this.inFlight.delete(threadId);
+    }
+  }
+
   async maybeCompact(
     threadId: string,
     measurement?: CompactionMeasurement,
   ): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'already_compacting',
-      };
-    }
+    return this.withLock(threadId, async () => {
+      const settings = await this.settingsFor(threadId);
+      if (settings.backgroundCompactionEnabled === false) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: 0,
+          reason: 'disabled',
+        };
+      }
+      const threshold =
+        measurement?.contextWindow && settings.autoCompactThreshold !== undefined
+          ? Math.floor(measurement.contextWindow * settings.autoCompactThreshold)
+          : settings.compactionThresholdTokens !== DEFAULT_STAGE2_THRESHOLD_TOKENS
+            ? settings.compactionThresholdTokens
+            : measurement?.contextWindow
+              ? Math.floor(measurement.contextWindow * 0.8)
+              : settings.compactionThresholdTokens;
 
-    const settings = await this.settingsFor(threadId);
-    if (settings.backgroundCompactionEnabled === false) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'disabled',
-      };
-    }
-    const threshold =
-      measurement?.contextWindow && settings.autoCompactThreshold !== undefined
-        ? Math.floor(measurement.contextWindow * settings.autoCompactThreshold)
-        : settings.compactionThresholdTokens !== DEFAULT_STAGE2_THRESHOLD_TOKENS
-          ? settings.compactionThresholdTokens
-          : measurement?.contextWindow
-            ? Math.floor(measurement.contextWindow * 0.8)
-            : settings.compactionThresholdTokens;
+      const cacheSensitive = measurement ? isCacheSensitiveModel(measurement) : false;
+      const ceiling =
+        measurement?.contextCeilingTokens ??
+        (measurement?.contextWindow
+          ? Math.floor(measurement.contextWindow * (settings.autoCompactThreshold ?? 0.8))
+          : threshold);
 
-    const cacheSensitive = measurement ? isCacheSensitiveModel(measurement) : false;
-    const ceiling =
-      measurement?.contextCeilingTokens ??
-      (measurement?.contextWindow
-        ? Math.floor(measurement.contextWindow * (settings.autoCompactThreshold ?? 0.8))
-        : threshold);
+      if (cacheSensitive && measurement && measurement.contextTokens < ceiling) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: measurement.contextTokens,
+          deferredForCache: true,
+          reason: 'deferred_cache_sensitive',
+        };
+      }
 
-    if (cacheSensitive && measurement && measurement.contextTokens < ceiling) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: measurement.contextTokens,
-        deferredForCache: true,
-        reason: 'deferred_cache_sensitive',
-      };
-    }
+      if (measurement && measurement.contextTokens < threshold) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: measurement.contextTokens,
+          reason: 'below_threshold',
+        };
+      }
+      const targetFamily = measurement ? inferProviderFamily(measurement) : 'openai';
+      const [rows, latest] = await Promise.all([
+        this.options.readThreadRows(threadId),
+        this.options.worker.contextOp<CompactionCheckpointRecord | null>(
+          'getLatestCompactionCheckpoint',
+          { threadId },
+        ),
+      ]);
+      const uncompactedTokens = this.options.handoffCompiler.computeUncompactedTokens(
+        rows,
+        latest,
+        targetFamily,
+      );
+      const contextTokens = measurement?.contextTokens ?? uncompactedTokens;
+      // Prevent every-turn compaction loops when static prefix + recent turns exceed threshold
+      // while uncompacted history itself is tiny, unless the context window ceiling is reached.
+      const minUncompacted = Math.min(threshold, 4_000);
+      const atCeiling = measurement?.contextWindow !== undefined && contextTokens >= ceiling;
+      if (
+        contextTokens < threshold ||
+        (latest !== null && !atCeiling && uncompactedTokens < minUncompacted)
+      ) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: contextTokens,
+          reason: 'below_threshold',
+        };
+      }
 
-    if (measurement && measurement.contextTokens < threshold) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: measurement.contextTokens,
-        reason: 'below_threshold',
-      };
-    }
-    const [rows, latest] = await Promise.all([
-      this.options.readThreadRows(threadId),
-      this.options.worker.contextOp<CompactionCheckpointRecord | null>(
-        'getLatestCompactionCheckpoint',
-        { threadId },
-      ),
-    ]);
-    const uncompactedTokens = this.options.handoffCompiler.computeUncompactedTokens(rows, latest);
-    const contextTokens = measurement?.contextTokens ?? uncompactedTokens;
-    // Prevent every-turn compaction loops when static prefix + recent turns exceed threshold
-    // while uncompacted history itself is tiny, unless the context window ceiling is reached.
-    const minUncompacted = Math.min(threshold, 4_000);
-    const atCeiling = measurement?.contextWindow !== undefined && contextTokens >= ceiling;
-    if (
-      contextTokens < threshold ||
-      (latest !== null && !atCeiling && uncompactedTokens < minUncompacted)
-    ) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: contextTokens,
-        reason: 'below_threshold',
-      };
-    }
-
-    return this.runCompaction(
-      threadId,
-      settings,
-      rows,
-      latest,
-      settings.compactionModel !== 'off',
-      false,
-      contextTokens,
-    );
+      return this.runCompaction(
+        threadId,
+        settings,
+        rows,
+        latest,
+        settings.compactionModel !== 'off',
+        false,
+        contextTokens,
+        targetFamily,
+      );
+    });
   }
 
   async compactNow(threadId: string): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'already_compacting',
-      };
-    }
-    const settings = await this.settingsFor(threadId);
-    const rows = await this.options.readThreadRows(threadId);
-    const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
-      'getLatestCompactionCheckpoint',
-      { threadId },
-    );
-    return this.runCompaction(
-      threadId,
-      settings,
-      rows,
-      latest,
-      settings.compactionModel !== 'off',
-      true,
-    );
+    return this.withLock(threadId, async () => {
+      const settings = await this.settingsFor(threadId);
+      const rows = await this.options.readThreadRows(threadId);
+      const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
+        'getLatestCompactionCheckpoint',
+        { threadId },
+      );
+      return this.runCompaction(
+        threadId,
+        settings,
+        rows,
+        latest,
+        settings.compactionModel !== 'off',
+        true,
+      );
+    });
   }
 
   private async runCompaction(
@@ -444,18 +336,8 @@ export class BackgroundCompactor {
     useUtilityModel: boolean,
     forceUtilityIfConfigured = false,
     threadContextTokens?: number,
+    targetFamily = 'openai',
   ): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'already_compacting',
-      };
-    }
-    this.inFlight.add(threadId);
     // Manual compaction is the only caller that forces the utility model (`compactNow`).
     const manual = forceUtilityIfConfigured;
     let announced = false;
@@ -516,13 +398,14 @@ export class BackgroundCompactor {
       // Stage 1: Zero-LLM deterministic pruning strictly over WHERE is_pinned = 0 rows.
       const rawItems = buildReplayItemsFromRows(targetRows);
       const rawTranscript = rawItems.map((i) => `[${i.kind}/${i.role}] ${i.text}`).join('\n');
-      const sourceTokens = this.options.tokenCounter.countTokens(rawTranscript);
+      const sourceTokens = this.options.tokenCounter.countTokens(rawTranscript, targetFamily);
 
       const stage1 = pruneHistoryDeterministic({
         rows: targetRows,
         pins,
         tokenCounter: this.options.tokenCounter,
         keepRecentTurns: 0,
+        targetFamily,
       });
 
       const [worktreeRoot, checklistItems, taskProgressRuns] = await Promise.all([
@@ -545,8 +428,9 @@ export class BackgroundCompactor {
         latestCheckpoint: latest ? { ...latest, summaryMd: priorSummary } : null,
         localCache: this.options.localCache,
         tokenCounter: this.options.tokenCounter,
-        targetFamily: 'openai',
+        targetFamily,
         maxTokens: 1_500,
+        rootGoalPrompt: findRootGoalPrompt(rows),
       });
 
       // Re-scan every compacted turn (not just `targetRows`) so still-pinned decisions from earlier
@@ -561,6 +445,7 @@ export class BackgroundCompactor {
               pins,
               tokenCounter: this.options.tokenCounter,
               keepRecentTurns: 0,
+              targetFamily,
             }).preservedPinnedItems
           : stage1.preservedPinnedItems;
       const pinnedVerbatimSection = formatPinnedVerbatimSection(pinned);
@@ -606,8 +491,11 @@ export class BackgroundCompactor {
             modelUsed = writer.label;
             stage = 'stage2';
           }
-        } catch {
-          // Graceful fallback to Stage 1 deterministic checkpoint when offline or utility call fails.
+        } catch (err) {
+          console.warn(
+            '[background-compactor] Stage 2 summary failed, falling back to Stage 1:',
+            err instanceof Error ? err.message : String(err),
+          );
           summaryMd = null;
           failedModel = writer.label;
         }
@@ -623,7 +511,7 @@ export class BackgroundCompactor {
         stage = 'stage1';
       }
 
-      const summaryTokens = this.options.tokenCounter.countTokens(summaryMd);
+      const summaryTokens = this.options.tokenCounter.countTokens(summaryMd, targetFamily);
       const replaced = latest
         ? latest.tokenCount + sourceTokens
         : Math.max(sourceTokens, threadContextTokens ?? 0);
@@ -635,6 +523,16 @@ export class BackgroundCompactor {
           summaryTokens,
           sourceTokens,
           reason: 'below_threshold',
+        };
+      }
+      if (!manual && this.options.isTurnActive?.(threadId)) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens,
+          sourceTokens,
+          reason: 'turn_active',
         };
       }
       const checkpointId = `chk-${randomUUID()}`;
@@ -672,8 +570,12 @@ export class BackgroundCompactor {
             [pins.length ? JSON.stringify(pins) : '', pinnedVerbatimSection]
               .filter(Boolean)
               .join('\n'),
+            targetFamily,
           ),
-          tools: this.options.tokenCounter.countTokens(stage1.toolReferences.join('\n')),
+          tools: this.options.tokenCounter.countTokens(
+            stage1.toolReferences.join('\n'),
+            targetFamily,
+          ),
           history: summaryTokens,
         },
         { summaryMd, checkpointId, stage, modelUsed, failedModel, manual },
@@ -701,7 +603,6 @@ export class BackgroundCompactor {
         prunedToolCount: stage1.prunedToolCount,
       };
     } finally {
-      this.inFlight.delete(threadId);
       if (announced) this.notifyState(threadId, settled, manual);
     }
   }

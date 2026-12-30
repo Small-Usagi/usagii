@@ -122,6 +122,7 @@ export interface HydratedHandoffNotice {
   readonly omittedCount: number;
   readonly targetRoute: string;
   readonly targetHarnessId: string | null;
+  readonly targetProviderId?: string | null;
 }
 
 /** Latest `auto_verify.result` receipt of one verification attempt (running → passed/failed). */

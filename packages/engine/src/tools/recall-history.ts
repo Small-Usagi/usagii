@@ -52,9 +52,16 @@ export interface RecallHistoryHit {
   readonly excerpt: string;
 }
 
+export interface RecallOutputRef {
+  readonly eventId: number;
+  readonly digest: string;
+  readonly byteLength?: number;
+}
+
 export interface RecallThreadHistoryResult {
   readonly ok: boolean;
   readonly hits: readonly RecallHistoryHit[];
+  readonly outputRefs?: readonly RecallOutputRef[];
   readonly content: string;
   readonly tokens: number;
   readonly truncated: boolean;
@@ -104,24 +111,48 @@ export function escapeLikePattern(raw: string): string {
   return raw.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
 }
 
-function summarizeEventPayload(kind: string, payloadJson: string): string {
+function summarizeEventPayload(
+  kind: string,
+  payloadJson: string,
+): {
+  readonly text: string;
+  readonly outputRef?: { readonly digest: string; readonly byteLength?: number };
+} {
   try {
     const parsed = JSON.parse(payloadJson) as Record<string, unknown>;
-    if (typeof parsed.prompt === 'string') return parsed.prompt;
-    if (typeof parsed.text === 'string') return parsed.text;
-    const output =
+    if (typeof parsed.prompt === 'string') return { text: parsed.prompt };
+    if (typeof parsed.text === 'string') return { text: parsed.text };
+    const inlineOutput =
       typeof parsed.output === 'string' && parsed.output.trim().length > 0
         ? `\n${parsed.output.slice(0, 4_000)}`
         : '';
+    const refObj =
+      !inlineOutput && parsed.outputRef && typeof parsed.outputRef === 'object'
+        ? (parsed.outputRef as { digest?: unknown; byteLength?: unknown })
+        : null;
+    const outputRef =
+      refObj && typeof refObj.digest === 'string' && /^[0-9a-f]{32,128}$/.test(refObj.digest)
+        ? {
+            digest: refObj.digest,
+            ...(typeof refObj.byteLength === 'number' ? { byteLength: refObj.byteLength } : {}),
+          }
+        : undefined;
     if (typeof parsed.summary === 'string') {
       const title = typeof parsed.title === 'string' ? `${parsed.title}: ` : '';
-      return `${title}${parsed.summary}${output}`;
+      return {
+        text: `${title}${parsed.summary}${inlineOutput}`,
+        ...(outputRef ? { outputRef } : {}),
+      };
     }
-    if (typeof parsed.title === 'string') return `${parsed.title}${output}`;
-    if (output) return `${kind}${output}`;
-    return `${kind} ${payloadJson}`;
+    if (typeof parsed.title === 'string') {
+      return { text: `${parsed.title}${inlineOutput}`, ...(outputRef ? { outputRef } : {}) };
+    }
+    if (inlineOutput || outputRef) {
+      return { text: `${kind}${inlineOutput}`, ...(outputRef ? { outputRef } : {}) };
+    }
+    return { text: `${kind} ${payloadJson}` };
   } catch {
-    return payloadJson;
+    return { text: payloadJson };
   }
 }
 
@@ -238,14 +269,15 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
 
   const blockedParts = blockedPromptParts(input.db, input.threadId);
   const hits: RecallHistoryHit[] = [];
+  const outputRefs: RecallOutputRef[] = [];
   const lines: string[] = [];
   let usedTokens = 0;
   let truncated = false;
 
   for (const row of rows) {
     const parts = blockedParts.get(row.event_id);
-    const summary = summarizeEventPayload(row.kind, row.payload_json);
-    const rawExcerpt = parts ? withoutBlocked(summary, row.seq, parts) : summary;
+    const summarized = summarizeEventPayload(row.kind, row.payload_json);
+    const rawExcerpt = parts ? withoutBlocked(summarized.text, row.seq, parts) : summarized.text;
     const prefix = `[event_id=${row.seq} kind=${row.kind}${row.turn_id ? ` turn=${row.turn_id}` : ''}] `;
     const fullLine = `${prefix}${rawExcerpt}`;
     const lineTokens = counter.countTokens(fullLine);
@@ -260,6 +292,9 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
         createdAt: row.created_at,
         excerpt: rawExcerpt,
       });
+      if (!parts && summarized.outputRef) {
+        outputRefs.push({ eventId: row.seq, ...summarized.outputRef });
+      }
       continue;
     }
 
@@ -276,6 +311,9 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
           createdAt: row.created_at,
           excerpt: clipped.slice(prefix.length),
         });
+        if (!parts && summarized.outputRef) {
+          outputRefs.push({ eventId: row.seq, ...summarized.outputRef });
+        }
       }
     }
     truncated = true;
@@ -293,6 +331,7 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
   return {
     ok: true,
     hits,
+    ...(outputRefs.length > 0 ? { outputRefs } : {}),
     content,
     tokens,
     truncated,

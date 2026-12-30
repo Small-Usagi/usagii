@@ -31,6 +31,21 @@ describe('hydrateStoredHandoffPacket warm fields (D4)', () => {
     expect((hydrated as { warmSessionId?: string }).warmSessionId).toBeUndefined();
   });
 
+  test('hydrates sourceProviderId and targetProviderId when present', () => {
+    const packetJson = JSON.stringify({
+      version: 2,
+      strategy: 'lean-snapshot-replay',
+      sourceProviderId: 'openrouter',
+      targetProviderId: 'anthropic',
+      renderedReplay: '<lean_handoff>snapshot</lean_handoff>',
+      contextMessages: [],
+    });
+
+    const hydrated = hydrateStoredHandoffPacket(packetJson);
+    expect(hydrated.sourceProviderId).toBe('openrouter');
+    expect(hydrated.targetProviderId).toBe('anthropic');
+  });
+
   test('returns empty replay and contextMessages on malformed JSON', () => {
     expect(hydrateStoredHandoffPacket('{not-valid-json')).toEqual({
       renderedReplay: '',
