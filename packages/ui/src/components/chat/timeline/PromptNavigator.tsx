@@ -1,13 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  Show,
-  untrack,
-} from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { promptWithNames } from '../../../lib/sent-references';
 import { SmartScrollArea } from '../../../primitives/controls/SmartScrollArea';
@@ -84,12 +76,15 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
   };
 
   let viewport: HTMLElement | undefined;
+  const [pointed, setPointed] = createSignal(false);
+  // Only focus from the keyboard: a clicked tick keeps its focus after the pointer has left.
+  const [focused, setFocused] = createSignal(false);
   createEffect(
-    () => props.currentIndex ?? -1,
-    (index) => {
+    () => ({ index: props.currentIndex ?? -1, held: pointed() || focused() }),
+    ({ index, held }) => {
       const tick = viewport?.querySelectorAll<HTMLElement>('.ura-prompt-nav-btn')[index];
-      // Never under the pointer: the tick about to be clicked stays where it is.
-      if (!viewport || !tick || untrack(hovered)) return;
+      // Not while the ticks are in use: the one about to be clicked stays where it is.
+      if (!viewport || !tick || held) return;
       const box = viewport.getBoundingClientRect();
       const at = tick.getBoundingClientRect();
       if (at.top < box.top || at.bottom > box.bottom) {
@@ -99,7 +94,14 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
   );
 
   return (
-    <nav class="ura-prompt-nav" aria-label={t('chat.timeline.promptNavigator')}>
+    <nav
+      class="ura-prompt-nav"
+      aria-label={t('chat.timeline.promptNavigator')}
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocusIn={(event) => setFocused(event.target.matches(':focus-visible'))}
+      onFocusOut={() => setFocused(false)}
+    >
       <SmartScrollArea
         viewportClass="overscroll-y-contain"
         viewportRef={(el) => {
@@ -113,7 +115,7 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
               <button
                 type="button"
                 class="ura-prompt-nav-btn"
-                data-error={replyOf(navTurn).error ? 'true' : undefined}
+                data-error={navTurn.status !== 'open' && navTurn.errorMessage ? 'true' : undefined}
                 aria-label={t('chat.timeline.jumpPrompt', { index: index() + 1 })}
                 aria-current={props.currentIndex === index() ? 'true' : undefined}
                 aria-describedby={hovered()?.index === index() ? tooltipId : undefined}

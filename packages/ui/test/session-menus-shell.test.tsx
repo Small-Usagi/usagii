@@ -102,6 +102,29 @@ test('Open in split pane finds a session an agent already opened beside the chat
   expect(view.container.querySelectorAll('[data-right-pane-id] [data-pane-tab]')).toHaveLength(1);
 });
 
+test('a session in a split pane shows a turn that was sent elsewhere', async () => {
+  const { fake, view, second, choose } = await openShell();
+  const rows = () => [...view.container.querySelectorAll('li[data-sb-id]')];
+  const row = () => view.container.querySelector(`li[data-sb-id="${second}"]`) as Element;
+  const first = rows().find((item) => item !== row()) as Element;
+  fireEvent.click(first.querySelector('.ura-thread-row-main') as Element);
+  await flush();
+  await choose(row(), 'Open in split pane');
+  const pane = () => view.container.querySelector('[data-right-pane-id]');
+  await waitFor(() => expect(row().getAttribute('data-open-secondary')).toBe('true'));
+  await fake.ipc.sendTurn({
+    threadId: second,
+    prompt: 'Sent from somewhere else',
+    presetId: 'builder',
+    route: 'fake',
+    harnessId: null,
+  });
+  expect(pane()?.textContent).not.toContain('Sent from somewhere else');
+  // Anything that reads the session list again.
+  await choose(first, 'Pin session');
+  await waitFor(() => expect(pane()?.textContent).toContain('Sent from somewhere else'));
+});
+
 test("a project's menu opens its own settings and its folder", async () => {
   const { view, opened, choose } = await openShell();
   const head = (id: string) =>

@@ -45,10 +45,12 @@ function show(items: readonly ThreadListItem[], extra: Partial<ThreadSidebarProp
     search: async () => {},
     setFilter: async () => {},
     selectThread: async (id: string) => setActive(id),
-    archiveThread: async (id: string, archived: boolean) =>
+    archiveThread: async (id: string, archived: boolean) => {
       setThreads(
         threads().map((entry) => (entry.threadId === id ? { ...entry, archived } : entry)),
-      ),
+      );
+      return true;
+    },
   } as unknown as ChatSession;
   const workspace = {
     projects: () =>
@@ -229,23 +231,16 @@ test('Archive all sessions in the Done view leaves the others alone', async () =
 test('Archive all says how many it could not archive, and Undo restores only its own', async () => {
   const i18n = createI18n('en');
   const calls: string[] = [];
-  const [threads, setThreads] = createSyncedSignal<readonly ThreadListItem[]>(many(3));
   render(() => <GlobalToastStack />);
   await archiveAll(
     i18n.t,
     {
-      threads,
       archiveThread: async (id, archived) => {
         calls.push(`${id} ${archived}`);
-        // The session layer swallows a failure, so the list is the only sign of it.
-        if (id !== 't2') {
-          setThreads(
-            threads().map((entry) => (entry.threadId === id ? { ...entry, archived } : entry)),
-          );
-        }
+        return id !== 't2';
       },
     },
-    threads(),
+    many(3),
   );
   flush();
   expect(document.body.textContent).toContain('2 sessions archived');

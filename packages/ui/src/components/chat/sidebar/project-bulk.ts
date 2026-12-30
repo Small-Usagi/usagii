@@ -22,16 +22,17 @@ export function markAllDone(t: Translate, threads: readonly ThreadListItem[]): v
 
 /**
  * Archives sessions one after the other. The toast counts the ones that did, and takes back only those; a second one
- * says how many are left. `archiveThread` never rejects, so what happened is read from the list.
+ * says how many are left.
  */
 export async function archiveAll(
   t: Translate,
-  session: Pick<ChatSession, 'archiveThread' | 'threads'>,
+  session: Pick<ChatSession, 'archiveThread'>,
   threads: readonly ThreadListItem[],
 ): Promise<void> {
-  for (const { threadId } of threads) await session.archiveThread(threadId, true);
-  const open = new Set(session.threads().flatMap((item) => (item.archived ? [] : item.threadId)));
-  const done = threads.map((item) => item.threadId).filter((id) => !open.has(id));
+  const done: string[] = [];
+  for (const { threadId } of threads) {
+    if (await session.archiveThread(threadId, true)) done.push(threadId);
+  }
   const failed = threads.length - done.length;
   if (done.length > 0) {
     spawnToast(

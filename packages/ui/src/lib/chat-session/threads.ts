@@ -221,10 +221,12 @@ export function createThreadList(deps: {
     }
   };
 
-  const archiveThread = async (threadId: string, archived: boolean): Promise<void> => {
+  const archiveThread = async (threadId: string, archived: boolean): Promise<boolean> => {
+    let written = false;
     try {
       setErrorCode(null);
       await ipc.archiveThread(threadId, archived);
+      written = true;
       await refreshThreads();
       if (activeThreadId() === threadId) {
         await hydrateThread(threadId);
@@ -232,6 +234,7 @@ export function createThreadList(deps: {
     } catch (err) {
       captureError(err);
     }
+    return written;
   };
 
   const deleteThread = async (

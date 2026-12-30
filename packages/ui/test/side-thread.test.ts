@@ -343,6 +343,35 @@ describe('side-thread store', () => {
     expect(deleted).toEqual([]);
   });
 
+  test('adopting the thread it shows reads it again, after a failed load too, and stops nothing', async () => {
+    const { ipc, state } = createFakeIpc();
+    let down = true;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (...args) => {
+          if (down) throw Object.assign(new Error('down'), { code: 'timeout' });
+          return ipc.openThread(...args);
+        },
+      },
+      { pollIntervalMs: 5 },
+    );
+    try {
+      expect(await store.adoptThread?.(TID)).toBeNull();
+      expect(store.errorCode()).toBe('timeout');
+      down = false;
+      state.rows = [row(1, 'turn.started', TURN, { prompt: 'from Main' })];
+      expect(await store.adoptThread?.(TID)).toBe(TID);
+      expect(store.errorCode()).toBeNull();
+      expect(store.turns().map((turn) => turn.prompt)).toEqual(['from Main']);
+      await store.adoptThread?.(TID);
+      expect(state.stopped).toEqual([]);
+      expect(store.busy()).toBe(true);
+    } finally {
+      store.dispose();
+    }
+  });
+
   test('reset stops an open turn before clearing', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5 });

@@ -17,6 +17,7 @@ import {
   sessionContextHeader,
 } from './chat-session';
 import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
+import { codeOf } from './error-code';
 import type { SideThreadAttachedSession, SideThreadSendSelection } from './side-thread-send';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
@@ -180,7 +181,7 @@ export interface SideThreadStore {
   resumeAutoOpen?(): void;
   /** Creates (or adopts) the side thread and hydrates its rows. */
   open(defaultTitle?: string): Promise<string | null>;
-  /** Adopts an existing engine thread id (e.g. one started by an AI tool) and hydrates/polls it. */
+  /** Shows an existing thread. The one already shown is only read again: its turn keeps running. */
   adoptThread?(existingThreadId: string): Promise<string | null>;
   /**
    * Sends `prompt` (and optional structured attachment `parts`) on the side thread. While a turn is
@@ -209,11 +210,6 @@ const ENCODER = new TextEncoder();
 /** `thread.open` page size: the wire caps `limit` at `THREAD_OPEN_MAX_LIMIT`, anything larger is `malformed`. */
 export const ROW_PAGE_LIMIT = THREAD_OPEN_MAX_LIMIT;
 const ATTACHED_SESSION_MAX_PAGES = 4_096;
-
-const codeOf = (err: unknown): string =>
-  typeof err === 'object' && err !== null && 'code' in err
-    ? String((err as { readonly code: unknown }).code)
-    : 'unknown';
 
 /** Reads every committed row of the side thread, paginating `thread.open` without silent truncation. */
 async function fetchAllRows(
@@ -579,19 +575,23 @@ export function createSideThreadStore(
     }
   };
 
+  let adoptError: string | null = null;
   const adoptThread = async (existingThreadId: string): Promise<string | null> => {
     if (!existingThreadId.trim()) return null;
-    reset();
+    if (threadId() !== existingThreadId) {
+      reset();
+      setThreadId(existingThreadId);
+    }
     const gen = lifecycleGen;
     setAutoOpenSuspended(false);
     try {
-      setErrorCode(null);
-      ownedThreadId = null;
-      setThreadId(existingThreadId);
       await hydrate(gen);
-      return isCurrent(gen) ? existingThreadId : null;
+      if (!isCurrent(gen)) return null;
+      if (errorCode() === adoptError) setErrorCode(null);
+      return existingThreadId;
     } catch (err) {
-      if (isCurrent(gen)) setErrorCode(codeOf(err));
+      adoptError = codeOf(err);
+      if (isCurrent(gen)) setErrorCode(adoptError);
       return null;
     }
   };

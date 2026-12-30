@@ -1,5 +1,5 @@
 /** The rail's two session drawers: the sessions pane and the archived sessions. */
-import { createMemo, onCleanup } from 'solid-js';
+import { createEffect, createMemo, onCleanup } from 'solid-js';
 import { createBranchPullRequests } from '../../lib/branch-pull-requests';
 import { createProjectColoring } from '../../lib/project-look';
 import { openProjectSettings } from '../../lib/project-settings-request';
@@ -24,13 +24,35 @@ export function sessionDrawers(args: RegisterShellPanesArgs): readonly DrawerReg
     tab: { readonly id: string; readonly kind: string } | undefined,
   ): string | null =>
     tab?.kind === 'side-chat' ? sideChatLifecycle.getSideChatStore(tab.id).threadId() : null;
+  const tabs = () =>
+    [...shellLayout.rightPanes(), ...shellLayout.detached.panes()].flatMap((pane) => pane.tabs);
   const openBeside = (threadId: string): void => {
-    const held = [...shellLayout.rightPanes(), ...shellLayout.detached.panes()]
-      .flatMap((pane) => pane.tabs)
-      .find((tab) => sessionIn(tab) === threadId);
+    const held = tabs().find((tab) => sessionIn(tab) === threadId);
     const tabId = shellLayout.openSideChatTab(held?.id);
-    if (!held) void sideChatLifecycle.getSideChatStore(tabId).adoptThread?.(threadId);
+    // Also for a tab that has it: that reads it again, so one that failed to load gets another try.
+    void sideChatLifecycle.getSideChatStore(tabId).adoptThread?.(threadId);
   };
+  // A turn sent from Main or by an agent does not reach the tab by itself; the session list hears of it.
+  let lastChange = new Map<string, string>();
+  createEffect(
+    () =>
+      tabs().flatMap((tab) => {
+        const threadId = sessionIn(tab);
+        const item = chatSession.threads().find((entry) => entry.threadId === threadId);
+        return item
+          ? [{ tab: tab.id, id: item.threadId, change: `${item.activeTurnId} ${item.updatedAt}` }]
+          : [];
+      }),
+    (shown) => {
+      const before = lastChange;
+      lastChange = new Map(shown.map(({ tab, id, change }) => [`${tab} ${id}`, change]));
+      for (const { tab, id, change } of shown) {
+        const last = before.get(`${tab} ${id}`);
+        if (last === undefined || last === change) continue;
+        void sideChatLifecycle.getSideChatStore(tab).adoptThread?.(id);
+      }
+    },
+  );
   /** Sessions on screen beside Main count as seen, and their rows say so. */
   const openSessionIds = createMemo<ReadonlySet<string>>(() => {
     const beside = visibleRightPanes().flatMap((pane) => {

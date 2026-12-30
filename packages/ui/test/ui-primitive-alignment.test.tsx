@@ -8,6 +8,7 @@ import {
   InlineApprovalsContext,
 } from '../src/components/chat/inline-approvals';
 import { Timeline } from '../src/components/chat/Timeline';
+import { PromptNavigator } from '../src/components/chat/timeline/PromptNavigator';
 import { registerDefaultChatInlineBlocks } from '../src/features/chat/ChatInlineBlocks';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { InspectorContent } from '../src/features/inspector';
@@ -304,6 +305,45 @@ describe('UI Primitive & Registry Alignment', () => {
     feed.scrollTop = 60 * 244 - 900;
     fireEvent.scroll(feed);
     expect(current()).toEqual(['Jump to prompt 60']);
+  });
+
+  test('a failed turn has a red tick, also when it had begun to answer; a stopped one does not', () => {
+    const turns = [
+      makeTurn(0),
+      makeTurn(1, { status: 'stopped', errorMessage: 'The model stopped.' }),
+      makeTurn(2, { status: 'stopped' }),
+    ];
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <Timeline session={makeFakeChatSession({ turns })} />
+      </PrimitiveI18nProvider>
+    ));
+    const red = [...view.container.querySelectorAll('.ura-prompt-nav-btn[data-error]')];
+    expect(red.map((tick) => tick.getAttribute('aria-label'))).toEqual(['Jump to prompt 2']);
+  });
+
+  test('the ticks scroll to the current one only once the pointer has left them', () => {
+    const [index, setIndex] = createSignal(0);
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <PromptNavigator
+          turns={[makeTurn(0), makeTurn(1)]}
+          currentIndex={index()}
+          onJumpToIndex={setIndex}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const nav = view.getByRole('navigation', { name: 'Prompt navigator' });
+    const viewport = nav.querySelector('.ura-scrollbar-viewport') as HTMLElement;
+    const tick = view.getByRole('button', { name: 'Jump to prompt 2' });
+    viewport.getBoundingClientRect = () => new window.DOMRect(0, 0, 16, 100);
+    tick.getBoundingClientRect = () => new window.DOMRect(0, 200, 16, 7);
+    fireEvent.pointerEnter(nav);
+    fireEvent.click(tick);
+    expect(tick.getAttribute('aria-current')).toBe('true');
+    expect(viewport.scrollTop).toBe(0);
+    fireEvent.pointerLeave(nav);
+    expect(viewport.scrollTop).toBeGreaterThan(0);
   });
 
   test('Timeline prompt navigator renders 60 ticks in its own viewport and hides for 1 turn or when disabled', async () => {

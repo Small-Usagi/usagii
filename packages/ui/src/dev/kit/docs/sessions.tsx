@@ -134,7 +134,10 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
       setActiveId(threadId);
     },
     pinThread: async (threadId, pinned) => update(threadId, { pinned }),
-    archiveThread: async (threadId, archived) => update(threadId, { archived }),
+    archiveThread: async (threadId, archived) => {
+      update(threadId, { archived });
+      return true;
+    },
     createAndOpenThread: async (title) => addThread(title),
     // The thread only exists once a message is sent, so the kit just leaves the open session.
     startNewSession: (projectId?: string | null) => {
