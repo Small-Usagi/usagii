@@ -4,7 +4,6 @@ import {
   MAX_LIST_MODELS,
   type ModelCapabilities,
   type ModelRouteRecord,
-  makeModelRouteId,
   modelRouteRecordSchema,
   PROVIDERS_WITH_UNDOCUMENTED_LIST,
   PROVIDERS_WITHOUT_MODEL_LIST,
