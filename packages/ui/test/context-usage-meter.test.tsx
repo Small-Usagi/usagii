@@ -126,7 +126,7 @@ describe('ComposerContextMeter', () => {
     expect(document.body.textContent).toContain('Estimated');
   });
 
-  test('See Every Item closes the card and opens the Context Inspector', () => {
+  test('View Items closes the card and opens the Context Items pane', () => {
     const stub = stubSession([]);
     let opened = 0;
     const view = render(() => (
@@ -140,7 +140,7 @@ describe('ComposerContextMeter', () => {
     ));
     const ring = view.getByRole('button', { name: 'Context: 0% (0 / 200k)' });
     fireEvent.click(ring);
-    fireEvent.click(view.getByRole('button', { name: 'See Every Item' }));
+    fireEvent.click(view.getByRole('button', { name: 'View Items' }));
     expect(opened).toBe(1);
     expect(ring.getAttribute('aria-expanded')).toBe('false');
   });

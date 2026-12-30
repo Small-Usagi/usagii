@@ -8,6 +8,7 @@ import type { DesktopSettingsPort } from '../../lib/desktop-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import { openInBrowser } from '../../lib/open-in-browser';
 import { createProjectSettings } from '../../lib/project-settings';
+import { onProjectSettingsRequest } from '../../lib/project-settings-request';
 import {
   AboutPage,
   AgentsPage,
@@ -32,6 +33,7 @@ import {
   UpdatesPage,
   UsagePage,
 } from '../../pages/settings/lazy-pages';
+import { projectSettingsEntries } from '../../pages/settings/project/project-entries';
 import { harnessInstalled } from '../../pages/settings/providers/provider-data';
 import type { IndexLeaveGuardApi } from '../../primitives';
 import {
@@ -60,29 +62,7 @@ import {
 import { createSettingsRegistry, usageMeterRegistry } from '../../registries';
 import { APP_HOTKEY_I18N, APP_HOTKEY_IDS } from '../../registries/appHotkeys';
 import type { ShellSessions } from './createShellSessions';
-
-export type SettingsTab =
-  | 'profiles'
-  | 'notifications'
-  | 'computer'
-  | 'agents'
-  | 'integrations'
-  | 'mcp'
-  | 'skills'
-  | 'commands'
-  | 'plugins'
-  | 'general'
-  | 'appearance'
-  | 'keybindings'
-  | 'browser'
-  | 'project'
-  | 'providers'
-  | 'harnesses'
-  | 'context'
-  | 'subagents'
-  | 'usage'
-  | 'recovery'
-  | 'about';
+import type { SettingsTab } from './settings-tabs';
 
 export interface PendingSettingsLeave {
   readonly proceed: () => void;
@@ -162,6 +142,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       setSettingsOpen(true);
     }
   };
+  onProjectSettingsRequest(() => openSettingsOn('project'));
   const openProviderPage = (providerId: string): void => {
     setPendingProviderId(providerId);
     setSettingsTab('providers');
@@ -543,44 +524,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
         />
       ),
       get entries() {
-        return [
-          { id: 'project.model', label: i18n.t('projectPage.model.label') },
-          { id: 'project.permission', label: i18n.t('projectPage.permission.label') },
-          {
-            id: 'project.rules',
-            label: i18n.t('projectPage.rules.label'),
-            keywords: [i18n.t('projectPage.tab.rules'), 'rules'],
-          },
-          {
-            id: 'project.env',
-            label: i18n.t('projectPage.env.label'),
-            keywords: ['env', 'dotenv', 'secret'],
-          },
-          { id: 'project.sendMode', label: i18n.t('projectPage.sendMode.label') },
-          { id: 'project.visualResponses', label: i18n.t('projectPage.visualResponses.label') },
-          { id: 'project.notifications', label: i18n.t('projectPage.notifications.label') },
-          { id: 'project.subagents', label: i18n.t('projectPage.subagents.label') },
-          { id: 'project.homepage', label: i18n.t('browserPage.homepage.label') },
-          { id: 'project.screenSize', label: i18n.t('browserPage.screenSize.label') },
-          { id: 'project.computer', label: i18n.t('projectPage.computer.title') },
-          {
-            id: 'project.autoVerify.command',
-            label: i18n.t('projectPage.command.label'),
-            keywords: ['tsc', 'bun test', 'lint', 'verify'],
-          },
-          {
-            id: 'project.autoVerify',
-            label: i18n.t('projectPage.checks.label'),
-            keywords: ['verify', 'check', 'test'],
-          },
-          {
-            id: 'project.autoVerify.maxRetries',
-            label: i18n.t('projectPage.attempts.label'),
-            keywords: ['retry', 'self-heal'],
-          },
-          { id: 'project.autoVerify.timeout', label: i18n.t('projectPage.timeout.label') },
-          { id: 'project.reset', label: i18n.t('projectPage.reset.label') },
-        ];
+        return projectSettingsEntries(i18n);
       },
     },
     {

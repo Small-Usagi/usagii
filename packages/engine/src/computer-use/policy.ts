@@ -1,5 +1,10 @@
-import type { ComputerAppPolicy, ComputerAppRule, ComputerSettings } from '@usagii/shared';
-import { type AppSettingsService, projectScope } from '../app/settings';
+import {
+  type ComputerAppPolicy,
+  type ComputerAppRule,
+  type ComputerSettings,
+  projectScope,
+} from '@usagii/shared';
+import type { AppSettingsService } from '../app/settings';
 
 /** A program by its file name, and which one of that name it is. */
 interface Program {

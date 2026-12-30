@@ -1,52 +1,26 @@
 import {
   CONTEXT_ITEM_LIST_CAP,
   type ContextExclusionResult,
-  type ContextItem,
+  type ContextItemPreview,
   type ContextItemsListResult,
   type ContextPin,
   type ContextRecallPolicy,
   type ContextReseedResult,
-  decodeComposerRefArg,
-  parseUserTurnEnvelope,
 } from '@usagii/shared';
 import type { HandoffSourceRow } from '../acp/handoff';
-import { FILE_REF_PREFIX } from '../composer/attachment-read-dedupe';
-import { resolveRowPin } from '../db/event-metadata';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import type { SessionReadHashTracker } from '../tools/read-hashes';
 import type { AgentSessions } from '../turns/agent-sessions';
-import {
-  type ContextExclusion,
-  itemKeyOf,
-  parsePayload,
-  promptParts,
-  pruneStub,
-} from './exclusions';
+import { type AttachedImage, buildContextItems, type ItemDetail } from './build-context-items';
+import { previewOf, readTurnImages } from './context-item-text';
+import { type ContextExclusion, pruneStub, resolveExcludedAbsolutePaths } from './exclusions';
 import { type CachePrices, evaluatePruneCacheImpact } from './prune-economics';
+import { memoizeTokenCounts } from './token-memo';
 
 /** Later turns a pruned item is assumed to be read again in; nothing knows how long a chat gets. */
 export const EXPECTED_REMAINING_TURNS = 10;
-const LABEL_CHARS = 160;
 
 type Row = HandoffSourceRow;
-
-export interface AttachedImage {
-  readonly ordinal: number;
-  readonly label: string;
-  readonly width?: number;
-  readonly height?: number;
-}
-
-/** The list entry, with what pruning it needs to know. */
-interface ItemDetail extends ContextItem {
-  readonly seq: string;
-  /** Events of the item, its own `eventId` first. */
-  readonly events: readonly string[];
-  /** Files whose text it holds, as written in the event. */
-  readonly paths: readonly string[];
-  /** Exclusion belonging directly to this item (not inherited from a parent prompt). */
-  readonly ownExclusion: ContextExclusion | null;
-}
 
 export interface ContextItemsOptions {
   readonly worker: SqliteWorkerClient;
@@ -56,6 +30,8 @@ export interface ContextItemsOptions {
   /** The thread's shown rows as stored, without exclusions applied. */
   readonly readRows: (threadId: string) => Promise<readonly Row[]>;
   readonly readImages: (threadId: string, turnId: string) => Promise<readonly AttachedImage[]>;
+  /** A long tool output, stored outside its event. */
+  readonly readOutput?: (digest: string) => string | null;
   /** Whether the provider still holds the conversation in its cache, and what cached input costs. */
   readonly cacheState: (
     threadId: string,
@@ -66,151 +42,10 @@ export interface ContextItemsOptions {
   readonly restartSession: (threadId: string) => Promise<void>;
   /** Most tokens of conversation a restarted session gets. */
   readonly reseedTokens: number;
-}
-
-const oneLine = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > LABEL_CHARS ? `${line.slice(0, LABEL_CHARS - 1).trimEnd()}…` : line;
-};
-
-/** A picture's cost, by the usual tile rule; vendors differ, so this is an estimate too. */
-const imageTokens = (image: AttachedImage): number =>
-  Math.min(1_600, Math.ceil(((image.width ?? 1_000) * (image.height ?? 1_000)) / 750));
-
-const outputTokens = (payload: Record<string, unknown>, count: (t: string) => number): number => {
-  if (typeof payload.output === 'string') return count(payload.output);
-  const ref = payload.outputRef as { byteLength?: unknown } | undefined;
-  return typeof ref?.byteLength === 'number' ? Math.ceil(ref.byteLength / 4) : 0;
-};
-
-/** Everything of the conversation a person can prune, oldest first. */
-export function buildContextItems(input: {
-  readonly rows: readonly Row[];
-  readonly images: ReadonlyMap<string, readonly AttachedImage[]>;
-  readonly exclusions: readonly ContextExclusion[];
-  readonly pinnedItemIds: ReadonlySet<string>;
-  /** Last turn a compaction summary replaced. */
-  readonly compactedUpTo: string | null;
-  readonly countTokens: (text: string) => number;
-}): ItemDetail[] {
-  const { rows, countTokens } = input;
-  const turnOrder = [...new Set(rows.flatMap((r) => r.turnId ?? []))];
-  const compactedTurns = new Set(
-    input.compactedUpTo && turnOrder.includes(input.compactedUpTo)
-      ? turnOrder.slice(0, turnOrder.indexOf(input.compactedUpTo) + 1)
-      : [],
-  );
-  const rootTurn = rows.find((r) => r.kind === 'turn.started')?.turnId ?? null;
-
-  interface Group {
-    readonly key: string;
-    readonly first: Row;
-    readonly turnId: string;
-    readonly rows: { readonly row: Row; readonly payload: Record<string, unknown> }[];
-  }
-  const groups = new Map<string, Group>();
-  for (const row of rows) {
-    const payload = parsePayload(row.payloadJson);
-    const key = itemKeyOf({ ...row, payload });
-    if (!key || !row.turnId || !row.eventId) continue;
-    const group = groups.get(key) ?? { key, first: row, turnId: row.turnId, rows: [] };
-    group.rows.push({ row, payload });
-    groups.set(key, group);
-  }
-
-  const items: ItemDetail[] = [];
-  for (const { first, turnId, rows: members } of groups.values()) {
-    const events = members.flatMap((m) => m.row.eventId ?? []);
-    const add = (
-      kind: ContextItem['kind'],
-      item: { label: string; tokens: number; partKey?: string; paths?: readonly string[] },
-      pinId: string,
-    ): void => {
-      const partKey = item.partKey ?? '';
-      const byPart = (key: string) =>
-        input.exclusions.find((e) => events.includes(e.eventId) && e.partKey === key);
-      const own = byPart(partKey);
-      const parent = partKey !== '' ? byPart('') : undefined;
-      // Pruning a whole message prunes its attachments too; the message counts their tokens.
-      const superseded = parent?.state === 'active';
-      const by = superseded ? parent : (own ?? parent);
-      items.push({
-        eventId: by?.eventId ?? events[0] ?? '',
-        partKey,
-        turnId,
-        kind,
-        label: oneLine(item.label),
-        tokens: item.tokens,
-        pinned:
-          !by?.unpinned &&
-          (input.pinnedItemIds.has(`turn:${turnId}:${pinId}`) ||
-            members.some((m) => resolveRowPin(m.row, m.payload).isPinned)),
-        rootGoal: kind === 'prompt' && turnId === rootTurn,
-        compacted: compactedTurns.has(turnId),
-        exclusion: by
-          ? {
-              id: by.id,
-              state: by.state,
-              recallPolicy: by.recallPolicy,
-              tokensSaved: own && !superseded ? by.tokenSavedEst : 0,
-            }
-          : null,
-        seq: first.seq,
-        events,
-        paths: item.paths ?? [],
-        ownExclusion: own ?? null,
-      });
-    };
-    const last = members.at(-1)?.payload ?? {};
-    const joined = (): string => members.map((m) => String(m.payload.text ?? '')).join('');
-    if (first.kind === 'turn.started') {
-      const prompt = typeof last.prompt === 'string' ? last.prompt : '';
-      const parts = promptParts(prompt);
-      const attached = parts.map((part) => ({
-        partKey: part.key,
-        label: part.label,
-        tokens: countTokens(part.content),
-        paths: part.ref.startsWith(FILE_REF_PREFIX)
-          ? [decodeComposerRefArg(part.ref.slice(FILE_REF_PREFIX.length))]
-          : [],
-      }));
-      const partTokens = attached.reduce((sum, part) => sum + part.tokens, 0);
-      add(
-        'prompt',
-        {
-          label: parseUserTurnEnvelope(prompt).prompt,
-          tokens: Math.max(0, countTokens(prompt) - partTokens),
-          paths: attached.flatMap((part) => part.paths),
-        },
-        'user',
-      );
-      for (const part of attached) add('attachment', part, 'user');
-      for (const image of input.images.get(turnId) ?? []) {
-        const partKey = `image:${image.ordinal}`;
-        add('attachment', { partKey, label: image.label, tokens: imageTokens(image) }, 'user');
-      }
-    } else if (first.kind === 'text.range') {
-      add('reply', { label: joined(), tokens: countTokens(joined()) }, 'assistant');
-    } else if (first.kind === 'thought.range') {
-      add('thinking', { label: joined(), tokens: countTokens(joined()) }, 'thought');
-    } else if (first.kind === 'plan.update') {
-      const text = JSON.stringify(last.entries ?? []);
-      const entries = Array.isArray(last.entries) ? (last.entries as { content?: unknown }[]) : [];
-      const label = entries.map((entry) => String(entry.content ?? '')).join(', ');
-      add('plan', { label, tokens: countTokens(text) }, 'plan');
-    } else {
-      const all = members.map((m) => m.payload);
-      const field = (name: string): string =>
-        String(all.findLast((p) => typeof p[name] === 'string' && p[name] !== '')?.[name] ?? '');
-      const shown = [field('title'), field('command'), field('summary')].filter(Boolean).join('\n');
-      const output = Math.max(0, ...all.map((p) => outputTokens(p, countTokens)));
-      const paths = [...new Set(all.flatMap((p) => (Array.isArray(p.paths) ? p.paths : [])))];
-      const tokens = countTokens(shown) + output;
-      const id = String(members[0]?.payload.toolCallId ?? '');
-      add('tool', { label: field('title'), tokens, paths: paths.map(String) }, `tool:${id}`);
-    }
-  }
-  return items;
+  /** Marks thread recall history available when a pruned item becomes active with allow_recall. */
+  readonly onRecallablePrune?: (threadId: string) => void;
+  /** Runs whenever one or more exclusions become active (e.g. to clear cached AST working sets). */
+  readonly onExclusionActivated?: (threadId: string) => void;
 }
 
 /**
@@ -229,7 +64,12 @@ export function buildContextItems(input: {
  *   `context.reseed`), `packages/engine/test/context-items.test.ts`
  */
 export class ContextItems {
-  constructor(private readonly options: ContextItemsOptions) {}
+  private readonly pendingInvalidation = new Set<string>();
+  private readonly countTokens: (text: string) => number;
+
+  constructor(private readonly options: ContextItemsOptions) {
+    this.countTokens = memoizeTokenCounts(options.countTokens);
+  }
 
   private async load(threadId: string) {
     const { worker } = this.options;
@@ -241,18 +81,15 @@ export class ContextItems {
         threadId,
       }),
     ]);
-    const images = new Map<string, readonly AttachedImage[]>();
-    for (const row of rows) {
-      if (row.kind !== 'turn.started' || !row.turnId) continue;
-      images.set(row.turnId, await this.options.readImages(threadId, row.turnId));
-    }
+    const turnIds = rows.flatMap((r) => (r.kind === 'turn.started' && r.turnId) || []);
+    const images = await readTurnImages(turnIds, (id) => this.options.readImages(threadId, id));
     const items = buildContextItems({
       rows,
       images,
       exclusions,
       pinnedItemIds: new Set(pins.filter((p) => p.kind === 'message').map((p) => p.target)),
       compactedUpTo: checkpoint?.upToTurnId ?? null,
-      countTokens: this.options.countTokens,
+      countTokens: this.countTokens,
     });
     return { rows, exclusions, items };
   }
@@ -287,8 +124,15 @@ export class ContextItems {
       items: items
         .slice(-CONTEXT_ITEM_LIST_CAP)
         .map(
-          ({ seq: _seq, events: _events, paths: _paths, ownExclusion: _ownExclusion, ...item }) =>
-            item,
+          ({
+            seq: _seq,
+            events: _events,
+            paths: _paths,
+            text: _text,
+            outputDigest: _digest,
+            ownExclusion: _own,
+            ...item
+          }) => item,
         ),
       truncated: items.length > CONTEXT_ITEM_LIST_CAP,
       totalTokens: sum(inContext),
@@ -300,6 +144,18 @@ export class ContextItems {
         Math.min(this.options.reseedTokens, sum(inContext) - pruned('active')),
       ),
     };
+  }
+
+  /** The start of one item's text, for a person who wants to know what it is. */
+  async preview(at: {
+    readonly threadId: string;
+    readonly eventId: string;
+    readonly partKey: string;
+  }): Promise<ContextItemPreview> {
+    const { items } = await this.load(at.threadId);
+    const item = items.find((i) => i.partKey === at.partKey && i.events.includes(at.eventId));
+    const output = item?.outputDigest ? this.options.readOutput?.(item.outputDigest) : null;
+    return { ...at, ...previewOf([item?.text, output].filter(Boolean).join('\n\n')) };
   }
 
   async exclude(input: {
@@ -326,7 +182,7 @@ export class ContextItems {
     if (item.pinned && !input.forceUnpin && !item.ownExclusion) return refuse('pinned');
     if (item.rootGoal && !input.confirmRootGoal && !item.ownExclusion) return refuse('root_goal');
 
-    const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
+    const stubTokens = this.countTokens(pruneStub(item.tokens, item.seq, input.recallPolicy));
     // A message's attachments go with it when the whole message is pruned. Count already-active
     // attachments out of cache economics (incremental), but keep them in `tokenSavedEst` because
     // `buildContextItems` suppresses child estimates once the parent prompt is active.
@@ -362,8 +218,15 @@ export class ContextItems {
       tokenSavedEst: Math.max(0, wholeTokens - stubTokens),
       ...(input.reason ? { reason: input.reason } : {}),
     });
-    if (state === 'active' && item.ownExclusion?.state !== 'active') {
+    if (
+      state === 'active' &&
+      (item.ownExclusion?.state !== 'active' || this.pendingInvalidation.has(threadId))
+    ) {
+      this.markActivationCommitted(threadId);
       await this.becameActive(threadId, [{ item, eventId: item.eventId }]);
+    }
+    if (state === 'active' && input.recallPolicy === 'allow_recall') {
+      this.options.onRecallablePrune?.(threadId);
     }
     return {
       ...at,
@@ -430,7 +293,11 @@ export class ContextItems {
       'activateStagedExclusions',
       { threadId },
     );
-    if (activated.length === 0) return 0;
+    if (activated.length === 0) {
+      await this.finishPendingInvalidation(threadId);
+      return 0;
+    }
+    this.markActivationCommitted(threadId);
     const { items } = await this.load(threadId);
     await this.becameActive(
       threadId,
@@ -439,7 +306,18 @@ export class ContextItems {
         item: items.find((i) => i.partKey === e.partKey && i.events.includes(e.eventId)),
       })),
     );
+    if (activated.some((e) => e.recallPolicy === 'allow_recall')) {
+      this.options.onRecallablePrune?.(threadId);
+    }
     return activated.length;
+  }
+
+  /** Finishes an activation whose invalidation did not run because a later step failed. */
+  async finishPendingInvalidation(threadId: string): Promise<void> {
+    if (!this.pendingInvalidation.has(threadId)) return;
+    this.markActivationCommitted(threadId);
+    await this.conversationChanged(threadId);
+    this.pendingInvalidation.delete(threadId);
   }
 
   /** Starts a new agent session with the next message, with everything pruned left out. */
@@ -449,20 +327,25 @@ export class ContextItems {
     return { threadId, reseeded: true, activated };
   }
 
+  private markActivationCommitted(threadId: string): void {
+    this.pendingInvalidation.add(threadId);
+    this.options.onExclusionActivated?.(threadId);
+  }
+
   private async becameActive(
     threadId: string,
     changes: readonly { readonly item: ItemDetail | undefined; readonly eventId: string }[],
   ): Promise<void> {
     const root = await this.options.worktreeRoot(threadId);
     for (const { item, eventId } of changes) {
-      const absolute = (item?.paths ?? []).map((path) =>
-        root && !/^(?:[\\/]|[A-Za-z]:)/.test(path)
-          ? `${root.replace(/[\\/]+$/, '')}/${path}`
-          : path,
+      this.options.readHashes.onContextItemPruned(
+        threadId,
+        eventId,
+        resolveExcludedAbsolutePaths(item?.paths ?? [], root),
       );
-      this.options.readHashes.onContextItemPruned(threadId, eventId, absolute);
     }
     await this.conversationChanged(threadId);
+    this.pendingInvalidation.delete(threadId);
   }
 
   private async conversationChanged(threadId: string): Promise<void> {

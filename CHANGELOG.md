@@ -3,6 +3,38 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Better
+
+- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
+  Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
+  closed, and the list fades at the top as you scroll.
+- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
+  waiting for.
+- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
+- **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
+  project's settings.
+- **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
+  its name.
+- **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
+  screen.
+- **General.** Sessions without a project now sit under General instead of Chat.
+- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
+- **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
+  rename the session.
+- **Context Items, redesigned.** This is the new name of the Context Inspector. Items are grouped by type, largest
+  first, or by prompt. Open one to see how it starts or to go to its message, and × removes it. Chats with thousands of
+  items scroll smoothly. Find it under View Items in the context card.
+- **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
+  weight in Appearance.
+- **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.
+- **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
+- **Calmer icon buttons.** Icons no longer grow when you point at them.
+- **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.
+- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
+  mark or archive all its sessions at once.
+
 ## 0.1.0 - 2026-12-29
 
 ### New
@@ -24,6 +56,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   Usagii.
 - **Step Code.** Chat with StepFun's coding agent, with its own sign-in or a key you added in Usagii. Set up in
   Settings runs StepFun's installer, whose Windows version is a beta.
+- **Typo.** Install and chat with Freepi's coding agent, with its own sign-in or a key you added in Usagii. Its page says
+  what Freepi may do with chats that use Freepi's own models.
 - **Blackbox CLI.** Install and chat with Blackbox AI's coding agent, with its own setup or a key you added in Usagii.
 - **Aider.** Set up and chat with Aider on a key you added in Usagii, in chats with full access.
 - **Set up Hermes from Usagii.** Set up in Settings runs Hermes's own installer and opens its setup.
@@ -61,7 +95,11 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   after you stop it.
 - **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
   agent's own sign-in.
+- **Sign-in and API key are told apart.** When an agent offers a provider both ways, the model picker marks the API key
+  one with "(API)".
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
+- **Keys work in every profile.** Outside the Default profile, Gemini CLI, Pi, Hermes, Grok Build, Crush, DeepSeek
+  Harness and Step Code ignored the key you picked for a chat.
 
 ## 0.1.0-beta.3 - 2026-12-27
 

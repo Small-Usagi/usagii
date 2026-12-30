@@ -115,7 +115,7 @@ import {
 import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
 import { startThemeController } from '../../theme/apply-theme';
 import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queries';
-import { readStoredMap } from '../chat/ThreadSidebar';
+import { readStoredMap } from '../chat/sidebar/sidebar-prefs';
 import { createRewindFlow } from './createRewindFlow';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 

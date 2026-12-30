@@ -5,13 +5,11 @@
  * every docked pane (`chat`, `browser`, `preview`, `terminal`, `side-chat`, `subagent-chat`,
  * `git`, `git-history`, `file-explorer`, `context-inspector`, `compaction-summary`, `new-tab`),
  * and the bottom utility tray (`terminal`) over shared primitive registries.
- *
  * @consumers `AppShell.tsx`
  */
 import type { JSX } from '@solidjs/web';
 import { createMemo, Loading, onCleanup, Show, untrack } from 'solid-js';
 import { ChatBackgroundTasks } from '../../features/background';
-import { ContextInspectorPane } from '../../features/context-inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
@@ -22,17 +20,14 @@ import { paneAcceptsKind, parseLauncherUrl } from '../../lib/workspace-panes';
 import { ChatWorkspace } from '../../pages/ChatWorkspace';
 import { isModalOverlayActive, PaneLauncher } from '../../primitives';
 import {
-  Archive,
   Bot,
   Columns2,
-  Comment,
   FolderTree,
   GitBranch,
   Globe,
   History,
   ListCollapse,
   MessageSquare,
-  PanelRight,
   SquareTerminal,
 } from '../../primitives/icon';
 import { spawnToast } from '../../primitives/shared';
@@ -43,8 +38,8 @@ import {
   type RightPaneKind,
 } from '../../registries';
 import { DraftTargetBar } from '../chat/composer/DraftTargetBar';
-import { ThreadSidebar } from '../chat/ThreadSidebar';
 import { CompactionSummaryDoc } from '../chat/timeline/ContextDividers';
+import { contextItemsPane } from './contextItemsPane';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {
@@ -59,6 +54,7 @@ import {
   LazyTerminalView,
   loadFileExplorerPane,
 } from './lazyShellViews';
+import { sessionDrawers } from './sessionDrawers';
 
 export interface RegisterShellPanesArgs {
   readonly ipc: ShellIpcInput;
@@ -80,9 +76,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     inlineShell,
     workspaceIpc,
     workspaceSession,
-    importSession,
     openImport,
-    parallelSession,
     composerModels,
     contextSession,
     previewIpc,
@@ -92,7 +86,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     terminalSessions,
     terminalT,
     subagentSettings,
-    profileSession,
     subagentSession,
     previewSessionForPane,
     previewHistory,
@@ -108,42 +101,29 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     rewindUndo,
     undoRewind,
     activeSessionTitle,
-    creatingProjectThread,
-    handleCreateProjectThread,
-    threadDelete,
     handleDeleteThread,
-    handleRemoveProject,
     mockPreviewController,
     activeSubagentRuns,
     handleAbortSubagent,
-    shortcutLabelFor,
   } = sessions;
 
   const {
     layout,
-    envKind,
-    setEnvKind,
     compactionSummaryView,
     openCompactionSummary,
     visibleCompactionSummaryTarget,
     rightPaneRevealing,
     visibleRightPanes,
-    secondaryOpenSessionIds,
     sideChatLifecycle,
     narrowWindow,
     splitExpanded,
-    openDrawer,
     openSplitPane,
     openFileInRightSplit,
     openTerminalAndEnsureSession,
     handleReplaceNewTab,
     activeSubagentSideChatId,
     openSubagentSideChat,
-    sidebarSubagents,
     openMockPreviewInRightSplit,
-    showMainChat,
-    handleSidebarSessionClick,
-    workspaceDrag,
   } = shellLayout;
 
   const gitChangesView = (): JSX.Element => (
@@ -162,65 +142,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
   );
 
   const shellDrawerRegistry = createDrawerRegistry([
-    {
-      id: 'threads',
-      label: i18n.t('shell.view.chat'),
-      order: 1,
-      hideHeader: true,
-      icon: () => <Comment class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => (
-        <ThreadSidebar
-          session={chatSession}
-          workspaceSession={workspaceSession}
-          parallelSession={parallelSession}
-          onCreateProjectThread={handleCreateProjectThread}
-          creatingProjectThread={creatingProjectThread()}
-          onDeleteThread={handleDeleteThread}
-          hiddenThreadIds={threadDelete.hiddenThreadIds()}
-          onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
-          projectSharing={profileSession.projectSharing}
-          onShareProject={sessions.handleShareProject}
-          pickDirectory={args.pickDirectory}
-          onImportAgents={openImport}
-          importedProjects={importSession.homes()}
-          onOpenGit={() => layout.openSplit('git')}
-          envKind={envKind()}
-          onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-          onToggleArchive={() => openDrawer('archive')}
-          onSelectSession={handleSidebarSessionClick}
-          onSessionStarted={() => showMainChat()}
-          onSessionPointerDown={(sessionId, event) =>
-            workspaceDrag.startPointerDrag({ type: 'session', sessionId }, event)
-          }
-          secondaryOpenSessionIds={secondaryOpenSessionIds}
-          subagents={sidebarSubagents}
-          newSessionShortcut={shortcutLabelFor('thread.new')}
-        />
-      ),
-    },
-    {
-      id: 'archive',
-      label: i18n.t('chat.threads.archivedPane'),
-      order: 1.5,
-      hideHeader: true,
-      hideFromRail: true,
-      icon: () => <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => (
-        <ThreadSidebar
-          mode="archive"
-          importedProjects={importSession.homes()}
-          session={chatSession}
-          onDeleteThread={handleDeleteThread}
-          hiddenThreadIds={threadDelete.hiddenThreadIds()}
-          workspaceSession={workspaceSession}
-          parallelSession={parallelSession}
-          pickDirectory={args.pickDirectory}
-          envKind={envKind()}
-          onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-          onToggleArchive={() => openDrawer('threads')}
-        />
-      ),
-    },
+    ...sessionDrawers(args),
     {
       id: 'explorer',
       label: i18n.t('git.tabs.explorer'),
@@ -281,9 +203,8 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         }
         clipboardError={sessions.clipboardError}
         recap={sessions.sessionRecap}
-        inspectorOpen={
-          layout.inspectorOpen() && (visibleRightPanes().length === 0 || rightPaneRevealing())
-        }
+        inspectorOpen={layout.inspectorOpen()}
+        rightPane={{ open: visibleRightPanes().length > 0, moving: rightPaneRevealing() }}
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
         }
@@ -584,21 +505,13 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         </Loading>
       ),
     },
-    {
-      kind: 'context-inspector',
+    contextItemsPane({
       label: i18n.t('context.inspector.title'),
-      icon: () => <PanelRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: false,
-      component: () => (
-        <ContextInspectorPane
-          chat={{
-            threadId: chatSession.activeThreadId,
-            turns: () => chatSession.activeThread()?.turns ?? [],
-          }}
-          contextSession={contextSession}
-        />
-      ),
-    },
+      chatSession,
+      contextSession,
+      models: composerModels,
+      layout: shellLayout,
+    }),
     {
       kind: 'compaction-summary',
       get label() {

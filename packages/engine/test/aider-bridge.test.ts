@@ -25,7 +25,8 @@ test('text passes on as it arrives, except what may be a line of its own', () =>
 });
 
 test('an answer keeps lines that look like notes, and its indentation, however it is cut', () => {
-  const answer = '    return 1\nModel: a database\nTokens: 20\nApplied edit to it\nmain.py\n';
+  const answer =
+    '    return 1\nModel: a database\nTokens: 20\nlitellm.AuthenticationError: an example\nx y.py: file is here\nApplied edit to it\nmain.py\n';
   for (const size of [1, 4, answer.length]) {
     let text = '';
     const output = new AiderOutput({
@@ -38,6 +39,7 @@ test('an answer keeps lines that look like notes, and its indentation, however i
     for (let at = 0; at < answer.length; at += size) output.write(answer.slice(at, at + size));
     output.end();
     expect(text).toBe(answer);
+    expect(output.error).toBeNull();
   }
 });
 

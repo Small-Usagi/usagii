@@ -36,9 +36,9 @@ export type ButtonSize = 'xs' | StandardButtonSize;
 export type ButtonRadius = 'pill' | 'row';
 
 /**
- * What moves with the pointer. On `:active`, surface and content always shrink together to `0.95`.
- * - `surface`: press only (labeled buttons, pills, rounded-rect).
- * - `glyph`: press, and the icon grows on hover (icon-only buttons).
+ * What moves on `:active`: surface and content always shrink together to `0.95`. Nothing grows on hover.
+ * - `surface`: labeled buttons, pills, rounded-rect.
+ * - `glyph`: icon-only buttons.
  * - `none`: disables press scale (used automatically when disabled or loading).
  */
 export type ButtonPressMode = 'surface' | 'glyph' | 'none';
@@ -60,6 +60,8 @@ export interface ButtonProps {
   readonly shine?: boolean;
   readonly type?: 'button' | 'submit' | 'reset';
   readonly disabled?: boolean;
+  /** Ignores presses for a moment but keeps focus, which `disabled` would drop. */
+  readonly unavailable?: boolean;
   readonly loading?: boolean;
   readonly loadingLabel?: string;
   readonly error?: string;
@@ -95,13 +97,6 @@ const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
   lg: 'ura-btn-lg',
 };
 
-const ICON_SIZE_BY_BTN_SIZE: Readonly<Record<ButtonSize, string>> = {
-  xs: '12',
-  sm: '14',
-  md: '16',
-  lg: '18',
-};
-
 const VARIANT_TEXT_CLASSES: Readonly<Record<ButtonVariant, string>> = {
   primary: 'font-heading text-accent-on-solid',
   secondary: 'text-fg-primary aria-pressed:text-accent-fg aria-invalid:text-safety-error-fg',
@@ -131,9 +126,10 @@ function opticalPaddingClass(
  *   1. Stationary outer `<button>` (`position: relative; flex-shrink: 0`) with unclipped `:focus-visible` outline and badge anchor.
  *   2. `.ura-btn-visual` carrying background, resting `1px solid transparent` border (transitioning `border-color` only), border-radius, optional shine, and the press shrink it shares with `.ura-btn-content`.
  *   3. `.ura-icon-frame` (`data-ura-icon="true"`) inside `<Icon />` carrying static optical offset and atomic RTL mirroring.
- *   4. `.ura-icon-glyph` (`<svg>`) carrying pixel-aligned hover scale exclusively when `data-press-mode="glyph"`.
+ *   4. `.ura-icon-glyph` (`<svg>`) that keeps its size on hover.
  * - Presses as a whole: `.ura-btn-visual` and `.ura-btn-content` shrink together to `0.95`, whatever the button holds.
  * - Enforces mutually exclusive `data-press-mode="surface" | "glyph" | "none"` (`none` when `:disabled`, `aria-disabled="true"`, or `data-loading="true"`).
+ * - `unavailable` sets only `aria-disabled` and ignores presses, so a focused button keeps its focus while it waits.
  * - `loading` puts a spinner in the leading slot beside the label; with `iconOnly` it replaces the icon, so the button keeps its size.
  * - Pill-shaped action trigger (`rounded-pill` default, `rounded-control` when `radius="row"`) with `xs` (24px / 12px icon), `sm` (28px / 14px icon), `md` (32px / 16px icon, strict mod-4/mod-8), and `lg` (38px / 18px icon) scale.
  * - Logical RTL-safe optical padding (`ps-2.5 pe-3.5` / `ps-3 pe-4` leading icon, `ps-3.5 pe-2.5` / `ps-4 pe-3` trailing icon, `px-2.5` / `px-3` dual icon, `px-3.5` / `px-4` text-only, `p-0` icon-only) with `gap-1.5` and `leading-none`, merged via `cn()`.
@@ -145,7 +141,7 @@ export function Button(props: ButtonProps): JSX.Element {
   const variant = (): ButtonVariant => props.variant ?? 'secondary';
   const resolvedSize = (): ButtonSize => props.size ?? (props.compact ? 'sm' : 'md');
   const radius = (): ButtonRadius => props.radius ?? 'pill';
-  const isBlocked = (): boolean => Boolean(props.disabled || props.loading);
+  const isBlocked = (): boolean => Boolean(props.disabled || props.unavailable || props.loading);
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
   const hasLeading = (): boolean => Boolean(props.leadingIcon || props.loading);
   const hasTrailing = (): boolean => Boolean(props.trailingIcon);
@@ -230,10 +226,9 @@ export function Button(props: ButtonProps): JSX.Element {
         data-radius={radius()}
         data-press-mode={resolvedPressMode()}
         data-loading={props.loading ? 'true' : undefined}
-        data-icon-size={props.iconOnly ? ICON_SIZE_BY_BTN_SIZE[resolvedSize()] : undefined}
         data-ripple={props.ripple !== false && !isBlocked() ? 'true' : undefined}
         disabled={Boolean(props.disabled)}
-        aria-disabled={props.disabled ? 'true' : undefined}
+        aria-disabled={props.disabled || props.unavailable ? 'true' : undefined}
         aria-busy={props.loading ? 'true' : undefined}
         aria-invalid={hasError() ? 'true' : undefined}
         aria-label={props.ariaLabel}

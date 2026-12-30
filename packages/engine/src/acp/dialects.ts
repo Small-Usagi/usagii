@@ -255,19 +255,34 @@ const JOUZU_ACP_DIALECT: AcpDialect = {
     ),
 };
 
-/** Step Code says it in the message, and names no model at all while nothing is set up. */
+/** Step Code and Typo name no model at all while nothing is set up. */
+const namesNoModel = (options: unknown): boolean =>
+  Array.isArray(options) &&
+  options.some(
+    (option: { id?: unknown; currentValue?: unknown } | null) =>
+      option?.id === 'model' && option.currentValue === '',
+  );
+
 const STEP_CODE_ACP_DIALECT: AcpDialect = {
   ...dialectWith('step-code', {
     auth: extendSignals(BASE_AUTH_SIGNALS, {
       messages: [{ pattern: /\bNo API key (?:found )?for |\bNo models? (?:available|selected)\b/ }],
     }),
   }),
-  isSignedOut: (options) =>
-    Array.isArray(options) &&
-    options.some(
-      (option: { id?: unknown; currentValue?: unknown } | null) =>
-        option?.id === 'model' && option.currentValue === '',
-    ),
+  isSignedOut: namesNoModel,
+};
+
+/** Typo sends the user to `/login` in its own screen, also when Freepi's terms have changed. */
+const TYPO_ACP_DIALECT: AcpDialect = {
+  ...dialectWith('typo', {
+    auth: extendSignals(BASE_AUTH_SIGNALS, {
+      messages: [
+        { pattern: /\bNo API key (?:found )?for |\bNo model selected\b|\bRun \/login\b/ },
+        { pattern: /\bfirst-run consent needs an interactive terminal\b/ },
+      ],
+    }),
+  }),
+  isSignedOut: namesNoModel,
 };
 
 /** Agents whose sign-in or limit errors the neutral signals miss; from vendor source or `stablyai/orca`. */
@@ -275,6 +290,7 @@ const EXTRA_DIALECTS: ReadonlyMap<string, AcpDialect> = new Map(
   [
     JOUZU_ACP_DIALECT,
     STEP_CODE_ACP_DIALECT,
+    TYPO_ACP_DIALECT,
     dialectWith('oh-my-pi', NO_KEY_SIGNALS),
     dialectWith('auggie', NO_KEY_SIGNALS),
     // `vibe/acp/exceptions.py`: both codes have one meaning each.

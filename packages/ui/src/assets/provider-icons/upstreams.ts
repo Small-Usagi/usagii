@@ -77,6 +77,18 @@ export const CRUSH: IconUpstream = {
   license: null,
 };
 
+export const TYPO: IconUpstream = {
+  kind: 'vendor',
+  name: 'Typo',
+  shortName: 'Typo',
+  repo: 'https://github.com/TheFreeIntelligenceCompany/typo',
+  commit: '84951843c10d5310e97f7dc3bd82ad748c48480e',
+  fetchedAt: '2026-12-30',
+  path: 'docs/brand/mark-a-slip.svg',
+  license: 'MIT',
+  copyright: '(c) 2026 dennisonbertram',
+};
+
 export const FX_SITE: IconUpstream = {
   kind: 'vendor',
   name: 'fx',

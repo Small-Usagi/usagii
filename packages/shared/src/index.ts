@@ -84,6 +84,7 @@ export {
   type AppSettingKey,
   type AppSettingValue,
   appSettingDef,
+  projectScope,
   resolveAppSetting,
   type StoredAppSetting,
 } from './app';
@@ -132,13 +133,7 @@ export {
   savedDraftPartSchema,
   savedDraftSchema,
 } from './app/drafts';
-export {
-  GITHUB_EXTRAS,
-  GITHUB_ITEM_MAX,
-  type GithubExtra,
-  type GithubItem,
-  type GithubKind,
-} from './app/github';
+export * from './app/github';
 export {
   IMPORT_PROJECT_MAX,
   IMPORT_RECENT_DAYS,
@@ -193,15 +188,7 @@ export {
   SETTINGS_GROUPS,
   type SettingsGroup,
 } from './app/profiles';
-export {
-  type ContextPreview,
-  PROJECT_ENV_MAX,
-  PROJECT_OVERRIDES_DEFAULTS,
-  type ProjectOverrides,
-  projectContextSettings,
-  projectEnvNameProblem,
-  projectOverridesSchema,
-} from './app/project';
+export * from './app/project';
 export {
   type HarnessInstall,
   type HarnessInstallError,

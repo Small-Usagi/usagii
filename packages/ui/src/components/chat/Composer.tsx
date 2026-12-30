@@ -52,6 +52,7 @@ import { isIMECompositionEvent } from '../../lib/ime';
 import {
   type CatalogModel,
   catalogWithHarnessDefault,
+  HARNESS_DEFAULT_MODEL,
   type HarnessTab,
   harnessTabs,
   missingKey,
@@ -180,7 +181,6 @@ export interface ComposerProps {
 }
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
-const HARNESS_DEFAULT_MODEL = '__harness-default__';
 
 /** Ctrl+T belongs to the browser while focus is inside the preview pane (spec Q4). */
 function focusInBrowserPane(target: EventTarget | null): boolean {
@@ -271,15 +271,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       const currentHarnessId = handoff ? handoff.targetHarnessId : lastTurn?.harnessId;
       const targetRoute = props.session.route();
       const targetHarnessId = targetRoute === 'acp' ? props.session.selectedHarnessId() : null;
-      if (
-        !currentRoute ||
-        (currentRoute === targetRoute &&
-          (targetRoute !== 'acp' || currentHarnessId === targetHarnessId))
-      ) {
-        return { ctx, request: null };
-      }
-      const modelId = props.session.modelId();
       const providerId = props.session.providerId();
+      const curProvider = handoff ? handoff.targetProviderId : (lastTurn?.providerId ?? null);
+      const sameAcp =
+        currentHarnessId === targetHarnessId &&
+        (curProvider === undefined || curProvider === providerId);
+      if (!currentRoute) return { ctx, request: null };
+      if (currentRoute === targetRoute && (targetRoute !== 'acp' || sameAcp))
+        return { ctx, request: null };
+      const modelId = props.session.modelId();
       const replayMode = props.session.switchReplayOverride();
       return {
         ctx,
@@ -1645,7 +1645,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             </div>
             <ComposerContextMeter
               session={props.session}
-              modelContextWindow={() => currentModel()?.contextWindow}
+              modelContextWindow={() => currentModel()?.contextWindow ?? currentModel()?.windowSize}
               {...(props.contextSession ? { contextSession: props.contextSession } : {})}
               draft={draft()}
               onOpenInspector={props.onOpenContextInspector}
@@ -1703,7 +1703,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                     }
                   : undefined
               }
-              modelName={currentModel()?.displayName}
+              modelName={currentModel()?.fullName ?? currentModel()?.displayName}
               effortLevels={currentModel()?.reasoningLevels}
               effort={effortIndexOf(props.session.effort())}
               onEffortChange={(index) => props.session.setEffort(effortIdAt(index))}

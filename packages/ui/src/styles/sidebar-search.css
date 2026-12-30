@@ -1,36 +1,67 @@
 /*
- * The sessions pane's header search (SidebarSearch): a pill field that takes the title's place when
- * its icon button opens it, in the same grammar as the settings modal's header search.
+ * The sessions pane's title and header search (SidebarSearch): a pill field that grows out of the Search
+ * button over the title's place while the title slides away, and folds back in. The field's own motion is a
+ * spring in the component.
  */
-.ura-sidebar-hsearch {
+.ura-sidebar-search {
   position: relative;
   display: flex;
   flex: 1 1 auto;
   min-inline-size: 0;
   align-items: center;
-  animation: ura-sidebar-hsearch-in var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-[data-reduced-motion="true"] .ura-sidebar-hsearch {
-  animation: none;
+.ura-sidebar-title {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
 }
 
-@keyframes ura-sidebar-hsearch-in {
-  from {
-    clip-path: inset(0 0 0 calc(100% - var(--ura-control-height)) round var(--ura-radius-pill));
-    opacity: 0;
-  }
-  to {
-    clip-path: inset(0 round var(--ura-radius-pill));
-    opacity: 1;
-  }
+.ura-sidebar-title > h2 {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.ura-sidebar-search > .ura-sidebar-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding-inline-start: var(--ura-space-2);
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-spring-soft-duration) var(--ura-spring-soft);
+}
+
+.ura-sidebar-search-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-search[data-open="true"] > :is(.ura-sidebar-title, .ura-sidebar-search-button) {
+  opacity: 0;
+}
+
+.ura-sidebar-search[data-open="true"] > .ura-sidebar-title {
+  transform: translateX(-8px);
+}
+
+.ura-sidebar-hsearch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: var(--ura-radius-pill);
 }
 
 .ura-sidebar-hsearch-icon {
   position: absolute;
   left: 10px;
-  width: 13px;
-  height: 13px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
   color: var(--ura-fg-muted);
   pointer-events: none;
 }

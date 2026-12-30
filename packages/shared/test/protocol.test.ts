@@ -89,6 +89,17 @@ describe('protocol v1', () => {
     expect<string[]>([...MESSAGE_TYPES].sort()).toEqual([...fixture.messageTypes].sort());
   });
 
+  test('the desktop app lets the same message types through', async () => {
+    // The Rust side drops a type it does not list, so a new message works in every test here and
+    // still fails in the app.
+    const rust = await Bun.file(
+      new URL('../../../src-tauri/src/protocol.rs', import.meta.url),
+    ).text();
+    const list = /MESSAGE_TYPES: \[&str; \d+\] = \[([\s\S]*?)\n\];/.exec(rust)?.[1] ?? '';
+    const types = [...list.matchAll(/^\s*"([^"]+)"/gm)].map((match) => match[1] ?? '');
+    expect(types.sort()).toEqual([...MESSAGE_TYPES].sort());
+  });
+
   for (const c of fixture.cases) {
     test(`fixture ${c.name} -> ${c.expect}`, () => {
       expect(outcome(c.raw)).toBe(c.expect);

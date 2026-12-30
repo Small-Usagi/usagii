@@ -199,7 +199,7 @@
 }
 
 .ura-subagent-pill-text {
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   color: var(--ura-fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;

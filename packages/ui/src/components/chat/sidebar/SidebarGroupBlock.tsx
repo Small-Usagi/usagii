@@ -1,12 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
-import { focusField } from '../../../lib/focus-field';
-import { isIMECompositionEvent } from '../../../lib/ime';
-import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { ChevronRight, Ellipsis, Folders, Pencil, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { SidebarRenameInput } from './SidebarRenameInput';
 
 export interface SidebarGroupBlockProps {
   /** False hides the empty group's "drag projects here" hint (the By date view, where projects don't drag). */
@@ -60,6 +58,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
         data-sb-id={props.groupId}
         data-sb-label={props.name}
         data-menu-open={props.menuOpen ? 'true' : undefined}
+        data-renaming={props.renaming ? 'true' : undefined}
         onContextMenu={(ev) => {
           if (props.renaming) return;
           ev.preventDefault();
@@ -71,7 +70,6 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
           aria-label={t('chat.threads.groupProjects', { group: props.name })}
           aria-expanded={props.open ? 'true' : 'false'}
           aria-controls={bodyId}
-          data-icon-size="14"
           onClick={() => props.onToggleOpen()}
           class="ura-sidebar-group-toggle ura-icon-pressable"
         >
@@ -89,37 +87,20 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
             <button
               type="button"
               onClick={() => props.onToggleOpen()}
-              onDblClick={() => props.onStartRename()}
               tabindex={-1}
-              class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-heading text-fg-primary cursor-pointer"
+              class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label cursor-pointer"
             >
-              <span class="truncate">{props.name}</span>
+              <span class="ura-fade-end">{props.name}</span>
             </button>
           }
         >
-          <span class="flex-1 min-w-0 inline-flex items-center gap-1.5">
-            <input
-              type="text"
-              value={props.renameDraft}
-              aria-label={t('chat.threads.groupNameLabel')}
-              ref={focusField}
-              onInput={(ev) => props.onRenameDraftChange(ev.currentTarget.value)}
-              onBlur={() => props.onCommitRename()}
-              onKeyDown={(ev) => {
-                ev.stopPropagation();
-                // Enter or Escape that confirms or cancels an IME candidate is not a rename action.
-                if (isIMECompositionEvent(ev)) return;
-                if (ev.key === 'Enter') {
-                  ev.preventDefault();
-                  props.onCommitRename();
-                } else if (ev.key === 'Escape') {
-                  ev.preventDefault();
-                  props.onCancelRename();
-                }
-              }}
-              class={`${UNIVERSAL_BARE_INPUT_CLASS} w-full text-caption text-fg-primary font-heading`}
-            />
-          </span>
+          <SidebarRenameInput
+            label={t('chat.threads.groupNameLabel')}
+            value={props.renameDraft}
+            onInput={props.onRenameDraftChange}
+            onCommit={props.onCommitRename}
+            onCancel={props.onCancelRename}
+          />
         </Show>
         <div class="ura-sidebar-group-trail">
           <div class="ura-sidebar-project-actions">
@@ -129,7 +110,6 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
               aria-label={t('chat.threads.groupMore', { group: props.name })}
               aria-haspopup="menu"
               aria-expanded={props.menuOpen ? 'true' : 'false'}
-              data-icon-size="14"
               data-sb-nodrag
               onClick={(ev) => {
                 ev.stopPropagation();
@@ -175,10 +155,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
             {props.children}
           </div>
           <Show when={props.projectCount === 0 && props.acceptsProjects !== false}>
-            <p class="ura-sidebar-folder-empty">
-              <DashedOutline />
-              {t('chat.threads.groupEmpty')}
-            </p>
+            <p class="ura-sidebar-empty">{t('chat.threads.groupEmpty')}</p>
           </Show>
         </div>
       </Collapse>

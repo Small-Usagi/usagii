@@ -36,6 +36,15 @@ import { defaultGitExec, type GitExecFn } from '../git/service';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { AstWorkingSetLedger } from './ast-ledger';
+import { groupTurnIds } from './compaction-text';
+import {
+  extractWarmDeltaSummary,
+  filterUnduplicatedPins,
+  formatDeltaDiff,
+  pruneStaleToolSummary,
+  renderReplayItems,
+  verbatimReplayItem,
+} from './handoff-helpers';
 import { buildHarnessKey, type HarnessPool, type WarmHarnessSession } from './harness-pool';
 import { type GateMcpServersResult, gateMcpServersForTurn } from './mcp-gate';
 import {
@@ -53,14 +62,21 @@ export interface RouteEndpointIdentity {
   readonly providerId?: string | null;
   readonly profileId?: string | null;
   readonly worktreePath?: string | null;
+  readonly distro?: string | null;
 }
 
 export function classifyTransition(
   source: RouteEndpointIdentity,
   target: RouteEndpointIdentity,
 ): TransitionKind {
-  // Cross-profile continuation ALWAYS triggers a cold handoff, even on identical harness/model.
-  if (source.profileId && target.profileId && source.profileId !== target.profileId) {
+  // Cross-profile, cross-worktree, or Win<->WSL switches ALWAYS trigger a cold handoff.
+  if (
+    (source.profileId && target.profileId && source.profileId !== target.profileId) ||
+    (source.worktreePath && target.worktreePath && source.worktreePath !== target.worktreePath) ||
+    (source.distro !== undefined &&
+      target.distro !== undefined &&
+      (source.distro ?? null) !== (target.distro ?? null))
+  ) {
     return 'cross_provider';
   }
   const srcModel = source.modelId ?? null;
@@ -149,6 +165,7 @@ export interface CompileSwitchInput {
   readonly warmTargetSession?: WarmHarnessSession | null;
   readonly extendedCache?: boolean;
   readonly recordCacheSavings?: boolean;
+  readonly skipPoolUpdate?: boolean;
 }
 
 export type HandoffStrategy = 'cache-prefix-reuse' | 'lean-snapshot-replay' | 'warm-session-delta';
@@ -198,41 +215,7 @@ async function sha256Hex(canonical: string): Promise<string> {
   return new Bun.CryptoHasher('sha256').update(canonical).digest('hex');
 }
 
-function groupTurnIdsInOrder(rows: readonly HandoffSourceRow[]): string[] {
-  const ordered = [...rows].sort((a, b) => {
-    const ai = BigInt(a.seq);
-    const bi = BigInt(b.seq);
-    return ai < bi ? -1 : ai > bi ? 1 : 0;
-  });
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const row of ordered) {
-    if (row.turnId && !seen.has(row.turnId)) {
-      seen.add(row.turnId);
-      ids.push(row.turnId);
-    }
-  }
-  return ids;
-}
-
-function renderReplayItems(items: readonly HandoffReplayItem[]): string {
-  return items.map((item) => `[${item.itemId} ${item.kind}/${item.role}] ${item.text}`).join('\n');
-}
-
-function verbatimReplayItem(item: HandoffReplayItem): HandoffReplayItem {
-  if (item.kind !== 'turn' || item.role !== 'assistant') return item;
-  return { ...item, text: item.text.replace(/^\[(?:builder|reviewer)\] /, '') };
-}
-
-function pruneStaleToolSummary(item: HandoffReplayItem): HandoffReplayItem {
-  if (item.kind !== 'tool') return item;
-  const arrow = item.text.indexOf(' -> ');
-  if (arrow === -1) return item;
-  return {
-    ...item,
-    text: `${item.text.slice(0, arrow)} -> [tool output archived]`,
-  };
-}
+const groupTurnIdsInOrder = groupTurnIds;
 
 function truncateToTokenLimit(
   text: string,
@@ -255,20 +238,6 @@ function truncateToTokenLimit(
     }
   }
   return lo > 0 ? `${cleaned.slice(0, lo).trimEnd()}...` : '';
-}
-
-function extractLatestSourceSummary(items: readonly HandoffReplayItem[]): string {
-  for (let i = items.length - 1; i >= 0; i -= 1) {
-    const item = items[i];
-    if (item && item.role === 'assistant' && item.text.trim()) {
-      return verbatimReplayItem(item).text.trim();
-    }
-  }
-  const tail = items
-    .slice(-2)
-    .map((item) => item.text.trim())
-    .filter(Boolean);
-  return tail.join('\n');
 }
 
 function isPreflightInput(input: CompileSwitchInput): boolean {
@@ -461,8 +430,7 @@ export class HandoffCompiler {
       prefixHash: input.prefixHash,
       lastWarmedAt: ts,
       policy,
-      cacheWarm:
-        policy.ttlMs > 0 && (prev ? (samePrefix && prev.cacheWarm && withinTtl) || true : true),
+      cacheWarm: policy.ttlMs > 0 && (prev ? samePrefix && withinTtl : true),
       lastCacheReadTokens: prev?.lastCacheReadTokens ?? 0,
       lastCacheWriteTokens: prev?.lastCacheWriteTokens ?? 0,
       turnsTracked: (prev?.turnsTracked ?? 0) + 1,
@@ -628,7 +596,10 @@ export class HandoffCompiler {
     const cachePolicy = this.resolveCachePolicy(input.target, input.extendedCache);
 
     const rawItems = buildReplayItemsFromRows(input.rows, input.attachmentRefs ?? []);
-    const rawHistoryTokens = this.options.tokenCounter.countTokens(renderReplayItems(rawItems));
+    const rawHistoryTokens = this.options.tokenCounter.countTokens(
+      renderReplayItems(rawItems),
+      targetFamily,
+    );
 
     const mcpGate = input.mcpServers
       ? gateMcpServersForTurn({
@@ -689,7 +660,7 @@ export class HandoffCompiler {
       targetSessionId: string,
       targetPrefixHash: string,
     ): Promise<string | null> => {
-      if (isPreflight || !this.options.harnessPool) return null;
+      if (isPreflight || input.skipPoolUpdate || !this.options.harnessPool) return null;
       const sha =
         input.preSwitchSha !== undefined
           ? normalizeSha(input.preSwitchSha)
@@ -733,6 +704,7 @@ export class HandoffCompiler {
       const estimatedTokens = this.options.tokenCounter.countTokens(wrappedReplay, targetFamily);
       const packetJsonObj = JSON.parse(fullPacket.packetJson) as Record<string, unknown>;
       packetJsonObj.renderedReplay = wrappedReplay;
+      packetJsonObj.sourceProviderId = input.source.providerId ?? null;
       packetJsonObj.targetProviderId = input.target.providerId ?? null;
       const packet: CompiledHandoffPacket = {
         ...fullPacket,
@@ -743,7 +715,9 @@ export class HandoffCompiler {
         `warm-${targetKey}-${input.packetId}`,
         prefixHash,
       );
-      if (!isPreflight) this.options.onCrossHarnessSwitch?.(input.threadId);
+      if (!isPreflight && !input.skipPoolUpdate) {
+        this.options.onCrossHarnessSwitch?.(input.threadId);
+      }
 
       return {
         transitionKind,
@@ -798,15 +772,22 @@ export class HandoffCompiler {
       const preSwitchSha = warmTarget.preSwitchSha;
       const rawDiff = warmRawDiff;
 
-      const rawSummary = input.sourceSummary ?? extractLatestSourceSummary(rawItems);
-      const boundedSummary = truncateToTokenLimit(
-        rawSummary,
-        WARM_DELTA_SUMMARY_MAX_TOKENS,
-        this.options.tokenCounter,
-        targetFamily,
-      );
+      const boundedSummary =
+        input.sourceSummary !== undefined
+          ? truncateToTokenLimit(
+              input.sourceSummary,
+              WARM_DELTA_SUMMARY_MAX_TOKENS,
+              this.options.tokenCounter,
+              targetFamily,
+            )
+          : extractWarmDeltaSummary(rawItems, {
+              maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS,
+              tokenCounter: this.options.tokenCounter,
+              targetFamily,
+            });
 
       let diffBody = rawDiff;
+      let diffTruncated = false;
       const renderDelta = (diff: string): string => {
         const parts: string[] = [];
         if (diff) {
@@ -823,14 +804,18 @@ export class HandoffCompiler {
       };
 
       while (
-        this.options.tokenCounter.countTokens(renderDelta(diffBody)) > leanBudget &&
+        this.options.tokenCounter.countTokens(
+          renderDelta(formatDeltaDiff(diffBody, diffTruncated)),
+          targetFamily,
+        ) > leanBudget &&
         diffBody
       ) {
+        diffTruncated = true;
         diffBody = diffBody.slice(0, Math.floor(diffBody.length / 2)).replace(/\n[^\n]*$/, '');
       }
 
-      const renderedReplay = renderDelta(diffBody);
-      const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay);
+      const renderedReplay = renderDelta(formatDeltaDiff(diffBody, diffTruncated));
+      const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
       const tokensSaved = Math.max(0, rawHistoryTokens - estimatedTokens);
       const preservedPrefixHash = warmTarget.prefixHash ?? prefixHash;
       const contextMessages: ContextMessage[] = [
@@ -857,6 +842,7 @@ export class HandoffCompiler {
         preSwitchSha,
         sourceRoute: input.source.route,
         sourceHarnessId: input.source.harnessId,
+        sourceProviderId: input.source.providerId ?? null,
         targetRoute: input.target.route,
         targetHarnessId: input.target.harnessId,
         targetProviderId: input.target.providerId ?? null,
@@ -888,7 +874,7 @@ export class HandoffCompiler {
         packetJson,
       };
 
-      if (!isPreflight) {
+      if (!isPreflight && !input.skipPoolUpdate) {
         this.options.onCrossHarnessSwitch?.(input.threadId);
       }
 
@@ -909,6 +895,7 @@ export class HandoffCompiler {
         tokens: {
           system: this.options.tokenCounter.countTokens(
             staticPrefix?.instructions ?? input.presetInstructions ?? '',
+            targetFamily,
           ),
           pinned: 0,
           tools: 0,
@@ -946,31 +933,40 @@ export class HandoffCompiler {
     const pinnedItems = rawItems
       .filter((item) => pinnedIds.has(item.itemId))
       .map(verbatimReplayItem);
-    const pinnedText = pins.length
-      ? `### Pinned Context\n${pins
-          .map((pin) => {
-            const item = pinnedItems.find((entry) => entry.itemId === pin.target);
-            return `- ${pin.kind}: ${item?.text ?? pin.target}`;
-          })
-          .join('\n')}`
-      : '';
+    const pinnedTextFor = (snap: string): string => {
+      const kept = filterUnduplicatedPins(pins, pinnedItems, snap);
+      return kept.length
+        ? `### Pinned Context\n${kept
+            .map((pin) => {
+              const item = pinnedItems.find((entry) => entry.itemId === pin.target);
+              return `- ${pin.kind}: ${item?.text ?? pin.target}`;
+            })
+            .join('\n')}`
+        : '';
+    };
     let snapshotText = snapshot.markdown;
     let discoveryNote = input.mcpDiscoveryNote ?? (mcpGate?.discoveryNote || undefined);
     const render = (items: readonly HandoffReplayItem[]): string => {
       const sections = [
         snapshotText,
-        pinnedText,
+        pinnedTextFor(snapshotText),
         discoveryNote ? `### Deferred MCP Tools\n${discoveryNote}` : '',
         items.length ? `### Recent Verbatim Turns\n${renderReplayItems(items)}` : '',
       ].filter(Boolean);
       return `<session_context_replay mode="lean" source="${input.source.harnessId ?? input.source.route}" target="${input.target.harnessId ?? input.target.route}">\n${sections.join('\n\n')}\n</session_context_replay>`;
     };
-    while (this.options.tokenCounter.countTokens(render([])) > leanBudget && snapshotText) {
+    while (
+      this.options.tokenCounter.countTokens(render([]), targetFamily) > leanBudget &&
+      snapshotText
+    ) {
       snapshotText = snapshotText
         .slice(0, Math.floor(snapshotText.length / 2))
         .replace(/\n[^\n]*$/, '');
     }
-    if (this.options.tokenCounter.countTokens(render([])) > leanBudget) discoveryNote = undefined;
+    if (this.options.tokenCounter.countTokens(render([]), targetFamily) > leanBudget) {
+      discoveryNote = undefined;
+    }
+    const pinnedText = pinnedTextFor(snapshotText);
     let recentItems: HandoffReplayItem[] = [];
     const latestTurnId = turnIds.at(-1);
     for (const turnId of turnIds.slice(-VERBATIM_RECENT_TURNS).reverse()) {
@@ -986,7 +982,9 @@ export class HandoffCompiler {
           return turnId === latestTurnId ? verbatim : pruneStaleToolSummary(verbatim);
         });
       const candidate = [...turnItems, ...recentItems];
-      if (this.options.tokenCounter.countTokens(render(candidate)) > leanBudget) continue;
+      if (this.options.tokenCounter.countTokens(render(candidate), targetFamily) > leanBudget) {
+        continue;
+      }
       recentItems = candidate;
     }
     const selectedItems = [...pinnedItems, ...recentItems];
@@ -997,7 +995,7 @@ export class HandoffCompiler {
       .map((item) => item.itemId);
 
     const renderedReplay = render(recentItems);
-    const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay);
+    const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
     const tokensSaved = Math.max(0, rawHistoryTokens - estimatedTokens);
     const overflowTokens = Math.max(0, estimatedTokens - leanBudget);
 
@@ -1025,14 +1023,16 @@ export class HandoffCompiler {
     const tokens: ContextTokenBreakdown = {
       system: this.options.tokenCounter.countTokens(
         staticPrefix?.instructions ?? input.presetInstructions ?? '',
+        targetFamily,
       ),
-      pinned: this.options.tokenCounter.countTokens(pinnedText),
+      pinned: this.options.tokenCounter.countTokens(pinnedText, targetFamily),
       tools:
-        this.options.tokenCounter.countTokens(discoveryNote ?? '') +
+        this.options.tokenCounter.countTokens(discoveryNote ?? '', targetFamily) +
         this.options.tokenCounter.countTokens(
           staticPrefix?.tools.length ? JSON.stringify(staticPrefix.tools) : '',
+          targetFamily,
         ),
-      history: this.options.tokenCounter.countTokens(renderReplayItems(recentItems)),
+      history: this.options.tokenCounter.countTokens(renderReplayItems(recentItems), targetFamily),
     };
 
     const packetJson = JSON.stringify({
@@ -1043,6 +1043,7 @@ export class HandoffCompiler {
       preSwitchSha: recordedPreSwitchSha,
       sourceRoute: input.source.route,
       sourceHarnessId: input.source.harnessId,
+      sourceProviderId: input.source.providerId ?? null,
       targetRoute: input.target.route,
       targetHarnessId: input.target.harnessId,
       targetProviderId: input.target.providerId ?? null,
@@ -1089,7 +1090,7 @@ export class HandoffCompiler {
       packetJson,
     };
 
-    if (!isPreflight) {
+    if (!isPreflight && !input.skipPoolUpdate) {
       this.options.onCrossHarnessSwitch?.(input.threadId);
     }
 

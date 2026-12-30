@@ -1441,7 +1441,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         items={[
           {
             title: 'Unified primitives',
-            subtitle: 'Shared across Chat, Inspector & Settings',
+            subtitle: 'Shared across Chat, Session Overview & Settings',
             metric: '42 primitives',
             metricContext: 'zero classList',
             tone: 'info',

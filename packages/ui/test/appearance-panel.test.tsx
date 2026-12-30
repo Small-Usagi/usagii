@@ -23,6 +23,7 @@ import {
   type ThreadTitleSettingsStore,
 } from '../src/lib/thread-title-settings';
 import { GeneralPanel } from '../src/pages/GeneralPanel';
+import { GlassToastHost } from '../src/primitives/overlay';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { IndexTabsHost } from '../src/primitives/tabs';
 import {
@@ -1130,18 +1131,82 @@ describe('GeneralPanel', () => {
     }
   });
 
-  test('a failed save is reported on the setting that failed', async () => {
+  test('a failed save is a toast, leaves the setting as it was, and can be tried again', async () => {
+    const toasts = render(() => <GlassToastHost />);
     const view = await mount({ page: 'general' });
+    const control = () =>
+      view.getByRole('switch', { name: tr('en', 'appearance.stickyUserHeader.label') });
+    const before = control().getAttribute('aria-checked');
     view.ipc.failNext('updateSettings', 'engine_unavailable');
-    fireEvent.click(
-      view.getByRole('switch', { name: tr('en', 'appearance.stickyUserHeader.label') }),
+    fireEvent.click(control());
+    await settle();
+    toasts.getByText(tr('en', 'appearance.saveFailed'));
+    expect(control().getAttribute('aria-checked')).toBe(before);
+    const row = view.container.querySelector('[data-setting-id="general.stickyUserHeader"]');
+    expect(row?.querySelector('[role="alert"]')).toBeNull();
+    fireEvent.click(toasts.getByRole('button', { name: tr('en', 'appearance.retry') }));
+    await settle();
+    expect(control().getAttribute('aria-checked')).not.toBe(before);
+  });
+
+  test('Retry waits for a running scan instead of being dropped', async () => {
+    const toasts = render(() => <GlassToastHost />);
+    const view = await mount({ page: 'general' });
+    const name = tr('en', 'appearance.stickyUserHeader.label');
+    const before = view.getByRole('switch', { name }).getAttribute('aria-checked');
+    view.ipc.failNext('updateSettings', 'engine_unavailable');
+    fireEvent.click(view.getByRole('switch', { name }));
+    await settle();
+    const release = view.ipc.hold('scanThemes');
+    void view.session.rescan();
+    fireEvent.click(toasts.getByRole('button', { name: tr('en', 'appearance.retry') }));
+    await settle();
+    expect(view.ipc.count('updateSettings')).toBe(1);
+    release();
+    await settle();
+    expect(view.ipc.count('updateSettings')).toBe(2);
+    expect(view.getByRole('switch', { name }).getAttribute('aria-checked')).not.toBe(before);
+  });
+
+  test('Retry keeps the slot a scanned theme was picked for', async () => {
+    const toasts = render(() => <GlassToastHost />);
+    const view = await mount();
+    fireEvent.click(rescanButton(view, tr('en', 'appearance.rescan')));
+    await settle();
+    view.ipc.failNext('updateSettings', 'engine_unavailable');
+    chooseOption(
+      openOptions(view, combobox(view, slotLabel(view, 'light'))),
+      'Discovered Daylight',
     );
     await settle();
-    const row = view.container.querySelector('[data-setting-id="general.stickyUserHeader"]');
-    expect(row?.querySelector('[role="alert"]')?.textContent).toContain(
-      tr('en', 'appearance.error.operationFailed'),
-    );
-    expect(view.queryAllByRole('alert')).toHaveLength(1);
+    slotGroup(view, slotLabel(view, 'dark'));
+    fireEvent.click(toasts.getByRole('button', { name: tr('en', 'appearance.retry') }));
+    await settle();
+    expect(view.ipc.count('updateSettings')).toBe(2);
+    expect(lastSettings(view.ipc)).toMatchObject({
+      lightSlot: themeId('7'),
+      darkSlot: DEFAULT_APPEARANCE_SETTINGS.darkSlot,
+    });
+  });
+
+  test('an older title save that ends late does not report the newer failure again', async () => {
+    let finishFirst = (): void => {};
+    const first = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
+    const titles = createThreadTitleSettings({
+      getThreadTitleSettings: async () => ({ autoGenerateThreadTitles: true }),
+      setThreadTitleSettings: async (next) => {
+        if (next.autoGenerateThreadTitles) throw new Error('offline');
+        await first;
+        return next;
+      },
+    });
+    await titles.load();
+    const older = titles.setAutoGenerate(false);
+    expect(await titles.setAutoGenerate(true)).toBe(false);
+    finishFirst();
+    expect(await older).toBe(true);
   });
 });
 

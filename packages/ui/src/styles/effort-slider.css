@@ -41,7 +41,7 @@
 
 .ura-range-hint {
   color: var(--ura-fg-muted);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
 }
 
 .ura-range-value {

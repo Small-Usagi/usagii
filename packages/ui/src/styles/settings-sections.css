@@ -485,7 +485,7 @@
   margin-inline: auto;
   padding-block: var(--ura-space-2_5);
   font-size: calc(var(--ura-chat-body-size, 13.5px) * 0.89);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   line-height: 1.45;
 }
 

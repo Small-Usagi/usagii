@@ -279,6 +279,8 @@ export interface ContextMenuSubProps {
   readonly menuOpen: boolean;
   readonly label: string;
   readonly icon?: JSX.Element;
+  /** The value set inside the nested menu, at the row's right end before the arrow. */
+  readonly hint?: string;
   readonly children: JSX.Element;
 }
 
@@ -294,7 +296,7 @@ const SUB_FOCUS_FRAMES = 30;
  *   open state, and that menu closes whenever `menuOpen` (the outer menu) closes.
  * - Rows inside the nested menu follow the same rule as `<ContextMenuItem />`: the caller closes the outer menu in
  *   their `onSelect`.
- * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`
+ * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<SidebarSettingsMenu />`
  *
  * Hovering the row
  * opens it after a short pause; leaving both closes it after a grace period long enough to cross the
@@ -426,6 +428,9 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
       >
         {props.icon}
         <span class="ura-context-menu-label">{props.label}</span>
+        <Show when={props.hint}>
+          {(hint) => <span class="ura-context-menu-hint">{hint()}</span>}
+        </Show>
         <ChevronRight class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       </button>
       <ContextMenu

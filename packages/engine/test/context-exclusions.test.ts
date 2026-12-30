@@ -120,4 +120,17 @@ describe('applyExclusions', () => {
     const [image] = payloads(applyExclusions(rows, [prune('e-1', { partKey: 'image:1' })]));
     expect(image?.prompt).toBe(`${prompt}\n${pruneStub(1_234, 1)}`);
   });
+
+  test('block_recall omits event_id from pruneStub', () => {
+    expect(pruneStub(1_234, 7, 'allow_recall')).toBe(
+      '[Pruned by user — ~1234 tokens omitted | event_id=7]',
+    );
+    expect(pruneStub(1_234, 7, 'block_recall')).toBe('[Pruned by user — ~1234 tokens omitted]');
+    seq = 0;
+    const rows = [row('text.range', { text: 'secret reply' })];
+    const [blocked] = payloads(
+      applyExclusions(rows, [prune('e-1', { recallPolicy: 'block_recall' })]),
+    );
+    expect(blocked?.text).toBe('[Pruned by user — ~1234 tokens omitted]');
+  });
 });

@@ -153,6 +153,7 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'hermes',
     'crush',
     'step-code',
+    'typo',
   ]) {
     expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
   }
@@ -306,7 +307,13 @@ test('an endpoint is used in the format it was given', () => {
   expect(takers(custom('openai-responses', url))).toEqual(
     expect.arrayContaining(['codex', 'muse-code', 'opencode', 'pi', 'kimi-code', 'junie']),
   );
-  expect(takers(gemini).sort()).toEqual(['deepseek-harness', 'oh-my-pi', 'pi', 'step-code']);
+  expect(takers(gemini).sort()).toEqual([
+    'deepseek-harness',
+    'oh-my-pi',
+    'pi',
+    'step-code',
+    'typo',
+  ]);
 
   const dsh = (to: ProviderRecord) =>
     JSON.parse(
@@ -403,6 +410,23 @@ test('Step Code reads its settings beside its agent folder, never the ones the u
     apiKey: '$USAGII_ENDPOINT_API_KEY',
     models: [{ id: 'some/model' }],
   });
+});
+
+test('Typo runs on the key alone, in a folder without the sign-ins the user has in it', () => {
+  const { launch, env } = point('typo', provider('anthropic'), 'some/model');
+  const folder = env.TYPO_AGENT_DIR ?? '';
+  expect(JSON.parse(readFileSync(join(folder, 'models.json'), 'utf8')).providers).toEqual({
+    usagii: {
+      name: 'Usagii',
+      baseUrl: 'https://api.anthropic.com',
+      api: 'anthropic-messages',
+      apiKey: '$USAGII_ENDPOINT_API_KEY',
+      models: [{ id: 'some/model' }],
+    },
+  });
+  // Without it the first request could go to another provider.
+  expect(launch.args).toEqual(['acp', '--permission-mode', 'ask', '--model', 'usagii/some/model']);
+  expect(env.TYPO_SESSION_DIR).not.toStartWith(folder + '/s');
 });
 
 test('Blackbox takes its own key, at its own address and whatever provider was picked in it', () => {

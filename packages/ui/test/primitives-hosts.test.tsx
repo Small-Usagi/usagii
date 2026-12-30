@@ -586,7 +586,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     // Toggle terminal lives in the top bar (not the left rail) and the right-pane Preview button was removed.
     const topBar = container.querySelector('header[data-shell-topbar="true"]');
     expect(topBar?.querySelector('button[aria-label="Open Terminal"]')).not.toBeNull();
-    expect(topBar?.querySelector('button[aria-label="Close Inspector"]')).not.toBeNull();
+    expect(topBar?.querySelector('button[aria-label="Close Session Overview"]')).not.toBeNull();
     expect(topBar?.querySelector('button[aria-label="Git changes"]')).toBeNull();
     expect(topBar?.querySelector('button[aria-label="Preview"]')).toBeNull();
     expect(
@@ -672,7 +672,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(toggleSidePanesBtn.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(toggleSidePanesBtn);
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).not.toBeNull();
     expect(getByRole('button', { name: 'Open Split Pane' }).getAttribute('aria-pressed')).toBe(
       'false',
     );
@@ -680,7 +680,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('1');
-    expect(container.querySelector('[aria-label="Inspector"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).toBeNull();
 
     // Right-click a tab: it moves into a second pane (caps at MAX_RIGHT_PANES = 2)
     const moveRight = tabAction(container, 'primary', 'Browser', 'move');
@@ -734,7 +734,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(container.querySelector('[data-right-pane-id="secondary"]')).toBe(
       survivorBeforeClose as Element,
     );
-    expect(container.querySelector('[aria-label="Inspector"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).toBeNull();
 
     // Promoted pane closes via tab Close button and restores Inspector
     const promotedPane = container.querySelector('[data-right-pane-id="secondary"]');
@@ -746,7 +746,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       fireEvent.click(btn);
     }
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).not.toBeNull();
 
     // Collapsing the only pane hides the split without closing it, and restores Inspector
     fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
@@ -754,7 +754,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       container.querySelector('[data-collapse-pane-trigger="true"]') as HTMLButtonElement,
     );
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).not.toBeNull();
 
     // Settings ModalHost coordinates isModalOverlayActive()
     expect(isModalOverlayActive()).toBe(false);

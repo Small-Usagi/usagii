@@ -30,6 +30,11 @@
   box-sizing: border-box;
 }
 
+/* Plain text; only the Light font weight (apply-theme) changes it. */
+:root {
+  --ura-text-weight: 400;
+}
+
 html,
 body,
 #root {
@@ -41,6 +46,7 @@ body,
   background: var(--ura-bg-canvas);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
+  font-weight: var(--ura-text-weight);
   /* Custom (Allo) style: its roundness axis (no other bundled font has ROND, so code fonts ignore
      it) and its character options through the family-scoped names below. */
   /* 85: the app's default roundness (`alloRoundness`); apply-theme writes the variable only when it differs. */

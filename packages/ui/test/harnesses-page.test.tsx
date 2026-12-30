@@ -347,6 +347,16 @@ describe('HarnessesPage', () => {
     expect(page.commands[0]).toEndWith('; step login"');
   });
 
+  test('Typo: its page says what Freepi may do with a chat, before it is installed', async () => {
+    const page = mount([], true, false, [rosterEntry('typo', 'Typo', 'not_installed', {})]);
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    fireEvent.click(page.view.getByText('Typo'));
+    await settle();
+    expect(page.view.container.textContent).toContain('It may also train on them and sell them');
+  });
+
   test("Hermes: Set up runs Hermes's installer, which opens its own setup", async () => {
     const page = mount([], true, false, [
       rosterEntry('hermes', 'Nous Hermes Agent', 'not_installed', {}),

@@ -149,7 +149,7 @@
 .ura-genui-pele-host .pele-node .pele-label tspan + tspan {
   font-family: var(--ura-font-ui);
   font-size: 11.5px;
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   fill: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
 }

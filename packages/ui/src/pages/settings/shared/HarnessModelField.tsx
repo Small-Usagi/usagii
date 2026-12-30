@@ -85,7 +85,7 @@ export function harnessModelLabel(
   if (!tab?.available || source.session.harnessPicker().hidden.includes(tab.id)) return undefined;
   if (choice.modelId === null) return tab.name;
   const model = findModel(catalogOf(source, tab, ''), choice);
-  return model && `${model.displayName}, ${tab.name}`;
+  return model && `${model.fullName ?? model.displayName}, ${tab.name}`;
 }
 
 export function HarnessModelField(props: {
@@ -132,7 +132,8 @@ export function HarnessModelField(props: {
   );
   const modelName = () => {
     if (!props.value) return undefined;
-    return current()?.displayName ?? props.value.modelId ?? t('chat.composer.model.default');
+    const name = current()?.fullName ?? current()?.displayName;
+    return name ?? props.value.modelId ?? t('chat.composer.model.default');
   };
   // Picking a level in the model list reports the model and then the effort, before the new value came back.
   let picked: HarnessModelChoice | null = null;

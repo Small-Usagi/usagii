@@ -30,7 +30,6 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  ExternalLink,
   GripVertical,
   RefreshCw,
   SquareTerminal,
@@ -42,6 +41,7 @@ import { HarnessSetupGuide, setupDescription } from './HarnessSetupGuide';
 import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { CustomForm } from './harnesses/CustomHarnessForm';
 import { HarnessDetailPage } from './harnesses/HarnessDetailPage';
+import { HARNESS_DATA_NOTES, HarnessWebsiteLink } from './harnesses/HarnessFacts';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
@@ -697,6 +697,14 @@ function HarnessItem(props: {
                     : t('harnessesPage.facts.byYou')}
                 </dd>
               </Show>
+              <Show when={HARNESS_DATA_NOTES[row().id]}>
+                {(note) => (
+                  <>
+                    <dt>{t('harnessesPage.facts.data')}</dt>
+                    <dd>{t(note())}</dd>
+                  </>
+                )}
+              </Show>
               <dt>{t('harnessesPage.facts.command')}</dt>
               <dd>
                 <code>{[row().command, row().args].filter((part) => part).join(' ')}</code>
@@ -724,21 +732,7 @@ function HarnessItem(props: {
                   <>
                     <dt>{t('harnessesPage.facts.website')}</dt>
                     <dd>
-                      <a
-                        class="ura-set-text-link"
-                        href={url()}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={t('harnessesPage.websiteAria', { name: row().name })}
-                        onClick={(event) => {
-                          if (!props.openLink) return;
-                          event.preventDefault();
-                          void props.openLink(url());
-                        }}
-                      >
-                        {new URL(url()).host.replace(/^www\./, '')}
-                        <ExternalLink class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
-                      </a>
+                      <HarnessWebsiteLink name={row().name} url={url()} openLink={props.openLink} />
                     </dd>
                   </>
                 )}

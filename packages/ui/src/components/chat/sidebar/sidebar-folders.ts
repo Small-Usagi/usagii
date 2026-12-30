@@ -6,6 +6,9 @@
 
 export const PROJECT_FOLDERS_KEY = 'usagii.projectFolders';
 
+export const newFolderId = (): string =>
+  `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
 /** A named folder of sessions inside one project. */
 export interface ProjectFolder {
   readonly id: string;
@@ -15,7 +18,7 @@ export interface ProjectFolder {
 
 export interface FolderState {
   readonly folders: readonly ProjectFolder[];
-  /** Session id to folder id. A session's folder only counts while it is in that folder's project. */
+  /** Session id (or the id of a draft not sent yet) to folder id. A session's folder only counts while it is in that folder's project. */
   readonly threadFolders: Readonly<Record<string, string>>;
 }
 
@@ -104,6 +107,29 @@ export function removeFolder(state: FolderState, folderId: string): FolderState 
   }
   return { folders: state.folders.filter((folder) => folder.id !== folderId), threadFolders };
 }
+
+/**
+ * A draft's first message made its thread: the thread takes the draft's folder, unless it has one already. The draft
+ * keeps the folder too, because it stays when the send is refused.
+ */
+export function fileSentDraft(state: FolderState, threadId: string, draftId: string): FolderState {
+  const folderId = state.threadFolders[threadId] ?? state.threadFolders[draftId] ?? null;
+  return setThreadFolder(state, threadId, folderId);
+}
+
+/** True the first time it is asked about a record. */
+function onceEach(): (record: object) => boolean {
+  const seen = new WeakSet<object>();
+  return (record) => {
+    if (seen.has(record)) return false;
+    seen.add(record);
+    return true;
+  };
+}
+
+// A pane that opens again gets the last sent draft's record again; these outlive the pane, so it files nothing twice.
+export const firstFiled = onceEach();
+export const firstSent = onceEach();
 
 /** Puts a session in a folder, or (with null) takes it out of any folder. */
 export function setThreadFolder(

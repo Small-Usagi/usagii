@@ -13,29 +13,15 @@ import { getHarnessCliCommands } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { Badge, Button, usePrimitiveTranslate } from '../../../primitives';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
-import {
-  ChevronRight,
-  ExternalLink,
-  Globe,
-  ShieldCheck,
-  SquareTerminal,
-} from '../../../primitives/icon';
+import { ChevronRight, Globe, Info, ShieldCheck, SquareTerminal } from '../../../primitives/icon';
 import type { HarnessRow } from '../HarnessesPage';
 import { SETUP_GUIDES } from '../HarnessSetupGuide';
 import { WSL_GUIDES } from '../HarnessWslGuide';
 import { InstallStatus } from '../shared/InstallStatus';
 import { rowIcon } from '../shared/SettingsRows';
+import { formatWebsiteHost, HARNESS_DATA_NOTES, HarnessWebsiteLink } from './HarnessFacts';
 
 const ON_WINDOWS = '';
-
-export function formatWebsiteHost(url: string | undefined): string {
-  if (!url) return '';
-  try {
-    return new URL(url).host.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
-}
 
 export function HarnessDetailPage(props: {
   readonly row: HarnessRow;
@@ -139,6 +125,18 @@ export function HarnessDetailPage(props: {
             </Switcher>
           </PropertyRow>
 
+          <Show when={HARNESS_DATA_NOTES[props.row.id]}>
+            {(note) => (
+              <PropertyRow
+                label={t('harnessesPage.facts.data')}
+                description={t(note())}
+                leading={rowIcon(Info)}
+              >
+                {null}
+              </PropertyRow>
+            )}
+          </Show>
+
           <Show when={website()}>
             {(url) => (
               <PropertyRow
@@ -146,21 +144,7 @@ export function HarnessDetailPage(props: {
                 description={url()}
                 leading={rowIcon(Globe)}
               >
-                <a
-                  class="ura-set-text-link"
-                  href={url()}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={t('harnessesPage.websiteAria', { name: props.row.name })}
-                  onClick={(event) => {
-                    if (!props.openLink) return;
-                    event.preventDefault();
-                    void props.openLink(url());
-                  }}
-                >
-                  {formatWebsiteHost(url())}
-                  <ExternalLink class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
-                </a>
+                <HarnessWebsiteLink name={props.row.name} url={url()} openLink={props.openLink} />
               </PropertyRow>
             )}
           </Show>

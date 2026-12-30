@@ -145,14 +145,24 @@ export function sliceLineRange(text: string, range: ReadLineRange): string {
  * One key per file: slashes and `.`/`..` normalized; case folded only for Windows and UNC paths
  * (`canonicalWorktreeKey`), since two POSIX or WSL files may differ only by case.
  */
+function normalizeWslDrivePath(filePath: string): string {
+  const mnt = /^\/mnt\/([A-Za-z])(\/.*)?$/.exec(filePath);
+  if (!mnt) return filePath;
+  return `${mnt[1]?.toLowerCase()}:${mnt[2] ?? '/'}`;
+}
+
 function canonicalReadPath(filePath: string, worktreeRoot: string | undefined): string {
-  const slashed = filePath.replaceAll('\\', '/');
+  const slashed = normalizeWslDrivePath(filePath.replaceAll('\\', '/'));
   const absolute = slashed.startsWith('/') || /^[A-Za-z]:\//.test(slashed);
   if (absolute || worktreeRoot === undefined) {
     return absolute ? canonicalWorktreeKey(slashed) : posix.normalize(slashed);
   }
   const relative = posix.normalize(slashed);
-  return canonicalWorktreeKey(`${worktreeRoot.replace(/[\\/]+$/, '')}/${relative}`);
+  const normalizedRoot = normalizeWslDrivePath(worktreeRoot.replaceAll('\\', '/')).replace(
+    /\/+$/,
+    '',
+  );
+  return canonicalWorktreeKey(`${normalizedRoot}/${relative}`);
 }
 
 /**

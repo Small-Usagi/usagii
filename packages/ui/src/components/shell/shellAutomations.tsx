@@ -7,7 +7,7 @@ import {
 import { withoutSyncFlush } from '../../lib/sync-signal';
 import { HarnessModelsContext } from '../../pages/settings/shared/harness-models-context';
 import { AiScheduling } from '../../primitives/icon';
-import { readStoredMap } from '../chat/ThreadSidebar';
+import { readStoredMap } from '../chat/sidebar/sidebar-prefs';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import type { ShellPaneRegistries } from './registerShellPanes';

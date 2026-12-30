@@ -146,8 +146,8 @@ describe('SessionHeading', () => {
       />
     ));
 
-    const title = container.querySelector('[data-session-heading-title="true"]');
-    expect(title?.textContent).toBe('Refactor auth flow');
+    const title = container.querySelector<HTMLInputElement>('.ura-title-input input');
+    expect(title?.value).toBe('Refactor auth flow');
 
     const projectName = container.querySelector('[data-session-project-name="true"]');
     expect(projectName?.textContent).toBe('usagii');
@@ -246,13 +246,28 @@ describe('SessionHeading', () => {
     // Rename inline
     openMenu();
     clickMenuItem('Rename session');
-    const renameInput = container.querySelector<HTMLInputElement>(
-      '[data-session-rename-input="true"]',
-    );
+    const renameInput = container.querySelector<HTMLInputElement>('.ura-title-input input');
     if (!renameInput) throw new Error('expected rename input');
+    renameInput.focus();
     fireEvent.input(renameInput, { target: { value: 'New session name' } });
     fireEvent.keyDown(renameInput, { key: 'Enter' });
     expect(calls).toContain('rename:thread-1:New session name');
+    // The caret leaving saves; Escape and an empty name do not.
+    renameInput.focus();
+    fireEvent.input(renameInput, { target: { value: 'Saved by leaving' } });
+    fireEvent.blur(renameInput);
+    expect(calls).toContain('rename:thread-1:Saved by leaving');
+    const saved = calls.length;
+    renameInput.focus();
+    fireEvent.input(renameInput, { target: { value: 'Never mind' } });
+    fireEvent.keyDown(renameInput, { key: 'Escape' });
+    expect(calls).toHaveLength(saved);
+    expect(renameInput.value).toBe('Refactor auth flow');
+    renameInput.focus();
+    fireEvent.input(renameInput, { target: { value: '  ' } });
+    fireEvent.blur(renameInput);
+    expect(calls).toHaveLength(saved);
+    expect(renameInput.value).toBe('Refactor auth flow');
 
     // Pin, Open Git, Archive, Delete
     openMenu();

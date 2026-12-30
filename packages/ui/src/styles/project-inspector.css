@@ -21,35 +21,26 @@
   background: var(--ura-safety-error-fg);
 }
 
-/* Project card: status strip, next step and timeline */
+/* Project card: branch line and timeline */
 .ura-git-card-body {
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-2);
 }
 
+/* The branch and, right after it, its ahead/behind counts. */
 .ura-git-strip {
+  grid-column: 2 / -1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--ura-space-2);
-  min-height: 24px;
+  min-width: 0;
 }
 
-.ura-git-strip-icon {
-  width: 13px;
-  height: 13px;
-  color: var(--ura-fg-muted);
-}
-
-/* The ahead/behind counts sit in a column as wide as the header's Git actions button (sm, 28px) and are
-   centred in it, so the arrow and number line up under that icon by their visual middle, not their left edge. */
 .ura-git-sync {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 28px;
   gap: 6px;
   font-size: 11px;
   line-height: 1;

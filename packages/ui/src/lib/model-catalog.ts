@@ -10,6 +10,7 @@ import {
   type ProviderRecord,
   providerBindingsOf,
   subscriptionProviderForHarness,
+  unifiedApiPeerId,
 } from '@usagii/shared';
 import type { ComposerTarget, HarnessPickerPreferences } from './composer-preferences';
 import { providerIconId } from './provider-icon-catalog';
@@ -19,10 +20,14 @@ export interface CatalogModel extends HarnessModel {
   /** When present, use ProviderSession.toggleFavorite rather than local favorites. */
   readonly routeId?: string;
   readonly reasoningEffort: ModelCapabilityState;
+  /** Context window in tokens, where the registry knows it and there is no `contextWindow` label. */
+  readonly windowSize?: number;
   /** Set on rows that belong to a custom endpoint; send it with the turn (D7). */
   readonly providerId?: string;
   /** For the provider's mark, where it isn't `providerId` (`providerIconId`). */
   readonly iconId?: string;
+  /** "GPT-5.6 (API)": set beside a sign-in with the same vendor, for where the row's group isn't shown. */
+  readonly fullName?: string;
   /** True when this endpoint row cannot be used until a key is set (Settings ? Providers). */
   readonly needsKey?: boolean;
 }
@@ -86,15 +91,29 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
                 : 'unsupported',
           }),
         );
+    const plans = planModels(options.planAccess, providers, harnessId ?? '', favorite);
+    const signInVendors = new Set(builtIn.map((model) => model.provider));
+    const signInPlans = plans.map((model) => model.providerId);
+    if (subProviderId && !subscriptionDisabled) signInPlans.push(subProviderId);
+    const apiPeers = new Set(signInPlans.map((plan) => plan && unifiedApiPeerId(plan)));
     return [
       ...builtIn,
-      ...planModels(options.planAccess, providers, harnessId ?? '', favorite),
-      ...endpointModels(providers, models, harnessId ?? '', favorite),
+      ...plans,
+      ...endpointModels(providers, models, harnessId ?? '', favorite).map((model) =>
+        apiPeers.has(model.providerId) || signInVendors.has(model.provider) ? asApi(model) : model,
+      ),
     ];
   }
   // No direct/no-harness route: models require a real harness.
   return [];
 }
+
+/** Tells an API's rows from the rows of a sign-in with the same vendor. */
+const asApi = (model: CatalogModel): CatalogModel => ({
+  ...model,
+  provider: `${model.provider} (API)`,
+  fullName: `${model.displayName} (API)`,
+});
 
 /** The plans as they are where a chat runs: on Windows, or in the WSL distro of its project. */
 export function planAccessIn(
@@ -205,6 +224,7 @@ function endpointModels(
         providerId: provider.providerId,
         iconId: providerIconId(provider),
         needsKey,
+        windowSize: route?.contextWindow ?? undefined,
         favorite: favorite(model.modelId),
         reasoningEffort:
           route?.capabilities.reasoningEffort === 'unsupported' ? 'unsupported' : 'supported',
@@ -230,6 +250,7 @@ function endpointModels(
           provider: provider.displayName,
           providerId: provider.providerId,
           needsKey,
+          windowSize: route.contextWindow ?? undefined,
           favorite: route.favorite || favorite(route.modelId),
           routeId: route.routeId,
           reasoningEffort:
@@ -264,6 +285,9 @@ export function missingKey(input: {
     return null;
   return { providerId: provider.providerId, label: provider.displayName };
 }
+
+/** Stands for "whatever the harness runs by default" in a catalog; never sent as a model id. */
+export const HARNESS_DEFAULT_MODEL = '__harness-default__';
 
 /**
  * Picker catalog for one tab: the tab's models, plus a leading "harness default" row when the tab

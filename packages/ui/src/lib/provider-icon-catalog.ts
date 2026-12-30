@@ -98,7 +98,7 @@ export function providerColorIconUrl(entry: ProviderIconEntry): string | null {
   return resolveIconAssetUrl(entry.colorAssetPath);
 }
 
-const NEUTRAL_TINTS: ReadonlySet<string> = new Set(['#e6e6e6', '#ffffff']);
+const NEUTRAL_TINTS: ReadonlySet<string> = new Set(['#e6e6e6', '#eceae4', '#ffffff']);
 
 /**
  * CSS colour for a monochrome SVG mark. Near-white marks (xAI, Ollama, Codex, OpenCode, Pi, Copilot, Cursor, etc.)

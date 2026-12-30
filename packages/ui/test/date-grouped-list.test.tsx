@@ -4,6 +4,7 @@ import type { ThreadListItem } from '@usagii/shared';
 import { flush } from 'solid-js';
 import { DateGroupedList } from '../src/components/chat/sidebar/DateGroupedList';
 import { createI18n } from '../src/i18n/catalog';
+import { createSyncedSignal } from '../src/lib/sync-signal';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(cleanup);
@@ -25,7 +26,13 @@ test('sessions move from Today to Yesterday when the window returns after midnig
         oldestFirst={false}
         drafts={() => null}
         hasDrafts={false}
-        renderRow={(item) => <li>{item.title}</li>}
+        renderList={(items) => (
+          <p>
+            {items()
+              .map((item) => item.title)
+              .join()}
+          </p>
+        )}
         now={() => now}
       />
     </PrimitiveI18nProvider>
@@ -40,4 +47,40 @@ test('sessions move from Today to Yesterday when the window returns after midnig
   document.dispatchEvent(new Event('visibilitychange'));
   flush();
   expect(groups()).toEqual(['yesterday']);
+});
+
+test('an update of the sessions keeps the list of a day, and with it whether it is folded out', () => {
+  const now = new Date(2026, 11, 27, 12, 0).getTime();
+  const thread = (id: string): ThreadListItem => ({
+    threadId: id,
+    title: id,
+    archived: false,
+    pinned: false,
+    updatedAt: now,
+    activeTurnId: null,
+  });
+  const [threads, setThreads] = createSyncedSignal<readonly ThreadListItem[]>([thread('a')]);
+  const { container } = render(() => (
+    <PrimitiveI18nProvider i18n={createI18n('en')}>
+      <DateGroupedList
+        threads={threads()}
+        oldestFirst={false}
+        drafts={() => null}
+        hasDrafts={false}
+        renderList={(items) => (
+          <p>
+            {items()
+              .map((item) => item.title)
+              .join()}
+          </p>
+        )}
+        now={() => now}
+      />
+    </PrimitiveI18nProvider>
+  ));
+  const list = container.querySelector('p');
+  setThreads([thread('a'), thread('b')]);
+  flush();
+  expect(container.querySelector('p')).toBe(list);
+  expect(list?.textContent).toBe('a,b');
 });

@@ -54,6 +54,14 @@ describe('evaluatePruneCacheImpact', () => {
       netDeltaTokens: 10 * 0.1 * 7_980,
       cacheBustSuffixTokens: 0,
     });
+    const tiny = evaluatePruneCacheImpact({
+      ...base,
+      itemTokens: 10,
+      stubTokens: 17,
+      cacheWarm: false,
+    });
+    expect(tiny.recommendation).toBe('stage_for_cold');
+    expect(tiny.netDeltaTokens).toBeLessThan(0);
   });
 
   test('prices follow the model, then the provider, then the harness', () => {

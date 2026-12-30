@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Loading, lazy } from 'solid-js';
 // Allo (SIL OFL 1.1): the default interface font, as the full variable font (opsz, wght, ROND).
 import 'allo-font/allo.css';
+import '@fontsource/inter/300.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';

@@ -3,6 +3,7 @@
 /* <TitleInput />: text on the card until the pointer or the caret reaches it. */
 .ura-title-input-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ura-space-2);
   min-width: 0;
 }
@@ -25,6 +26,19 @@
   transition:
     background-color var(--ura-motion-fast) var(--ura-motion-ease),
     border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-title-input[data-size="sm"] {
+  padding: 0 calc(var(--ura-space-2) - 1px);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-heading-weight);
+  line-height: 20px;
+  letter-spacing: normal;
+}
+
+.ura-title-input[data-size="sm"] input {
+  field-sizing: content;
+  text-overflow: ellipsis;
 }
 
 .ura-title-input:hover {

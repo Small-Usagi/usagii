@@ -635,7 +635,7 @@ describe('Subagent refinements: enableSubagents gate, hooks, repo agents, /spawn
     expect(reviewer?.profile).toMatchObject({
       id: 'reviewer',
       harnessId: 'claude-code',
-      providerId: 'anthropic',
+      providerId: 'default',
       modelId: 'sonnet',
       toolPolicies: strictToolPolicies([
         'read_file',
@@ -656,7 +656,7 @@ describe('Subagent refinements: enableSubagents gate, hooks, repo agents, /spawn
     expect(planner?.profile).toMatchObject({
       id: 'planner',
       harnessId: 'opencode',
-      providerId: 'anthropic',
+      providerId: 'default',
       modelId: 'anthropic/claude-sonnet-4-5',
       workspaceMode: 'read_only',
       toolPolicies: strictToolPolicies(['read_file', 'list_files', 'grep_search', 'web_fetch']),

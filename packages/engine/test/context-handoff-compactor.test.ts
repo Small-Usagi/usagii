@@ -634,4 +634,52 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     expect(exp.supported).toBe(false);
     expect(exp.reason).toBe('txcript_wasm_not_installed');
   });
+
+  test('BackgroundCompactor aborts auto-compaction commit when a turn is active', async () => {
+    const { BackgroundCompactor } = await import('../src/context/background-compactor');
+    const { AstWorkingSetLedger } = await import('../src/context/ast-ledger');
+    const { HandoffCompiler } = await import('../src/context/handoff-compiler');
+    const { TokenCounter } = await import('../src/context/tokenizer');
+    let savedCheckpoints = 0;
+    const tokenCounter = new TokenCounter();
+    const astLedger = new AstWorkingSetLedger({ tokenCounter });
+    const rows = Array.from({ length: 8 }, (_, idx) => ({
+      seq: String(idx * 2 + 1),
+      turnId: `t-${idx + 1}`,
+      presetId: 'builder',
+      kind: 'turn.started',
+      payloadJson: JSON.stringify({ prompt: `turn ${idx + 1} ${'verbose detail '.repeat(25)}` }),
+      isPinned: false,
+      createdAt: idx + 1,
+    }));
+    const compactor = new BackgroundCompactor({
+      worker: {
+        contextOp: async (op: string) => {
+          if (op === 'getContextSettings') return DEFAULT_CONTEXT_SETTINGS;
+          if (op === 'getLatestCompactionCheckpoint') return null;
+          if (op === 'listContextPins') return [];
+          if (op === 'saveCompactionCheckpoint') savedCheckpoints += 1;
+          return null;
+        },
+      } as never,
+      keyStore: { get: () => null } as never,
+      localCache: { recordSavings: async () => undefined } as never,
+      tokenCounter,
+      astLedger,
+      handoffCompiler: new HandoffCompiler({ astLedger, tokenCounter }),
+      readThreadRows: async () => rows,
+      getWorktreeRoot: async () => undefined,
+      isTurnActive: () => true,
+    });
+    const outcome = await compactor.maybeCompact('t-active', {
+      contextTokens: 80_000,
+      route: 'acp',
+      harnessId: 'claude-code',
+      providerId: 'anthropic',
+      modelId: 'claude-sonnet-4-5',
+    });
+    expect(outcome.compacted).toBe(false);
+    expect(outcome.reason).toBe('turn_active');
+    expect(savedCheckpoints).toBe(0);
+  });
 });

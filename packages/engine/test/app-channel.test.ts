@@ -1,11 +1,11 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import type { AppSettingKey, Message } from '@usagii/shared';
-import { APP_SETTINGS, appSettingDef } from '@usagii/shared';
+import { APP_SETTINGS, appSettingDef, projectScope } from '@usagii/shared';
 import { HostBridge } from '../src/app/host';
 import { AppError, AppRouter } from '../src/app/router';
 import { EngineSecretStore, memoryKeychain } from '../src/app/secrets';
-import { AppSettingsService, type AppStoreWorker, projectScope } from '../src/app/settings';
+import { AppSettingsService, type AppStoreWorker } from '../src/app/settings';
 import { type AppStore, createAppStore } from '../src/db/app-store';
 import { m0040AppSettings } from '../src/db/migrations/0040-app-settings';
 import { m0042NewSessionDrafts } from '../src/db/migrations/0042-new-session-drafts';

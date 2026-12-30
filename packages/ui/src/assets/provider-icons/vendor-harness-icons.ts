@@ -1,7 +1,7 @@
 import type { IconManifestEntry } from './entry';
 import { ENDPOINT_ICONS, LOBE_DEC_28 } from './gateway-icons';
 import { HARNESS_MAKER_ICONS } from './harness-maker-icons';
-import { CRUSH, JOUZU } from './upstreams';
+import { CRUSH, JOUZU, TYPO } from './upstreams';
 
 /** Marks of harnesses that have no entry in the ACP registry; the last entries in `ICON_MANIFEST`. */
 export const VENDOR_HARNESS_ICONS: readonly IconManifestEntry[] = [
@@ -33,6 +33,16 @@ export const VENDOR_HARNESS_ICONS: readonly IconManifestEntry[] = [
     owner: 'StepFun',
     upstream: LOBE_DEC_28,
     aliases: ['stepcode'],
+  },
+  {
+    id: 'typo',
+    kind: 'harness',
+    file: 'typo.svg',
+    label: 'Typo',
+    tint: '#eceae4',
+    owner: 'Freepi',
+    upstream: TYPO,
+    aliases: ['free-typo-code'],
   },
   ...HARNESS_MAKER_ICONS,
   ...ENDPOINT_ICONS,

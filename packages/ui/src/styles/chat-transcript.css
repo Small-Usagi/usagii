@@ -57,14 +57,14 @@
 
 :has(> .ura-prompt-nav),
 :has(> .ura-prompt-nav) + .ura-chat-composer {
-  --ura-prompt-nav-width: calc(16px + var(--ura-space-1));
+  --ura-prompt-nav-width: 16px;
 }
 
 :has(> .ura-prompt-nav) + .ura-chat-composer,
 :has(> .ura-prompt-nav) > .ura-scrollbar-frame > .ura-chat-feed {
   padding-inline-start: max(
     var(--ura-chat-inline-padding),
-    calc(var(--ura-space-2) + var(--ura-prompt-nav-width) + var(--ura-space-1))
+    calc(var(--ura-space-2) + var(--ura-prompt-nav-width) + var(--ura-space-3))
   );
 }
 
@@ -129,8 +129,8 @@
   --ura-prompt-nav-top-inset: calc(var(--ura-control-height) + var(--ura-space-3));
   position: absolute;
   inset-block-start: calc(50% + (var(--ura-prompt-nav-top-inset) - var(--ura-space-3)) / 2);
-  /* At the edge, so the dots stay clear of the tool cards, which reach past the reply. */
-  inset-inline-start: 0;
+  /* Clear of the sidebar's resize handle, which reaches 4px in, and of the tool cards, which reach past the reply. */
+  inset-inline-start: var(--ura-space-2);
   transform: translateY(
     max(-50%, calc((var(--ura-prompt-nav-top-inset) + var(--ura-space-3)) / 2 - 50cqh))
   );
@@ -147,52 +147,6 @@
 
 [data-no-floating-header="true"] .ura-prompt-nav {
   --ura-prompt-nav-top-inset: var(--ura-space-3);
-}
-
-.ura-prompt-nav-dots {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-}
-
-.ura-prompt-nav-btn {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  background: transparent;
-  cursor: pointer;
-}
-
-.ura-prompt-nav-btn::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-border-strong);
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    transform var(--ura-motion-fast) var(--ura-motion-ease);
-}
-
-.ura-prompt-nav-btn:hover::before,
-.ura-prompt-nav-btn:focus-visible::before {
-  background: var(--ura-accent-fg);
-  transform: scale(1.3);
-}
-
-@media (forced-colors: active) {
-  .ura-prompt-nav-btn::before,
-  .ura-prompt-nav-btn:is(:hover, :focus-visible)::before {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
 }
 
 .ura-chat-user-image {
@@ -216,7 +170,7 @@
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-detail-size);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   line-height: normal;
   font-variant-numeric: tabular-nums;
 }
@@ -494,7 +448,7 @@
   gap: var(--ura-space-1);
   min-width: 0;
   color: var(--ura-chat-footer-fg);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   white-space: nowrap;
   --ura-chat-harness-icon-size: calc(var(--ura-space-3) - 1px);
 }

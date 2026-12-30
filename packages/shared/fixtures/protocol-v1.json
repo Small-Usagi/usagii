@@ -196,6 +196,8 @@
     "context.compact.result",
     "context.items.list",
     "context.items.list.result",
+    "context.item.preview",
+    "context.item.preview.result",
     "context.item.exclude",
     "context.item.restore",
     "context.exclusion.result",

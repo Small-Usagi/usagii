@@ -90,3 +90,34 @@ test('re-creating tab items (same ids) keeps tab DOM nodes, so switching tabs ne
   expect(nodeOf('d')).not.toBeNull();
   expect(nodeOf('a')).toBe(before[0] ?? null);
 });
+
+test('a tab that becomes another kind of pane takes its icon as well', () => {
+  const newTab = () => <span data-testid="new-tab-icon" />;
+  const context = () => <span data-testid="context-icon" />;
+  const [tab, setTab] = createSignal<PaneTabItem>({
+    id: 'a',
+    kind: 'new-tab',
+    label: 'New Tab',
+    icon: newTab,
+  });
+  const { getByTestId, queryByTestId } = render(() => (
+    <PaneTabBar
+      ariaLabel="Pane tabs"
+      tabs={[tab()]}
+      activeTabId="a"
+      spawnEntries={[]}
+      onSelectTab={() => {}}
+      onCloseTab={() => {}}
+      onSpawn={() => {}}
+    />
+  ));
+  getByTestId('new-tab-icon');
+  setTab({ id: 'a', kind: 'context', label: 'Context Items', icon: context });
+  flush();
+  const icon = getByTestId('context-icon');
+  expect(queryByTestId('new-tab-icon')).toBeNull();
+  // Hosts rebuild their tab items on every update; the icon stays the same element.
+  setTab({ id: 'a', kind: 'context', label: 'Context Items', icon: context });
+  flush();
+  expect(getByTestId('context-icon')).toBe(icon);
+});

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { ContextExclusionState, ContextRecallPolicy } from '@usagii/shared';
 import { type ContextExclusion, sameItemSql } from '../context/exclusions';
 import { DbError } from './errors';
+import { isTurnHidden } from './visible-turns';
 
 interface ExclusionRow {
   id: string;
@@ -54,6 +55,11 @@ export interface ContextExclusionStore {
   endContextExclusion(input: ExclusionKey): ContextExclusion | null;
   /** Makes every staged exclusion of the thread active and returns those. */
   activateStagedExclusions(input: { readonly threadId: string }): ContextExclusion[];
+  /** True when the turn was rewound or has an active `block_recall` exclusion in `threadId`. */
+  isTurnRecallBlocked(input: {
+    readonly threadId: string;
+    readonly turnId?: string | null;
+  }): boolean;
 }
 
 /**
@@ -133,6 +139,10 @@ WHERE ${LIVE} AND event_id = ?2 AND part_key = ?3 RETURNING *`,
         )
         .all(threadId)
         .map(toExclusion);
+    },
+    isTurnRecallBlocked({ threadId, turnId }) {
+      if (turnId && isTurnHidden(db, turnId)) return true;
+      return isArtifactRecallBlocked(db, threadId, turnId);
     },
   };
 }
