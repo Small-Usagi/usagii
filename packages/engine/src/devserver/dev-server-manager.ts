@@ -5,28 +5,28 @@ import {
   PROTOCOL_VERSION,
 } from '@usagii/shared';
 import type { PtyExitEvent, PtyOutputEvent, PtyTerminalManager } from '../pty/manager';
+import { extractLoopbackUrls } from './loopback-urls';
 import { probeLoopbackReady } from './port-probe';
 import { ProjectDetector } from './project-detector';
+import { crashReason, endWithCommand } from './shell-command';
 
 /**
  * @primitive DevServerManager (`packages/engine/src/devserver/dev-server-manager.ts`)
  * @invariants
- * - Zero background port polling (`0%` idle CPU): passively taps ANSI-stripped stdout/stderr from
- *   `PtyTerminalManager` and agent `terminal_exec` (`ProcessRunner`) sessions scoped to
- *   `(worktreePath, threadId)`.
+ * - Zero background port polling (`0%` idle CPU): passively taps ANSI-stripped output from
+ *   `PtyTerminalManager` sessions. Commands an agent runs itself are not seen.
  * - Excludes Usagii's own engine/CDP/preview ports (`excludedPorts`) from detection and probing.
  * - Matches a target's `suppressedRendererPort` (e.g. Tauri's `:1420`) to its desktop target
  *   (`autoOpenPreview: false`) so internal renderer ports never trigger WebView2 auto-open.
  * - Runs an abortable loopback readiness probe (`probeLoopbackReady`) before emitting
  *   `dev_server_ready` so WebView2 never flashes `ERR_CONNECTION_REFUSED`.
  * - Launches managed targets inside dedicated `PtyTerminalManager` sessions and tears down the
- *   full process tree cleanly on `stop()` or PTY exit.
+ *   full process tree cleanly on `stop()` or PTY exit. The shell ends with the server, so a crash is
+ *   reported as `error` with the line of output that explains it.
+ * - One shell per target: stops of the same target that overlap are one, and a launch waits for it.
  * - Coalesces `dev_server_detected` emissions on a `16ms` IPC batcher.
  * @consumers `EnginePipeServer`, `main.ts`, `dev-server.test.ts`, future `AutoVerifyRunner`
  */
-
-const LOOPBACK_URL_RE =
-  /\b(https?):\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})(?:\/[^\s"'<>)\]]*)?/gi;
 
 export const DEVSERVER_BATCH_MS = 16;
 
@@ -41,44 +41,6 @@ export const DEVSERVER_INBOUND_TYPES: ReadonlySet<string> = new Set([
   'devserver:stop',
 ]);
 
-export interface LoopbackMatch {
-  readonly port: number;
-  readonly url: string;
-}
-
-const ESC = String.fromCharCode(0x1b);
-const BEL = String.fromCharCode(0x07);
-const ANSI_ESCAPE_RE = new RegExp(
-  `${ESC}(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\))`,
-  'g',
-);
-
-/**
- * Strips ANSI escape sequences via `Bun.stripANSI()` (with regex fallback) and extracts unique
- * loopback URLs (`localhost`, `127.0.0.1`, `[::1]`) normalized to `127.0.0.1`.
- */
-export function extractLoopbackUrls(rawText: string): readonly LoopbackMatch[] {
-  const clean =
-    typeof Bun !== 'undefined' && typeof Bun.stripANSI === 'function'
-      ? Bun.stripANSI(rawText)
-      : rawText.replace(ANSI_ESCAPE_RE, '');
-  const seen = new Set<number>();
-  const matches: LoopbackMatch[] = [];
-
-  for (const match of clean.matchAll(LOOPBACK_URL_RE)) {
-    const scheme = (match[1] ?? 'http').toLowerCase();
-    const port = Number(match[2]);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
-    if (seen.has(port)) continue;
-    seen.add(port);
-    matches.push({
-      port,
-      url: `${scheme}://127.0.0.1:${port}`,
-    });
-  }
-  return matches;
-}
-
 interface TargetRuntimeState {
   status: DevTarget['status'];
   ptyId?: string;
@@ -86,6 +48,7 @@ interface TargetRuntimeState {
   url?: string;
   errorMessage?: string;
   threadId?: string;
+  startedAt?: number;
   stoppingByUser?: boolean;
 }
 
@@ -119,6 +82,8 @@ export class DevServerManager {
   private readonly runtimeByKey = new Map<string, TargetRuntimeState>();
   /** Managed PTY lookup keyed by `ptyId`. */
   private readonly managedPtys = new Map<string, ManagedPtyRef>();
+  /** Stops that are still under way, by the same key. */
+  private readonly stops = new Map<string, Promise<DevTarget>>();
   /** Active readiness probes keyed by `${worktreePath}::${targetId}`. */
   private readonly activeProbes = new Map<string, { port: number; controller: AbortController }>();
   /** Pending 16ms-batched `dev_server_detected` worktrees. */
@@ -206,18 +171,8 @@ export class DevServerManager {
   private mergeTargetState(worktreePath: string, base: DevTarget): DevTarget {
     const rt = this.runtimeByKey.get(this.stateKey(worktreePath, base.id));
     if (!rt) return base;
-    return {
-      ...base,
-      status: rt.status,
-      ...(rt.ptyId !== undefined ? { ptyId: rt.ptyId } : {}),
-      ...(rt.detectedPort !== undefined
-        ? { detectedPort: rt.detectedPort }
-        : base.detectedPort !== undefined
-          ? { detectedPort: base.detectedPort }
-          : {}),
-      ...(rt.url !== undefined ? { url: rt.url } : {}),
-      ...(rt.errorMessage !== undefined ? { errorMessage: rt.errorMessage } : {}),
-    };
+    const { stoppingByUser: _, ...state } = rt;
+    return { ...base, ...state };
   }
 
   /** Lists all detected/configured dev targets for `worktreePath` merged with live runtime state. */
@@ -237,19 +192,22 @@ export class DevServerManager {
     threadId?: string,
     distro?: string,
   ): Promise<DevTarget> {
-    // Read first: nothing may wait between finding no running server and starting one.
+    // Wait first: nothing may wait between finding no running server and starting one.
     const projectEnv = await this.projectEnv?.(worktreePath);
+    const key = this.stateKey(worktreePath, targetId);
+    for (let stop = this.stops.get(key); stop; stop = this.stops.get(key)) {
+      await stop.catch(() => undefined);
+    }
     if (distro) {
       this.distroByWorktree.set(worktreePath, distro);
     }
     const effectiveDistro = distro ?? this.distroByWorktree.get(worktreePath);
-    const targets = this.list(worktreePath, threadId, effectiveDistro);
+    const targets = this.detector.detect(worktreePath, effectiveDistro);
     const target = targets.find((t) => t.id === targetId);
     if (!target) {
       throw new Error(`devserver_target_not_found:${targetId}`);
     }
 
-    const key = this.stateKey(worktreePath, targetId);
     const existing = this.runtimeByKey.get(key);
     if (
       existing &&
@@ -272,6 +230,7 @@ export class DevServerManager {
       status: 'starting',
       ptyId: opened.terminalId,
       ...(threadId ? { threadId } : {}),
+      startedAt: Date.now(),
       stoppingByUser: false,
     };
     this.runtimeByKey.set(key, rt);
@@ -282,14 +241,24 @@ export class DevServerManager {
     });
 
     const lineEnding = opened.envKind === 'windows' ? '\r' : '\n';
-    this.pty.write(opened.terminalId, `${target.command}${lineEnding}`);
+    const line = endWithCommand(target.command, opened.profile);
+    this.pty.write(opened.terminalId, `${line}${lineEnding}`);
 
     this.scheduleDetectedEmit(worktreePath, threadId);
     return this.mergeTargetState(worktreePath, target);
   }
 
   /** Cleanly stops a managed target's PTY/process tree and resets its status to `idle`. */
-  async stop(worktreePath: string, targetId: string): Promise<DevTarget> {
+  stop(worktreePath: string, targetId: string): Promise<DevTarget> {
+    const key = this.stateKey(worktreePath, targetId);
+    const underWay = this.stops.get(key);
+    if (underWay) return underWay;
+    const work = this.stopNow(worktreePath, targetId).finally(() => this.stops.delete(key));
+    this.stops.set(key, work);
+    return work;
+  }
+
+  private async stopNow(worktreePath: string, targetId: string): Promise<DevTarget> {
     const effectiveDistro = this.distroByWorktree.get(worktreePath);
     const baseTarget = this.detector
       .detect(worktreePath, effectiveDistro)
@@ -327,7 +296,7 @@ export class DevServerManager {
   }
 
   /**
-   * Passively taps stdout/stderr from PTY sessions or agent `terminal_exec` (`ProcessRunner`).
+   * Passively taps the output of PTY sessions.
    * Strips ANSI, ignores excluded Usagii ports, and verifies readiness before emitting `dev_server_ready`.
    */
   tapOutput(input: {
@@ -374,12 +343,16 @@ export class DevServerManager {
           }
           if (!ready || controller.signal.aborted) return;
 
-          const rt = this.runtimeByKey.get(key) ?? { status: 'idle' as const };
+          // After a crash this is another start, maybe in another terminal: nothing of the old one stays.
+          const known = this.runtimeByKey.get(key);
+          const rt: TargetRuntimeState =
+            known && known.status !== 'error' ? known : { status: 'idle' };
           if (rt.stoppingByUser) return;
           rt.status = 'running';
           rt.detectedPort = match.port;
           rt.url = match.url;
-          rt.errorMessage = undefined;
+          delete rt.errorMessage;
+          rt.startedAt ??= Date.now();
           if (input.ptyId && !rt.ptyId) rt.ptyId = input.ptyId;
           if (threadId && !rt.threadId) rt.threadId = threadId;
           this.runtimeByKey.set(key, rt);
@@ -457,10 +430,15 @@ export class DevServerManager {
 
       const failed = event.exitCode !== null && event.exitCode !== 0;
       const nextStatus: 'idle' | 'error' = failed ? 'error' : 'idle';
-      const errorMessage = failed ? `Process exited with code ${event.exitCode}` : undefined;
+      const output = failed ? (this.pty.read(event.terminalId, 0)?.data.slice(-16_384) ?? '') : '';
+      const errorMessage = failed
+        ? (crashReason(output) ?? `Process exited with code ${event.exitCode}`)
+        : undefined;
+      // A crashed server keeps its chat and its terminal, so both can still be opened from its row.
+      const { threadId, ptyId, startedAt } = rt ?? {};
       this.runtimeByKey.set(key, {
         status: nextStatus,
-        ...(errorMessage ? { errorMessage } : {}),
+        ...(errorMessage ? { errorMessage, threadId, ptyId, startedAt } : {}),
       });
       this.emitNow({
         v: 1,
@@ -477,7 +455,7 @@ export class DevServerManager {
 
     // Also clear any passively observed target associated with this exiting PTY.
     for (const [key, rt] of this.runtimeByKey.entries()) {
-      if (rt.ptyId !== event.terminalId) continue;
+      if (rt.ptyId !== event.terminalId || rt.stoppingByUser) continue;
       this.abortProbe(key);
       const sepIdx = key.lastIndexOf('::');
       const worktreePath = sepIdx >= 0 ? key.slice(0, sepIdx) : '';

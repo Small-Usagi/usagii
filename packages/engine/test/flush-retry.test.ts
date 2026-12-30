@@ -6,13 +6,20 @@ import { temps } from './helpers/snapshot-repo';
 
 type Call = (method: string, input?: unknown) => Promise<unknown>;
 
-/** A worker whose writes of `method` fail as `plan` says: before they are stored, or after. */
-function failing(target: 'turn' | 'acpOp', method: string, plan: ('before' | 'after')[]) {
+/** A worker whose writes of `method` (of one `kind`) fail as `plan` says: before they are stored, or after. */
+function failing(
+  target: 'turn' | 'acpOp',
+  method: string,
+  plan: ('before' | 'after')[],
+  kind?: string,
+) {
   const { db, worker } = memoryWorker();
   const real = Reflect.get(worker, target) as Call;
   let failures = 0;
   const call: Call = async (name, input) => {
-    const fail = name === method ? plan.shift() : undefined;
+    const meant =
+      name === method && (!kind || (input as { kind?: string } | undefined)?.kind === kind);
+    const fail = meant ? plan.shift() : undefined;
     if (fail) failures += 1;
     if (fail === 'before') throw new Error('disk busy');
     const result = await real(name, input);
@@ -60,7 +67,7 @@ describe('a reply whose saving fails for a moment', () => {
     ['nothing was stored', ['before'] as ('before' | 'after')[]],
     ['only the answer was lost', ['after'] as ('before' | 'after')[]],
   ])('keeps its thoughts whole and once: %s', async (_name, plan) => {
-    const faulty = failing('acpOp', 'appendAcpEvent', [...plan]);
+    const faulty = failing('acpOp', 'appendAcpEvent', [...plan], 'thought.range');
     expect(await reply(faulty, 'thought.range')).toBe('first idea, second idea');
     expect(faulty.failures()).toBe(plan.length);
   });

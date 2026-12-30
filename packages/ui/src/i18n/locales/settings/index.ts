@@ -8,6 +8,7 @@ import { commandsText } from './commands';
 import { compactionText } from './compaction';
 import { computerText } from './computer';
 import { contextPageText } from './context';
+import { devServersText } from './devservers';
 import { githubText } from './github';
 import { harnessesPageText } from './harnesses';
 import { importText } from './import';
@@ -36,6 +37,7 @@ export const SETTINGS_TEXT_EN = {
   ...compactionText.en,
   ...computerText.en,
   ...contextPageText.en,
+  ...devServersText.en,
   ...githubText.en,
   ...harnessesPageText.en,
   ...importText.en,
@@ -65,6 +67,7 @@ export const SETTINGS_TEXT_JA = {
   ...compactionText.ja,
   ...computerText.ja,
   ...contextPageText.ja,
+  ...devServersText.ja,
   ...githubText.ja,
   ...harnessesPageText.ja,
   ...importText.ja,
@@ -94,6 +97,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...compactionText['zh-Hans'],
   ...computerText['zh-Hans'],
   ...contextPageText['zh-Hans'],
+  ...devServersText['zh-Hans'],
   ...githubText['zh-Hans'],
   ...harnessesPageText['zh-Hans'],
   ...importText['zh-Hans'],
@@ -123,6 +127,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...compactionText['zh-Hant'],
   ...computerText['zh-Hant'],
   ...contextPageText['zh-Hant'],
+  ...devServersText['zh-Hant'],
   ...githubText['zh-Hant'],
   ...harnessesPageText['zh-Hant'],
   ...importText['zh-Hant'],

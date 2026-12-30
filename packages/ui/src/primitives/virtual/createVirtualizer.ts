@@ -50,7 +50,15 @@ export function createVirtualizer<
     options,
   ) as VirtualizerOptions<TScrollElement, TItemElement>;
 
-  const instance = new Virtualizer<TScrollElement, TItemElement>(resolvedOptions);
+  // With an offset of its own the virtualizer does not take over that of an element it is attached to. A new
+  // element is still at its top, which would build the top rows of a list that opens at its end.
+  const KEEP_OFFSET = { initialOffset: 0 };
+  const opensAtEnd = untrack(
+    () => options.startAtEnd === true && (options.listKey ?? null) !== null,
+  );
+  const instance = new Virtualizer<TScrollElement, TItemElement>(
+    opensAtEnd ? untrack(() => ({ ...resolvedOptions, ...KEEP_OFFSET })) : resolvedOptions,
+  );
   let shownKey: string | null = null;
   const showList = (key: string | null, atEnd: boolean): void => {
     if (key !== null && key !== shownKey && atEnd) {
@@ -146,6 +154,7 @@ export function createVirtualizer<
   ): void => {
     instance.setOptions({
       ...snapshot,
+      ...(instance.scrollElement === null && shownKey !== null && startAtEnd ? KEEP_OFFSET : {}),
       measureElement: (element, entry, inst) => {
         // Only a resize brings an entry. While the layout moves, it waits like every other measurement.
         if (entry && layoutMotionCount() > 0) {

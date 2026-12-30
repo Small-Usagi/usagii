@@ -356,6 +356,7 @@ describe('reading a long thread', () => {
     await settle(() => session.errorCode() !== null);
     session.jumpToTurn(turnId(2));
     await settle(() => shown(session).length === 300);
+    expect(session.errorCode()).toBeNull();
   });
 
   test('a new title stays when the older turns arrive', async () => {

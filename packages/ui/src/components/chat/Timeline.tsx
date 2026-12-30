@@ -14,7 +14,6 @@ import {
   Show,
   useContext,
 } from 'solid-js';
-import { AutomationProposals } from '../../features/automations/AutomationProposalCard';
 import { createCodeBlockRunAddon } from '../../features/chat/blocks/CodeBlockRun';
 import {
   type AutoVerifyReceiptPayload,
@@ -71,6 +70,7 @@ import { useChatDetail } from './chat-detail';
 import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
+import { TurnCards } from './TurnCards';
 import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { createTurnPacing } from './thinking/turn-pacing';
 import {
@@ -898,11 +898,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   baseUrl={props.mockPreviewBaseUrl ?? null}
                                   onOpen={props.onOpenMockPreview}
                                 />
-                                <AutomationProposals
+                                <TurnCards
                                   threadId={props.session.activeThreadId()}
                                   turnId={currentTurn.turnId}
+                                  turns={rendered.turns}
                                 />
-
                                 <Show
                                   when={
                                     currentTurn.errorMessage ||

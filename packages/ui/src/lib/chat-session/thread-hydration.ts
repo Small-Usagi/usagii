@@ -60,6 +60,8 @@ export function createThreadHydration(deps: {
   // The rows behind the threads in `hotThreads`; one goes when its thread does.
   const sources = new Map<string, ThreadRows>();
   const fills = new WeakMap<ThreadRows, Promise<void>>();
+  /** Takes back the error a thread's older pages ended in, once they are read after all. */
+  const fillErrors = new WeakMap<ThreadRows, () => void>();
   interface ParsedRows {
     readonly version: number;
     readonly turns: readonly HydratedTurn[];
@@ -211,6 +213,8 @@ export function createThreadHydration(deps: {
           return;
         }
       }
+      fillErrors.get(source)?.();
+      fillErrors.delete(source);
       // Older pages say nothing new about the title, which may have changed since they were asked for.
       const shown = activeThread();
       if (isShown()) publish(source, shown?.threadId === threadId ? shown : source);
@@ -226,7 +230,7 @@ export function createThreadHydration(deps: {
         }
         await readAll();
       } catch (err) {
-        if (isShown()) captureError(err);
+        if (isShown()) fillErrors.set(source, captureError(err));
       } finally {
         fills.delete(source);
       }

@@ -51,12 +51,16 @@ export function createChatState() {
   // the live cache, so any return that loads history before the save lands still shows the edit.
   const deferredLiveOps = new Map<string, DeferredLiveOps[]>();
 
-  const captureError = (err: unknown): void => {
-    if (err instanceof AppearanceIpcError) {
-      setErrorCode(err.code);
-      return;
-    }
-    setErrorCode('worker_failed');
+  let captured = 0;
+  /** Shows the error. The result takes it back, unless another one was shown since. */
+  const captureError = (err: unknown): (() => void) => {
+    captured += 1;
+    const own = captured;
+    const code = err instanceof AppearanceIpcError ? err.code : 'worker_failed';
+    setErrorCode(code);
+    return () => {
+      if (captured === own && errorCode() === code) setErrorCode(null);
+    };
   };
 
   return {

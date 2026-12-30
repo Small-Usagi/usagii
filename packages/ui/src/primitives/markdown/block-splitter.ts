@@ -196,6 +196,7 @@ function finalCount(done: readonly BlockToken[], text: string): number {
  * @consumers `<MarkdownStream />`
  */
 export function createBlockSplitter(): typeof splitMarkdownBlocks {
+  let last = '';
   let prefix = '';
   let finalTokens: BlockToken[] = [];
   let finalLinks: Record<string, LinkDefinition> = {};
@@ -214,9 +215,11 @@ export function createBlockSplitter(): typeof splitMarkdownBlocks {
     // marked rewrites carriage returns, so its tokens would not line up with the source.
     if (!isStreaming || rawSource.length === 0 || rawSource.includes('\r')) {
       reset();
+      last = '';
       return splitMarkdownBlocks(rawSource, isStreaming);
     }
-    if (!rawSource.startsWith(prefix)) reset();
+    if (!rawSource.startsWith(last)) reset();
+    last = rawSource;
     const rest = rawSource.slice(prefix.length);
     const tokens = lex(healStreamingMarkdown(rest, true));
     const definitions: Definitions = new Map(

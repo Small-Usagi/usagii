@@ -2,7 +2,7 @@ import { ContextInspectorPane } from '../../features/context-inspector';
 import type { ChatSession } from '../../lib/chat-session';
 import type { ContextSession } from '../../lib/context-session';
 import { selectedModelWindow } from '../../lib/context-window';
-import { Layers } from '../../primitives/icon';
+import { PieChart } from '../../primitives/icon';
 import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../../primitives/motion';
 import type { PaneRegistration } from '../../registries/paneRegistry';
 import type { ShellLayout } from './createShellLayout';
@@ -45,7 +45,7 @@ export function contextItemsPane(deps: {
   return {
     kind: 'context-inspector',
     label: deps.label,
-    icon: () => <Layers class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+    icon: () => <PieChart class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
     allowMultiple: false,
     component: (paneProps) => (
       <ContextInspectorPane
