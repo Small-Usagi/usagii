@@ -12,8 +12,8 @@ import {
   highlightCodeToLineHtml,
   renderSafeMarkdown,
 } from '../../lib/markdown';
+import { ensurePierreThemeRegistered } from '../../lib/pierre-theme';
 import {
-  ensurePierreThemeRegistered,
   MAX_SYNTAX_LINE_LENGTH,
   normalizeSyntaxLanguage,
   plainTextToTokenLines,

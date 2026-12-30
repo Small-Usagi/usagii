@@ -82,11 +82,13 @@ import {
   harnessSwitchBetween,
   ProfileSwitchDivider,
 } from './timeline/ContextDividers';
+import { formatCommitAge } from './timeline/commit-age';
 import { gitCommandWorktree } from './timeline/git-command-worktree';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { MockPreviewReceipts } from './timeline/MockPreviewReceipts';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
+import { createPrependAnchor } from './timeline/prepend-anchor';
 import { turnModelName } from './timeline/turn-model-name';
 import { createTurnNavigation } from './timeline/turn-navigation';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
@@ -319,6 +321,12 @@ export function Timeline(props: TimelineProps): JSX.Element {
   });
 
   const turnNav = createTurnNavigation(virtualizer, () => scrollEl, props);
+  createPrependAnchor(
+    virtualizer,
+    () => scrollEl,
+    () => rendered.turns,
+    () => wasAtTail && shouldFollowStreaming(),
+  );
   let cancelSmoothScroll: (() => void) | undefined;
   const rowResizeObserver =
     typeof ResizeObserver === 'function'
@@ -502,18 +510,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
     return turn.activity.some(
       (item) => item.kind === 'tool' && item.command && gitCommandWorktree(item.command) === path,
     );
-  };
-
-  const formatCommitAge = (dateIso: string): string => {
-    const ms = Date.parse(dateIso);
-    if (!Number.isFinite(ms)) return '';
-    const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-    if (s < 60) return 'now';
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h`;
-    return `${Math.floor(h / 24)}d`;
   };
 
   const inlineGitGraphItems = createMemo((): readonly CommitGraphItem[] =>

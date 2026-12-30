@@ -199,9 +199,9 @@ export function Icon(props: IconProps): JSX.Element {
         const size = Math.round(Math.min(rect.width, rect.height) * 100) / 100;
         if (size > 0) setMeasuredSize(size);
       };
+      // It reports the first size before the next paint, so measuring here would only force a layout.
       const observer = new ResizeObserver(measure);
       observer.observe(frame);
-      measure();
       return () => observer.disconnect();
     },
   );

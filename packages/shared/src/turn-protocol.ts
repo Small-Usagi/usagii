@@ -33,6 +33,7 @@ export {
   isRelativeWorktreePath,
   REWIND_FILE_LIST_CAP,
 } from './rewind-protocol';
+export * from './thread-open-protocol';
 export * from './thread-status';
 
 import { queuedFollowUpItemSchema } from './extensions';
@@ -45,7 +46,11 @@ import {
   UiSpecPatchWirePayloadSchema,
 } from './generative-ui';
 import { hotkeySettingsSchema } from './hotkeys';
-import { blobMediaTypeSchema, messagePartDescriptorSchema } from './message-parts';
+import {
+  blobMediaTypeSchema,
+  hydratedMessagePartSchema,
+  messagePartDescriptorSchema,
+} from './message-parts';
 import {
   agentIdSchema,
   approvalModeSchema,
@@ -83,6 +88,11 @@ import {
   subagentProfileSchema,
   subagentRunStateSchema,
 } from './subagents';
+import {
+  THREAD_OPEN_MAX_LIMIT,
+  threadOpenPageFields,
+  threadSnapshotPageFields,
+} from './thread-open-protocol';
 import { usageRailSettingsSchema } from './usage';
 
 /**
@@ -144,29 +154,13 @@ const threadCreate = durableEnvelope(
     parentThreadId: threadId.optional(),
   }),
 );
-/**
- * @primitive `THREAD_OPEN_MAX_LIMIT`
- * @invariants Largest `thread.open` page size the wire accepts; a larger `limit` fails
- * `encodeMessage` / `decodeMessage` as `malformed`. Clients paginate with `nextAfterSeq` instead.
- * @consumers `thread.open` schema, `packages/ui/src/lib/side-thread-rows.ts` (`ROW_PAGE_LIMIT`)
- */
-export const THREAD_OPEN_MAX_LIMIT = 16;
-
 const threadOpen = durableEnvelope(
   'thread.open',
   z.strictObject({
     threadId,
     afterSeq: nullableCursor,
     limit: z.int().min(1).max(THREAD_OPEN_MAX_LIMIT),
-    /**
-     * @primitive `thread.open.peek` (additive durable v1 wire field)
-     * @invariants Optional boolean. `true` reads the thread's rows only: opening an idle thread
-     * from the start does not resume its queued follow-ups. Omitted or `false` keeps the normal
-     * open, which does resume them.
-     * @consumers `DurableChatService` (`thread.open`), `chat-session.ts` (attached-session context),
-     * `engine-ipc.ts`, `src-tauri/src/protocol.rs`
-     */
-    peek: z.boolean().optional(),
+    ...threadOpenPageFields,
   }),
 );
 const threadSend = durableEnvelope(
@@ -269,8 +263,9 @@ const threadSnapshot = durableEnvelope(
     title: utf8Bytes(1, 256),
     archived: z.boolean().optional(),
     pinned: z.boolean().optional(),
-    rows: z.array(committedRowSchema).max(16),
+    rows: z.array(committedRowSchema).max(THREAD_OPEN_MAX_LIMIT),
     nextAfterSeq: nullableCursor,
+    ...threadSnapshotPageFields,
   }),
 );
 const checklistStale = durableEnvelope(
@@ -397,21 +392,6 @@ const searchResult = durableEnvelope(
     hits: z.array(searchHitItemSchema).max(128),
   }),
 );
-
-export const hydratedMessagePartSchema = z.strictObject({
-  ordinal: safeNonnegative,
-  kind: z.enum(['text', 'image', 'forge_ref']),
-  text: z.string().max(65_536).optional(),
-  digest: digestHex.optional(),
-  mediaType: blobMediaTypeSchema.optional(),
-  width: z.int().min(1).max(16_384).optional(),
-  height: z.int().min(1).max(16_384).optional(),
-  label: utf8Bytes(1, 256).optional(),
-  refId: itemId.optional(),
-  resourceKind: z.enum(['issue', 'pr']).optional(),
-  denied: z.boolean().optional(),
-});
-export type HydratedMessagePart = z.infer<typeof hydratedMessagePartSchema>;
 
 const messagePartsResult = durableEnvelope(
   'message.parts.result',

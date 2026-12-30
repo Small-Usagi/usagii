@@ -2,7 +2,7 @@
 import type { JSX } from '@solidjs/web';
 import type { AgentSettingsArea, SettingsChange, SettingsChangeRow } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { CATALOGS } from '../../i18n/catalog';
+import { EN_CATALOG } from '../../i18n/locales/en';
 import type { CatalogKey } from '../../i18n/types';
 import { ChangeList } from '../../primitives/display/ChangeList';
 import { usePrimitiveTranslate } from '../../primitives/shared';
@@ -131,7 +131,7 @@ export function settingsValueKey(
 ): CatalogKey | undefined {
   const id = `${area}.${field}`;
   const key = `${CHOICES[id]}.${CHOICE_NAMES[`${id}.${value}`] ?? value}`;
-  return CHOICES[id] && Object.hasOwn(CATALOGS.en, key) ? (key as CatalogKey) : undefined;
+  return CHOICES[id] && Object.hasOwn(EN_CATALOG, key) ? (key as CatalogKey) : undefined;
 }
 
 /** Switches named by what they switch, so the field itself says nothing more. */

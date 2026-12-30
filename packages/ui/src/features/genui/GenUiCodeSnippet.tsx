@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import { copyText } from '../../lib/own-window';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
 import { Badge, Button } from '../../primitives';
-import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
+import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code/useShikiTokens';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';

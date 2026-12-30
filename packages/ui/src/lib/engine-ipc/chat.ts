@@ -8,6 +8,7 @@ import type {
 import { type BrowserOverlayIpc, createBrowserOverlayIpc } from './browser-overlay';
 import { type PushFrameBus, subscribeReplaySafe } from './push-bus';
 import { createRewindIpc, type RewindIpc } from './rewind';
+import { createThreadOpenIpc, type ThreadOpenIpc } from './thread-open';
 import {
   AppearanceIpcError,
   ENGINE_STATUS_EVENT,
@@ -16,20 +17,13 @@ import {
   type PayloadOf,
 } from './transport';
 
-export interface ChatSessionIpc extends BrowserOverlayIpc, RewindIpc {
+export interface ChatSessionIpc extends BrowserOverlayIpc, RewindIpc, ThreadOpenIpc {
   /** `side` opens an ephemeral side-chat thread (out of the list and search) beside `parentThreadId`. */
   createThread(
     title: string,
     options?: { readonly side?: { readonly parentThreadId: string | null } },
   ): Promise<PayloadOf<'thread.accepted'>>;
   listThreads(cursor?: string | null, limit?: number): Promise<PayloadOf<'thread.list.result'>>;
-  /** `peek` reads rows only: it never resumes the thread's queued follow-ups. */
-  openThread(
-    threadId: string,
-    afterSeq?: string | null,
-    limit?: number,
-    peek?: boolean,
-  ): Promise<PayloadOf<'thread.snapshot'>>;
   sendTurn(input: {
     readonly threadId: string;
     readonly prompt: string;
@@ -203,19 +197,6 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
       limit = 64,
     ): Promise<PayloadOf<'thread.list.result'>> {
       return request('thread.list', { cursor, limit }, 'thread.list.result');
-    },
-
-    openThread(
-      threadId: string,
-      afterSeq: string | null = null,
-      limit = 16,
-      peek = false,
-    ): Promise<PayloadOf<'thread.snapshot'>> {
-      return request(
-        'thread.open',
-        peek ? { threadId, afterSeq, limit, peek: true } : { threadId, afterSeq, limit },
-        'thread.snapshot',
-      );
     },
 
     sendTurn(input): Promise<PayloadOf<'thread.accepted'>> {
@@ -453,6 +434,7 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
     },
 
     ...createRewindIpc(transport),
+    ...createThreadOpenIpc(transport),
 
     listQueue(threadId: string): Promise<PayloadOf<'queue.items'>> {
       return request('queue.list', { threadId }, 'queue.items');
