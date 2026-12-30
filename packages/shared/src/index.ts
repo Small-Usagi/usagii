@@ -626,8 +626,6 @@ export {
 } from './preview-protocol';
 export * from './preview-tabs';
 export * from './profiles';
-export * from './provider-catalog';
-export * from './provider-search-aliases';
 export {
   AGENT_EVENT_VERSION,
   type AgentEvent,
@@ -647,6 +645,8 @@ export {
   messageSchema,
   PROTOCOL_VERSION,
 } from './protocol';
+export * from './provider-catalog';
+export * from './provider-search-aliases';
 export * from './providers';
 export * from './script';
 export * from './shell';
