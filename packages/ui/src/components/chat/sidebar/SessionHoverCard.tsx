@@ -53,13 +53,12 @@ export interface SessionHoverController {
   /** `now` skips the wait, for keyboard focus. */
   readonly enter: (threadId: string, anchorEl: HTMLElement, now?: boolean) => void;
   readonly leave: () => void;
-  readonly hold: () => void;
   readonly closeNow: () => void;
 }
 
 /**
  * The timing of the one card all session rows share: it opens after a rest, glides from row to row while open, and
- * closes shortly after the pointer leaves both. A row that is drawn anew keeps its card if the pointer still rests
+ * closes shortly after the pointer leaves the rows; the card itself never holds it open. A row that is drawn anew keeps its card if the pointer still rests
  * on it. `rowOf` finds a session's row, or nothing once it left the list.
  */
 export function createSessionHoverController(
@@ -108,7 +107,7 @@ export function createSessionHoverController(
     },
   );
   onCleanup(hold);
-  return { active, enter, leave, hold, closeNow };
+  return { active, enter, leave, closeNow };
 }
 
 export interface SessionHoverCardProps {
@@ -119,8 +118,6 @@ export interface SessionHoverCardProps {
   readonly sideBoundaryEl?: () => HTMLElement | undefined;
   readonly findPullRequests?: FindBranchPullRequests;
   readonly onClose: () => void;
-  readonly onPointerEnter: () => void;
-  readonly onPointerLeave: () => void;
 }
 
 const isoTime = (ts: number): string => new Date(ts < 1e12 ? ts * 1000 : ts).toISOString();
@@ -188,8 +185,6 @@ export function SessionHoverCard(props: SessionHoverCardProps): JSX.Element {
       padding="compact"
       glide
       dismissOnWindowBlur={false}
-      onPointerEnter={props.onPointerEnter}
-      onPointerLeave={props.onPointerLeave}
       class="ura-session-card"
     >
       <Show when={props.info}>

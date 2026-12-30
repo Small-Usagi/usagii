@@ -28,7 +28,9 @@ export function PinnedSection(props: {
             data-open={props.open ? 'true' : undefined}
           />
         </span>
-        <span class="ura-sidebar-group-name truncate font-heading">{t('chat.threads.section.pinned')}</span>
+        <span class="ura-sidebar-group-name truncate font-heading">
+          {t('chat.threads.section.pinned')}
+        </span>
       </button>
       <Collapse id={bodyId} open={props.open}>
         <div class="ura-sidebar-group-body">{props.children}</div>

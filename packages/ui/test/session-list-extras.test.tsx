@@ -202,4 +202,8 @@ test('the hover card shows the last reply, the branch and its pull requests, ask
   await waitFor(() => expect(card.textContent).toContain('#12'));
   expect(card.textContent).toContain('Merged');
   expect(asked).toEqual(['feat/start']);
+  // Moving from the row onto the card does not keep it open.
+  fireEvent.pointerLeave(view.row('t1'));
+  fireEvent.pointerEnter(card);
+  await waitFor(() => expect(view.row('t1').querySelector('[aria-describedby]')).toBeNull());
 });

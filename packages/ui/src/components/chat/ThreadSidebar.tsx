@@ -1508,8 +1508,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         sideBoundaryEl={() => sidebarEl}
         findPullRequests={props.findPullRequests}
         onClose={hoverCard.closeNow}
-        onPointerEnter={hoverCard.hold}
-        onPointerLeave={hoverCard.leave}
       />
     </aside>
   );

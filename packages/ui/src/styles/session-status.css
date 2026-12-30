@@ -244,8 +244,10 @@ button.ura-sidebar-empty:focus-visible {
   }
 }
 
-.ura-session-card {
+/* Only to look at: the pointer passes through to what is under it. */
+.ura-popover-portal-surface.ura-session-card {
   inline-size: 292px;
+  pointer-events: none;
 }
 
 .ura-session-card-body {
