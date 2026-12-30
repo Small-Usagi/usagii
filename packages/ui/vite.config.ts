@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import solid from '@solidjs/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import { localeSplit } from './vite-locale-split';
 
 // Tauri expects a fixed port (devUrl in src-tauri/tauri.conf.json), optionally overridden
 // via VITE_PORT for side-by-side isolated dev instances.
@@ -14,7 +15,7 @@ const performanceTracks = process.env.SOLID_TRACKS === '1';
 const page = (name: string): string => fileURLToPath(new URL(name, import.meta.url));
 
 export default defineConfig({
-  plugins: [tailwindcss(), solid({ performanceTracks })],
+  plugins: [localeSplit(), tailwindcss(), solid({ performanceTracks })],
   clearScreen: false,
   server: { port, strictPort: true },
   build: {

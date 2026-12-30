@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { CATALOGS, createI18n, resolveLocale, translate } from '../src/i18n/catalog';
+import { createI18n, resolveLocale, translate } from '../src/i18n/catalog';
 import { EN_CATALOG } from '../src/i18n/locales/en';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../src/i18n/types';
+import { CATALOGS } from './helpers/catalogs';
 
 function placeholders(value: string): string[] {
   return [...new Set(value.match(/\{[^{}]+\}/g) ?? [])].sort();

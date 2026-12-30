@@ -12,6 +12,7 @@ import { translate } from '../src/i18n/catalog';
 import { BounceDots, LiveStatusPill } from '../src/primitives/motion';
 import type { PrimitiveTranslateFn } from '../src/primitives/shared';
 import { readStyles } from './helpers/read-styles';
+import './helpers/catalogs';
 
 describe('BounceDots and LiveStatusPill primitives', () => {
   test('BounceDots renders three dots and toggles data-active', () => {

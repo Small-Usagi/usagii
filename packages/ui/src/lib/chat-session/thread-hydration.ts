@@ -1,4 +1,4 @@
-import type { CommittedRow, HydratedMessagePart } from '@usagii/shared';
+import { type CommittedRow, type InlineShellRun, THREAD_OPEN_MAX_LIMIT } from '@usagii/shared';
 import type { ChatSessionIpc, PayloadOf } from '../engine-ipc';
 import { trimMarkdownHighlightCache } from '../markdown';
 import { createSyncedSignal } from '../sync-signal';
@@ -7,9 +7,12 @@ import type { GenUiLive } from './genui-live';
 import { applyDeferredLiveOps, parseRowsIntoTurns } from './hydrate';
 import type { ChatState } from './state';
 import type { Streaming } from './streaming';
+import { createThreadRowReader, type ThreadRows } from './thread-rows';
 import { parseShellRunRows } from './turn-reducers';
-import { HOT_THREAD_MRU_MAX, type HydratedThread } from './types';
+import { HOT_THREAD_MRU_MAX, type HydratedThread, type HydratedTurn } from './types';
 
+/** Waits before an older page that could not be read is asked for again. */
+const OLDER_PAGE_RETRY_MS = [500, 2_000] as const;
 const KNOWN_REFS = ['issue:42', 'pr:7', 'issue:1'] as const;
 
 /**
@@ -17,7 +20,11 @@ const KNOWN_REFS = ['issue:42', 'pr:7', 'issue:1'] as const;
  * @invariants
  * - Loads a thread's rows and publishes it as the open one. Only the newest request publishes: one the user has
  *   left behind is dropped.
- * - Keeps at most `HOT_THREAD_MRU_MAX` threads in memory; a warm one shows at once and is then read again.
+ * - A cold thread shows once its newest turns are read; the older ones follow in the background, and
+ *   `whenWhole` waits for them. A page that fails is tried again a few times, then reported; the next read of
+ *   the thread or `whenWhole` goes on from there. A thread that already shows turns never goes back to fewer because of that.
+ * - Keeps at most `HOT_THREAD_MRU_MAX` threads in memory with their rows; a warm one shows at once and
+ *   then reads only what is new.
  * @consumers `createChatSession`, `threads.ts`, `sending.ts`, `turn-actions.ts`, `passages.ts`
  */
 export function createThreadHydration(deps: {
@@ -31,6 +38,7 @@ export function createThreadHydration(deps: {
   const {
     activeThreadId,
     setActiveThreadId,
+    activeThread,
     setActiveThread,
     setPendingApprovals,
     setChecklistTurnId,
@@ -39,6 +47,7 @@ export function createThreadHydration(deps: {
     hotThreads,
     deferredLiveOps,
     life,
+    captureError,
   } = deps.state;
   const { ensurePolling, pruneEvictedTurnState, stopPolling, syncWithHistory } = deps.streaming;
   const { rememberThread } = deps.composer;
@@ -47,53 +56,68 @@ export function createThreadHydration(deps: {
     Readonly<Record<string, PayloadOf<'attachment.result'>>>
   >({});
 
-  /** Reads every row of a thread; `peek` reads without resuming its queued follow-ups. */
-  const fetchAllThreadRows = async (
-    threadId: string,
-    maxPages = 64,
-    peek = false,
-  ): Promise<{
-    title: string;
-    archived: boolean;
-    pinned: boolean;
-    rows: CommittedRow[];
-  }> => {
-    let afterSeq: string | null = null;
-    const allRows: CommittedRow[] = [];
-    let title = '';
-    let archived = false;
-    let pinned = false;
+  const reader = createThreadRowReader(ipc);
+  // The rows behind the threads in `hotThreads`; one goes when its thread does.
+  const sources = new Map<string, ThreadRows>();
+  const fills = new WeakMap<ThreadRows, Promise<void>>();
+  interface ParsedRows {
+    readonly version: number;
+    readonly turns: readonly HydratedTurn[];
+    readonly shellRuns: readonly InlineShellRun[];
+  }
+  const parsedRows = new WeakMap<ThreadRows, ParsedRows>();
+  const parse = (source: ThreadRows): ParsedRows => {
+    const known = parsedRows.get(source);
+    if (known?.version === source.version) return known;
+    const parsed = {
+      version: source.version,
+      turns: parseRowsIntoTurns(source.rows, source.parts, source.threadId),
+      shellRuns: parseShellRunRows(source.rows),
+    };
+    parsedRows.set(source, parsed);
+    return parsed;
+  };
+  const dropColdSources = (): void => {
+    for (const threadId of sources.keys()) {
+      if (!hotThreads.has(threadId)) sources.delete(threadId);
+    }
+  };
 
+  /** Reads the rows of another session, oldest first, without resuming its queued follow-ups. */
+  const peekAllThreadRows = async (
+    threadId: string,
+    maxPages: number,
+  ): Promise<{ title: string; rows: CommittedRow[] }> => {
+    let afterSeq: string | null = null;
+    const rows: CommittedRow[] = [];
+    let title = '';
     for (let page = 0; page < maxPages; page++) {
-      const snap: PayloadOf<'thread.snapshot'> = peek
-        ? await ipc.openThread(threadId, afterSeq, 16, true)
-        : await ipc.openThread(threadId, afterSeq, 16);
+      const snap: PayloadOf<'thread.snapshot'> = await ipc.openThread(
+        threadId,
+        afterSeq,
+        THREAD_OPEN_MAX_LIMIT,
+        true,
+      );
       title = snap.title;
-      archived = Boolean(snap.archived);
-      pinned = Boolean(snap.pinned);
-      allRows.push(...snap.rows);
-      if (!snap.nextAfterSeq) {
-        break;
-      }
+      rows.push(...snap.rows);
+      if (!snap.nextAfterSeq) break;
       afterSeq = snap.nextAfterSeq;
     }
-    return { title, archived, pinned, rows: allRows };
+    return { title, rows };
   };
 
   const hydrateAttachmentsForThread = async (
     threadId: string,
     isCurrent = () => !life.disposed,
   ): Promise<void> => {
-    const entries: Record<string, PayloadOf<'attachment.result'>> = {};
-    for (const refId of KNOWN_REFS) {
-      try {
-        entries[refId] = await ipc.readAttachment(threadId, refId);
-      } catch {
-        entries[refId] = { threadId, refId, granted: false };
-      }
-    }
+    const entries = await Promise.all(
+      KNOWN_REFS.map(async (refId) => {
+        const denied = { threadId, refId, granted: false as const };
+        return [refId, await ipc.readAttachment(threadId, refId).catch(() => denied)] as const;
+      }),
+    );
     if (isCurrent()) {
-      setAttachments(entries);
+      setAttachments(Object.fromEntries(entries));
     }
   };
 
@@ -108,6 +132,7 @@ export function createThreadHydration(deps: {
       pruneEvictedTurnState(cached);
       evictedCount++;
     }
+    dropColdSources();
     if (evictedCount > 0 || cap === 1) {
       trimMarkdownHighlightCache(cap === 1 ? 0 : 128);
     }
@@ -124,6 +149,111 @@ export function createThreadHydration(deps: {
 
   let hydrationSelection = 0;
   let requestedThreadId: string | null = null;
+
+  /** Shows what has been read of a thread. `header` has its title and marks when those are newer elsewhere. */
+  const publish = (
+    source: ThreadRows,
+    header: Pick<HydratedThread, 'title' | 'archived' | 'pinned'> = source,
+  ): void => {
+    const { threadId } = source;
+    const { title, archived, pinned } = header;
+    const { turns, shellRuns } = parse(source);
+    // Saves sent while this thread was closed go into the published turns themselves, so a block
+    // that mounts during the publish seeds its controls from the saved values. A save for a turn that
+    // is still to be read waits for it.
+    const saves = deferredLiveOps.get(threadId) ?? [];
+    const loaded = new Set(turns.map((turn) => turn.turnId));
+    const deferred =
+      source.olderThan === null ? saves : saves.filter((save) => loaded.has(save.turnId));
+    const waiting = saves.filter((save) => !deferred.includes(save));
+    if (waiting.length > 0) deferredLiveOps.set(threadId, waiting);
+    else deferredLiveOps.delete(threadId);
+    const publishedTurns = deferred.length > 0 ? applyDeferredLiveOps(turns, deferred) : turns;
+    const shown = activeThread();
+    const unchanged =
+      shown?.threadId === threadId &&
+      shown.turns === publishedTurns &&
+      shown.shellRuns === shellRuns &&
+      shown.title === title &&
+      shown.archived === archived &&
+      shown.pinned === pinned;
+    const hydrated: HydratedThread = unchanged
+      ? shown
+      : { threadId, title, archived, pinned, turns: publishedTurns, shellRuns };
+    setActiveThreadId(threadId);
+    rememberThread(threadId);
+    if (!unchanged) setActiveThread(hydrated);
+    sources.set(threadId, source);
+    rememberHotThread(hydrated);
+    dropColdSources();
+    // Keep those saves in the live cache too, so a later return before history has caught up still
+    // shows them.
+    for (const entry of deferred) {
+      updateLiveGenUiBlock(entry.turnId, entry.blockId, (existing) => existing);
+    }
+    syncWithHistory(turns);
+  };
+
+  /** Reads the rest of a thread that shows only its newest turns, and stops when it is left. */
+  const readRest = (source: ThreadRows): void => {
+    if (source.olderThan === null || fills.has(source)) return;
+    const { threadId } = source;
+    const isShown = (): boolean =>
+      !life.disposed &&
+      sources.get(threadId) === source &&
+      activeThreadId() === threadId &&
+      requestedThreadId === threadId;
+    const readAll = async (): Promise<void> => {
+      while (source.olderThan !== null) {
+        if (!isShown()) return;
+        if (!(await reader.readOlder(source))) {
+          if (isShown()) await hydrateThread(threadId, true, true);
+          return;
+        }
+      }
+      // Older pages say nothing new about the title, which may have changed since they were asked for.
+      const shown = activeThread();
+      if (isShown()) publish(source, shown?.threadId === threadId ? shown : source);
+    };
+    const run = async (): Promise<void> => {
+      try {
+        for (const ms of OLDER_PAGE_RETRY_MS) {
+          try {
+            return await readAll();
+          } catch {
+            await new Promise((resolve) => setTimeout(resolve, ms));
+          }
+        }
+        await readAll();
+      } catch (err) {
+        if (isShown()) captureError(err);
+      } finally {
+        fills.delete(source);
+      }
+    };
+    fills.set(source, run());
+  };
+  /** Resolves once the open thread has all its turns, or its rest could not be read. */
+  const whenWhole = async (): Promise<void> => {
+    for (let last: ThreadRows | undefined; ; ) {
+      const source = sources.get(activeThreadId() ?? '');
+      // A thread that was rewound meanwhile is read anew, into other rows.
+      if (!source || source === last) return;
+      readRest(source);
+      await fills.get(source);
+      // The rest may have arrived while another thread was open: then all is read, but not shown yet.
+      const shown = activeThread();
+      if (
+        source.olderThan === null &&
+        requestedThreadId === source.threadId &&
+        shown?.threadId === source.threadId &&
+        shown.turns.length < parse(source).turns.length
+      ) {
+        publish(source, shown);
+      }
+      last = source;
+    }
+  };
   const hydrateThread = async (
     threadId: string,
     refreshOnly = false,
@@ -155,29 +285,15 @@ export function createThreadHydration(deps: {
       selection === hydrationSelection &&
       (!refreshOnly || (activeThreadId() === threadId && requestedThreadId === threadId));
     if (!isCurrent()) return;
-    const { title, archived, pinned, rows } = await fetchAllThreadRows(threadId, 64, peek);
-    const turnIds = new Set<string>();
-    for (const row of rows) {
-      if (row.turnId && row.kind === 'turn.started') {
-        turnIds.add(row.turnId);
-      }
-    }
-
-    const partsByTurn = new Map<string, readonly HydratedMessagePart[]>();
-    await Promise.all(
-      [...turnIds].map(async (turnId) => {
-        try {
-          const parts = await ipc.getMessageParts(threadId, turnId, 0);
-          if (parts.length > 0) {
-            partsByTurn.set(turnId, parts);
-          }
-        } catch {
-          // Non-fatal if turn has no parts yet.
-        }
-      }),
-    );
-
-    const turns = parseRowsIntoTurns(rows, partsByTurn, threadId);
+    const known = hotThreads.has(threadId) ? sources.get(threadId) : undefined;
+    const source =
+      known && (await reader.readNew(known, peek))
+        ? known
+        : await reader.readNewest(threadId, {
+            peek,
+            whole: hotThreads.has(threadId) || activeThread()?.threadId === threadId,
+          });
+    const { turns } = parse(source);
     const latestTurn = turns[turns.length - 1] ?? null;
     const nextChecklistTurnId = latestTurn?.turnId ?? null;
     const [checklist, approvals] = await Promise.all([
@@ -189,33 +305,12 @@ export function createThreadHydration(deps: {
 
     if (!isCurrent()) return;
 
-    // Saves sent while this thread was closed go into the published turns themselves, so a block
-    // that mounts during the publish seeds its controls from the saved values.
-    const deferred = deferredLiveOps.get(threadId);
-    deferredLiveOps.delete(threadId);
-    const publishedTurns = deferred ? applyDeferredLiveOps(turns, deferred) : turns;
-    const hydrated: HydratedThread = {
-      threadId,
-      title,
-      archived,
-      pinned,
-      turns: publishedTurns,
-      shellRuns: parseShellRunRows(rows),
-    };
-    setActiveThreadId(threadId);
-    rememberThread(threadId);
-    setActiveThread(hydrated);
-    rememberHotThread(hydrated);
+    publish(source);
+    readRest(source);
     setChecklistTurnId(nextChecklistTurnId);
     setChecklistItems(checklist);
     setChecklistStale(false);
     setPendingApprovals(approvals);
-    // Keep those saves in the live cache too, so a later return before history has caught up still
-    // shows them.
-    for (const entry of deferred ?? []) {
-      updateLiveGenUiBlock(entry.turnId, entry.blockId, (existing) => existing);
-    }
-    syncWithHistory(turns);
 
     await hydrateAttachmentsForThread(threadId, isCurrent);
     if (!isCurrent()) return;
@@ -235,11 +330,12 @@ export function createThreadHydration(deps: {
 
   return {
     attachments,
-    fetchAllThreadRows,
+    peekAllThreadRows,
     hydrateAttachmentsForThread,
     evictColdThreads,
     hotThreadIds,
     hydrateThread,
+    whenWhole,
     abandonHydration,
   };
 }

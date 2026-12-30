@@ -11,6 +11,7 @@ import { DashedAddButton } from '../src/primitives/controls/DashedAddButton';
 import { HoldToConfirmButton } from '../src/primitives/controls/HoldToConfirmButton';
 import { truncateMiddleText } from '../src/primitives/controls/MiddleTruncate';
 import { GlobalGlassTooltip } from '../src/primitives/shared';
+import './helpers/catalogs';
 
 function makeMemoryStorage() {
   const map = new Map<string, string>();

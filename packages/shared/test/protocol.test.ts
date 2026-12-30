@@ -388,7 +388,7 @@ describe('S2.10 additive durable v1 wire contract (RED until S2.14)', () => {
         v: 1,
         id: 'm1',
         type: 'thread.open',
-        payload: { threadId: thread, afterSeq: null, limit: 17 },
+        payload: { threadId: thread, afterSeq: null, limit: 257 },
       }),
       JSON.stringify({
         v: 1,

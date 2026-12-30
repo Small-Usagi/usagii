@@ -156,8 +156,7 @@ pub(crate) async fn engine_send(
     supervisor: State<'_, Supervisor>,
     raw_json: String,
 ) -> Result<String, String> {
-    supervisor
-        .request_frame(&raw_json)
+    crate::read_lane::send(&supervisor, &raw_json)
         .await
         .map_err(|e| e.to_string())
 }

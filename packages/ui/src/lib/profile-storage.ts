@@ -16,6 +16,9 @@ function ownKeys(storage: ProfileStorage): string[] {
   return keys;
 }
 
+/** Whether the open profile has stored anything, so it was used before. */
+export const hasProfileState = (storage: ProfileStorage): boolean => ownKeys(storage).length > 0;
+
 /** The profile the window's stored state belongs to; `undefined` while there has only been Default. */
 export function storageProfile(storage: Pick<Storage, 'getItem'>): string | undefined {
   return storage.getItem(OWNER_KEY)?.replace(/^>/, '') || undefined;
