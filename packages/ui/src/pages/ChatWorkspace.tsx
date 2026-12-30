@@ -22,7 +22,7 @@ import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { WhereYouLeftOffMarker } from '../features/chat/WhereYouLeftOffMarker';
 import type { GenUiQuotedReference } from '../features/genui';
-import { Inspector } from '../features/inspector';
+import { Inspector, type InspectorProps } from '../features/inspector';
 import type { ChatSession } from '../lib/chat-session';
 import type { ClipboardErrorWatcher } from '../lib/clipboard-error-watcher';
 import type { ContextSession } from '../lib/context-session';
@@ -52,6 +52,7 @@ export interface ChatWorkspaceProps {
   readonly hideHeader?: boolean;
   readonly headerTrailing?: JSX.Element;
   readonly inspectorOpen: boolean;
+  readonly rightPane?: InspectorProps['rightPane'];
   /** Clipboard error offered above the composer. */
   readonly clipboardError?: ClipboardErrorWatcher;
   /** "Where you left off" facts for the open session. */
@@ -447,6 +448,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
         session={props.session}
         workspaceSession={props.workspaceSession}
         open={props.inspectorOpen}
+        rightPane={props.rightPane}
         onOpenGit={props.onOpenGit}
         onOpenHistory={props.onOpenHistory}
         draftNote={props.draftNote}

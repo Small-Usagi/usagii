@@ -1826,7 +1826,6 @@ export const JA_CATALOG = {
   'chat.rewind.undoSkipped.many': '{count} 件のファイルを戻せませんでした。',
   'context.inspector.title': 'コンテキスト項目',
   'context.inspector.used': '使用中のコンテキスト',
-  'context.inspector.tokens': 'トークン',
   'context.inspector.ofLimit': '/ {limit} トークン',
   'context.inspector.pruned': '{tokens} を削除',
   'context.inspector.firstMessage': '最初のメッセージ',

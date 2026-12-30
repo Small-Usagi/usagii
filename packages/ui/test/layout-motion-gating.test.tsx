@@ -2,9 +2,11 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, render } from '@solidjs/testing-library';
 import { DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
 import { createSignal as createSolidSignal, flush as flushSolid, Show } from 'solid-js';
-import { AppShell } from '../src/AppShell';
+import { AppShell, createNoopChatIpc } from '../src/AppShell';
 import { observeTimelineElementRect } from '../src/components/chat/Timeline';
+import { Inspector } from '../src/features/inspector';
 import { useInspectorNarrow } from '../src/features/inspector/inspector-narrow';
+import { createChatSession } from '../src/lib/chat-session';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import { createMemoryLayoutStorage } from '../src/lib/workspace-layout';
 import { BottomDrawerHost } from '../src/primitives/bottom-drawer/BottomDrawerHost';
@@ -2765,7 +2767,7 @@ describe('host keep-alive & spring motion regression suite', () => {
     expect(canvas?.style.getPropertyValue('--ura-sidebar-reveal')).toBe('0px');
   });
 
-  test('a mounted sizePresence slides both ways, and skipEnter shows it at full size at once', async () => {
+  test('a mounted sizePresence slides both ways, and skip shows and removes it at once', async () => {
     installFakeWaapi();
     document.documentElement.removeAttribute('data-instant-motion');
     document.documentElement.setAttribute('data-reduced-motion', 'false');
@@ -2776,7 +2778,7 @@ describe('host keep-alive & spring motion regression suite', () => {
     let skip = false;
     const [open, setOpen] = createSolidSignal(false);
     const Panel = () => {
-      const presence = sizePresence({ axis: 'width', edge: 'end', skipEnter: () => skip });
+      const presence = sizePresence({ axis: 'width', edge: 'end', skip: () => skip });
       return (
         <Show when={open()}>
           <div ref={presence} data-testid="panel" />
@@ -2802,7 +2804,47 @@ describe('host keep-alive & spring motion regression suite', () => {
     expect(await toggle(false)).toEqual([['320px', '0px']]);
     skip = true;
     expect(await toggle(true)).toEqual([]);
-    expect(await toggle(false)).toEqual([['320px', '0px']]);
+    expect(await toggle(false)).toEqual([]);
+  });
+
+  test('a right pane covers the Session Overview, which slides only for its own toggle', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await nextFrame();
+    await nextFrame();
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({ width: 320, height: 600, top: 0, left: 0, right: 320, bottom: 600 }) as DOMRect;
+    const [open, setOpen] = createSolidSignal(true);
+    const [pane, setPane] = createSolidSignal({ open: false, moving: false });
+    const { container } = render(() => (
+      <Inspector
+        session={createChatSession(createNoopChatIpc())}
+        open={open()}
+        rightPane={pane()}
+      />
+    ));
+    await flushMicrotasks();
+    const slides = async (change: () => void) => {
+      animations = [];
+      change();
+      flushSolid();
+      await flushMicrotasks();
+      return animations.filter((a) => a.name === 'width').map((a) => a.frames);
+    };
+    const panels = () => container.querySelectorAll('.ura-inspector-reveal').length;
+    // The pane counts as open before its slide is reported, and uncovers the panel the same way back.
+    for (const [isOpen, moving, shown] of [
+      [true, false, 0],
+      [true, true, 1],
+      [true, false, 0],
+      [false, true, 1],
+      [false, false, 1],
+    ] as const) {
+      expect(await slides(() => setPane({ open: isOpen, moving }))).toEqual([]);
+      expect(panels()).toBe(shown);
+    }
+    expect(await slides(() => setOpen(false))).toEqual([['320px', '0px']]);
   });
 
   test('SecondaryDrawerHost, BottomDrawerHost, and PaneAside anchor to explicit edges even with 0x0 rects', async () => {

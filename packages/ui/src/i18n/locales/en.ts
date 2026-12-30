@@ -1797,7 +1797,6 @@ export const EN_CATALOG = {
   'chat.rewind.undoSkipped.many': '{count} files could not be put back.',
   'context.inspector.title': 'Context Items',
   'context.inspector.used': 'Context used',
-  'context.inspector.tokens': 'tokens',
   'context.inspector.ofLimit': 'of {limit} tokens',
   'context.inspector.pruned': '{tokens} removed',
   'context.inspector.firstMessage': 'First Message',

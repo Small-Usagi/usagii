@@ -52,6 +52,7 @@ import { isIMECompositionEvent } from '../../lib/ime';
 import {
   type CatalogModel,
   catalogWithHarnessDefault,
+  HARNESS_DEFAULT_MODEL,
   type HarnessTab,
   harnessTabs,
   missingKey,
@@ -180,7 +181,6 @@ export interface ComposerProps {
 }
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
-const HARNESS_DEFAULT_MODEL = '__harness-default__';
 
 /** Ctrl+T belongs to the browser while focus is inside the preview pane (spec Q4). */
 function focusInBrowserPane(target: EventTarget | null): boolean {

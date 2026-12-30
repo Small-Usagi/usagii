@@ -5,7 +5,6 @@
  * every docked pane (`chat`, `browser`, `preview`, `terminal`, `side-chat`, `subagent-chat`,
  * `git`, `git-history`, `file-explorer`, `context-inspector`, `compaction-summary`, `new-tab`),
  * and the bottom utility tray (`terminal`) over shared primitive registries.
- *
  * @consumers `AppShell.tsx`
  */
 import type { JSX } from '@solidjs/web';
@@ -14,6 +13,7 @@ import { ChatBackgroundTasks } from '../../features/background';
 import { ContextInspectorPane } from '../../features/context-inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
+import { selectedModelWindow } from '../../lib/context-window';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import type { ShellIpcInput } from '../../lib/noop-ipc';
@@ -205,9 +205,8 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         }
         clipboardError={sessions.clipboardError}
         recap={sessions.sessionRecap}
-        inspectorOpen={
-          layout.inspectorOpen() && (visibleRightPanes().length === 0 || rightPaneRevealing())
-        }
+        inspectorOpen={layout.inspectorOpen()}
+        rightPane={{ open: visibleRightPanes().length > 0, moving: rightPaneRevealing() }}
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
         }
@@ -517,6 +516,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         <ContextInspectorPane
           chat={chatSession}
           contextSession={contextSession}
+          modelWindow={selectedModelWindow(chatSession, composerModels)}
           hidden={paneProps.hidden?.()}
         />
       ),

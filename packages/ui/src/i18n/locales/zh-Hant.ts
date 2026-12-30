@@ -1746,7 +1746,6 @@ export const ZH_HANT_CATALOG = {
   'chat.rewind.undoSkipped.many': '{count} 個檔案無法還原。',
   'context.inspector.title': '上下文條目',
   'context.inspector.used': '已用上下文',
-  'context.inspector.tokens': '個 token',
   'context.inspector.ofLimit': '/ {limit} 個 token',
   'context.inspector.pruned': '已移除 {tokens}',
   'context.inspector.firstMessage': '第一則訊息',

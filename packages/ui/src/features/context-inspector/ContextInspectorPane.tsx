@@ -4,6 +4,7 @@ import { formatXRayTokens, XRAY_CATEGORIES } from '../../components/chat/compose
 import type { HydratedTurn } from '../../lib/chat-session';
 import { latestContextUsage } from '../../lib/context-rows';
 import type { ContextSession } from '../../lib/context-session';
+import { DEFAULT_CONTEXT_WINDOW } from '../../lib/context-window';
 import { Button, EmptyState, SegmentedControl, StackedProgressBar } from '../../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { ContextItemList } from './ContextItemList';
@@ -16,7 +17,8 @@ import { buildListRows, type ContextOrder, itemTotals } from './context-list';
  * - Lists the open chat's context, largest item first or by message, with `[×]` and Undo on each.
  *   Removing changes only what the agent is sent, never the chat itself.
  * - The total and its bar are what the next message sends: the last turn's system prompt and tools
- *   plus the items that are left. The window and its bar show once a turn has reported its size.
+ *   plus the items that are left. The bar is always there: until a turn reports the
+ *   window, it is measured against the picked model's, as the ring in the composer is.
  * - While a running agent still remembers something removed, the footer says so and offers to start
  *   its session again. That is never done without the button, and not while a turn runs.
  * - A hidden pane reads nothing; it catches up when it is shown.
@@ -30,6 +32,8 @@ export function ContextInspectorPane(props: {
     } | null;
   };
   readonly contextSession: Pick<ContextSession, 'items' | 'lastCompaction'>;
+  /** The picked model's window, used until a turn reports one. */
+  readonly modelWindow?: number;
   readonly hidden?: boolean;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -47,8 +51,7 @@ export function ContextInspectorPane(props: {
 
   const items = () => store.list()?.items ?? [];
   const usage = createMemo(() => latestContextUsage(turns()));
-  /** The model's window, 0 until a turn has reported it. */
-  const limit = () => usage()?.contextWindow ?? 0;
+  const limit = () => usage()?.contextWindow || props.modelWindow || DEFAULT_CONTEXT_WINDOW;
   const system = () => usage()?.system ?? 0;
   const tools = () => usage()?.tools ?? 0;
   const pruned = () => store.list()?.prunedTokens ?? 0;
@@ -115,9 +118,7 @@ export function ContextInspectorPane(props: {
             <span>
               <span class="ura-prune-total">{formatXRayTokens(used())}</span>{' '}
               <span class="ura-prune-note">
-                {limit()
-                  ? t('context.inspector.ofLimit', { limit: formatXRayTokens(limit()) })
-                  : t('context.inspector.tokens')}
+                {t('context.inspector.ofLimit', { limit: formatXRayTokens(limit()) })}
               </span>
             </span>
             <Show when={pruned() > 0}>
@@ -126,16 +127,14 @@ export function ContextInspectorPane(props: {
               </span>
             </Show>
           </div>
-          <Show when={limit() > 0}>
-            <StackedProgressBar
-              ariaLabel={t('context.inspector.used')}
-              segments={XRAY_CATEGORIES.map(({ id, color }) => ({
-                id,
-                color,
-                value: (counts()[id] / limit()) * 100,
-              }))}
-            />
-          </Show>
+          <StackedProgressBar
+            ariaLabel={t('context.inspector.used')}
+            segments={XRAY_CATEGORIES.map(({ id, color }) => ({
+              id,
+              color,
+              value: (counts()[id] / limit()) * 100,
+            }))}
+          />
           <ul class="ura-prune-legend">
             <For each={XRAY_CATEGORIES}>
               {({ id, labelKey }) => (

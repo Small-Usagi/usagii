@@ -12,6 +12,8 @@ export interface InspectorProps {
   readonly session: ChatSession;
   readonly workspaceSession?: WorkspaceSession;
   readonly open: boolean;
+  /** The right pane beside the chat: whether one is shown, and whether it is sliding right now. */
+  readonly rightPane?: { readonly open: boolean; readonly moving: boolean };
   readonly onOpenGit?: () => void;
   readonly onOpenHistory?: () => void;
   /** The new-session draft's branch plan, shown on the Project card (see `InspectorContent`). */
@@ -24,15 +26,11 @@ export interface InspectorProps {
   readonly onRetrySubagent?: (run: SubagentRunState) => void;
 }
 
-/** A right pane still covers the column: closing it uncovers the panel, so the panel must not slide too. */
-const coveredByPane = (): boolean =>
-  (document.querySelector('[data-right-split-host="true"]')?.getBoundingClientRect().width ?? 0) >
-  0;
-
 /**
  * Docked 320px Session Overview column for wide windows; narrow windows use `InspectorTitlebarButton`
- * instead. Its toggle slides it in and out at the right edge like the sidebar on the left. It appears
- * without motion with the chat itself, when the window gets wide, and from under a closing right pane.
+ * instead. Only its own toggle slides it, at the right edge like the sidebar on the left. It appears without
+ * motion with the chat itself and when the window gets wide. A right pane covers and uncovers it: the panel
+ * stays mounted under the moving pane and plays no motion of its own, which would push the chat as well.
  */
 export function Inspector(props: InspectorProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -42,7 +40,9 @@ export function Inspector(props: InspectorProps): JSX.Element {
   const presence = sizePresence({
     axis: 'width',
     edge: 'end',
-    skipEnter: () => wasNarrow !== false || coveredByPane(),
+    skip: (phase) =>
+      props.rightPane?.open === true ||
+      (phase === 'enter' && (wasNarrow !== false || props.rightPane?.moving === true)),
   });
   // After the presence's own effect, so a panel that mounts now still sees the state before it.
   createEffect(
@@ -54,8 +54,10 @@ export function Inspector(props: InspectorProps): JSX.Element {
     },
   );
 
+  const covered = () => props.rightPane?.open === true && !props.rightPane.moving;
+
   return (
-    <Show when={props.open && !narrow()}>
+    <Show when={props.open && !narrow() && !covered()}>
       {/* Outer column yields to a right pane sliding over it (`ura-inspector-reveal`); the inner panel keeps
           its full width so the pane covers it instead of squeezing it. */}
       <div ref={presence} class="ura-inspector-reveal shrink-0 flex flex-col min-h-0">

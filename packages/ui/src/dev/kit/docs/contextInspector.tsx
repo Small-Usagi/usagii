@@ -158,6 +158,11 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
         description: 'The engine calls to list, remove, undo and apply.',
       },
       {
+        name: 'modelWindow',
+        type: 'number',
+        description: "The picked model's window, used until a turn reports one.",
+      },
+      {
         name: 'hidden',
         type: 'boolean',
         description: 'The pane is behind another tab: it reads nothing until it is shown.',

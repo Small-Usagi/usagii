@@ -1746,7 +1746,6 @@ export const ZH_HANS_CATALOG = {
   'chat.rewind.undoSkipped.many': '{count} 个文件无法恢复。',
   'context.inspector.title': '上下文条目',
   'context.inspector.used': '已用上下文',
-  'context.inspector.tokens': '个 token',
   'context.inspector.ofLimit': '/ {limit} 个 token',
   'context.inspector.pruned': '已移除 {tokens}',
   'context.inspector.firstMessage': '第一条消息',

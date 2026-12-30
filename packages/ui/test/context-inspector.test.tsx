@@ -29,7 +29,7 @@ const excluded = (state: Excluded['state'], id = 'x'): Excluded => ({
   tokensSaved: 980,
 });
 
-function open(start: readonly ContextItem[]) {
+function open(start: readonly ContextItem[], reported = true) {
   let items = [...start];
   let appliedMode: 'next_turn' | 'pending_reseed' = 'next_turn';
   let answer: Partial<PayloadOf<'context.exclusion.result'>> = { outcome: 'excluded' };
@@ -88,13 +88,14 @@ function open(start: readonly ContextItem[]) {
     {
       turnId: 'turn-1',
       status: running() ? ('open' as const) : ('completed' as const),
-      contextUsage: usage,
+      ...(reported ? { contextUsage: usage } : {}),
     },
     { turnId: 'turn-2', status: 'completed' as const },
   ];
   const view = render(() => (
     <ContextInspectorPane
       chat={{ activeThreadId: threadId, activeThread: () => ({ turns: turns() }) }}
+      modelWindow={50_000}
       hidden={hidden()}
       contextSession={{ items: ipc, lastCompaction: () => null }}
     />
@@ -289,6 +290,13 @@ describe('ContextInspectorPane', () => {
       'Three',
     ]);
     expect(lists()).toBe(before + 1);
+  });
+
+  test("measures the bar against the picked model's window until a turn reports one", async () => {
+    const { view, row } = open([item('Log', { tokens: 10_000 })], false);
+    await waitFor(() => row('Log'));
+    expect(view.container.querySelector('.ura-prune-head')?.textContent).toContain('of 50k tokens');
+    expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
   });
 
   test('a hidden pane reads nothing until it is shown', async () => {

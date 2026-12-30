@@ -282,6 +282,9 @@ export function missingKey(input: {
   return { providerId: provider.providerId, label: provider.displayName };
 }
 
+/** Stands for "whatever the harness runs by default" in a catalog; never sent as a model id. */
+export const HARNESS_DEFAULT_MODEL = '__harness-default__';
+
 /**
  * Picker catalog for one tab: the tab's models, plus a leading "harness default" row when the tab
  * declares no default of its own (a route/harness without a catalog still runs on its default).
