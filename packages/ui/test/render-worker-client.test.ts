@@ -218,4 +218,22 @@ describe('Shiki cold-start tokenization', () => {
     const lines = await tokenizeCodeWithShiki("foo('a', () => {", 'tsx', getActiveSyntaxTheme());
     expect(lines[0]?.length ?? 0).toBeGreaterThan(1);
   });
+
+  test('a slow first tokenization is still colored', async () => {
+    const { tokenizeCodeWithShiki, resetShikiTokenCacheForTests } = await import(
+      '../src/primitives/worker/renderWorker'
+    );
+    const { getActiveSyntaxTheme } = await import('../src/lib/syntax-theme');
+    resetShikiTokenCacheForTests();
+    const realNow = Date.now;
+    let clock = realNow();
+    // Every look at the clock finds a second gone by, as on a busy machine compiling a grammar.
+    Date.now = () => (clock += 1_000);
+    try {
+      const lines = await tokenizeCodeWithShiki('bar(1, () => {', 'tsx', getActiveSyntaxTheme());
+      expect(lines[0]?.length ?? 0).toBeGreaterThan(1);
+    } finally {
+      Date.now = realNow;
+    }
+  });
 });
