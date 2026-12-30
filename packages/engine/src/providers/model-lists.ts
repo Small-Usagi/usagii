@@ -43,8 +43,7 @@ export class ModelLists {
   constructor(private readonly options: ModelListsOptions) {}
 
   /** Another one for each key. The key itself, or a digest of it, never goes into the cache. */
-  private cacheId(providerId: string): string {
-    const credential = this.options.getCredential?.(providerId);
+  private cacheId(providerId: string, credential: string | undefined): string {
     const last = this.cacheIds.get(providerId);
     if (last && last.credential === credential) return last.id;
     const id = randomUUID();
@@ -64,10 +63,12 @@ export class ModelLists {
     ]);
     const target = providers.find((provider) => provider.providerId === providerId);
     if (!target) throw new ProviderServiceError('unknown_provider');
+    // Read once, so the list is remembered for the key that it was asked with.
+    const credential = this.options.getCredential?.(providerId);
     const compute = () =>
       fetchProviderModels(target, {
         fetchFn: this.options.fetchFn,
-        getCredential: this.options.getCredential,
+        getCredential: () => credential,
         existingModels,
         now: this.options.now,
         ...(backup && target.kind === 'builtin' ? { backup } : {}),
@@ -75,7 +76,7 @@ export class ModelLists {
     const outcome = localCache
       ? (
           await localCache.getOrCompute({
-            key: `models:${target.providerId}:${target.baseUrl}:${target.modelsEndpoint}:${this.cacheId(providerId)}`,
+            key: `models:${target.providerId}:${target.baseUrl}:${target.modelsEndpoint}:${this.cacheId(providerId, credential)}`,
             namespace: 'models_catalog',
             ttlMs: CACHE_MS,
             estimateTokensSaved: (res) => (res.diff.ok ? res.models.length * 18 : 0),

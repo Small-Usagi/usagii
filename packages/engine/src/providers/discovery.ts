@@ -260,7 +260,7 @@ function usable(providerId: string, entry: ListedModel): ListedModel[] {
 
 type OwnList = ReadonlyMap<string, ListedModel> | string;
 
-/** The provider's own list, or the code of what went wrong at the first address that said something. */
+/** The provider's own list, or what went wrong: the answer that ended the search, else the first one that said something. */
 async function readOwnList(
   provider: ProviderRecord,
   options: FetchProviderModelsOptions,
@@ -271,8 +271,8 @@ async function readOwnList(
   for (const address of listAddresses(provider)) {
     const list = await readListAt(address, provider, options);
     if (typeof list !== 'string') return list;
+    if (!NOT_HERE.has(list)) return list;
     if (failure === 'no_list') failure = list;
-    if (!NOT_HERE.has(list)) break;
   }
   return failure;
 }
@@ -408,6 +408,7 @@ export async function fetchProviderModels(
     (model) =>
       model.provenance === 'catalog' &&
       model.modelId !== 'default' &&
+      !backup?.unread?.has(model.modelId) &&
       (backup?.complete === true || !SHIPPED_MODELS.has(`${model.providerId} ${model.modelId}`)),
   );
   // The code says that its own list is worth asking for again soon.

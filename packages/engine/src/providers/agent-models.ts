@@ -67,7 +67,8 @@ export class AgentModels {
       // Not installed, or too old.
       return null;
     }
-    return (option?.choices ?? []).flatMap(({ value, name }) =>
+    if (!option) return null;
+    return option.choices.flatMap(({ value, name }) =>
       value !== 'default' && modelRouteRecordSchema.shape.modelId.safeParse(value).success
         ? [
             {

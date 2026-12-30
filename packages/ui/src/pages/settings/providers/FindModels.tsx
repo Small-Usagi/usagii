@@ -19,7 +19,8 @@ export function listError(
   providerId: string,
 ): string | undefined {
   const diff = session.lastDiff(providerId);
-  if (!diff || diff.ok || !diff.errorCode) return undefined;
+  // Another list can stand in for one that failed; the reason counts then too.
+  if (!diff?.errorCode) return undefined;
   const code = SAME_AS_TEST[diff.errorCode] ?? diff.errorCode;
   return HAS_TEXT.has(code) || code !== diff.errorCode
     ? endpointError(t, code)
@@ -49,7 +50,7 @@ export function FindModels(props: {
     setLooking(false);
     // A list that failed shows through `listError`.
     if (!diff) props.onFailed(props.session.errorCode() ?? 'failed');
-    if (!diff?.ok) return;
+    if (!diff?.ok || (diff.errorCode && diff.added.length === 0)) return;
     setResult(
       diff.added.length > 0
         ? t('providersPage.models.found', { count: diff.added.length })

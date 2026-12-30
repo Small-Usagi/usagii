@@ -11,6 +11,8 @@ export interface BackupList {
   readonly models: readonly ListedModel[];
   /** The list is everything the key can use, so the shipped models that aren't on it are gone. */
   readonly complete: boolean;
+  /** On the list as well, but nothing is known about them: a saved one stays, a new one isn't added. */
+  readonly unread?: ReadonlySet<string>;
   /** Asking failed, so an empty list doesn't mean that there are no models. */
   readonly failed: boolean;
 }
@@ -41,10 +43,11 @@ export function backupLists(sources: {
     try {
       const page = await fetchFn(TOKEN_PASS_PAGE, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       const text = page.ok ? await page.text() : '';
-      const inPass = new Set([...text.matchAll(TOKEN_PASS_ROW)].map((row) => row[1]));
+      const inPass = new Set([...text.matchAll(TOKEN_PASS_ROW)].flatMap((row) => row[1] ?? []));
       const models = (await facts.list('vercel')).filter((model) => inPass.has(model.modelId));
-      const complete = models.length > 0 && models.length === inPass.size;
-      return { models, complete, failed: models.length === 0 };
+      for (const { modelId } of models) inPass.delete(modelId);
+      const found = models.length > 0;
+      return { models, complete: found, unread: inPass, failed: !found };
     } catch {
       return { models: [], complete: false, failed: true };
     }

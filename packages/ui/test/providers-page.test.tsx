@@ -112,7 +112,8 @@ function mount(
       const diff = {
         providerId,
         fetchedAt: 1,
-        ok: false,
+        // models.dev can stand in for this one.
+        ok: providerId === 'groq',
         errorCode: 'empty_list',
         added: [],
         changed: [],
@@ -325,6 +326,14 @@ describe('ProvidersPage', () => {
     expect(page.text()).not.toContain("didn't send a list of its models");
     await page.click('button', 'Find models');
     expect(page.text()).toContain("didn't send a list of its models");
+    page.view.unmount();
+
+    const other = mount([record({ providerId: 'groq', displayName: 'Groq' })]);
+    await settle();
+    await other.click('button', /^Groq/);
+    await other.click('button', 'Find models');
+    expect(other.text()).toContain("didn't send a list of its models");
+    expect(other.text()).not.toContain('Up to date');
   });
 
   test('a provider to add comes up under its other names', async () => {

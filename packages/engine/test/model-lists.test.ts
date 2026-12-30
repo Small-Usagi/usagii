@@ -205,6 +205,9 @@ describe('the list of one provider', () => {
     // A doubled slash would make "//other.example/models" of it, which is another host.
     const doubled = await at(custom('https://ai.example.com//other.example', '/v1/models'), {});
     expect(doubled.asked.length).toBeGreaterThan(1);
+    // An address that is no list doesn't hide that the key is refused at the next.
+    const refused = await at(plain, { '/v1/models': '<html>', '/models': 401 });
+    expect(refused.diff.errorCode).toBe('auth_failed');
     // A provider with a documented address is asked there only.
     expect((await at({ ...provider('groq') }, {})).asked).toHaveLength(1);
   });
@@ -258,6 +261,19 @@ describe('the list of one provider', () => {
     expect((await at(backup(true))).diff).toMatchObject({ ok: false, errorCode: 'no_list' });
     const none = async (): Promise<BackupList> => ({ models: [], complete: true, failed: false });
     expect((await at(none)).diff).toMatchObject({ ok: true, errorCode: null });
+  });
+
+  test('a saved model stays while nothing is known about it but its name', async () => {
+    const prior = ['kept', 'gone'].map((id) =>
+      saved('vercel-token-pass', id, { provenance: 'catalog' }),
+    );
+    const { diff } = await read('vercel-token-pass', answer([]), prior, async () => ({
+      models: [listed('new')],
+      complete: true,
+      unread: new Set(['kept']),
+      failed: false,
+    }));
+    expect(diff).toMatchObject({ added: ['new'], retired: ['gone'] });
   });
 
   test('one odd entry does not spoil the rest', async () => {
@@ -352,6 +368,7 @@ describe('where the other lists come from', () => {
     expect(await from(async () => new Response(page))).toEqual({
       models: [listed('lab/one')],
       complete: true,
+      unread: new Set(),
       failed: false,
     });
     expect(await from(() => Promise.reject(new Error('offline')))).toEqual({
@@ -363,6 +380,7 @@ describe('where the other lists come from', () => {
 
   test('a key that only works in its own harness gets the models that harness names', async () => {
     const asked: Parameters<NonNullable<AgentModelsOptions['ask']>>[] = [];
+    let silent = false;
     const root = newRoot();
     const manifest = (id: string) =>
       BUILTIN_HARNESS_MANIFESTS.find((entry) => entry.harnessId === id);
@@ -383,6 +401,7 @@ describe('where the other lists come from', () => {
       cwd: join(root, 'empty'),
       ask: async (...args) => {
         asked.push(args);
+        if (silent) return null;
         return {
           current: 'default',
           choices: [
@@ -402,6 +421,8 @@ describe('where the other lists come from', () => {
       ).toEqual(['big']);
       expect(Object.values(asked.at(-1)?.[0].env ?? {}), id).toContain('the-key');
     }
+    silent = true;
+    expect(await from(provider('amp'))).toMatchObject({ models: [], failed: true });
     // This one picks its model itself.
     expect(await from(provider('bob'))).toMatchObject({ models: [], failed: false });
   });
