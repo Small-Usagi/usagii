@@ -48,6 +48,7 @@ import { m0046AutomationRunTarget } from './0046-automation-run-target';
 import { m0047CloudProviders } from './0047-cloud-providers';
 import { m0048RewindAndContextExclusions } from './0048-rewind-and-context-exclusions';
 import { m0049ArtifactSourceTurn } from './0049-artifact-source-turn';
+import { m0050ImportedRoleSignIn } from './0050-imported-role-sign-in';
 
 /** Every migration, in order. Append only; never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -100,4 +101,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m0047CloudProviders,
   m0048RewindAndContextExclusions,
   m0049ArtifactSourceTurn,
+  m0050ImportedRoleSignIn,
 ];

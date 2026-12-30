@@ -224,6 +224,7 @@ import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spaw
 import {
   applySubagentEndpoint,
   resolveSubagentCandidate,
+  subagentModelCandidates,
   withPlanModelOption,
 } from '../orchestrator/subagent-endpoint';
 import {
@@ -239,7 +240,6 @@ import {
   SubagentOrchestrator,
   SubagentOrchestratorError,
   stripGenUiBlocksFromSubagentOutput,
-  subagentModelCandidates,
 } from '../orchestrator/subagent-orchestrator';
 import type {
   TextBridgeToolName,

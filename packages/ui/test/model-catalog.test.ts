@@ -4,6 +4,7 @@ import {
   BUILTIN_PROVIDERS,
   type HarnessSummary,
   type ModelRouteRecord,
+  type PlanAccess,
   type ProviderRecord,
 } from '@usagii/shared';
 import {
@@ -406,6 +407,81 @@ describe('composer model catalog', () => {
         ],
       }).filter((m) => m.modelId === 'acme-fast');
       expect(rows.map((m) => m.providerId)).toEqual(['custom:a', 'custom:b']);
+    });
+  });
+
+  describe('the own sign-in and the API of one vendor', () => {
+    const seeds = ['google', 'openrouter', 'gemini-subscription'];
+    const [google, openrouter, plan] = seeds.map((id) => {
+      const seed = BUILTIN_PROVIDERS.find((p) => p.providerId === id);
+      if (!seed) throw new Error(`Missing seed: ${id}`);
+      return seed;
+    }) as [ProviderRecord, ProviderRecord, ProviderRecord];
+    const bound = (provider: ProviderRecord, harnessId: string): ProviderRecord => ({
+      ...provider,
+      models: [{ modelId: 'gemini-pro', displayName: 'Gemini Pro' }],
+      hasKey: true,
+      enabled: true,
+      useWith: harnessId,
+      useWiths: [harnessId],
+    });
+    const names = (harness: HarnessSummary, providers: readonly ProviderRecord[]) =>
+      modelCatalog({
+        route: 'acp',
+        harnessId: harness.harnessId,
+        harnesses: [harness],
+        providers,
+      }).map((m) => [m.providerId, m.provider, m.displayName, m.fullName]);
+
+    test('only the API rows say "(API)", and only beside the sign-in', () => {
+      expect(names(gemini, [bound(google, 'gemini-cli'), bound(openrouter, 'gemini-cli')])).toEqual(
+        [
+          [undefined, 'Google', 'Gemini Pro', undefined],
+          ['google', 'Google (API)', 'Gemini Pro', 'Gemini Pro (API)'],
+          ['openrouter', openrouter.displayName, 'Gemini Pro', undefined],
+        ],
+      );
+      expect(names({ ...gemini, models: [] }, [bound(google, 'gemini-cli')])).toEqual([
+        ['google', 'Google', 'Gemini Pro', undefined],
+      ]);
+    });
+
+    test('a harness that lists no models of its own is known by its plan', () => {
+      const antigravity = { ...gemini, harnessId: 'antigravity', models: [] };
+      const api = bound(google, 'antigravity');
+      expect(names(antigravity, [api, plan])[0]?.[1]).toBe('Google (API)');
+      expect(names(antigravity, [api, { ...plan, enabled: false }])[0]?.[1]).toBe('Google');
+    });
+
+    test('a plan signed in through another harness counts, once it is chosen there', () => {
+      const [openai, chatgpt] = ['openai', 'chatgpt-subscription'].map((id) =>
+        BUILTIN_PROVIDERS.find((p) => p.providerId === id),
+      );
+      if (!openai || !chatgpt) throw new Error('Missing OpenAI seeds');
+      const groups = (chosen: boolean) =>
+        modelCatalog({
+          route: 'acp',
+          harnessId: 'opencode',
+          harnesses: [{ ...gemini, harnessId: 'opencode', models: [] }],
+          providers: [bound(openai, 'opencode'), { ...chatgpt, enabled: true }],
+          planAccess: [
+            {
+              providerId: 'chatgpt-subscription',
+              harnesses: [
+                {
+                  harnessId: 'opencode',
+                  relation: 'partner',
+                  chosen,
+                  signIn: 'signed_in',
+                  locked: null,
+                  models: [{ modelId: 'openai/gpt-5', displayName: 'GPT-5', provider: 'OpenAI' }],
+                },
+              ],
+            },
+          ] as unknown as readonly PlanAccess[],
+        }).map((m) => m.provider);
+      expect(groups(true)).toEqual([chatgpt.displayName, 'OpenAI (API)']);
+      expect(groups(false)).toEqual(['OpenAI']);
     });
   });
 

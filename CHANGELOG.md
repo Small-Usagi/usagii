@@ -63,6 +63,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   after you stop it.
 - **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
   agent's own sign-in.
+- **Sign-in and API key are told apart.** When an agent offers a provider both ways, the model picker marks the API key
+  one with "(API)".
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
 - **Keys work in every profile.** Outside the Default profile, Gemini CLI, Pi, Hermes, Grok Build, Crush, DeepSeek
   Harness and Step Code ignored the key you picked for a chat.
