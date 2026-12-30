@@ -43,7 +43,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **242 more providers.** Add a key for Together AI, Cerebras, SambaNova, Cohere, Venice, Nebius, Scaleway and many others
   that models.dev lists. Usagii hasn't tried them, so check who runs a service before you give it a key.
 - **Model lists that stay up to date.** Usagii reads the models of every connected provider when it starts and every six
-  hours. If a provider sends no list, it uses the public one of models.dev.
+  hours. If a provider sends no list, it uses the public one of models.dev. Custom endpoints are asked at all the usual
+  addresses, such as `/models` and `/v1/models`.
 - **Find a provider by any name.** Search for Claude, ChatGPT, 通义千问, 豆包 or 月之暗面, and the right provider comes up.
 - **Kiro, Devin, Augment Code and Perch AI.** They are in the provider list too, with a Sign in button that opens their own
   sign-in.

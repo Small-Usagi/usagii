@@ -46,6 +46,7 @@ import {
   validateEndpointUrl,
 } from './endpoint';
 import { OPENROUTER_PROVIDER_ID, type ProviderKeyStore } from './key-store';
+import { listAddresses } from './list-addresses';
 import { ModelLists } from './model-lists';
 import { PlanAccessService } from './plan-access';
 import { ProviderServiceError } from './service-error';
@@ -450,29 +451,31 @@ export class ProviderRegistryService {
       const key = this.keyStore?.get(id);
       if (target.accessMode === 'api_key' && !key) return testFailure(id, 'key_required', null);
 
-      const url = new URL(target.modelsEndpoint, target.baseUrl).toString();
       const headers = buildDiscoveryHeaders(target, key);
       const started = this.now();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
+      const init = {
+        method: 'GET',
+        headers,
+        redirect: 'error',
+        signal: controller.signal,
+      } as const;
+      const ask = async (
+        url: string,
+      ): Promise<{ readonly ok: boolean; readonly status: number }> => {
+        if (this.fetchFn) return this.fetchFn(url, init);
+        const r = await fetch(url, init);
+        void r.body?.cancel().catch(() => undefined);
+        return r;
+      };
       try {
-        const res = this.fetchFn
-          ? await this.fetchFn(url, {
-              method: 'GET',
-              headers,
-              redirect: 'error',
-              signal: controller.signal,
-            })
-          : await (async () => {
-              const r = await fetch(url, {
-                method: 'GET',
-                headers,
-                redirect: 'error',
-                signal: controller.signal,
-              });
-              void r.body?.cancel().catch(() => undefined);
-              return { ok: r.ok, status: r.status };
-            })();
+        const [first, ...others] = listAddresses(target);
+        let res = await ask(first);
+        for (const url of others) {
+          if (res.status !== 404) break;
+          res = await ask(url);
+        }
         const latencyMs = Math.max(0, this.now() - started);
         if (res.ok) {
           return { providerId: id, ok: true, errorCode: null, message: null, latencyMs };

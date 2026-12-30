@@ -12,6 +12,7 @@ import {
 } from '@usagii/shared';
 import type { BackupLists } from './backup-lists';
 import { OPENROUTER_PROVIDER_ID } from './key-store';
+import { listAddresses } from './list-addresses';
 import type { ListedModel } from './model-facts';
 
 const MAX_PAGES = 10;
@@ -25,6 +26,14 @@ const NO_BACKUP: ReadonlySet<string> = new Set([
   'https_required',
   'invalid_endpoint',
   'local_loopback_required',
+]);
+
+/** There is no list at such an address, which says nothing about the next one. */
+const NOT_HERE: ReadonlySet<string> = new Set([
+  'no_list',
+  'empty_list',
+  'malformed_payload',
+  'redirect_refused',
 ]);
 
 export interface DiscoveryFetchResponse {
@@ -138,6 +147,7 @@ function positiveIntOrNull(val: unknown): number | null {
 
 function parsePage(
   provider: ProviderRecord,
+  address: string,
   rawJson: unknown,
 ): { entries: ListedModel[]; nextCursorUrl: string | null } {
   if (typeof rawJson !== 'object' || rawJson === null) {
@@ -167,7 +177,7 @@ function parsePage(
         ? obj.nextPageToken
         : null;
     if (nextToken) {
-      const nextUrl = new URL(provider.modelsEndpoint, provider.baseUrl);
+      const nextUrl = new URL(address);
       nextUrl.searchParams.set('pageToken', nextToken);
       return { entries, nextCursorUrl: nextUrl.toString() };
     }
@@ -194,9 +204,9 @@ function parsePage(
 
   const data = [obj.data, obj.models].find((list) => Array.isArray(list)) ?? [];
   for (const item of data) {
-    if (typeof item !== 'object' || item === null) continue;
-    const m = item as Record<string, unknown>;
-    const modelId = typeof m.id === 'string' ? m.id : '';
+    const m = (typeof item === 'string' ? { id: item } : (item ?? {})) as Record<string, unknown>;
+    // Ollama's own list has no ids.
+    const modelId = [m.id, m.model, m.name].find((id) => typeof id === 'string') ?? '';
     if (!modelId) continue;
     const displayName =
       typeof m.display_name === 'string' && m.display_name
@@ -231,7 +241,7 @@ function parsePage(
   const hasMore = obj.has_more === true;
   const lastId = typeof obj.last_id === 'string' && obj.last_id.length > 0 ? obj.last_id : null;
   if (hasMore && lastId) {
-    const nextUrl = new URL(provider.modelsEndpoint, provider.baseUrl);
+    const nextUrl = new URL(address);
     nextUrl.searchParams.set('after_id', lastId);
     return { entries, nextCursorUrl: nextUrl.toString() };
   }
@@ -248,19 +258,35 @@ function usable(providerId: string, entry: ListedModel): ListedModel[] {
   return [{ ...entry, displayName: readable ? displayName : entry.modelId }];
 }
 
-/** The provider's own list, or the code of what went wrong. */
+type OwnList = ReadonlyMap<string, ListedModel> | string;
+
+/** The provider's own list, or the code of what went wrong at the first address that said something. */
 async function readOwnList(
   provider: ProviderRecord,
   options: FetchProviderModelsOptions,
-): Promise<ReadonlyMap<string, ListedModel> | string> {
+): Promise<OwnList> {
   const endpointErr = validateProviderEndpoint(provider);
   if (endpointErr) return endpointErr;
+  let failure = 'no_list';
+  for (const address of listAddresses(provider)) {
+    const list = await readListAt(address, provider, options);
+    if (typeof list !== 'string') return list;
+    if (failure === 'no_list') failure = list;
+    if (!NOT_HERE.has(list)) break;
+  }
+  return failure;
+}
 
+async function readListAt(
+  address: string,
+  provider: ProviderRecord,
+  options: FetchProviderModelsOptions,
+): Promise<OwnList> {
   const credential = options.getCredential?.(provider.providerId);
   const fetchFn = options.fetchFn ?? defaultFetchFn();
   const base = new URL(provider.baseUrl);
   const collected = new Map<string, ListedModel>();
-  let nextUrl: string | null = new URL(provider.modelsEndpoint, provider.baseUrl).toString();
+  let nextUrl: string | null = address;
   let pageCount = 0;
 
   while (nextUrl !== null && pageCount < MAX_PAGES && collected.size < MAX_LIST_MODELS) {
@@ -279,10 +305,11 @@ async function readOwnList(
       if (response.status >= 300 && response.status < 400) return 'redirect_refused';
       if (response.status === 401 || response.status === 403) return 'auth_failed';
       if (response.status === 429) return 'rate_limited';
+      if ([404, 405, 410, 501].includes(response.status)) return 'no_list';
       if (!response.ok) return 'fetch_failed';
       const rawText = await response.bodyText();
       if (Buffer.byteLength(rawText, 'utf8') > MAX_PAYLOAD_BYTES) return 'payload_too_large';
-      const page = parsePage(provider, JSON.parse(rawText) as unknown);
+      const page = parsePage(provider, address, JSON.parse(rawText) as unknown);
       for (const entry of page.entries.flatMap((found) => usable(provider.providerId, found))) {
         if (collected.size < MAX_LIST_MODELS) collected.set(entry.modelId, entry);
       }

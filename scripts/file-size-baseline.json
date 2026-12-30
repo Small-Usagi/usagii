@@ -53,7 +53,7 @@
   "packages/engine/src/pipe-server.ts": 1084,
   "packages/engine/src/preview/browser-agent-service.ts": 1392,
   "packages/engine/src/preview/trace-redaction.ts": 619,
-  "packages/engine/src/providers/service.ts": 853,
+  "packages/engine/src/providers/service.ts": 856,
   "packages/engine/src/script/host-bindings.ts": 989,
   "packages/engine/src/security/permission-rules.ts": 847,
   "packages/engine/src/shell/inline-shell-runner.ts": 1471,

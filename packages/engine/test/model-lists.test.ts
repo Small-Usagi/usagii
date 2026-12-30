@@ -145,6 +145,60 @@ describe('the list of one provider', () => {
     expect(models).toEqual([]);
   });
 
+  test('a custom endpoint is asked at the usual addresses, on its own host only', async () => {
+    const custom = (baseUrl: string, modelsEndpoint: string): ProviderRecord => ({
+      ...provider('openkodo'),
+      providerId: 'custom:mine',
+      kind: 'custom',
+      baseUrl,
+      modelsEndpoint,
+    });
+    const at = async (target: ProviderRecord, answers: Record<string, unknown>) => {
+      const asked: string[] = [];
+      const { diff } = await fetchProviderModels(target, {
+        getCredential: () => 'key',
+        fetchFn: async (url) => {
+          asked.push(url);
+          const body = answers[new URL(url).pathname];
+          const status = typeof body === 'number' ? body : body === undefined ? 404 : 200;
+          return answer(status === 200 ? body : '', status)();
+        },
+      });
+      for (const url of asked) expect(new URL(url).host).toBe(new URL(target.baseUrl).host);
+      return { diff, asked };
+    };
+    const versioned = custom('https://ai.example.com/api/v3', '/api/v3/v1/models');
+    const found = await at(versioned, { '/api/v3/models': { data: [{ id: 'a' }] } });
+    expect(found.diff).toMatchObject({ ok: true, added: ['a'] });
+    expect(found.asked).toHaveLength(2);
+
+    const plain = custom('https://ai.example.com', '/v1/models');
+    for (const [path, body] of [
+      ['/models', ['a']],
+      ['/openai/v1/models', [{ id: 'a' }]],
+      ['/api/tags', { models: [{ name: 'a', model: 'a' }] }],
+    ] as const) {
+      // A website answers every address with a page.
+      const site = { '/v1/models': '<html>', [path]: body };
+      expect((await at(plain, site)).diff, path).toMatchObject({ ok: true, added: ['a'] });
+    }
+
+    const none = await at(plain, {});
+    expect(none.diff).toMatchObject({ ok: false, errorCode: 'no_list' });
+    expect(new Set(none.asked).size).toBe(none.asked.length);
+    // A refused key or a server that is down is the same at every address.
+    for (const [status, errorCode] of [
+      [401, 'auth_failed'],
+      [500, 'fetch_failed'],
+    ] as const) {
+      const failed = await at(plain, { '/v1/models': status });
+      expect(failed.diff).toMatchObject({ ok: false, errorCode });
+      expect(failed.asked).toHaveLength(1);
+    }
+    // A provider with a documented address is asked there only.
+    expect((await at({ ...provider('groq') }, {})).asked).toHaveLength(1);
+  });
+
   test('before a key is saved nothing is asked for', async () => {
     const asked = () => Promise.reject(new Error('asked'));
     for (const id of ['groq', 'openrouter', 'alibaba-coding-plan', 'factory', 'deploy']) {
