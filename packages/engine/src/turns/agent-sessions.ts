@@ -24,10 +24,18 @@ export interface AgentSessionSlot {
   readonly root: string;
   readonly providerId: string | null;
   readonly checkpointId: string | null;
+  readonly instructionsKey?: string | null;
 }
 
 const slotKey = (slot: AgentSessionSlot): string =>
-  JSON.stringify([slot.threadId, slot.harnessId, slot.root, slot.providerId, slot.checkpointId]);
+  JSON.stringify([
+    slot.threadId,
+    slot.harnessId,
+    slot.root,
+    slot.providerId,
+    slot.checkpointId,
+    slot.instructionsKey ?? null,
+  ]);
 
 /**
  * @primitive AgentSessions
@@ -36,6 +44,8 @@ const slotKey = (slot: AgentSessionSlot): string =>
  * - An external agent keeps its own copy of the conversation. After something was pruned from or put
  *   back into a chat, its sessions are out of date (`markOutOfDate`): the current one keeps running
  *   until the user asks for a new one, but no session is picked up again on a harness switch.
+ * - Sessions remember their `instructionsKey`; a changed agent or instruction prefix starts a fresh
+ *   session with replay rather than silently reusing a stale `systemPrompt`.
  * - `restart` forgets every session of the thread and asks the next turn to replay the conversation
  *   as it is shown; that request ends only with `replayed` (also when nothing is left to replay).
  * @consumers `DurableChatService`, `packages/engine/test/agent-sessions.test.ts`
@@ -46,6 +56,8 @@ export class AgentSessions {
   private readonly byHarness = new Map<string, string>();
   /** The session the thread's next message would go to. */
   private readonly current = new Map<string, string>();
+  /** Instruction-prefix key recorded when each session was opened or last updated on `session/new`. */
+  private readonly bySessionInstructions = new Map<string, string | null>();
   private readonly outOfDate = new Set<string>();
   private readonly restarting = new Set<string>();
 
@@ -61,20 +73,64 @@ export class AgentSessions {
   remember(slot: AgentSessionSlot, sessionId: string): void {
     rememberLast(this.bySlot, slotKey(slot), sessionId);
     rememberLast(this.current, slot.threadId, sessionId);
+    if (slot.instructionsKey !== undefined) {
+      this.bySessionInstructions.set(sessionId, slot.instructionsKey);
+    }
   }
 
   last(threadId: string, identity: AgentIdentity): string | undefined {
     return this.byHarness.get(this.harnessKey(threadId, identity));
   }
 
-  rememberHarness(threadId: string, identity: AgentIdentity, sessionId: string): void {
+  rememberHarness(
+    threadId: string,
+    identity: AgentIdentity,
+    sessionId: string,
+    instructionsKey?: string | null,
+  ): void {
     rememberLast(this.byHarness, this.harnessKey(threadId, identity), sessionId);
+    if (instructionsKey !== undefined) {
+      this.bySessionInstructions.set(sessionId, instructionsKey);
+    }
   }
 
-  /** True when `sessionId` is the harness's real last session and still holds the conversation. */
-  isResumable(threadId: string, identity: AgentIdentity, sessionId: string | undefined): boolean {
+  /** Records both the slot session and harness warm-session identity from one slot. */
+  rememberSession(slot: AgentSessionSlot, distro: string | null, sessionId: string): void {
+    this.rememberHarness(
+      slot.threadId,
+      {
+        route: 'acp',
+        harnessId: slot.harnessId,
+        providerId: slot.providerId,
+        worktreePath: slot.root,
+        distro,
+      },
+      sessionId,
+      slot.instructionsKey,
+    );
+    this.remember(slot, sessionId);
+  }
+
+  /** True when `sessionId` is the harness's real last session, holds the conversation, and matches `instructionsKey`. */
+  isResumable(
+    threadId: string,
+    identity: AgentIdentity,
+    sessionId: string | undefined,
+    instructionsKey?: string | null,
+  ): boolean {
     if (!sessionId || sessionId.startsWith('warm-')) return false;
-    return this.last(threadId, identity) === sessionId && !this.outOfDate.has(sessionId);
+    if (this.last(threadId, identity) !== sessionId || this.outOfDate.has(sessionId)) return false;
+    if (instructionsKey !== undefined) {
+      return this.bySessionInstructions.get(sessionId) === instructionsKey;
+    }
+    return true;
+  }
+
+  /** True when the thread's live session was opened with a different agent/instruction prefix. */
+  hasInstructionsMismatch(threadId: string, instructionsKey: string | null): boolean {
+    const id = this.current.get(threadId);
+    if (!id || !this.bySessionInstructions.has(id)) return false;
+    return this.bySessionInstructions.get(id) !== instructionsKey;
   }
 
   /** True while the thread has a running agent session its next message goes to. */
@@ -121,11 +177,13 @@ export class AgentSessions {
       if (!key.startsWith(prefix)) continue;
       this.bySlot.delete(key);
       this.outOfDate.delete(id);
+      this.bySessionInstructions.delete(id);
     }
     for (const [key, id] of [...this.byHarness]) {
       if (!key.startsWith(`${threadId}\u0000`)) continue;
       this.byHarness.delete(key);
       this.outOfDate.delete(id);
+      this.bySessionInstructions.delete(id);
     }
     this.current.delete(threadId);
     this.restarting.delete(threadId);

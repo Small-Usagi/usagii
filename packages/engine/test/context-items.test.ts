@@ -424,4 +424,33 @@ describe('context items', () => {
     );
     expect((env.USAGII_SUBAGENT_TOOLS ?? '').split(',')).toContain('recall_thread_history');
   });
+
+  test('block_recall exclusion costs the shorter stub without event_id', async () => {
+    const { live, threadId } = await chat();
+    await live.send(`long prompt ${'alpha '.repeat(60)}`);
+    const promptItem = (await live.chat.contextItems.list(threadId)).items.findLast(
+      (i) => i.kind === 'prompt',
+    );
+    if (!promptItem) throw new Error('no prompt');
+    const allow = await live.chat.contextItems.exclude({
+      threadId,
+      eventId: promptItem.eventId,
+      partKey: '',
+      recallPolicy: 'allow_recall',
+      forceUnpin: false,
+      confirmRootGoal: true,
+      applyNow: true,
+    });
+    const block = await live.chat.contextItems.exclude({
+      threadId,
+      eventId: promptItem.eventId,
+      partKey: '',
+      recallPolicy: 'block_recall',
+      forceUnpin: false,
+      confirmRootGoal: true,
+      applyNow: true,
+    });
+    expect(allow.tokensSaved ?? 0).toBeGreaterThan(0);
+    expect(block.tokensSaved ?? 0).toBeGreaterThan(allow.tokensSaved ?? 0);
+  });
 });

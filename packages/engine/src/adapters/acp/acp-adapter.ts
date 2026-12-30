@@ -63,6 +63,8 @@ import {
   fsWriteSchema,
   getProtocolVersionMismatch,
   shouldSpillTerminalOutput,
+  supportsImages,
+  supportsMcpHttp,
   termCreateSchema,
   termIdSchema,
 } from './client-requests';
@@ -406,18 +408,6 @@ function supportsSessionTitle(initResult: unknown): boolean {
   if (typeof sc !== 'object' || sc === null) return false;
   const title = (sc as Record<string, unknown>).title;
   return title === true || (typeof title === 'object' && title !== null);
-}
-
-function supportsImages(initResult: unknown): boolean {
-  if (typeof initResult !== 'object' || initResult === null) return false;
-  const caps = (initResult as Record<string, unknown>).agentCapabilities;
-  if (typeof caps !== 'object' || caps === null) return false;
-  const prompt = (caps as Record<string, unknown>).promptCapabilities;
-  return (
-    typeof prompt === 'object' &&
-    prompt !== null &&
-    (prompt as Record<string, unknown>).image === true
-  );
 }
 
 function supportsSystemPrompt(initResult: unknown): boolean {
@@ -1280,7 +1270,10 @@ export class AcpAdapter implements AdapterContract {
     this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
     // ACP wants env/headers as a list of names and values, always present; strict harnesses refuse the session otherwise.
-    const mcpServers = (this.options.mcpServers ?? []).map(formatAcpMcpServer);
+    const allowHttpMcp = supportsMcpHttp(initRes);
+    const mcpServers = (this.options.mcpServers ?? [])
+      .filter((s) => s.type !== 'http' || allowHttpMcp)
+      .map(formatAcpMcpServer);
     const sendSystemPrompt = Boolean(systemPrompt && supportsSystemPrompt(initRes));
     const promptPatch =
       sendSystemPrompt && systemPrompt

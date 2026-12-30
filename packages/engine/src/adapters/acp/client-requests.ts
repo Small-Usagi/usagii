@@ -80,3 +80,25 @@ export function buildAcpInitializeParams(protocolVersion: number, hasElicitation
     clientInfo: { name: 'usagii', version: '0.1.0' },
   };
 }
+
+/** Returns true only when the ACP `initialize` response explicitly advertises `mcpCapabilities.http: true`. */
+export function supportsMcpHttp(initResult: unknown): boolean {
+  if (typeof initResult !== 'object' || initResult === null) return false;
+  const caps = (initResult as Record<string, unknown>).agentCapabilities;
+  if (typeof caps !== 'object' || caps === null) return false;
+  const mcp = (caps as Record<string, unknown>).mcpCapabilities;
+  return typeof mcp === 'object' && mcp !== null && (mcp as Record<string, unknown>).http === true;
+}
+
+/** Returns true only when `initialize` advertises `agentCapabilities.promptCapabilities.image: true`. */
+export function supportsImages(initResult: unknown): boolean {
+  if (typeof initResult !== 'object' || initResult === null) return false;
+  const caps = (initResult as Record<string, unknown>).agentCapabilities;
+  if (typeof caps !== 'object' || caps === null) return false;
+  const prompt = (caps as Record<string, unknown>).promptCapabilities;
+  return (
+    typeof prompt === 'object' &&
+    prompt !== null &&
+    (prompt as Record<string, unknown>).image === true
+  );
+}

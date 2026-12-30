@@ -25,7 +25,6 @@ import {
   DEFAULT_CONTEXT_SETTINGS,
   DEFAULT_SUBAGENT_PROFILES,
   endpointReach,
-  type HandoffRecord,
   type HarnessSummary,
   type HydratedMessagePart,
   harnessAllowsBlockingMcpTools,
@@ -135,7 +134,10 @@ import {
 } from '../context/handoff-compiler';
 import {
   buildCachePrefixReuseHandoff,
+  buildCompiledHandoffRecord,
   buildScopedSwitchEndpoint,
+  canReusePendingHandoff,
+  computeAgentInstructionsKey,
   computeStaticPrefixFingerprint,
   deduplicatePinnedContextMessages,
 } from '../context/handoff-helpers';
@@ -1924,6 +1926,7 @@ export class DurableChatService implements ContextChatDelegate {
       'route' | 'harnessId' | 'providerId' | 'worktreePath' | 'distro'
     >,
     peekOnly = false,
+    instructionsKey?: string | null,
   ): WarmHarnessSession | null {
     if (target.route !== 'acp') return null;
     const key = buildHarnessKey(target);
@@ -1931,7 +1934,9 @@ export class DurableChatService implements ContextChatDelegate {
       ? this.harnessPool.peekWarmSession(threadId, key)
       : this.harnessPool.getWarmSession(threadId, key);
     if (!entry) return null;
-    if (!this.agentSessions.isResumable(threadId, target, entry.sessionId)) return null;
+    if (!this.agentSessions.isResumable(threadId, target, entry.sessionId, instructionsKey)) {
+      return null;
+    }
     return entry;
   }
 
@@ -6361,21 +6366,17 @@ export class DurableChatService implements ContextChatDelegate {
                 .find((r) => r.kind === 'turn.started' && typeof r.turnId === 'string')?.turnId ??
               '00000000-0000-4000-8000-000000000000';
             if (compiled.tokens) {
-              const handoff: HandoffRecord = {
-                id: packet.packetId,
-                threadId,
-                fromHarness: resolvedSource.harnessId,
-                fromModel: resolvedSource.modelId ?? null,
-                toHarness: target.harnessId,
-                toModel: target.modelId ?? null,
-                strategy: compiled.strategy,
-                snapshotTokens: compiled.snapshot?.totalTokens ?? compiled.estimatedTokens,
-                savedTokensEstimate: compiled.tokensSaved,
-                createdAt: Date.now(),
-              };
               await this.appendContextHandoff(
                 lastTurnId,
-                handoff,
+                buildCompiledHandoffRecord({
+                  id: packet.packetId,
+                  threadId,
+                  source: resolvedSource,
+                  target,
+                  strategy: compiled.strategy,
+                  snapshotTokens: compiled.snapshot?.totalTokens ?? compiled.estimatedTokens,
+                  savedTokensEstimate: compiled.tokensSaved,
+                }),
                 compiled.tokens,
                 compiled.overflowTokens,
               );
@@ -9156,14 +9157,21 @@ export class DurableChatService implements ContextChatDelegate {
         'getLatestPendingHandoff',
         { threadId },
       );
-      const pendingProvider = pending
-        ? hydrateStoredHandoffPacket(pending.packetJson).targetProviderId
-        : undefined;
+      const instructionsKey = computeAgentInstructionsKey(agent);
+      const instructionsMismatch = this.agentSessions.hasInstructionsMismatch(
+        threadId,
+        instructionsKey,
+      );
+      const hydrated = pending ? hydrateStoredHandoffPacket(pending.packetJson) : null;
       if (
-        pending &&
-        pending.targetRoute === route &&
-        pending.targetHarnessId === harnessId &&
-        (pendingProvider === undefined || (pendingProvider ?? null) === (providerId ?? null))
+        canReusePendingHandoff({
+          pending,
+          hydrated,
+          route,
+          harnessId,
+          providerId,
+          instructionsMismatch,
+        })
       ) {
         pendingHandoff = pending;
       } else if (pending) {
@@ -9181,29 +9189,27 @@ export class DurableChatService implements ContextChatDelegate {
             turnId: latestTurnId,
           });
           const effectiveDistro = distro ?? null;
-          const source: RouteEndpointIdentity = {
-            ...rawSource,
-            worktreePath: effectiveRoot,
-            distro: effectiveDistro,
-          };
-          const target: RouteEndpointIdentity = {
-            route,
-            harnessId,
-            providerId,
-            modelId: input.modelId,
-            worktreePath: effectiveRoot,
-            distro: effectiveDistro,
-          };
+          const source = buildScopedSwitchEndpoint(rawSource, effectiveRoot, effectiveDistro);
+          const target = buildScopedSwitchEndpoint(
+            { route, harnessId, providerId, modelId: input.modelId },
+            effectiveRoot,
+            effectiveDistro,
+          );
           const switched = classifyTransition(source, target) === 'cross_provider';
-          // A rewound or pruned conversation reaches the same agent only in a new session.
-          if (switched || this.agentSessions.needsReplay(threadId)) {
+          // A rewound, pruned, or re-instructed conversation reaches the agent only in a new session.
+          if (switched || this.agentSessions.needsReplay(threadId) || instructionsMismatch) {
             const [rows, pins, settings] = await Promise.all([
               this.readAllThreadRows(threadId),
               this.worker.contextOp<ContextPin[]>('listContextPins', { threadId }),
               this.contextSettingsIn(worktreeRoot),
             ]);
             const sourceSessionId = this.agentSessions.last(threadId, source);
-            const warmTargetSession = this.resolveWarmTargetSession(threadId, target);
+            const warmTargetSession = this.resolveWarmTargetSession(
+              threadId,
+              target,
+              false,
+              instructionsKey,
+            );
             const compiled = await this.handoffCompiler.compile({
               packetId: `pkt-${randomUUID()}`,
               threadId,
@@ -9244,18 +9250,15 @@ export class DurableChatService implements ContextChatDelegate {
               if (compiled.tokens) {
                 await this.appendContextHandoff(
                   latestTurnId,
-                  {
+                  buildCompiledHandoffRecord({
                     id: compiled.packet.packetId,
                     threadId,
-                    fromHarness: source.harnessId,
-                    fromModel: source.modelId ?? null,
-                    toHarness: harnessId,
-                    toModel: input.modelId ?? null,
+                    source,
+                    target,
                     strategy: compiled.strategy,
                     snapshotTokens: compiled.snapshot?.totalTokens ?? compiled.estimatedTokens,
                     savedTokensEstimate: compiled.tokensSaved,
-                    createdAt: Date.now(),
-                  },
+                  }),
                   compiled.tokens,
                   compiled.overflowTokens,
                 );
@@ -9961,23 +9964,24 @@ export class DurableChatService implements ContextChatDelegate {
         });
         return { prompt: deduped.prompt, onDelivered: deduped.commit };
       };
+      const instructionsKey = computeAgentInstructionsKey(agent);
       sessionSlot = {
         threadId: input.threadId,
         harnessId: input.launch.manifest.harnessId,
         root,
         providerId: controls?.providerId ?? null,
         checkpointId: input.contextCheckpoint?.id ?? null,
+        instructionsKey,
       };
-      const launchIdentity: Pick<
-        RouteEndpointIdentity,
-        'route' | 'harnessId' | 'providerId' | 'worktreePath' | 'distro'
-      > = {
-        route: 'acp',
-        harnessId: input.launch.manifest.harnessId,
-        providerId: controls?.providerId ?? null,
-        worktreePath: root,
-        distro: input.distro ?? null,
-      };
+      const launchIdentity = buildScopedSwitchEndpoint(
+        {
+          route: 'acp' as const,
+          harnessId: input.launch.manifest.harnessId,
+          providerId: controls?.providerId ?? null,
+        },
+        root,
+        input.distro ?? null,
+      );
       const hydratedPending = input.pendingHandoff
         ? hydrateStoredHandoffPacket(input.pendingHandoff.packetJson)
         : null;
@@ -9987,6 +9991,7 @@ export class DurableChatService implements ContextChatDelegate {
           input.threadId,
           launchIdentity,
           hydratedPending.warmSessionId,
+          instructionsKey,
         );
       const resumeSessionId = isWarmDeltaResume
         ? hydratedPending.warmSessionId
@@ -11003,19 +11008,8 @@ export class DurableChatService implements ContextChatDelegate {
           typeof duckSessionId === 'string' && duckSessionId && adapter.promptSent !== false
             ? duckSessionId
             : undefined;
-        if (input.route === 'acp' && !hadAcpFailure && recordedSessionId) {
-          this.agentSessions.rememberHarness(
-            input.threadId,
-            {
-              route: 'acp',
-              harnessId: input.launch?.manifest.harnessId ?? input.harnessId,
-              providerId: controls?.providerId ?? null,
-              worktreePath: sessionSlot?.root ?? input.worktreeRoot ?? this.defaultWorktreeRoot,
-              distro: input.distro ?? null,
-            },
-            recordedSessionId,
-          );
-          if (sessionSlot) this.agentSessions.remember(sessionSlot, recordedSessionId);
+        if (input.route === 'acp' && !hadAcpFailure && recordedSessionId && sessionSlot) {
+          this.agentSessions.rememberSession(sessionSlot, input.distro ?? null, recordedSessionId);
         }
         if (adapter instanceof AcpAdapter) {
           // Not awaited (turn end stays fast), but rewinds of an overlapping root wait for it via

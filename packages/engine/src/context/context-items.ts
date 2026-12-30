@@ -330,7 +330,9 @@ export class ContextItems {
     if (item.pinned && !input.forceUnpin && !item.ownExclusion) return refuse('pinned');
     if (item.rootGoal && !input.confirmRootGoal && !item.ownExclusion) return refuse('root_goal');
 
-    const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
+    const stubTokens = this.options.countTokens(
+      pruneStub(item.tokens, item.seq, input.recallPolicy),
+    );
     // A message's attachments go with it when the whole message is pruned. Count already-active
     // attachments out of cache economics (incremental), but keep them in `tokenSavedEst` because
     // `buildContextItems` suppresses child estimates once the parent prompt is active.

@@ -1415,11 +1415,14 @@ test('Wave 3: recordPromptPrefixSent flips on prefix/TTL change, recall appends 
   expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p1' }).cacheWarm).toBe(
     true,
   );
-  // Changing the prefix invalidates cache warmth instead of staying true unconditionally.
+  // Changing the prefix invalidates cache warmth; a subsequent same-prefix send restores fallback warmth.
   expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p2' }).cacheWarm).toBe(
     false,
   );
-  // After TTL expires, even an identical prefix starts cold.
+  expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p2' }).cacheWarm).toBe(
+    true,
+  );
+  // After TTL expires, even an identical prefix starts cold, then recovers on the next same-prefix send.
   compiler.reconcileUsageEvent({
     threadId,
     endpoint,
@@ -1430,6 +1433,9 @@ test('Wave 3: recordPromptPrefixSent flips on prefix/TTL change, recall appends 
   clock += ANTHROPIC_5M_CACHE_TTL_MS + 10;
   expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p2' }).cacheWarm).toBe(
     false,
+  );
+  expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p2' }).cacheWarm).toBe(
+    true,
   );
 
   // RecallHistoryRegistry appends at the suffix without re-sorting baseTools.

@@ -8,6 +8,7 @@ import type { HandoffSourceRow } from '../src/acp/handoff';
 import {
   buildOpenSessionExtras,
   shouldSpillTerminalOutput,
+  supportsMcpHttp,
 } from '../src/adapters/acp/client-requests';
 import { createDirectStoreCacheBackend, LocalCache } from '../src/cache/local-cache';
 import { AstWorkingSetLedger } from '../src/context/ast-ledger';
@@ -845,6 +846,11 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       true,
     );
     expect(shouldSpillTerminalOutput(true, { exitStatus: { exitCode: 1 }, output: '' })).toBe(
+      false,
+    );
+    expect(supportsMcpHttp({ agentCapabilities: {} })).toBe(false);
+    expect(supportsMcpHttp({ agentCapabilities: { mcpCapabilities: { http: true } } })).toBe(true);
+    expect(supportsMcpHttp({ agentCapabilities: { mcpCapabilities: { http: false } } })).toBe(
       false,
     );
   });

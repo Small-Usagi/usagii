@@ -59,4 +59,17 @@ describe('AgentSessions', () => {
     all.remember(slot('t1'), 'fresh');
     expect([all.needsReplay('t1'), all.isOutOfDate('t1')]).toEqual([false, false]);
   });
+
+  test('changing instructionsKey prevents resuming a stale session and flags mismatch', () => {
+    const all = new AgentSessions();
+    const s1: AgentSessionSlot = { ...slot('t1'), instructionsKey: 'k1' };
+    all.remember(s1, 's-1');
+    all.rememberHarness('t1', agent(), 's-1', 'k1');
+    expect(all.resumable(s1)).toBe('s-1');
+    expect(all.resumable({ ...s1, instructionsKey: 'k2' })).toBeUndefined();
+    expect(all.hasInstructionsMismatch('t1', 'k1')).toBe(false);
+    expect(all.hasInstructionsMismatch('t1', 'k2')).toBe(true);
+    expect(all.isResumable('t1', agent(), 's-1', 'k1')).toBe(true);
+    expect(all.isResumable('t1', agent(), 's-1', 'k2')).toBe(false);
+  });
 });

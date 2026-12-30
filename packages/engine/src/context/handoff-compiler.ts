@@ -430,7 +430,7 @@ export class HandoffCompiler {
       prefixHash: input.prefixHash,
       lastWarmedAt: ts,
       policy,
-      cacheWarm: policy.ttlMs > 0 && (prev ? samePrefix && prev.cacheWarm && withinTtl : true),
+      cacheWarm: policy.ttlMs > 0 && (prev ? samePrefix && withinTtl : true),
       lastCacheReadTokens: prev?.lastCacheReadTokens ?? 0,
       lastCacheWriteTokens: prev?.lastCacheWriteTokens ?? 0,
       turnsTracked: (prev?.turnsTracked ?? 0) + 1,

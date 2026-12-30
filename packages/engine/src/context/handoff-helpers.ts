@@ -358,3 +358,59 @@ export function computeStaticPrefixFingerprint(
     .update(JSON.stringify([route, harnessId, providerId, modelId, serializedPrefix]))
     .digest('hex');
 }
+
+/** Computes a session-compatibility key for the active agent and its instruction prefix. */
+export function computeAgentInstructionsKey(agent: {
+  readonly id: string;
+  readonly instructions: string;
+}): string {
+  return computeStaticPrefixFingerprint('agent', agent.id, null, null, agent.instructions);
+}
+
+/** Determines whether a pending handoff packet remains valid for the next turn launch. */
+export function canReusePendingHandoff(input: {
+  readonly pending: {
+    readonly targetRoute: string;
+    readonly targetHarnessId: string | null;
+  } | null;
+  readonly hydrated: {
+    readonly targetProviderId?: string | null;
+    readonly strategy?: string;
+  } | null;
+  readonly route: string;
+  readonly harnessId: string | null;
+  readonly providerId: string | null;
+  readonly instructionsMismatch: boolean;
+}): boolean {
+  if (!input.pending) return false;
+  if (input.pending.targetRoute !== input.route) return false;
+  if (input.pending.targetHarnessId !== input.harnessId) return false;
+  if (input.hydrated?.strategy === 'warm-session-delta' && input.instructionsMismatch) return false;
+  const targetProvider = input.hydrated?.targetProviderId;
+  return targetProvider === undefined || (targetProvider ?? null) === (input.providerId ?? null);
+}
+
+/** Builds a `HandoffRecord` from a compiled handoff packet and endpoint identities. */
+export function buildCompiledHandoffRecord<TStrategy extends string>(input: {
+  readonly id: string;
+  readonly threadId: string;
+  readonly source: { readonly harnessId: string | null; readonly modelId?: string | null };
+  readonly target: { readonly harnessId: string | null; readonly modelId?: string | null };
+  readonly strategy: TStrategy;
+  readonly snapshotTokens: number;
+  readonly savedTokensEstimate: number;
+  readonly now?: number;
+}) {
+  return {
+    id: input.id,
+    threadId: input.threadId,
+    fromHarness: input.source.harnessId,
+    fromModel: input.source.modelId ?? null,
+    toHarness: input.target.harnessId,
+    toModel: input.target.modelId ?? null,
+    strategy: input.strategy,
+    snapshotTokens: input.snapshotTokens,
+    savedTokensEstimate: input.savedTokensEstimate,
+    createdAt: input.now ?? Date.now(),
+  };
+}
