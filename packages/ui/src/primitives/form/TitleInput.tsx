@@ -8,6 +8,8 @@ export interface TitleInputProps {
   /** Accessible name; the visible label belongs to the row around it. */
   readonly label: string;
   readonly value: string;
+  /** `sm` is body text, as wide as what it says, for the heading of a pane. */
+  readonly size?: 'sm' | undefined;
   /** Fixed sign before the text, such as `/` or `$`. Not part of the value. */
   readonly prefix?: string;
   readonly placeholder?: string;
@@ -17,6 +19,9 @@ export interface TitleInputProps {
   readonly error?: string;
   readonly onInput: (value: string) => void;
   readonly onKeyDown?: (event: KeyboardEvent) => void;
+  readonly onBlur?: () => void;
+  /** The field itself, for a menu item that puts the caret in it. */
+  readonly fieldRef?: (field: HTMLInputElement) => void;
 }
 
 /**
@@ -26,8 +31,9 @@ export interface TitleInputProps {
  *   normal field border and focus color while typing. Its text lines up with the edge of the row around it.
  * - The `prefix` is decoration: hidden from assistive tech, never in the value; clicking it focuses the field.
  * - An error shows under the field and turns the border red, so the field is also recognizable without hover.
+ * - `size="sm"` grows with its text and cuts a long one off with an ellipsis; the caller saves on blur.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers Settings → Skills and Commands
+ * @consumers Settings → Skills and Commands, `AutomationBuilder`, `SessionHeading` (`sm`)
  */
 export function TitleInput(props: TitleInputProps): JSX.Element {
   const fieldId = createPrimitiveId('title-input', props.id);
@@ -42,6 +48,7 @@ export function TitleInput(props: TitleInputProps): JSX.Element {
     <div class="ura-title-input-wrap">
       <label
         class="ura-title-input"
+        data-size={props.size}
         data-invalid={props.error ? 'true' : undefined}
         data-disabled={props.disabled ? 'true' : undefined}
       >
@@ -51,7 +58,10 @@ export function TitleInput(props: TitleInputProps): JSX.Element {
           </span>
         </Show>
         <input
-          ref={setField}
+          ref={(el) => {
+            setField(el);
+            props.fieldRef?.(el);
+          }}
           id={fieldId}
           type="text"
           value={props.value}
@@ -64,6 +74,7 @@ export function TitleInput(props: TitleInputProps): JSX.Element {
           aria-describedby={props.error ? `${fieldId}-error` : undefined}
           onInput={(event) => props.onInput(event.currentTarget.value)}
           onKeyDown={(event) => props.onKeyDown?.(event)}
+          onBlur={() => props.onBlur?.()}
         />
       </label>
       <Show when={props.error}>

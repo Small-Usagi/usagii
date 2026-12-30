@@ -88,7 +88,6 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
             <button
               type="button"
               onClick={() => props.onToggleOpen()}
-              onDblClick={() => props.onStartRename()}
               tabindex={-1}
               class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label cursor-pointer"
             >

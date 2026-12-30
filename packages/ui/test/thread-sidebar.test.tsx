@@ -19,6 +19,7 @@ import {
 import { readSidebarLayout } from '../src/components/chat/sidebar/sidebar-layout';
 import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
 import { createI18n } from '../src/i18n/catalog';
+import { EN_CATALOG } from '../src/i18n/locales/en';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { NewSessionDraft } from '../src/lib/new-session-drafts';
 import { createOrderedDraft, type OrderedDraftState } from '../src/lib/ordered-draft';
@@ -1189,7 +1190,7 @@ describe('folders inside projects', () => {
     const { session, workspace } = makeSessions();
     const [threads, setThreads] = createSyncedSignal(session.threads());
     Object.assign(session, { threads });
-    const { container, getByText, getByRole } = render(() => (
+    const { container, getByText, getByRole, queryByRole } = render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>
         <ThreadSidebar
           session={session}
@@ -1202,6 +1203,9 @@ describe('folders inside projects', () => {
     const folder = container.querySelector('[data-sb-folder="f1"]');
     const row = rowOf(container, 'Main folder session');
     fireEvent.dblClick(getByText('Docs'));
+    expect(queryByRole('textbox', { name: 'Folder name' })).toBeNull();
+    fireEvent.contextMenu(getByText('Docs'));
+    fireEvent.click(getByRole('menuitem', { name: EN_CATALOG['chat.threads.folderRename'] }));
     const field = getByRole('textbox', { name: 'Folder name' });
     fireEvent.input(field, { target: { value: 'Specs' } });
     fireEvent.keyDown(field, { key: 'Enter' });

@@ -33,7 +33,7 @@ export interface ComposerContextMeterProps {
   readonly contextSession?: ContextSession;
   /** The message being typed, counted into Messages. */
   readonly draft?: Pick<OrderedDraftState, 'parts'>;
-  /** Opens the Context Inspector; offered only when the engine can prune single items. */
+  /** Opens the Context Items pane; offered only when the engine can prune single items. */
   readonly onOpenInspector?: (() => void) | undefined;
   /** The selected model's catalog window label (e.g. "1M"), used until a turn reports one. */
   readonly modelContextWindow?: () => string | undefined;

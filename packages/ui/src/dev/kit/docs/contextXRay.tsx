@@ -149,7 +149,7 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onOpenInspector',
         type: '() => void',
-        description: 'Optional. See Every Item, which opens the Context Inspector.',
+        description: 'Optional. View Items, which opens the Context Items pane.',
       },
       {
         name: 'ComposerContextRing onClick / bare',
@@ -159,7 +159,7 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
       {
         name: 'estimated',
         type: 'boolean',
-        description: 'Optional. Shows the Estimated tag while counts are local.',
+        description: 'Optional. Says Estimated beside the percentage while counts are local.',
       },
     ],
     playground: () => <ContextXRayDemo />,
