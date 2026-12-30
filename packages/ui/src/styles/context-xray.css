@@ -253,14 +253,19 @@
 }
 .ura-prune-turn {
   display: flex;
-  height: 34px;
+  height: 52px;
   align-items: center;
   gap: var(--ura-space-2);
   margin: 0;
-  padding: 6px 32px 0 var(--ura-space-2);
+  padding: 20px 32px 0 var(--ura-space-2);
   color: var(--ura-fg-secondary);
   font-size: var(--ura-type-caption);
   font-weight: 600;
+}
+/* The first one follows the switch, which already keeps its distance. */
+li[data-index="0"] > .ura-prune-turn {
+  height: 34px;
+  padding-top: 0;
 }
 .ura-prune-turn[data-of="request"] {
   color: var(--ura-fg-primary);
@@ -274,15 +279,9 @@
 }
 .ura-prune-count {
   color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-}
-/* On the edge of the row's words, past the chevron. */
-.ura-prune-more {
-  display: flex;
-  height: 34px;
-  align-items: center;
-  padding-inline-start: 16px;
 }
 .ura-prune-item {
   border-radius: 8px;
@@ -352,7 +351,7 @@
   max-height: 13.5em;
   margin: 0;
   overflow: hidden;
-  color: var(--ura-fg-secondary);
+  color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -380,9 +379,14 @@
   flex-shrink: 0;
   color: var(--ura-fg-muted);
 }
+/* Quieter than the headings, so a long list reads as one calm block. */
 .ura-prune-label {
   flex: 1;
-  font-size: var(--ura-type-body);
+  color: var(--ura-fg-secondary);
+  font-size: 13px;
+}
+.ura-prune-item[data-open="true"] .ura-prune-label {
+  color: var(--ura-fg-primary);
 }
 /* A line that is cut fades out instead of ending in dots. */
 .ura-prune-label,

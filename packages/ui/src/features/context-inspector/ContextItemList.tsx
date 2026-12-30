@@ -1,9 +1,9 @@
 import { Dynamic, type JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { formatXRayTokens } from '../../components/chat/composer/ContextXRay';
-import { Button } from '../../primitives';
+import { UnstyledButton } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { ListCollapse, Lock } from '../../primitives/icon';
+import { ChevronDown, ListCollapse, Lock } from '../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual/createVirtualizer';
 import { listViewport } from '../../primitives/virtual/list-viewport';
@@ -15,6 +15,7 @@ import type { ItemPreviews } from './item-preview';
 /** Row heights before a row is measured, as in `context-xray.css`. */
 const LINE_HEIGHT = 34;
 const ITEM_HEIGHT = 36;
+const HEADING_HEIGHT = 52;
 const NOTE_HEIGHT = 30;
 
 type ItemRow = ListRow & { readonly kind: 'item' };
@@ -59,6 +60,8 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
       const rows = props.rows;
       return (index: number) => {
         const row = rows[index];
+        if (row?.kind === 'heading' && index > 0) return HEADING_HEIGHT;
+        if (row?.kind === 'more') return ITEM_HEIGHT;
         if (row?.kind !== 'item') return LINE_HEIGHT;
         const note = row.item.exclusion !== null && !row.withMessage;
         return note ? ITEM_HEIGHT + NOTE_HEIGHT : ITEM_HEIGHT;
@@ -205,16 +208,23 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
                       </Match>
                       <Match when={moreRow()}>
                         {(current) => (
-                          <div class="ura-prune-more">
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={(event) =>
-                                showMore(current().group, entry().index, event.detail === 0)
-                              }
-                            >
-                              {t('context.inspector.more', { count: current().count })}
-                            </Button>
+                          <div class="ura-prune-item">
+                            <div class="ura-prune-line">
+                              <UnstyledButton
+                                variant="context-row"
+                                onClick={(event) =>
+                                  showMore(current().group, entry().index, event.detail === 0)
+                                }
+                              >
+                                <ChevronDown
+                                  class="stroke-icon w-3.5 h-3.5 ura-prune-chevron"
+                                  aria-hidden="true"
+                                />
+                                <span class="ura-prune-count">
+                                  {t('context.inspector.more', { count: current().count })}
+                                </span>
+                              </UnstyledButton>
+                            </div>
                           </div>
                         )}
                       </Match>
