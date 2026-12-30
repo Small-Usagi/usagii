@@ -99,7 +99,12 @@ export function ContextInspectorPane(props: {
     }),
   );
   const stale = () => store.list()?.appliedMode === 'pending_reseed';
-  const stagedTokens = () => store.list()?.stagedTokens ?? 0;
+  // `stagedTokens` is computed before the engine truncates the item list, so once the list is
+  // truncated it no longer matches the count derived from `items()`; omit it rather than mislead.
+  const stagedTokens = () => {
+    const list = store.list();
+    return list && !list.truncated ? list.stagedTokens : 0;
+  };
   const waiting = createMemo(
     () =>
       items().filter(({ exclusion }) => exclusion?.state === 'staged' && exclusion.tokensSaved > 0)
