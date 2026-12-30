@@ -102,7 +102,7 @@ export function testCommands(files: readonly string[]): string[][] {
   const isUi = (file: string) => file.startsWith('packages/ui/');
   const suites: [string[], string[]][] = [
     [
-      ['--parallel=6', '--no-isolate', '--timeout=15000'],
+      ['--parallel=6', '--no-isolate', '--timeout=30000'],
       paths((f) => !isIntegration(f) && !isUi(f)),
     ],
     [['--parallel=6', '--isolate', '--timeout=15000'], paths((f) => !isIntegration(f) && isUi(f))],

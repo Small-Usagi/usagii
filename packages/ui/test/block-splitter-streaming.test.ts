@@ -56,6 +56,8 @@ describe('createBlockSplitter', () => {
     split(DOCS.mixed ?? '', true);
     const other = 'Other\n\ntext\n\nhere\n\nnow';
     expect(split(other, true)).toEqual([...splitMarkdownBlocks(other, true)]);
+    split('one\n\ntwo\n\nthree', true);
+    expect(split('one\n\n', true)).toEqual([...splitMarkdownBlocks('one\n\n', true)]);
     expect(split('', true)).toEqual([]);
     const windows = 'a\r\n\r\nb\r\n\r\nc\r\n\r\nd';
     expect(split(windows, true)).toEqual([...splitMarkdownBlocks(windows, true)]);

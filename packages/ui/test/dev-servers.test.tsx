@@ -41,6 +41,9 @@ function setup(
   folders: readonly string[] | undefined = ['/repo'],
   openThread: string | null = 'chat-1',
 ) {
+  let thread = openThread;
+  const failStops = new Set<string>();
+  let failLists = false;
   const calls: string[] = [];
   const opened: { url: string; options: OpenBrowserPreviewOptions }[] = [];
   const asked: string[] = [];
@@ -50,6 +53,7 @@ function setup(
     ipc: {
       listDevServers: async ({ worktreePath, distro }) => {
         calls.push(`list ${worktreePath}${distro ? ` in ${distro}` : ''}`);
+        if (failLists) throw new Error('no answer');
         return { worktreePath, targets: [WEB] };
       },
       launchDevServer: async ({ worktreePath, targetId, threadId, distro }) => {
@@ -68,11 +72,12 @@ function setup(
       },
       stopDevServer: async ({ worktreePath }) => {
         calls.push(`stop ${worktreePath}`);
+        if (failStops.has(worktreePath)) throw new Error('stuck');
         return { worktreePath, target: WEB };
       },
     },
     getActiveWorktreePath: () => '/repo',
-    getActiveThreadId: () => openThread,
+    getActiveThreadId: () => thread,
     getDistro: (path) => (path.startsWith('/home') ? 'Ubuntu' : null),
     onOpenBrowserPreview: (url, options) => opened.push({ url, options }),
     onFocusTerminal: (ptyId) => terminals.push(ptyId),
@@ -116,8 +121,15 @@ function setup(
     terminals,
     show,
     crash,
+    failStops,
     failLaunches: () => {
       failLaunch = true;
+    },
+    failLists: () => {
+      failLists = true;
+    },
+    openChat: (id: string) => {
+      thread = id;
     },
   };
 }
@@ -195,14 +207,55 @@ describe('dev server store', () => {
     expect(store.runs()[0]?.endedAt).toBeNumber();
   });
 
+  test('a restart that fails while the list cannot be read either is stopped as well', async () => {
+    const { store, failLaunches, failLists } = setup();
+    await store.launch('web');
+    failLaunches();
+    failLists();
+    await expect(store.restart('/repo', 'web')).rejects.toThrow('no terminal');
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    expect(store.runs()[0]?.endedAt).toBeNumber();
+  });
+
+  test('an older card starts the server for its own chat', async () => {
+    const { store, calls, openChat } = setup();
+    await store.launch('web');
+    await store.stop('web');
+    openChat('chat-2');
+    await Bun.sleep(2);
+    await store.launch('web');
+    await store.stop('web');
+    calls.length = 0;
+    const [first] = store.runs();
+    await store.restart('/repo', 'web', first);
+    expect(calls).toEqual(['launch /repo for chat-1']);
+    expect(store.runs().map((run) => [run.threadId, run.endedAt === undefined])).toEqual([
+      ['chat-1', true],
+      ['chat-2', false],
+    ]);
+  });
+
+  test('stop all still offers undo when one server would not stop', async () => {
+    const { store, calls, failStops } = setup();
+    await store.launch('web');
+    await store.launch('web', '/other');
+    failStops.add('/other');
+    const { startAgain, failed } = await store.stopAll();
+    expect(failed).toBe(true);
+    calls.length = 0;
+    await startAgain?.();
+    expect(calls).toEqual(['launch /repo for chat-1']);
+  });
+
   test('stop all can be undone, for the same chats', async () => {
     const { store, calls } = setup();
     await store.launch('web');
     await store.launch('web', '/other');
-    const undo = await store.stopAll();
+    const { startAgain, failed } = await store.stopAll();
+    expect(failed).toBe(false);
     expect(store.entries().every(({ target }) => target.status === 'idle')).toBe(true);
     calls.length = 0;
-    await undo();
+    await startAgain?.();
     expect(calls.toSorted()).toEqual(['launch /other for undefined', 'launch /repo for chat-1']);
     expect(store.runs()).toHaveLength(1);
     expect(store.runs()[0]?.endedAt).toBeUndefined();
@@ -337,6 +390,15 @@ describe('drawer', () => {
     setFolders([]);
     await settle();
     expect(view.getByText('No dev servers found')).toBeTruthy();
+  });
+
+  test('a failed look is not taken for having none', async () => {
+    const { show, failLists } = setup();
+    failLists();
+    const view = show(() => <DevServersDrawer />);
+    await settle();
+    expect(view.queryByText('No dev servers found')).toBeNull();
+    expect(view.getByText('Could not look for dev servers')).toBeTruthy();
   });
 
   test('a row opens onto its session and command; a crash opens it by itself', async () => {

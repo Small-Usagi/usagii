@@ -44,7 +44,7 @@ function DevServerCard(props: {
     return span ? t('devserver.ranFor', { time: span }) : t('devserver.ranBriefly');
   };
   const again = (): void =>
-    props.host.report(props.host.store.restart(props.run.path, props.run.targetId));
+    props.host.report(props.host.store.restart(props.run.path, props.run.targetId, props.run));
 
   return (
     <section class="ura-dev-card" data-status={ended() ? 'ended' : status()} aria-label={title()}>

@@ -408,6 +408,11 @@ describe('DevServerManager', () => {
     expect(endWithCommand('bun dev', 'cmd')).toBe('bun dev && exit 0 || exit 1');
     expect(endWithCommand('bun dev', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');
     expect(endWithCommand('bun dev', 'wsl')).toBe('bun dev; exit $?');
+    expect(endWithCommand('bun dev;', 'wsl')).toBe('bun dev; exit $?');
+    expect(endWithCommand('bun dev # port 3000', 'wsl')).toBe('bun dev; exit $?');
+    expect(endWithCommand('bun dev; # web', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');
+    expect(endWithCommand("run 'a # b'", 'wsl')).toBe("run 'a # b'; exit $?");
+    expect(endWithCommand('open /#home', 'wsl')).toBe('open /#home; exit $?');
   });
 
   test('probeLoopbackReady retries with backoff and aborts cleanly on AbortSignal', async () => {

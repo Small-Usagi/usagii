@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { DevTarget } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import {
   EmptyState,
   IconButton,
@@ -34,7 +34,7 @@ function ServerRow(props: {
   const { store, placeOf, sessionTitle, openSession, askToFix, report } = useDevServers();
   const target = (): DevTarget => props.entry.target;
   const live = (): boolean => isLive(target());
-  const regionId = (): string => `dev-server-${props.entry.path}-${target().id}`;
+  const regionId = createUniqueId();
   const about = (): string => {
     const place = placeOf(props.entry.path);
     if (target().status === 'idle') return place;
@@ -62,7 +62,7 @@ function ServerRow(props: {
         <UnstyledButton
           variant="summary-row"
           aria-expanded={props.open ? 'true' : 'false'}
-          aria-controls={regionId()}
+          aria-controls={regionId}
           onClick={() => props.onToggle()}
         >
           <span class="ura-dev-name">{target().label}</span>
@@ -88,7 +88,7 @@ function ServerRow(props: {
           />
         </Show>
       </div>
-      <Collapse open={props.open} lazy id={regionId()}>
+      <Collapse open={props.open} lazy id={regionId}>
         <div class="ura-dev-details">
           <Show when={target().status === 'error' && target().errorMessage}>
             {(reason) => <span class="ura-dev-row-reason">{reason()}</span>}
@@ -177,7 +177,7 @@ const keyOf = (item: Item): string =>
  *   then those ready to start. A server is never in it twice, so starting one moves its row up.
  * - A row is a name, a place and a state, with start (restart once it is up) and stop. A click opens its session,
  *   command, preview and terminal; one row is open at a time.
- * - Says that there are no servers only after every project was looked at.
+ * - Says that there are no servers only after every project was looked at, and says so when one could not be.
  * - A server that crashes opens its own row and says why.
  * @consumers `shellDevServers.tsx` (the `devservers` drawer)
  */
@@ -197,13 +197,12 @@ export function DevServersDrawer(): JSX.Element {
     return idle.length > 0 ? [...active, READY, ...idle] : active;
   });
 
-  const [looked, setLooked] = createSignal(false);
+  const [looked, setLooked] = createSignal<'all' | 'some' | null>(null);
   createEffect(folders, (paths) => {
     if (!paths) return undefined;
     let current = true;
-    // A project whose folder is gone simply has no servers.
-    void Promise.allSettled(paths.map((path) => store.refresh(path))).then(() => {
-      if (current) setLooked(true);
+    void Promise.allSettled(paths.map((path) => store.refresh(path))).then((reads) => {
+      if (current) setLooked(reads.every((read) => read.status === 'fulfilled') ? 'all' : 'some');
     });
     return () => {
       current = false;
@@ -229,8 +228,8 @@ export function DevServersDrawer(): JSX.Element {
         <EmptyState
           compact
           icon={<ComputerProgramming class="stroke-icon w-5 h-5" aria-hidden="true" />}
-          title={t('devserver.empty.title')}
-          description={t('devserver.empty.text')}
+          title={t(looked() === 'all' ? 'devserver.empty.title' : 'devserver.unread.title')}
+          description={t(looked() === 'all' ? 'devserver.empty.text' : 'devserver.unread.text')}
         />
       </Show>
       <ul class="ura-dev-rows" ref={flip}>

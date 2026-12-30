@@ -171,9 +171,14 @@ export function registerShellDevServers(
     report,
     stopAll: () =>
       report(
-        store.stopAll().then((startAgain) => {
-          spawnToast('success', i18n.t('devserver.stoppedAll'), i18n.t('devserver.undo'), () =>
-            report(startAgain()),
+        store.stopAll().then(({ startAgain, failed }) => {
+          const said = i18n.t(failed ? 'devserver.stoppedSome' : 'devserver.stoppedAll');
+          const undo = startAgain && (() => report(startAgain()));
+          spawnToast(
+            failed ? 'error' : 'success',
+            said,
+            undo ? i18n.t('devserver.undo') : undefined,
+            undo ?? undefined,
           );
         }),
       ),

@@ -136,7 +136,7 @@ describe('UI Primitive & Registry Alignment', () => {
     const turns = Array.from({ length: 60 }, (_, i) =>
       makeTurn(
         i,
-        i === 1
+        i === 58
           ? {
               thoughtText: 'Evaluating file diffs',
               activity: [{ kind: 'thought', id: 'thought-1', text: 'Evaluating file diffs' }],
@@ -201,15 +201,15 @@ describe('UI Primitive & Registry Alignment', () => {
 
     expect(
       view.container.querySelector(
-        '[data-inline-block-host="reasoning-turn-1"][data-inline-block-kind="reasoning-pill"]',
+        '[data-inline-block-host="reasoning-turn-58"][data-inline-block-kind="reasoning-pill"]',
       ),
     ).toBeTruthy();
     const diffHost = view.container.querySelector(
-      '[data-inline-block-host="tool-turn-1-tc-diff-1"][data-inline-block-kind="inline-diff"]',
+      '[data-inline-block-host="tool-turn-58-tc-diff-1"][data-inline-block-kind="inline-diff"]',
     );
     expect(diffHost?.textContent).toContain('+12 -3 packages/ui/Timeline.tsx');
     // An answered request leaves no block of its own: its call is an ordinary tool row.
-    expect(view.container.querySelector('[data-inline-block-host^="approval-turn-1"]')).toBeNull();
+    expect(view.container.querySelector('[data-inline-block-host^="approval-turn-58"]')).toBeNull();
   });
 
   test('Timeline docks an offscreen tool turn approval on the composer until scrolled into view', async () => {
@@ -225,14 +225,14 @@ describe('UI Primitive & Registry Alignment', () => {
       },
     ];
     const turns = Array.from({ length: 60 }, (_, index) =>
-      makeTurn(index, index === 1 || index === 49 ? { activity: toolActivity(index) } : {}),
+      makeTurn(index, index === 58 || index === 49 ? { activity: toolActivity(index) } : {}),
     );
     const session = makeFakeChatSession({
       turns,
       pendingApprovals: [
         {
           requestId: 'req-mounted',
-          turnId: 'turn-1',
+          turnId: 'turn-58',
           toolCallId: 'tc-mounted',
           toolKey: 'shell.exec',
           title: 'Approval on mounted turn',
@@ -270,9 +270,9 @@ describe('UI Primitive & Registry Alignment', () => {
     const hasPending = (host: HTMLElement | null, requestId: string): boolean =>
       Boolean(host?.querySelector(`[data-pending-approval="${requestId}"]`));
 
-    expect(view.container.querySelector('article[data-turn-id="turn-1"]')).not.toBeNull();
+    expect(view.container.querySelector('article[data-turn-id="turn-58"]')).not.toBeNull();
     expect(view.container.querySelector('article[data-turn-id="turn-49"]')).toBeNull();
-    expect(hasPending(reasoning('turn-1'), 'req-mounted')).toBe(true);
+    expect(hasPending(reasoning('turn-58'), 'req-mounted')).toBe(true);
     expect(hasPending(gate(), 'req-mounted')).toBe(false);
     expect(hasPending(gate(), 'req-offscreen')).toBe(true);
 
@@ -291,7 +291,7 @@ describe('UI Primitive & Registry Alignment', () => {
     fireEvent.scroll(feed);
 
     expect(view.container.querySelector('article[data-turn-id="turn-49"]')).not.toBeNull();
-    expect(view.container.querySelector('article[data-turn-id="turn-1"]')).toBeNull();
+    expect(view.container.querySelector('article[data-turn-id="turn-58"]')).toBeNull();
     expect(hasPending(reasoning('turn-49'), 'req-offscreen')).toBe(true);
     expect(hasPending(gate(), 'req-offscreen')).toBe(false);
     // A card that left the screen docks after a short grace, so a redraw never flashes the dock.

@@ -60,6 +60,24 @@ describe('opening a chat', () => {
     }
   });
 
+  test('builds only its newest turns when the page itself is new', async () => {
+    const session = makeFakeChatSession({
+      overrides: {
+        activeThread: () => ({ threadId: 'b', turns: chat('b', 60) }),
+        activeThreadId: () => 'b',
+      },
+    });
+    const built = await turnsBuilt(document.body, () => {
+      render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <Timeline session={session} />
+        </PrimitiveI18nProvider>
+      ));
+    });
+    expect(built).toContain('b-60');
+    expect(built).not.toContain('b-1');
+  });
+
   test('shows the other chat when both have as many turns', async () => {
     const [thread, setThread] = createSyncedSignal({ threadId: 'a', turns: chat('a', 2) });
     const session = makeFakeChatSession({

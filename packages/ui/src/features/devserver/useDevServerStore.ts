@@ -46,6 +46,13 @@ export interface DevServerEntry {
   readonly target: DevTarget;
 }
 
+export interface StoppedServers {
+  /** Starts the ones that stopped again; `null` when none did. */
+  readonly startAgain: (() => Promise<void>) | null;
+  /** Whether some could not be stopped. */
+  readonly failed: boolean;
+}
+
 export interface DevServerStore {
   /** Every known server of every checkout. */
   readonly entries: () => readonly DevServerEntry[];
@@ -58,10 +65,14 @@ export interface DevServerStore {
   readonly refresh: (worktreePath?: string | null) => Promise<readonly DevTarget[]>;
   readonly launch: (targetId: string, worktreePath?: string | null) => Promise<DevTarget | null>;
   readonly stop: (targetId: string, worktreePath?: string | null) => Promise<DevTarget | null>;
-  /** Stops it if it is up and starts it again, for the same chat and in the same card. */
-  readonly restart: (path: string, targetId: string) => Promise<DevTarget | null>;
-  /** Stops every server that is up. Resolves to what starts those same ones again. */
-  readonly stopAll: () => Promise<() => Promise<void>>;
+  /** Stops it if it is up and starts it again, for the chat and in the card of `run`, or else of its latest run. */
+  readonly restart: (
+    path: string,
+    targetId: string,
+    run?: DevServerRun,
+  ) => Promise<DevTarget | null>;
+  /** Stops every server that is up. */
+  readonly stopAll: () => Promise<StoppedServers>;
   readonly openPreview: (target: DevTarget) => void;
   readonly focusTerminal: (ptyId: string) => void;
   readonly recordPreviewDismissed: (threadId: string, port: number) => void;
@@ -239,49 +250,72 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
     return reply.target;
   };
 
-  /** Starts it for `threadId`, in the card its last run there has. */
+  /** Starts it for `threadId`, in the card of `run` or else of its last run there. */
   const resume = async (
     path: string,
     targetId: string,
     threadId: string | undefined,
+    run?: DevServerRun,
   ): Promise<DevTarget | null> => {
     const key = serverKey(path, targetId);
-    const last = runs().findLast(
-      (run) => serverKey(run.path, run.targetId) === key && run.threadId === threadId,
-    );
-    const live = isLive(find(path, targetId));
+    const last =
+      run ??
+      runs().findLast(
+        (one) => serverKey(one.path, one.targetId) === key && one.threadId === threadId,
+      );
+    let live = isLive(find(path, targetId));
     restarting.add(key);
     if (last) {
       syncFlush(() =>
         setRuns((prev) =>
-          prev.map((run) => (run.id === last.id ? { ...run, endedAt: undefined } : run)),
+          prev.flatMap((one) => {
+            if (one.id === last.id) return [{ ...one, endedAt: undefined }];
+            // Another card may still show its crash, which this start deals with.
+            const open = one.endedAt === undefined && serverKey(one.path, one.targetId) === key;
+            return open ? [] : [one];
+          }),
         ),
       );
     }
     try {
-      if (live) await stop(targetId, path);
+      if (live) {
+        await stop(targetId, path);
+        live = false;
+      }
       return await start(path, targetId, threadId);
     } catch (error) {
       restarting.delete(key);
-      await refresh(path);
+      await refresh(path).catch(() =>
+        updatePath(path, (list) =>
+          list.map((target) =>
+            target.id === targetId && !live && target.status === 'starting'
+              ? { ...target, status: 'idle' }
+              : target,
+          ),
+        ),
+      );
       throw error;
     }
   };
 
-  const restart = (path: string, targetId: string): Promise<DevTarget | null> => {
-    const known = runs().findLast((run) => run.path === path && run.targetId === targetId);
+  const restart: DevServerStore['restart'] = (path, targetId, run) => {
+    if (run) return resume(path, targetId, run.threadId, run);
+    const known = runs().findLast((one) => one.path === path && one.targetId === targetId);
     return resume(path, targetId, find(path, targetId)?.threadId ?? known?.threadId);
   };
 
-  const stopAll = async (): Promise<() => Promise<void>> => {
+  const stopAll = async (): Promise<StoppedServers> => {
     const live = entries().filter(({ target }) => isLive(target));
     const results = await Promise.allSettled(live.map(({ path, target }) => stop(target.id, path)));
     const stopped = live.filter((_, index) => results[index]?.status === 'fulfilled');
-    if (stopped.length < live.length) throw new Error('devserver_stop_failed');
-    return async () => {
+    const startAgain = async (): Promise<void> => {
       await Promise.all(
         stopped.map(({ path, target }) => resume(path, target.id, target.threadId)),
       );
+    };
+    return {
+      startAgain: stopped.length > 0 ? startAgain : null,
+      failed: stopped.length < live.length,
     };
   };
 

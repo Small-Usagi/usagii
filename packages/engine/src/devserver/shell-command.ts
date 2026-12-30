@@ -7,16 +7,18 @@ const MAX_REASON = 300;
 
 /**
  * The line typed into a shell so that the shell ends together with the server. Without this a server
- * that crashes leaves its shell open, and nobody hears of it.
+ * that crashes leaves its shell open, and nobody hears of it. A comment or `;` at the command's end is
+ * dropped, as it would swallow or break what follows.
  *
  * @consumers `DevServerManager`
  */
 export function endWithCommand(command: string, profile: TerminalProfileId): string {
   if (profile === 'cmd') return `${command} && exit 0 || exit 1`;
+  const line = command.replace(/\s+#[^'"`]*$/, '').replace(/[\s;]+$/, '');
   if (profile === 'powershell' || profile === 'pwsh') {
-    return `${command}; if (!$?) { exit 1 }; exit 0`;
+    return `${line}; if (!$?) { exit 1 }; exit 0`;
   }
-  return `${command}; exit $?`;
+  return `${line}; exit $?`;
 }
 
 /** The line of a server's last output that says best why it ended, if any does. */
