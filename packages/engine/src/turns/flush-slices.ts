@@ -16,7 +16,7 @@ interface FlushSlice {
  * - Copies only the chunks that hold uncommitted bytes, so a flush costs what is new, not the whole turn.
  * - The bytes are copied on the first `next()`: chunks pushed while a slice is being written wait for
  *   the next flush. The caller moves its committed end only after a slice is stored.
- * @consumers `DurableChatService` (periodic and final flush of a turn's text and thoughts)
+ * @consumers `createSliceWriter`
  */
 export function* uncommittedSlices(
   chunks: readonly Uint8Array[],
@@ -43,4 +43,63 @@ export function* uncommittedSlices(
     };
     start = end;
   }
+}
+
+/**
+ * @primitive createSliceWriter
+ * @invariants
+ * - Stores a growing stream slice by slice, each under its own number.
+ * - A write that failed may still have been stored, so the next call repeats that very slice under the
+ *   same number before it goes on. `store` must treat a repeated number as the same write.
+ * @consumers `DurableChatService` (a turn's text and its thoughts)
+ */
+export function createSliceWriter(
+  store: (slice: FlushSlice, number: number) => Promise<void>,
+): (chunks: readonly Uint8Array[], totalBytes: number) => Promise<void> {
+  let storedByteEnd = 0;
+  let number = 0;
+  let unsure: FlushSlice | undefined;
+  const write = async (slice: FlushSlice): Promise<void> => {
+    unsure = slice;
+    await store(slice, number);
+    unsure = undefined;
+    storedByteEnd = slice.endByte;
+  };
+  return async (chunks, totalBytes) => {
+    if (unsure) await write(unsure);
+    for (const slice of uncommittedSlices(chunks, totalBytes, storedByteEnd)) {
+      number += 1;
+      await write(slice);
+    }
+  };
+}
+
+/** Waits before the last flush of a turn is tried again. */
+const LAST_FLUSH_RETRY_MS = [50, 250];
+
+/**
+ * @primitive createFlushQueue
+ * @invariants
+ * - Runs one flush at a time, in order. One that fails rejects for its caller only; the next still runs.
+ * - `flushLast` tries again a few times, because nothing flushes after it.
+ * @consumers `DurableChatService`
+ */
+export function createFlushQueue(flushOnce: () => Promise<void>) {
+  let previous: Promise<void> = Promise.resolve();
+  const flush = (): Promise<void> => {
+    const run = previous.then(flushOnce);
+    previous = run.catch(() => undefined);
+    return run;
+  };
+  const flushLast = async (): Promise<void> => {
+    for (const ms of LAST_FLUSH_RETRY_MS) {
+      try {
+        return await flush();
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      }
+    }
+    return flush();
+  };
+  return { flush, flushLast };
 }

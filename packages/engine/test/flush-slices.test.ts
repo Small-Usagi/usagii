@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { uncommittedSlices } from '../src/turns/flush-slices';
+import { createFlushQueue, createSliceWriter, uncommittedSlices } from '../src/turns/flush-slices';
 
 const bytesOf = (text: string) => new Uint8Array(Buffer.from(text, 'utf8'));
 const sizeOf = (chunks: readonly Uint8Array[]) => chunks.reduce((sum, c) => sum + c.length, 0);
@@ -85,5 +85,47 @@ describe('uncommittedSlices', () => {
     await flush();
     expect(stored.join('')).toBe(`${'é'.repeat(50_000)}${'€'.repeat(30_000)}😀 late`);
     expect(committed).toBe(sizeOf(chunks));
+  });
+});
+
+describe('createSliceWriter', () => {
+  test('repeats the unsure slice as it was, although more text has arrived', async () => {
+    const calls: [number, number, string][] = [];
+    let fail = true;
+    const write = createSliceWriter(async ({ startByte, text }, number) => {
+      calls.push([number, startByte, text]);
+      if (fail) throw new Error('answer lost');
+    });
+    const chunks = [bytesOf('one ')];
+    await expect(write(chunks, sizeOf(chunks))).rejects.toThrow('answer lost');
+    chunks.push(bytesOf('two'));
+    fail = false;
+    await write(chunks, sizeOf(chunks));
+    expect(calls).toEqual([
+      [1, 0, 'one '],
+      [1, 0, 'one '],
+      [2, 4, 'two'],
+    ]);
+  });
+});
+
+describe('createFlushQueue', () => {
+  test('goes on after a failed flush, and gives up on the last one only after several tries', async () => {
+    let runs = 0;
+    let failures = 1;
+    const queue = createFlushQueue(async () => {
+      runs += 1;
+      if (failures > 0) {
+        failures -= 1;
+        throw new Error('no');
+      }
+    });
+    await expect(queue.flush()).rejects.toThrow('no');
+    await queue.flush();
+    failures = 2;
+    await queue.flushLast();
+    expect(runs).toBe(5);
+    failures = 3;
+    await expect(queue.flushLast()).rejects.toThrow('no');
   });
 });

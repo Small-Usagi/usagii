@@ -313,7 +313,7 @@ import {
   createContextUsageRecorder,
 } from './context-events';
 import { DisplayController } from './display';
-import { uncommittedSlices } from './flush-slices';
+import { createFlushQueue, createSliceWriter } from './flush-slices';
 import {
   askGates,
   checkToolCall,
@@ -1022,15 +1022,11 @@ interface ActiveTurnState {
   readonly thoughtChunks: Uint8Array[];
   totalBytes: number;
   thoughtTotalBytes: number;
-  committedByteEnd: number;
-  thoughtCommittedByteEnd: number;
-  thoughtSeq: number;
   committedSeq: string | null;
   stopRequested: boolean;
   finished: boolean;
   flushTimer?: ReturnType<typeof setInterval>;
   displayTimer?: ReturnType<typeof setInterval>;
-  flushChain: Promise<void>;
   done: Promise<void>;
   tailStartByte: number;
   tailBytes: Uint8Array;
@@ -10127,13 +10123,9 @@ export class DurableChatService implements ContextChatDelegate {
       thoughtChunks: [],
       totalBytes: 0,
       thoughtTotalBytes: 0,
-      committedByteEnd: 0,
-      thoughtCommittedByteEnd: 0,
-      thoughtSeq: 0,
       committedSeq: input.committedSeq,
       stopRequested: false,
       finished: false,
-      flushChain: Promise.resolve(),
       done: Promise.resolve(),
       tailStartByte: 0,
       tailBytes: new Uint8Array(0),
@@ -10154,50 +10146,35 @@ export class DurableChatService implements ContextChatDelegate {
     const harnessId = input.launch?.manifest.harnessId;
     this.notifyLifecycle((l) => l.onTurnStarted?.(input.threadId, input.turnId, harnessId));
 
-    let flushSeq = 0;
-    const queueFlush = (): Promise<void> => {
-      active.flushChain = active.flushChain.then(async () => {
-        for (const { startByte, endByte, text } of uncommittedSlices(
-          active.chunks,
-          active.totalBytes,
-          active.committedByteEnd,
-        )) {
-          flushSeq += 1;
-          const receipt = await this.worker.turn<Receipt>('appendText', {
-            principalId: this.principalId,
-            threadId: active.threadId,
-            turnId: active.turnId,
-            commandId: `flush:${active.turnId}:${flushSeq}`,
-            startByte,
-            text,
-          });
-          active.committedByteEnd = endByte;
-          active.committedSeq = receipt.lastSeq;
-        }
-
-        for (const { startByte, endByte, text } of uncommittedSlices(
-          active.thoughtChunks,
-          active.thoughtTotalBytes,
-          active.thoughtCommittedByteEnd,
-        )) {
-          active.thoughtSeq += 1;
-          const key = `th:${active.turnId.slice(0, 32)}:${active.thoughtSeq}`;
-          const appended = await this.worker.acpOp<{ seq: string }>('appendAcpEvent', {
-            principalId: this.principalId,
-            threadId: active.threadId,
-            turnId: active.turnId,
-            presetId: active.presetId,
-            kind: 'thought.range',
-            eventId: `ev-${key}`,
-            idempotencyKey: key,
-            payload: { startByte, text },
-          });
-          active.thoughtCommittedByteEnd = endByte;
-          active.committedSeq = appended.seq;
-        }
+    const writeText = createSliceWriter(async ({ startByte, text }, n) => {
+      const receipt = await this.worker.turn<Receipt>('appendText', {
+        principalId: this.principalId,
+        threadId: active.threadId,
+        turnId: active.turnId,
+        commandId: `flush:${active.turnId}:${n}`,
+        startByte,
+        text,
       });
-      return active.flushChain;
-    };
+      active.committedSeq = receipt.lastSeq;
+    });
+    const writeThoughts = createSliceWriter(async ({ startByte, text }, n) => {
+      const key = `th:${active.turnId.slice(0, 32)}:${n}`;
+      const appended = await this.worker.acpOp<{ seq: string }>('appendAcpEvent', {
+        principalId: this.principalId,
+        threadId: active.threadId,
+        turnId: active.turnId,
+        presetId: active.presetId,
+        kind: 'thought.range',
+        eventId: `ev-${key}`,
+        idempotencyKey: key,
+        payload: { startByte, text },
+      });
+      active.committedSeq = appended.seq;
+    });
+    const flushes = createFlushQueue(async () => {
+      await writeText(active.chunks, active.totalBytes);
+      await writeThoughts(active.thoughtChunks, active.thoughtTotalBytes);
+    });
 
     const pendingGenUiFrames: Message[] = [];
     const flushGenUiFrames = (): void => {
@@ -10215,7 +10192,7 @@ export class DurableChatService implements ContextChatDelegate {
     active.displayTimer.unref?.();
 
     active.flushTimer = setInterval(() => {
-      void queueFlush().catch(() => undefined);
+      void flushes.flush().catch(() => undefined);
     }, this.flushIntervalMs);
     active.flushTimer.unref?.();
 
@@ -11010,7 +10987,9 @@ export class DurableChatService implements ContextChatDelegate {
         this.displayController.reset(input.turnId);
         this.displayController.reset(`${input.turnId}:thought`);
 
-        await queueFlush().catch(() => undefined);
+        await flushes.flushLast().catch(() => {
+          console.warn('[durable-chat] the end of a reply could not be saved');
+        });
         if (pendingGenUiPersists.length > 0) {
           await Promise.allSettled(pendingGenUiPersists);
         }
