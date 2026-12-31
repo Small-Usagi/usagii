@@ -831,10 +831,14 @@ export class AcpAdapter implements AdapterContract {
         this.promptSent = true;
         const peer = this.peer;
         const sessionId = this.activeSessionId;
-        const send = (params: Record<string, unknown>) =>
-          this.steering.run(() =>
+        const send = async (params: Record<string, unknown>) => {
+          const result = await this.steering.run(() =>
             peer.request<unknown>('session/prompt', { sessionId, ...params }, promptTimeoutOptions),
           );
+          const refusal = refusalError(result);
+          if (refusal) throw refusal;
+          return result;
+        };
         const promptResult = await send({
           prompt: [
             { type: 'text', text: combinedPrompt },
@@ -845,21 +849,17 @@ export class AcpAdapter implements AdapterContract {
             })),
           ],
         });
-
-        const refusal = refusalError(promptResult);
-        if (refusal) throw refusal;
         this.usageReport = extractUsageReport(promptResult);
         let stopReason = stopReasonOf(promptResult);
         const goOn = async (text: string, extra?: Record<string, unknown>) => {
           const result = await send({ prompt: [{ type: 'text', text }], ...extra });
-          const refused = refusalError(result);
-          if (refused) throw refused;
           this.usageReport = addUsage(this.usageReport, extractUsageReport(result));
           stopReason = stopReasonOf(result);
         };
         const goOnSteered = async () => {
-          for (let text = this.steering.next(); text !== null; text = this.steering.next()) {
-            if (this.stopRequested) return;
+          while (!this.stopRequested) {
+            const text = this.steering.next();
+            if (text === null) return;
             await goOn(text);
           }
         };
@@ -936,9 +936,9 @@ export class AcpAdapter implements AdapterContract {
   }
 
   /** See `AdapterContract.steer`. */
-  steer(take: () => string | null): string | null {
+  steer(take: () => string | null): boolean {
     const asking = this.options.approvals.listPending(this.options.threadId).length > 0;
-    return this.stopRequested || asking ? null : this.steering.steer(take);
+    return !this.stopRequested && !asking && this.steering.steer(take);
   }
 
   async requestStop(): Promise<StopStatus> {

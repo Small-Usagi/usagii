@@ -331,6 +331,7 @@ import {
   rewindUndoReply,
   type ThreadRewindResult,
 } from './rewind/rewind-reply';
+import { steerAfterStep } from './steer-turn';
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
@@ -4421,8 +4422,11 @@ export class DurableChatService implements ContextChatDelegate {
    */
   async promoteQueuedTurnToSteer(threadId: string, itemId: string): Promise<boolean> {
     const queued = this.turnQueue.list(threadId).queue.find((item) => item.id === itemId);
-    if (!queued || !this.isTurnActive(threadId)) return false;
+    const turn = this.activeTurns.get(threadId);
+    if (!queued || !turn || !this.isTurnActive(threadId)) return false;
     const { effective } = await this.applyPromptHooks(queued.prompt, threadId);
+    // Meant for that turn: when another one runs by now, it stays queued.
+    if (this.activeTurns.get(threadId) !== turn) return false;
     return this.turnQueueController.promoteToSteer(threadId, itemId, effective);
   }
 
@@ -10194,6 +10198,7 @@ export class DurableChatService implements ContextChatDelegate {
       let needsReview = false;
       let usage: { inputCount: number; outputCount: number } | null = null;
       let usageReported = false;
+      let contextInput = 0;
       let hadAcpFailure = false;
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
       let contextMeasurement: CompactionMeasurement | undefined;
@@ -10794,23 +10799,14 @@ export class DurableChatService implements ContextChatDelegate {
               },
             });
             if (ev.status === 'completed' || ev.status === 'failed') {
-              const at = { turnId: input.turnId, toolCallId: ev.toolCallId };
-              const steerText = adapter.steer?.(() =>
-                this.turnQueueController.atToolBoundary(input.threadId, at),
-              );
-              if (steerText) {
-                const steerKey = `steer:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
-                await this.worker.acpOp('appendAcpEvent', {
-                  principalId: this.principalId,
-                  threadId: input.threadId,
-                  turnId: input.turnId,
-                  presetId: input.presetId,
-                  kind: 'thought.delta',
-                  eventId: `ev-${steerKey}`,
-                  idempotencyKey: steerKey,
-                  payload: { sessionId: ev.sessionId, text: `\n${steerText}\n` },
-                });
-              }
+              const { threadId, turnId, presetId } = input;
+              steerAfterStep({
+                adapter,
+                queue: this.turnQueueController,
+                worker: this.worker,
+                turn: { principalId: this.principalId, threadId, turnId, presetId },
+                step: ev,
+              });
             }
           } else if (ev.kind === 'plan') {
             const idKey = `pl:${input.turnId.slice(0, 24)}:${ev.ordinal}`;
@@ -10873,6 +10869,7 @@ export class DurableChatService implements ContextChatDelegate {
               };
         if (settled.usage.provenance === 'reported') {
           usageReported = true;
+          contextInput = settled.usage.contextTokens ?? settled.usage.inputTokens;
           this.handoffCompiler.reconcileUsageEvent({
             threadId: input.threadId,
             endpoint: cacheEndpoint,
@@ -11104,12 +11101,12 @@ export class DurableChatService implements ContextChatDelegate {
               prefixHash: prefixFingerprint,
             });
           }
-          if (contextMeasurement && usage && usageReported && usage.inputCount > 0) {
+          if (contextMeasurement && contextInput > 0) {
             contextMeasurement = {
               ...contextMeasurement,
-              contextTokens: Math.max(contextMeasurement.contextTokens, usage.inputCount),
+              contextTokens: Math.max(contextMeasurement.contextTokens, contextInput),
             };
-            contextUsage.reconcile(usage.inputCount);
+            contextUsage.reconcile(contextInput);
           }
           void this.compactor
             .maybeCompact(input.threadId, contextMeasurement)

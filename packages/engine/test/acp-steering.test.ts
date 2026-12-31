@@ -38,7 +38,7 @@ describe('steering an ACP harness', () => {
       const adapter = adapterFor(mode);
       try {
         const notes = ['use bun'];
-        const taken: string[] = [];
+        const steered: string[] = [];
         let text = '';
         for await (const ev of adapter.start(
           { turnId: 't', prompt: 'work', seed: 1 },
@@ -46,22 +46,67 @@ describe('steering an ACP harness', () => {
         )) {
           if (ev.kind === 'text') text += ev.text;
           if (ev.kind !== 'tool_call_update') continue;
-          if (adapter.steer(() => notes.shift() ?? null)) taken.push(ev.toolCallId);
+          if (notes.length > 0 && adapter.steer(() => notes.shift() ?? null)) {
+            steered.push(ev.toolCallId);
+            // It is taken once the harness is ready for it.
+            expect(notes).toHaveLength(1);
+          }
         }
         // Not after the first tool: the second one was still running.
-        expect(taken).toEqual(['tc-b']);
+        expect(steered).toEqual(['tc-b']);
         expect(text).toStartWith('MockReply:The user sent this while you were working.');
         expect(text).toEndWith('use bun');
         const { outcome, usage } = await adapter.settle();
         expect(outcome).toBe('completed');
         expect(usage.inputTokens).toBe(mode === 'steer_error' ? 0 : 10);
         // Nothing runs any more, so the message stays with its owner.
-        expect(adapter.steer(() => 'late')).toBeNull();
+        expect(adapter.steer(() => 'late')).toBe(false);
       } finally {
         await adapter.dispose();
       }
     },
   );
+
+  test('a message that is gone by then lets the harness carry on', async () => {
+    const adapter = adapterFor('steer');
+    try {
+      let text = '';
+      for await (const ev of adapter.start(
+        { turnId: 't', prompt: 'work', seed: 1 },
+        { mode: 'build' },
+      )) {
+        if (ev.kind === 'text') text += ev.text;
+        if (ev.kind === 'tool_call_update') adapter.steer(() => null);
+      }
+      expect(text).toBe('MockReply:Carry on with what you were doing.');
+    } finally {
+      await adapter.dispose();
+    }
+  });
+
+  test('a message the harness crashed on is not taken', async () => {
+    const adapter = adapterFor('steer_crash');
+    let taken = 0;
+    const run = async () => {
+      for await (const ev of adapter.start(
+        { turnId: 't', prompt: 'work', seed: 1 },
+        { mode: 'build' },
+      )) {
+        if (ev.kind !== 'tool_call_update') continue;
+        adapter.steer(() => {
+          taken += 1;
+          return 'use bun';
+        });
+      }
+      await adapter.settle();
+    };
+    try {
+      await expect(run()).rejects.toThrow();
+      expect(taken).toBe(0);
+    } finally {
+      await adapter.dispose();
+    }
+  });
 
   test('a stop after it still stops the turn', async () => {
     const adapter = adapterFor('steer');
@@ -91,6 +136,7 @@ describe('steering an ACP harness', () => {
       inputTokens: 2,
       outputTokens: 4,
       cacheReadTokens: 4,
+      contextTokens: 1,
       provenance: 'reported',
     });
     expect(addUsage(a, none)).toBe(a);

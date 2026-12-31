@@ -43,7 +43,7 @@ function requestClient(method: string, params: unknown): Promise<Record<string, 
 /** Ends the prompt of a `steer*` mode the way that mode answers a cancel. */
 let onCancel: (() => void) | null = null;
 
-function sendTool(toolCallId: string, status: string): void {
+function sendTool(toolCallId: string, status: string | undefined): void {
   const sessionUpdate = status === 'in_progress' ? 'tool_call' : 'tool_call_update';
   const update = { sessionUpdate, toolCallId, title: toolCallId, kind: 'read', status };
   sendFrame({
@@ -70,12 +70,15 @@ async function handlePrompt(id: number | string, params: Record<string, unknown>
     onCancel = () => {
       if (mode === 'steer_error') {
         sendFrame({ jsonrpc: '2.0', id, error: { code: -32603, message: 'aborted' } });
-      } else if (mode === 'steer_ignored') setTimeout(() => end('end_turn'), 50);
+      } else if (mode === 'steer_crash') process.exit(1);
+      else if (mode === 'steer_ignored') setTimeout(() => end('end_turn'), 50);
       else end('cancelled');
     };
     sendTool('tc-a', 'in_progress');
     sendTool('tc-b', 'in_progress');
     sendTool('tc-a', 'completed');
+    // More output of it, which says nothing about its status.
+    sendTool('tc-a', undefined);
     await new Promise((r) => setTimeout(r, 50));
     sendTool('tc-b', 'failed');
     return;

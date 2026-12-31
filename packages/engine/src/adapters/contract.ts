@@ -170,6 +170,8 @@ export interface UsageReport {
   readonly outputTokens: number;
   readonly cacheReadTokens?: number;
   readonly cacheWriteTokens?: number;
+  /** Input of the last prompt, when the turn had several and `inputTokens` is their sum. */
+  readonly contextTokens?: number;
   readonly provenance: 'reported' | 'estimated' | 'unavailable';
 }
 
@@ -191,11 +193,11 @@ export interface AdapterContract {
    */
   setSessionTitle?(title: string): Promise<boolean>;
   /**
-   * Gives the running agent a message from the user, in the same turn. Calls `take` for it only
-   * when it can go out now, and returns it then. Without this method, or on `null`, the message
-   * stays queued and starts the next turn.
+   * Interrupts the running agent for a message from the user, in the same turn. `false` when it
+   * can't now. `take` is called once the agent is ready for the message, or never when the turn ends
+   * first; a message that isn't taken stays queued and starts the next turn.
    */
-  steer?(take: () => string | null): string | null;
+  steer?(take: () => string | null): boolean;
   /**
    * Whether the latest `start()` got as far as sending its prompt. `false` after a stop while the
    * session was still opening: that session holds neither the prompt nor a handoff.

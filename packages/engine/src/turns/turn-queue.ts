@@ -161,6 +161,12 @@ export class TurnQueueController {
     return changed;
   }
 
+  /** Whether `atToolBoundary` has something. Attachments only go out with a turn of their own. */
+  canInject(threadId: string): boolean {
+    const { steer } = this.queue.list(threadId);
+    return steer.length > 0 && !steer.some(hasAttachments);
+  }
+
   /**
    * Tool-execution boundary of the active turn: drains every buffered steer note (FIFO) and returns
    * the deterministic injection text for the adapter to splice in before the next tool runs, or
@@ -170,9 +176,7 @@ export class TurnQueueController {
     threadId: string,
     context: { readonly turnId: string; readonly toolCallId?: string },
   ): string | null {
-    if (!this.queue.hasSteerNotes(threadId)) return null;
-    // Attachments only go out with a turn of their own.
-    if (this.queue.list(threadId).steer.some(hasAttachments)) return null;
+    if (!this.canInject(threadId)) return null;
     const notes = this.queue.drainSteerNotes(threadId);
     const text = this.queue.formatSteerBoundaryInjection(notes);
     if (notes.length > 0) {

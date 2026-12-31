@@ -26,6 +26,7 @@ interface Captured {
   turnId: string;
   interceptToolCall?: AcpAdapterOptions['interceptToolCall'];
   onBeforeWrite?: AcpAdapterOptions['onBeforeWrite'];
+  images?: TurnInput['images'];
   /** What reached it during the turn. */
   steered: string[];
 }
@@ -42,7 +43,7 @@ class GatedAdapter implements AdapterContract {
     this.steer = (take) => {
       const text = take();
       if (text) record.steered.push(text);
-      return text;
+      return true;
     };
   }
 
@@ -66,6 +67,7 @@ class GatedAdapter implements AdapterContract {
     const { record, gate, behaviour, duringTurn } = this;
     record.prompt = turn.prompt;
     record.turnId = turn.turnId;
+    record.images = turn.images;
     return (async function* () {
       yield { kind: 'text', text: 'ok', tokenIndex: 0 } as AdapterEvent;
       await duringTurn?.(record);
@@ -332,21 +334,28 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       const gate = new Promise<void>((r) => {
         release = r;
       });
-      const { chat, captured, send } = await setup([{ gate, steers: true }, {}]);
+      const { chat, captured, send, dir } = await setup([{ gate, steers: true }, {}]);
       const threadId = await newThread(chat);
       accepted(await send(threadId, 'first'));
       await waitFor(() => captured.length === 1, 'first turn started');
+      const image = { mediaType: 'image/png', width: 1, height: 1 } as const;
+      const contentBase64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const { digest } = new DiskBlobStore(join(dir, 'blobs')).put({ ...image, contentBase64 });
       const parts = [
         { kind: 'text', text: 'steer me' },
-        { kind: 'forge_ref', refId: randomUUID(), label: '#1', resourceKind: 'issue', caret: 0 },
+        { kind: 'image', digest, ...image, label: 'a.png' },
       ];
       accepted(
         await send(threadId, 'steer me', { queueMode: 'steer', ...(attached ? { parts } : {}) }),
       );
       release();
-      await waitFor(() => idle(chat) && chat.listQueuedTurns(threadId).queue.length === 0, 'idle');
+      const turns = attached ? 2 : 1;
+      await waitFor(() => captured.length === turns && idle(chat), 'idle');
       expect(captured[0]?.steered).toEqual(attached ? [] : ['[Mid-stream steer 1]: steer me']);
-      if (!attached) expect(captured).toHaveLength(1);
+      if (!attached) continue;
+      expect(captured[1]?.prompt).toContain('steer me');
+      expect(captured[1]?.images?.map((sent) => sent.dataBase64)).toEqual([contentBase64]);
     }
   });
 
@@ -380,6 +389,43 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
     release();
     await waitFor(() => idle(chat), 'idle');
     expect(captured[0]?.steered).toEqual(['[Mid-stream steer 1]: FINE']);
+  });
+
+  test('a queued message made a steer stays queued when its turn ends during the hooks', async () => {
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const { chat, captured, send } = await setup([
+      { gate: gates[0]?.promise, steers: true },
+      { gate: gates[1]?.promise, steers: true },
+      {},
+    ]);
+    const hook = Promise.withResolvers<void>();
+    let slow = true;
+    const host = new ExtensionHost();
+    host.registerHook({
+      pluginId: 'slow',
+      point: 'input.receive',
+      handler: async (p) => {
+        if (p.text === 'later' && slow) await hook.promise;
+        return { decision: 'continue' } as never;
+      },
+    });
+    chat.setExtensionHost(host);
+    const threadId = await newThread(chat);
+    accepted(await send(threadId, 'first'));
+    await waitFor(() => captured.length === 1, 'first turn started');
+    await send(threadId, 'second', { queueMode: 'queue' });
+    await send(threadId, 'later', { queueMode: 'queue' });
+    const itemId = chat.listQueuedTurns(threadId).queue[1]?.id;
+    const promoted = chat.handleCommand(cmd('queue.promote', { threadId, itemId }));
+    gates[0]?.resolve();
+    await waitFor(() => captured[1]?.prompt === 'second', 'second turn started');
+    slow = false;
+    hook.resolve();
+    expect((await promoted).payload).toMatchObject({ changed: false });
+    gates[1]?.resolve();
+    await waitFor(() => captured.length === 3 && idle(chat), 'all done');
+    expect(captured[1]?.steered).toEqual([]);
+    expect(captured[2]?.prompt).toBe('later');
   });
 
   test('queued follow-ups survive an engine restart and resume when the idle thread is opened', async () => {
