@@ -218,10 +218,13 @@ export function createMentionProviderRegistry(
         rowsOf((p) => p.direct === 'typed' && query !== ''),
         rowsOf((p) => p.mode === 'named'),
       ]);
-      // Direct items arrive ranked by whoever searched them. A name that starts with what was typed comes before a
-      // long list of files, which would push it out.
-      const exact = typedOnly.filter((row) =>
-        [row.label, row.keyword ?? ''].some((word) => score(word, query) >= 3),
+      // Direct items arrive ranked by whoever searched them. A name with a word that starts with what was typed comes
+      // before a long list of files, which would push it out.
+      const exact = typedOnly.filter(
+        (row) =>
+          `${row.label} ${row.keyword ?? ''}`
+            .split(/[\s-]+/)
+            .some((word) => score(word, query) >= 3) || score(row.label, query) >= 3,
       );
       const items = [
         ...exact,

@@ -39,6 +39,8 @@ export function shellWord(name: string, shell: ShellFamily): string | null {
  */
 function takesQuotedWord(before: string): boolean {
   if (/\(\(|\$\[|<</.test(before)) return false;
+  // Quotes start afresh inside `"$(…"`, so these two would not be a pair; and `${` reads up to its `}`.
+  if (/"[^"]*\$[({][^"]*"|\$\{[^}]*$/.test(before)) return false;
   return /^(?:[^'"`\\^\u2018-\u201f]|[\\^](?!['"`\\^\u2018-\u201f]|$)|'[^'"`\\\u2018-\u201f]*'|"[^'"`\\\u2018-\u201f]*")*$/.test(
     before,
   );

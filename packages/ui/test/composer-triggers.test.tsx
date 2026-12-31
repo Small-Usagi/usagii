@@ -1133,12 +1133,16 @@ describe('review regressions (PR 9, round 3)', () => {
   test('an agent whose name was typed comes before a long list of files', async () => {
     const registry = createMentionProviderRegistry();
     bindComposerMentionProviders(registry, {
-      agents: () => [{ id: 'explore', name: 'Explorer' }],
-      searchProject: async (kind) =>
-        kind === 'file' ? Array.from({ length: 60 }, (_, i) => `src/explore-${i}.ts`) : [],
+      agents: () => [
+        { id: 'explore', name: 'Explorer' },
+        { id: 'custom-3', name: 'Release checker' },
+      ],
+      searchProject: async (kind, query) =>
+        kind === 'file' ? Array.from({ length: 60 }, (_, i) => `src/${query}-${i}.ts`) : [],
     });
     const rows = await registry.search('@', 'explore');
     expect(rows[0]?.ref).toBe('@agent:explore');
+    expect((await registry.search('@', 'checker'))[0]?.ref).toBe('@agent:custom-3');
     expect(rows).toHaveLength(50);
   });
 

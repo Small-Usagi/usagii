@@ -396,12 +396,16 @@ describe('a file name in a shell line never runs', () => {
       "!cat '",
       '!cat `',
       '!cat "$(cat ',
+      '!echo "$(printf %s "',
+      '!echo "${x:-"',
+      '!echo ${x:-',
       '!echo "a\\" ',
       '!cat \\',
     ]) {
       expect(typed(before, evil, '"')).toBeNull();
     }
     expect(typed('!echo $((', evil, '))')).toBeNull();
+    expect(typed('!echo $(cat ', evil, ')')).toBe("echo $(cat 'a$(id).txt' )");
     expect(typed('!cat "', 'src/a.ts', '"')).toBe('cat "src/a.ts "');
   });
 
