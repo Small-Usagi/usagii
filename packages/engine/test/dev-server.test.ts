@@ -449,6 +449,58 @@ describe('DevServerManager', () => {
     await devServer.dispose();
   });
 
+  test('a server started by hand after a crash does not go to the chat of the crashed one', async () => {
+    const dir = viteProject('web-by-hand-chat');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const events: DevServerAgentEvent[] = [];
+    const devServer = new DevServerManager({
+      pty,
+      batchMs: 0,
+      probeReady: async () => true,
+      onEvent: (event) => events.push(event),
+    });
+    await devServer.launch(dir, 'web', 'thread-web');
+    sessions[0]?.exit(1);
+    await Bun.sleep(10);
+    pty.open({ worktreeRoot: dir, cols: 80, rows: 24 });
+    sessions[1]?.emitData('Local: http://localhost:5173/\n');
+    await Bun.sleep(10);
+    const ready = events.find((event) => event.kind === 'dev_server_ready');
+    if (ready?.kind !== 'dev_server_ready') throw new Error('not ready');
+    expect(ready.target.status).toBe('running');
+    expect(ready.target.threadId).toBeUndefined();
+    expect(ready.target.errorMessage).toBeUndefined();
+    await devServer.dispose();
+  });
+
+  test('a server that leaves the manifest while it starts is still reported as running', async () => {
+    const dir = viteProject('web-gone');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const events: DevServerAgentEvent[] = [];
+    const probe = Promise.withResolvers<boolean>();
+    const detector = new ProjectDetector();
+    const devServer = new DevServerManager({
+      pty,
+      detector,
+      batchMs: 0,
+      probeReady: () => probe.promise,
+      onEvent: (event) => events.push(event),
+    });
+    await devServer.launch(dir, 'web', 'thread-web');
+    sessions[0]?.emitData('Local: http://localhost:5173/\n');
+    detector.detect = () => [];
+    probe.resolve(true);
+    await Bun.sleep(10);
+    const ready = events.find((event) => event.kind === 'dev_server_ready');
+    if (ready?.kind !== 'dev_server_ready') throw new Error('not ready');
+    expect(ready.target).toMatchObject({
+      status: 'running',
+      detectedPort: 5173,
+      threadId: 'thread-web',
+    });
+    await devServer.dispose();
+  });
+
   test('the typed line ends each kind of shell with the server', () => {
     expect(endWithCommand('bun dev', 'cmd')).toBe('bun dev && exit 0 || exit 1');
     expect(endWithCommand('bun dev', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');

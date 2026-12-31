@@ -49,6 +49,8 @@ function setup(
   const asked: string[] = [];
   const terminals: string[] = [];
   let failLaunch = false;
+  /** What an engine call waits for before it answers. */
+  const waits: { stop?: Promise<void>; launch?: Promise<void> } = {};
   const store = useDevServerStore({
     ipc: {
       listDevServers: async ({ worktreePath, distro }) => {
@@ -58,6 +60,7 @@ function setup(
       },
       launchDevServer: async ({ worktreePath, targetId, threadId, distro }) => {
         calls.push(`launch ${worktreePath} for ${threadId}${distro ? ` in ${distro}` : ''}`);
+        await waits.launch;
         if (failLaunch) throw new Error('no terminal');
         const target: DevTarget = {
           ...WEB,
@@ -72,6 +75,7 @@ function setup(
       },
       stopDevServer: async ({ worktreePath }) => {
         calls.push(`stop ${worktreePath}`);
+        await waits.stop;
         if (failStops.has(worktreePath)) throw new Error('stuck');
         return { worktreePath, target: WEB };
       },
@@ -123,6 +127,7 @@ function setup(
     show,
     crash,
     failStops,
+    waits,
     failLaunches: () => {
       failLaunch = true;
     },
@@ -249,6 +254,84 @@ describe('dev server store', () => {
       ['chat-1', true],
       ['chat-2', false],
     ]);
+  });
+
+  test('a stop during a restart keeps the server stopped', async () => {
+    const { store, calls, waits } = setup();
+    await store.launch('web');
+    const gate = Promise.withResolvers<void>();
+    waits.stop = gate.promise;
+    const restarted = store.restart('/repo', 'web');
+    const stopped = store.stop('web');
+    gate.resolve();
+    await Promise.all([restarted, stopped]);
+    expect(calls).toEqual(['launch /repo for chat-1', 'stop /repo', 'stop /repo']);
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    expect(store.runs()[0]?.endedAt).toBeNumber();
+  });
+
+  test('a stop while the restart already starts the server ends that one too', async () => {
+    const { store, calls, waits } = setup();
+    await store.launch('web');
+    const gate = Promise.withResolvers<void>();
+    waits.launch = gate.promise;
+    const restarted = store.restart('/repo', 'web');
+    await settle();
+    expect(calls.at(-1)).toBe('launch /repo for chat-1');
+    await store.stop('web');
+    gate.resolve();
+    await restarted;
+    expect(calls.at(-1)).toBe('stop /repo');
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    expect(store.runs()[0]?.endedAt).toBeNumber();
+  });
+
+  test('a start after that stop is left running', async () => {
+    const { store, calls, waits } = setup();
+    await store.launch('web');
+    const gate = Promise.withResolvers<void>();
+    waits.launch = gate.promise;
+    const restarted = store.restart('/repo', 'web');
+    await settle();
+    await store.stop('web');
+    const again = store.launch('web');
+    gate.resolve();
+    await Promise.all([restarted, again]);
+    expect(calls.at(-1)).toBe('launch /repo for chat-1');
+    expect(store.find('/repo', 'web')?.status).toBe('running');
+  });
+
+  test('stop all during a restart stops it, and undo starts it for its chat', async () => {
+    const { store, calls, waits } = setup();
+    await store.launch('web');
+    const gate = Promise.withResolvers<void>();
+    waits.launch = gate.promise;
+    const restarted = store.restart('/repo', 'web');
+    await settle();
+    const { startAgain } = await store.stopAll();
+    gate.resolve();
+    await restarted;
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    calls.length = 0;
+    await startAgain?.();
+    expect(calls).toEqual(['launch /repo for chat-1']);
+  });
+
+  test('a start that overtakes a restart cleans up after both when neither works', async () => {
+    const { store, waits, failLaunches } = setup();
+    await store.launch('web');
+    await store.stop('web');
+    const ended = store.runs()[0]?.endedAt;
+    const gate = Promise.withResolvers<void>();
+    waits.launch = gate.promise;
+    failLaunches();
+    await Bun.sleep(5);
+    const both = Promise.allSettled([store.restart('/repo', 'web'), store.launch('web')]);
+    gate.resolve();
+    expect((await both).map((one) => one.status)).toContain('rejected');
+    await store.refresh('/repo');
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    expect(store.runs().map((run) => run.endedAt)).toEqual([ended]);
   });
 
   test('stop all still offers undo when one server would not stop', async () => {
