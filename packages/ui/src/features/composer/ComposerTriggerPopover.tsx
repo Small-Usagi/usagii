@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, For, Show, untrack } from 'solid-js';
 import { REFERENCE_ICONS, referenceIcon } from '../../components/chat/reference-kinds';
 import type { CatalogKey } from '../../i18n/types';
 import {
@@ -9,6 +9,7 @@ import {
   CommandList,
   CommandRoot,
 } from '../../primitives/command';
+import { FloatingScrollbar } from '../../primitives/controls/FloatingScrollbar';
 import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { Tooltip } from '../../primitives/overlay/Tooltip';
@@ -123,8 +124,9 @@ function MarkedName(props: { readonly name: string; readonly words: string }): J
  * @invariants
  * - Pure view over `createComposerTriggerController`: mounts `<CommandRoot />` + `<CommandList />`
  *   inside an origin-blooming `<GlassPopover placement="up" width="md" padding="compact" />`
- *   anchored to the composer shell (the surface's 6px 8px inset; the menu adds none), using
- *   `8px` `28px` `<CommandItem />` rows.
+ *   anchored to the composer shell, using `8px` `28px` `<CommandItem />` rows.
+ * - Only the list scrolls (`scroll="content"` with a `<FloatingScrollbar />` in the end inset): the tabs above it and
+ *   the keys below it stay, for every sign alike. The heading of the rows on top sticks to the top of the list.
  * - Every row reads the same way: the icon of its kind (the one its chip gets), its name, then a quieter detail right
  *   after the name. Names, never the reference that is inserted; a file's whole path is in a tooltip.
  * - Rows with a `group` sit under headings. A heading shows the category to type for it (`@folder:`), and a click
@@ -134,10 +136,9 @@ function MarkedName(props: { readonly name: string; readonly words: string }): J
  * - No `<CommandEmpty />`: an empty fallback flashed while rows re-registered. Without tabs it only opens with
  *   candidates; a tab or a typed category that has nothing says so in a plain line.
  * - The tabs are a `<SegmentedControl />` that filters this one list, not a tab strip with panels.
- *   Rows never animate in: `.ura-cmp-trigger-menu
- *   .ura-command-item[role="option"] { animation: none }` overrides the popover row cascade from
- *   the parent (no class on `<CommandItem />`), because every search returns fresh candidate
- *   objects and `<For>` remounts each row.
+ * - Every search returns fresh candidate objects, so rows and headings are kept by id: only rows that are new to the
+ *   list are drawn. Those never animate in: `.ura-cmp-trigger-menu .ura-command-item[role="option"]
+ *   { animation: none }` overrides the popover row cascade from the parent (no class on `<CommandItem />`).
  * - Focus never leaves the composer input: rows are `role="option"` and pick on pointer-down
  *   (`preventDefault`); the composer delegates `ArrowUp`/`ArrowDown`/`Enter`/`Tab`/`Esc`.
  * - Survives a window blur (`dismissOnWindowBlur={false}`): alt-tab or a click into a native
@@ -181,9 +182,31 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
     rows: () => props.candidates,
     activeIndex: () => props.activeIndex,
   });
+  let frameEl: HTMLDivElement | undefined;
+  const listEl = () => frameEl?.querySelector<HTMLElement>('[role="listbox"]') ?? undefined;
+  createEffect(
+    () => props.candidates,
+    () => {
+      // Rows that stay keep the scroll as well, but the best match of a new search is on top.
+      const list = listEl();
+      if (list && untrack(() => props.activeIndex) === 0) list.scrollTop = 0;
+    },
+  );
   const keepFocus = (el: HTMLElement): void =>
     el.addEventListener('mousedown', (event) => event.preventDefault());
 
+  const headingOf = (group: ContextGroup | undefined): JSX.Element => {
+    if (group) {
+      return (
+        <CommandHeadingButton onPress={() => props.onNarrow?.(GROUP_WORDS[group])}>
+          {t(HEADING_KEY[group])}
+          <code>{`@${GROUP_WORDS[group]}:`}</code>
+        </CommandHeadingButton>
+      );
+    }
+    if (!props.prefix || props.tab) return undefined;
+    return <span class="ura-slash-group">{t(PREFIX_GROUP_KEY[props.prefix])}</span>;
+  };
   return (
     <GlassPopover
       open={props.open}
@@ -196,6 +219,7 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
       shadow
       width="md"
       padding="compact"
+      scroll="content"
       dismissOnWindowBlur={false}
       anchorEl={props.anchorEl}
     >
@@ -230,65 +254,64 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
           }}
           onEscape={props.onClose}
         >
-          <CommandList ariaLabel={t('composer.trigger.label')}>
-            <For each={sections()}>
-              {({ group, rows }) => (
-                <CommandGroup
-                  heading={
-                    group ? (
-                      <CommandHeadingButton onPress={() => props.onNarrow?.(GROUP_WORDS[group])}>
-                        {t(HEADING_KEY[group])}
-                        <code>{`@${GROUP_WORDS[group]}:`}</code>
-                      </CommandHeadingButton>
-                    ) : props.prefix && !props.tab ? (
-                      <span class="ura-slash-group">{t(PREFIX_GROUP_KEY[props.prefix])}</span>
-                    ) : undefined
-                  }
-                >
-                  <For each={rows}>
-                    {({ row, index }) => {
-                      const Icon = REFERENCE_ICONS[referenceIcon(row.kind)];
-                      return (
-                        <CommandItem
-                          id={row.id}
-                          optionId={triggerOptionId(index)}
-                          value={row.ref}
-                          disabled={row.disabled === true}
-                          onHover={() => props.onHover(index)}
-                          onSelect={() => {
-                            if (!row.disabled) props.onPick(row);
-                          }}
-                        >
-                          <span
-                            class="ura-cmp-trigger-kind"
-                            data-trigger-ref={row.ref}
-                            aria-hidden="true"
+          <div
+            class="ura-cmp-trigger-scroll ura-scrollbar-frame"
+            ref={(el) => {
+              frameEl = el;
+            }}
+          >
+            <CommandList ariaLabel={t('composer.trigger.label')}>
+              <For each={sections()} keyed={(section) => section.group}>
+                {(section) => (
+                  <CommandGroup heading={headingOf(section().group)}>
+                    <For each={section().rows} keyed={({ row }) => `${row.kind} ${row.id}`}>
+                      {(entry) => {
+                        const row = (): ContextRow => entry().row;
+                        const index = (): number => entry().index;
+                        const Icon = REFERENCE_ICONS[referenceIcon(untrack(row).kind)];
+                        return (
+                          <CommandItem
+                            id={row().id}
+                            optionId={triggerOptionId(index())}
+                            value={row().ref}
+                            disabled={row().disabled === true}
+                            onHover={() => props.onHover(index())}
+                            onSelect={() => {
+                              if (!row().disabled) props.onPick(row());
+                            }}
                           >
-                            <Icon class="stroke-icon w-4 h-4" />
-                          </span>
-                          <span class="ura-cmp-trigger-name">
-                            <MarkedName name={nameOf(row)} words={words()} />
-                          </span>
-                          <Show when={detailOf(row)}>
-                            {(detail) => <span class="ura-cmp-trigger-detail">{detail()}</span>}
-                          </Show>
-                          <Show when={row.estimatedTokens}>
-                            {(tokens) => (
-                              <span class="ura-cmp-token-badge">
-                                {t('composer.trigger.tokens', {
-                                  count: formatTokenBadge(tokens()),
-                                })}
-                              </span>
-                            )}
-                          </Show>
-                        </CommandItem>
-                      );
-                    }}
-                  </For>
-                </CommandGroup>
-              )}
-            </For>
-          </CommandList>
+                            <span
+                              class="ura-cmp-trigger-kind"
+                              data-trigger-ref={row().ref}
+                              aria-hidden="true"
+                            >
+                              <Icon class="stroke-icon w-4 h-4" />
+                            </span>
+                            <span class="ura-cmp-trigger-name">
+                              <MarkedName name={nameOf(row())} words={words()} />
+                            </span>
+                            <Show when={detailOf(row())}>
+                              {(detail) => <span class="ura-cmp-trigger-detail">{detail()}</span>}
+                            </Show>
+                            <Show when={row().estimatedTokens}>
+                              {(tokens) => (
+                                <span class="ura-cmp-token-badge">
+                                  {t('composer.trigger.tokens', {
+                                    count: formatTokenBadge(tokens()),
+                                  })}
+                                </span>
+                              )}
+                            </Show>
+                          </CommandItem>
+                        );
+                      }}
+                    </For>
+                  </CommandGroup>
+                )}
+              </For>
+            </CommandList>
+            <FloatingScrollbar viewport={listEl} watch={() => props.candidates} />
+          </div>
         </CommandRoot>
         <Show when={props.candidates.length === 0}>
           <p class="ura-cmp-trigger-empty">{emptyText()}</p>

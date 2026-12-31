@@ -15,8 +15,8 @@ const pathOf = (row: MentionCandidate | undefined): string | undefined =>
   row && !row.scope && (row.kind === 'file' || row.kind === 'folder') ? row.label : undefined;
 
 /**
- * When the `@` menu shows the path of a row: once the pointer rests on it, or an arrow key stops at it. The menu keeps
- * its rows' elements between searches only as long as the rows, so new rows close it.
+ * When the `@` menu shows the path of a row: once the pointer rests on it, or an arrow key stops at it. A new search
+ * can move or drop the row, so it closes it.
  */
 export function createRowPathTip(options: {
   readonly open: Accessor<boolean>;

@@ -181,6 +181,53 @@ describe('the `@` menu', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('docs/login.md');
   });
 
+  test('a new search keeps the rows that are still there, with what they now say', async () => {
+    const [rows, setRows] = createSignal<readonly ContextRow[]>(candidates);
+    const [query, setQuery] = createSignal('');
+    const picked: string[] = [];
+    render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ComposerTriggerPopover
+          open
+          prefix="@"
+          tab="all"
+          query={query()}
+          candidates={rows()}
+          activeIndex={0}
+          anchorEl={() => undefined}
+          onHover={() => undefined}
+          onPick={(row) => picked.push(row.label)}
+          onClose={() => undefined}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const [, session] = await screen.findAllByRole('option');
+    const list = screen.getByRole('listbox');
+    list.scrollTop = 40;
+    setQuery('plan');
+    setRows([{ ...(candidates[1] as ContextRow), label: 'Logout plan' }]);
+    flush();
+    expect(screen.getAllByRole('option')).toEqual([session as HTMLElement]);
+    expect(session?.textContent).toBe('Logout plan');
+    expect(session?.id).toBe('ura-cmp-trigger-menu-opt-0');
+    expect(session?.getAttribute('aria-selected')).toBe('true');
+    expect(list.scrollTop).toBe(0);
+    fireEvent.pointerDown(session as HTMLElement);
+    expect(picked).toEqual(['Logout plan']);
+  });
+
+  test('only the list scrolls: the tabs and the keys are outside of it', async () => {
+    mountMenu(candidates);
+    await screen.findAllByRole('option');
+    const list = screen.getByRole('listbox');
+    expect(list.closest('[data-popover-surface]')?.getAttribute('data-scroll')).toBe('content');
+    for (const part of ['.ura-cmp-trigger-tabs', '.ura-slash-keys']) {
+      const found = document.querySelector(part);
+      expect(found).not.toBeNull();
+      expect(list.contains(found)).toBe(false);
+    }
+  });
+
   test('says what found nothing', () => {
     mountMenu([], 'zzz');
     expect(screen.getByText('No match for “zzz”.')).toBeTruthy();

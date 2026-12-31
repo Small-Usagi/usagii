@@ -28,6 +28,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **A clearer `@` menu.** Files, changes, running things, agents and sessions each have a tab, and All shows a few of each
   with the best match first. Type `@file` or `@agents` to see only those. Tab goes to the next tab, and Enter attaches. Rest
   on a file to see its whole path.
+- **Menu scrolling.** Only the list scrolls. The tabs, the keys below and the heading you are at stay in place.
+- **Faster `$` and `@` menus.** Skills are found several times faster, and typing no longer redraws the whole list.
 - **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
   read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the
   start of the message.
