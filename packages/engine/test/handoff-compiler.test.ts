@@ -568,6 +568,21 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     expect(pool.getWarmSession('t-ttl', key)).toBeNull();
   });
 
+  test('looking a session up does not make its cache last longer', () => {
+    const MIN = 60_000;
+    let now = 0;
+    const pool = new HarnessPool({ now: () => now });
+    const at = { threadId: 't-cache', harnessKey: buildHarnessKey(CLAUDE) };
+    pool.recordSwitchAway({ ...at, sessionId: 's', preSwitchSha: null, cacheMsLeft: 25 * MIN });
+    now = 24 * MIN;
+    expect(pool.getWarmSession(at.threadId, at.harnessKey)).not.toBeNull();
+    pool.markWarm({ ...at, sessionId: 's' });
+    now = 33 * MIN;
+    expect(pool.peekWarmSession(at.threadId, at.harnessKey)).not.toBeNull();
+    now = 34 * MIN;
+    expect(pool.peekWarmSession(at.threadId, at.harnessKey)).toBeNull();
+  });
+
   test('a session is kept as long as its provider probably caches it, and never under 10 minutes', async () => {
     const MIN = 60_000;
     const keptFor = async (providerId: string, modelId: string, usedAgo = 0): Promise<number> => {
@@ -866,7 +881,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
         prefixHash: 'h',
         lastActiveAt: 1,
         switchedAwayAt: 1,
-        keepMs: 1,
+        cachedUntil: 0,
       },
       deltaDiffText: hugeDiff,
     });

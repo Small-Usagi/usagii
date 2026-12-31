@@ -36,10 +36,31 @@ function fittingLength(text: string, maxTokens: number, counter: TokenCounter): 
   return wholeCharacter(text, lo);
 }
 
+/**
+ * `text` as the search index compares it, without case and accents. `at` has the place in `text` of
+ * each of its characters, because some letters get longer or shorter on the way.
+ */
+function fold(text: string): { readonly folded: string; readonly at: readonly number[] } {
+  let folded = '';
+  const at: number[] = [];
+  let index = 0;
+  for (const letter of text) {
+    const plain = letter < '\u0080' ? letter : letter.normalize('NFD').replace(/\p{M}/gu, '');
+    const lower = plain.toLowerCase();
+    for (let i = 0; i < lower.length; i += 1) at.push(index);
+    folded += lower;
+    index += letter.length;
+  }
+  return { folded, at };
+}
+
 /** Where the words of `query` stand in `text`: all of them together, else the longest one. */
 function matchIndex(text: string, query: string): number {
-  // Not through `toLowerCase`: it makes some letters longer, which would shift the position.
-  const find = (what: string) => text.search(new RegExp(RegExp.escape(what), 'iu'));
+  const { folded, at: places } = fold(text);
+  const find = (what: string) => {
+    const plain = fold(what).folded;
+    return plain ? (places[folded.indexOf(plain)] ?? -1) : -1;
+  };
   const wanted = query.trim();
   const together = wanted ? find(wanted) : -1;
   if (together >= 0) return together;

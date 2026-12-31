@@ -56,8 +56,11 @@ export function itemKeyOf(row: {
 
 /** Whether `text` is the `pruneStub` of a whole item, and if its content can still be looked up. */
 export function readPruneStub(text: string): 'recall' | 'blocked' | null {
-  if (!/^\[Pruned by user [^\]\n]*\]$/.test(text)) return null;
-  return text.includes('| event_id=') ? 'recall' : 'blocked';
+  const [, tokens, seq] = /~(\d+) tokens omitted(?: \| event_id=(\d+))?\]$/.exec(text) ?? [];
+  if (!tokens) return null;
+  const stub = pruneStub(Number(tokens), seq ?? '', seq ? 'allow_recall' : 'block_recall');
+  if (text !== stub) return null;
+  return seq ? 'recall' : 'blocked';
 }
 
 /** The same grouping in SQL: true when event `other` belongs to the item of event `anchor`. */
