@@ -109,6 +109,8 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     disposed: boolean;
     writes: Promise<unknown>;
     pendingInput: string;
+    /** Whether the shell got what was typed while it opened. */
+    queued: ReturnType<typeof Promise.withResolvers<boolean>>;
     openedAt: number;
     lastSize: CellSize | null;
   }
@@ -121,6 +123,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     disposed: false,
     writes: Promise.resolve(),
     pendingInput: '',
+    queued: Promise.withResolvers(),
     openedAt,
     lastSize: null,
   });
@@ -200,7 +203,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     if (!rt || rt.disposed || data.length === 0) return false;
     if (!rt.terminalId) {
       rt.pendingInput += data;
-      return true;
+      return rt.queued.promise;
     }
     let sent = true;
     const terminalId = rt.terminalId;
@@ -337,11 +340,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       rt.openedAt = Date.now();
       rt.lastSize = { cols: opened.cols, rows: opened.rows };
       patch(id, { profile: opened.profile ?? profile, envKind: opened.envKind });
-      if (rt.pendingInput) {
-        const queued = rt.pendingInput;
-        rt.pendingInput = '';
-        void sendTo(id, queued);
-      }
+      rt.queued.resolve(sendTo(id, rt.pendingInput));
       // The grid may have changed while the shell was starting.
       const now = screen.fit();
       if (now) resize(id, now);
@@ -441,6 +440,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     const session = list[index];
     if (rt) {
       rt.disposed = true;
+      rt.queued.resolve(false);
       stopTimer(rt);
       runtimes.delete(id);
       if (rt.terminalId) void options.ipc.closeTerminal(rt.terminalId).catch(() => undefined);

@@ -120,12 +120,14 @@ describe('terminal sessions', () => {
   test('a command waits for a terminal that is still opening, and stops at the part that failed', async () => {
     const engine = fakeIpc();
     let fail = true;
+    let gate = Promise.withResolvers<void>();
     let writes = 0;
     await createRoot(async (dispose) => {
       const s = createTerminalSessions({
         ipc: {
           ...engine.ipc,
           openTerminal: async (input: Parameters<typeof engine.ipc.openTerminal>[0]) => {
+            await gate.promise;
             if (fail) throw new Error('no shell');
             return engine.ipc.openTerminal(input);
           },
@@ -143,8 +145,18 @@ describe('terminal sessions', () => {
       const opening = s.create(null);
       expect(s.starting('C:\\repo')).not.toBeNull();
       expect(s.ensure()).toBe(opening);
+      gate.resolve();
       expect(await opening).toBeNull();
       expect(s.starting('C:\\repo')).toBeNull();
+      // Two at once: each answers for its own shell.
+      gate = Promise.withResolvers<void>();
+      const both = [s.create(null), s.create(null)];
+      await waitFor(() => expect(s.sessions()).toHaveLength(2));
+      const older = s.sessions()[0]?.id ?? '';
+      const typed = s.sendInput('dir\r', older);
+      gate.resolve();
+      expect(await Promise.all(both)).toEqual([null, null]);
+      expect(await typed).toBe(false);
       fail = false;
       const id = (await s.create(null)) ?? '';
       expect(await s.sendInput(`echo ${'x'.repeat(40_000)}\r`, id)).toBe(false);
