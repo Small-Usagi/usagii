@@ -665,7 +665,8 @@ export const EN_CATALOG = {
   'chat.composer.shellTarget.new': 'New terminal',
   'chat.composer.shellTarget.open': 'Terminal',
   'chat.composer.shellTarget.label': 'Runs in {terminal}',
-  'chat.composer.shellTarget.labelIn': 'Runs in {terminal}, {project}',
+  'chat.composer.shellTarget.labelIn': 'Runs in {terminal}, opened in {project}',
+  'chat.composer.shellTarget.opensIn': 'Terminal opens in {path}',
   'chat.composer.shellRun': 'Run in terminal',
   'chat.composer.shellRefused.hidden':
     'This file name has a line break or another hidden character, so no terminal can take it safely.',

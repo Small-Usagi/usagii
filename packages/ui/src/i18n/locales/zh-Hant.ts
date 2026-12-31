@@ -648,7 +648,8 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.shellTarget.new': '新終端機',
   'chat.composer.shellTarget.open': '終端機',
   'chat.composer.shellTarget.label': '在 {terminal} 中執行',
-  'chat.composer.shellTarget.labelIn': '在 {terminal} 中執行，{project}',
+  'chat.composer.shellTarget.labelIn': '在 {terminal} 中執行，開啟位置：{project}',
+  'chat.composer.shellTarget.opensIn': '終端機開啟位置：{path}',
   'chat.composer.shellRun': '在終端機中執行',
   'chat.composer.shellRefused.hidden':
     '此檔案名稱含有換行或其他隱藏字元，任何終端機都無法安全處理。',

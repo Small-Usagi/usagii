@@ -1,4 +1,8 @@
-import { draftShellCommand, withoutShellCommand } from '../features/composer/shell-draft';
+import {
+  draftShellCommand,
+  shellCommandText,
+  withoutShellCommand,
+} from '../features/composer/shell-draft';
 import type { ChatSession } from './chat-session';
 import {
   createOrderedDraft,
@@ -6,7 +10,6 @@ import {
   insertTextAt,
   type OrderedDraftState,
   replaceDraftParts,
-  toPlainPrompt,
 } from './ordered-draft';
 import { appendPromptToDraft } from './sent-prompt-draft';
 import type { ShellLine } from './shell-line';
@@ -77,7 +80,7 @@ export function runShellDraft(
     replaceDraftParts(emptied(prev), withoutShellCommand(prev.parts)),
   );
   void ran.then((typed) => {
-    if (typed === false && !target.putBack(was)) onLost?.(toPlainPrompt(was).trim());
+    if (typed === false && !target.putBack(was)) onLost?.(shellCommandText(was));
   });
   return true;
 }

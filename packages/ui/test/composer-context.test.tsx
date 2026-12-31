@@ -12,7 +12,7 @@ import {
   contextScope,
   searchContext,
 } from '../src/features/composer/context-tabs';
-import { shellRefusal } from '../src/features/composer/shell-draft';
+import { shellCommandText, shellRefusal } from '../src/features/composer/shell-draft';
 import { createI18n } from '../src/i18n/catalog';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
@@ -219,6 +219,10 @@ describe('a `!cmd` in the composer', () => {
     ]) {
       expect(at([other])).toMatchObject({ isNew: true, family: null });
     }
+  });
+
+  test('the text of a command is what was typed and the path, without attachment markup', () => {
+    expect(shellCommandText(withFile('!cat ', 'docs/a&b.txt'))).toBe('!cat docs/a&b.txt');
   });
 
   test('a refusal names its cause', () => {

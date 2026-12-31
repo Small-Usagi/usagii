@@ -677,7 +677,8 @@ export const JA_CATALOG = {
   'chat.composer.shellTarget.new': '新しいターミナル',
   'chat.composer.shellTarget.open': 'ターミナル',
   'chat.composer.shellTarget.label': '{terminal} で実行',
-  'chat.composer.shellTarget.labelIn': '{terminal}（{project}）で実行',
+  'chat.composer.shellTarget.labelIn': '{terminal}（{project} で開いたもの）で実行',
+  'chat.composer.shellTarget.opensIn': 'ターミナルを開く場所: {path}',
   'chat.composer.shellRun': 'ターミナルで実行',
   'chat.composer.shellRefused.hidden':
     'このファイル名には改行などの見えない文字があるため、どのターミナルでも安全に扱えません。',

@@ -62,7 +62,7 @@ export interface ShellTarget {
   /** How it quotes; `null` until the terminal runs. */
   readonly family: ShellFamily | null;
   readonly isNew: boolean;
-  /** The folder it works in; null: the home folder. */
+  /** The folder it opened in, which a `cd` since doesn't change; null: the home folder. */
   readonly cwd: string | null;
 }
 

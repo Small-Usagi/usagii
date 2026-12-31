@@ -120,7 +120,10 @@ export function ComposerShellAlert(props: { readonly shell: ComposerShell }): JS
   );
 }
 
-/** Which terminal and folder take the line, where the model pill is for a message. */
+/**
+ * Which terminal takes the line, and the project it was opened in, where the model pill is for a message. A `cd` since
+ * then isn't known, so the folder is never called the one the line runs in.
+ */
 export function ComposerShellTarget(props: { readonly target: ShellTarget | null }): JSX.Element {
   const t = usePrimitiveTranslate();
   const terminal = (): string => terminalName(t, props.target);
@@ -135,7 +138,11 @@ export function ComposerShellTarget(props: { readonly target: ShellTarget | null
       class="ura-cmp-shell-target"
       role="status"
       aria-label={label()}
-      data-tooltip={props.target?.cwd ?? undefined}
+      data-tooltip={
+        props.target?.cwd
+          ? t('chat.composer.shellTarget.opensIn', { path: props.target.cwd })
+          : undefined
+      }
     >
       <Terminal class="stroke-icon w-4 h-4" aria-hidden="true" />
       <span class="ura-cmp-shell-terminal">{terminal()}</span>

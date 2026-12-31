@@ -137,6 +137,13 @@ export function shellRefusal(
   return everywhere.includes(null) ? null : (everywhere.at(-1) ?? null);
 }
 
+/** A `!cmd` as a person reads it: what was typed, with the plain path for each file. Not for a shell. */
+export const shellCommandText = (draft: OrderedDraftState): string =>
+  draft.parts
+    .map((part) => (part.kind === 'text' ? part.text : (pathOf(part) ?? '')))
+    .join('')
+    .trim();
+
 /** What stays in the draft once its shell command ran: images and other attachments. */
 export const withoutShellCommand = (parts: readonly DraftPart[]): readonly DraftPart[] =>
   parts.filter((part) => part.kind !== 'text' && pathOf(part) === null);
