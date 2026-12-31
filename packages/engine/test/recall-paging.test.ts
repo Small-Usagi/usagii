@@ -267,3 +267,19 @@ test('a match is found without its case and accents, as the search index finds i
     expect(text.slice(from, end)).toContain(written);
   }
 });
+
+test('a match is not confused with a word the search index keeps apart', () => {
+  const [plain, voiced] = ['\u304b\u304f', '\u304c\u304f'];
+  const text = `${plain}\n${'-- '.repeat(4_000)}\n${voiced}\n${'-- '.repeat(4_000)}`;
+  const { from, end } = clipToMatch(text, 0, voiced, 200, counter);
+  expect(text.slice(from, end)).toContain(voiced);
+});
+
+test('a match at the edge of what fits is shown whole', () => {
+  const words = 'the quiet walrus sleeps below the ice';
+  for (let before = 150; before < 215; before += 1) {
+    const text = `${'-- '.repeat(before)}${words}${' --'.repeat(4_000)}`;
+    const { from, end } = clipToMatch(text, 0, words, 200, counter);
+    expect(text.slice(from, end)).toContain(words);
+  }
+});
