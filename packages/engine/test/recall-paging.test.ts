@@ -131,9 +131,11 @@ describe('looking up something long', () => {
   });
 
   test('a secret that two pieces share does not shift the offset of a search', async () => {
+    // Pieces end at a line, so only a secret of several lines can be in two of them.
+    const keyLines = (letter: string) => `${`${letter.repeat(64)}\n`.repeat(6)}`;
     const parts = [
-      `${lines('first', 5)}\npassword=${'a1'.repeat(50)}`,
-      `${'b2'.repeat(50)}\n${lines('walrus', 200)}`,
+      `${lines('first', 5)}\n-----BEGIN PRIVATE KEY-----\n${keyLines('A')}`,
+      `${keyLines('B')}-----END PRIVATE KEY-----\n${lines('walrus', 200)}`,
     ];
     async function* slowly(): AsyncGenerator<AdapterEvent> {
       for (const text of parts) {
@@ -147,9 +149,30 @@ describe('looking up something long', () => {
       const found = await lookUp({ query: 'walrus' });
       const [, eventId, offset] = /eventId=(\d+) and offset=(\d+)/.exec(found) ?? [];
       const { text } = await readAll(lookUp, Number(eventId));
-      expect(text).not.toMatch(/a1a1|b2b2/);
+      expect(text).not.toMatch(/AAAA|BBBB/);
       const shown = found.slice(0, found.indexOf('...\n[Cut.')).slice(-60);
       expect(text.slice(0, Number(offset))).toEndWith(shown);
+    });
+  });
+
+  test('a short piece does not show its half of a secret', async () => {
+    async function* slowly(): AsyncGenerator<AdapterEvent> {
+      const half = (letter: string) => `${letter.repeat(64)}\n`.repeat(3);
+      const before = `the key\n-----BEGIN PRIVATE KEY-----\n${half('A')}`;
+      const after = `${half('B')}-----END PRIVATE KEY-----\nwalrus\n`;
+      for (const text of [before, after]) {
+        yield { kind: 'text', text, tokenIndex: 0 };
+        await Bun.sleep(60);
+      }
+    }
+    const { during } = await chatAfter('hello', slowly());
+    await during(async (lookUp) => {
+      expect(await lookUp({ query: 'walrus' })).toContain('\nwalrus');
+      for (const query of ['walrus', 'key']) {
+        const found = await lookUp({ query });
+        expect(found).toContain('event_id=');
+        expect(found).not.toMatch(/AAAA|BBBB/);
+      }
     });
   });
 

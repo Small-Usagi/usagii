@@ -228,6 +228,29 @@ function streamedPieces(db: Database, threadId: string, row: RawRecallRow): RawR
 const joinPieces = (pieces: readonly RawRecallRow[]): string =>
   pieces.map((piece) => summarizeEventPayload(piece.kind, piece.payload_json).text).join('');
 
+/**
+ * The masked text `row` belongs to, and where its own part stands. A piece of a reply is taken from
+ * the whole reply, as `readRecallEvent` reads it: masked apart, half of a secret that two pieces
+ * share would show, and it would shift the offsets.
+ */
+function maskedHit(db: Database, threadId: string, row: RawRecallRow, own: string) {
+  if (!row.turn_id || !STREAMED_KINDS.has(row.kind)) {
+    const text = maskRecallText(own);
+    return { text, start: 0, end: text.length };
+  }
+  const pieces = streamedPieces(db, threadId, row);
+  const text = maskRecallText(joinPieces(pieces));
+  // Up to where both read the same: a secret that is still open there is masked only in `text`.
+  const at = (upTo: readonly RawRecallRow[]): number => {
+    const before = maskRecallText(joinPieces(upTo));
+    let same = 0;
+    while (same < before.length && before[same] === text[same]) same++;
+    return wholeCharacter(text, same);
+  };
+  const end = at(pieces.filter((piece) => piece.seq <= row.seq));
+  return { text, start: Math.min(end, at(pieces.filter((piece) => piece.seq < row.seq))), end };
+}
+
 export interface RecallEvent {
   readonly header: string;
   /** All of it, not masked yet. */
@@ -348,7 +371,9 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
     const summarized = summarizeEventPayload(row.kind, row.payload_json);
     const rawExcerpt = parts ? withoutBlocked(summarized.text, row.seq, parts) : summarized.text;
     const prefix = `${rowHeader(row)} `;
-    const fullLine = `${prefix}${rawExcerpt}`;
+    const hit = maskedHit(input.db, input.threadId, row, rawExcerpt);
+    const ownText = hit.text.slice(hit.start, hit.end);
+    const fullLine = `${prefix}${ownText}`;
     const lineTokens = counter.countTokens(fullLine);
 
     if (usedTokens + lineTokens <= maxTokens) {
@@ -359,7 +384,7 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
         turnId: row.turn_id,
         kind: row.kind,
         createdAt: row.created_at,
-        excerpt: rawExcerpt,
+        excerpt: ownText,
       });
       if (!parts && summarized.outputRef) {
         outputRefs.push({ eventId: row.seq, ...summarized.outputRef });
@@ -370,17 +395,8 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
     const remaining = maxTokens - usedTokens;
     const room = remaining - counter.countTokens(prefix) - RECALL_NOTE_TOKENS;
     if (room > 16) {
-      // A piece of a reply is cut from the whole reply, as `readRecallEvent` reads it: masked apart,
-      // a secret that two pieces share would shift the offset.
-      const pieces =
-        row.turn_id && STREAMED_KINDS.has(row.kind)
-          ? streamedPieces(input.db, input.threadId, row)
-          : [];
-      const earlier = joinPieces(pieces.filter((piece) => piece.seq < row.seq));
-      const masked = maskRecallText(pieces.length > 0 ? joinPieces(pieces) : rawExcerpt);
-      const start = wholeCharacter(masked, Math.min(maskRecallText(earlier).length, masked.length));
-      const { from, end } = clipToMatch(masked, start, input.query ?? '', room, counter);
-      const excerpt = masked.slice(from, end);
+      const { from, end } = clipToMatch(hit.text, hit.start, input.query ?? '', room, counter);
+      const excerpt = hit.text.slice(from, end);
       if (excerpt) {
         lines.push(
           `${prefix}${from > 0 ? '...' : ''}${excerpt}...\n[Cut. For more, pass eventId=${row.seq} and offset=${end}.]`,
