@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { offerLookupCommand } from '../src/lookup/lookup-command';
@@ -30,7 +30,10 @@ test('inside WSL it passes on its own path, ready to run again', async () => {
   expect(stdout.toString()).toBe(`'${linux.replaceAll("'", "'\\''")}'`);
 });
 
-test('the command answers from cmd, PowerShell and Git Bash, in a folder with a space and a percent sign', async () => {
+test('the command answers from cmd, PowerShell and Git Bash, in folders with a space, a percent sign and an accent', async () => {
+  const { execPath } = process;
+  const program = join(temps.make('usagii J\u00f6s\u00e9 100% '), 'engine.exe');
+  copyFileSync(execPath, program);
   const pipeName = `\\\\.\\pipe\\usagii-lookup-${randomUUID()}`;
   const asked: unknown[] = [];
   const server = net.createServer((socket) => {
@@ -44,6 +47,7 @@ test('the command answers from cmd, PowerShell and Git Bash, in a folder with a 
     socket.on('error', () => undefined);
   });
   await new Promise<void>((ready) => server.listen(pipeName, ready));
+  process.execPath = program;
   try {
     const offer = offerLookupCommand({
       tools: ['recall_thread_history'],
@@ -80,6 +84,7 @@ test('the command answers from cmd, PowerShell and Git Bash, in a folder with a 
       { arguments: { query: 'the walrus sleeps' } },
     ]);
   } finally {
+    process.execPath = execPath;
     server.close();
   }
 });

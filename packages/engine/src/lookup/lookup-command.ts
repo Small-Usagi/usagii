@@ -10,6 +10,10 @@ import { LOOKUP_COMMAND, LOOKUP_FLAG, LOOKUP_NAME_ENV } from './lookup-line';
 
 declare const USAGII_STANDALONE: boolean;
 
+/** Hand the paths to the `.cmd` file: `cmd` would misread letters like `é` in the file itself. */
+const ENGINE_ENV = 'USAGII_LOOKUP_ENGINE';
+const MAIN_ENV = 'USAGII_LOOKUP_MAIN';
+
 const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 
 function save(path: string, text: string): void {
@@ -25,13 +29,15 @@ function save(path: string, text: string): void {
  */
 function writeCommands(folder: string, wslEngine: string | null | undefined) {
   const standalone = typeof USAGII_STANDALONE !== 'undefined' && USAGII_STANDALONE;
-  const args = [...(standalone ? [] : [resolve(import.meta.dir, '../main.ts')]), LOOKUP_FLAG];
+  const main = standalone ? null : resolve(import.meta.dir, '../main.ts');
+  const args = [...(main ? [main] : []), LOOKUP_FLAG];
   const bin = join(folder, 'bin');
-  const forCmd = [process.execPath, ...args].map((part) => `"${part.replaceAll('%', '%%')}"`);
-  save(join(bin, `${LOOKUP_COMMAND}.cmd`), `@${forCmd.join(' ')} %*\r\n`);
+  const program = `"%${ENGINE_ENV}%"${main ? ` "%${MAIN_ENV}%"` : ''}`;
+  save(join(bin, `${LOOKUP_COMMAND}.cmd`), `@${program} ${LOOKUP_FLAG} %*\r\n`);
+  const env = { [ENGINE_ENV]: process.execPath, ...(main ? { [MAIN_ENV]: main } : {}) };
   const forSh = (program: string) => [program, ...args].map(quoted).join(' ');
   save(join(bin, LOOKUP_COMMAND), `#!/bin/sh\nexec ${forSh(process.execPath)} "$@"\n`);
-  if (!wslEngine) return { bin, linux: null };
+  if (!wslEngine) return { bin, env, linux: null };
   const path = join(bin, 'wsl', LOOKUP_COMMAND);
   // Linux can start Windows programs, and `WSLENV` names the variables they get.
   const names = `${SUBAGENT_BRIDGE_PIPE_ENV}/w:${SUBAGENT_BRIDGE_TOKEN_ENV}/w:${LOOKUP_NAME_ENV}/w`;
@@ -39,9 +45,9 @@ function writeCommands(folder: string, wslEngine: string | null | undefined) {
     .replaceAll('\\', '/')
     .replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`);
   // Quoted twice: the shell takes one layer off, and the other is for whoever runs it again.
-  const env = `${LOOKUP_NAME_ENV}=${quoted(quoted(linux))} WSLENV=${names}`;
-  save(path, `#!/bin/sh\n${env} exec ${forSh(wslEngine)} "$@"\n`);
-  return { bin, linux };
+  const vars = `${LOOKUP_NAME_ENV}=${quoted(quoted(linux))} WSLENV=${names}`;
+  save(path, `#!/bin/sh\n${vars} exec ${forSh(wslEngine)} "$@"\n`);
+  return { bin, env, linux };
 }
 
 export interface LookupCommand {
@@ -84,12 +90,12 @@ export function offerLookupCommand(input: {
     const how = 'Answer with only this one line, and you get the result as the next message:';
     return { token, env: auth, note: `${about} ${how} ${what(LOOKUP_COMMAND)}` };
   }
-  const { bin, linux } = writeCommands(input.folder, input.wslEngine);
+  const { bin, env: program, linux } = writeCommands(input.folder, input.wslEngine);
   const note = `${about} Run this command: ${what(linux ? quoted(linux) : LOOKUP_COMMAND)}`;
   if (linux) return { token, env: auth, note };
   const paths = input.envs.flatMap((env) =>
     Object.entries(env ?? {}).flatMap(([name, value]) => (/^path$/i.test(name) && value) || []),
   );
   const path = [bin, paths.at(-1)].filter(Boolean).join(delimiter);
-  return { token, env: { ...auth, Path: path }, note };
+  return { token, env: { ...auth, ...program, Path: path }, note };
 }
