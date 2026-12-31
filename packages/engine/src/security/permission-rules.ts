@@ -354,20 +354,17 @@ type ShellUnwrap =
 
 /** Payload of a `wsl.exe [options] [--|-e|--exec] <command>` line. */
 function unwrapWsl(rest: string): ShellUnwrap {
-  const tokens = rest.trim().split(/\s+/).filter(Boolean);
+  const tokens = [...rest.matchAll(/\S+/g)];
   for (let i = 0; i < tokens.length; i += 1) {
-    const tok = tokens[i] as string;
-    const lower = tok.toLowerCase();
-    if (lower === '--' || lower === '-e' || lower === '--exec') {
-      const inner = tokens.slice(i + 1).join(' ');
-      return inner ? { kind: 'inner', inner } : { kind: 'none' };
-    }
+    const lower = tokens[i]?.[0].toLowerCase() ?? '';
+    const ends = lower === '--' || lower === '-e' || lower === '--exec';
     if (WSL_VALUE_OPTIONS.has(lower)) {
       i += 1;
       continue;
     }
-    if (lower.startsWith('-')) return { kind: 'opaque' };
-    return { kind: 'inner', inner: tokens.slice(i).join(' ') };
+    if (!ends && lower.startsWith('-')) return { kind: 'opaque' };
+    const start = tokens[ends ? i + 1 : i]?.index;
+    return start === undefined ? { kind: 'none' } : { kind: 'inner', inner: rest.slice(start) };
   }
   return { kind: 'none' };
 }
@@ -406,7 +403,8 @@ const MAX_SHELL_UNWRAP_DEPTH = 4;
 function expandShellLine(command: string, out: ExpandedShellLine, depth: number): void {
   // Normalised once: re-normalising the whole line per segment made long lists quadratic.
   const normalized = normalizeCommand(command);
-  const whole = unwrapShell(normalized);
+  // Not the normalised line: in a wrapper's payload a line break ends a command too.
+  const whole = unwrapShell(command.trim());
   const segments = whole.kind === 'none' ? splitShellSegments(command) : [normalized];
   for (const segment of segments) {
     out.checks.push(segment);

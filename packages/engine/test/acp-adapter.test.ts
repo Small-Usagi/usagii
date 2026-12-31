@@ -1020,29 +1020,31 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
 
   test('a scoped Bash allow never authorises a newline-separated second command in sh -c', async () => {
     const root = tempDir('usagii-r2-term-newline-');
-    const approvals = new ApprovalPolicyEngine({
-      defaultMode: 'ask',
-      rules: [rule('allow', 'Bash(echo*)'), rule('deny', 'Bash(rm*)')],
-    });
-    const adapter = new AcpAdapter({
-      launch: makeMockLaunch('opencode'),
-      dialect: OPENCODE_ACP_DIALECT,
-      worktreeRoot: root,
-      threadId: 'thread-r2',
-      approvals,
-    });
-    const ac = new AbortController();
-    const pending = callbackOf(adapter)(
-      'terminal/create',
-      { sessionId: 'sess-1', command: 'sh', args: ['-c', 'echo OK\nrm -f victim'] },
-      ac.signal,
-    ).catch((err: unknown) => err);
-    await settle();
-    // Joined, the payload reads `echo OK rm -f victim`: the allow would match and skip the card.
-    expect(approvals.listPending()).toHaveLength(1);
-    ac.abort();
-    expect(String(await pending)).toContain('approval_denied');
-    await adapter.dispose();
+    // Joined, the payload reads `echo OK rm -f victim`: the allow would match and skip the card, and the deny wouldn't.
+    for (const [rules, cards] of [
+      [[rule('allow', 'Bash(echo*)')], 1],
+      [[rule('allow', 'Bash(echo*)'), rule('deny', 'Bash(rm*)')], 0],
+    ] as const) {
+      const approvals = new ApprovalPolicyEngine({ defaultMode: 'ask', rules: [...rules] });
+      const adapter = new AcpAdapter({
+        launch: makeMockLaunch('opencode'),
+        dialect: OPENCODE_ACP_DIALECT,
+        worktreeRoot: root,
+        threadId: 'thread-r2',
+        approvals,
+      });
+      const ac = new AbortController();
+      const pending = callbackOf(adapter)(
+        'terminal/create',
+        { sessionId: 'sess-1', command: 'sh', args: ['-c', 'echo OK\nrm -f victim'] },
+        ac.signal,
+      ).catch((err: unknown) => err);
+      await settle();
+      expect(approvals.listPending()).toHaveLength(cards);
+      ac.abort();
+      expect(String(await pending)).toContain('approval_denied');
+      await adapter.dispose();
+    }
   });
 
   test('a harness cancel dismisses the pending terminal approval card at once', async () => {

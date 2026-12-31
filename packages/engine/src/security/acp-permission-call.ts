@@ -92,6 +92,13 @@ export function extractAcpToolCallPaths(
 const MCP_TOOL_RE = /^(mcp__[A-Za-z0-9_.-]+)/;
 const IDENT_TOOL_RE = /^([A-Za-z_][A-Za-z0-9_.-]{0,127})(?:\s|\(|:|$)/;
 const COMMAND_KEYS = ['command', 'cmd', 'commandLine'] as const;
+/** An address at the end of a title whose `&`s only join its query. */
+const URL_AT_END_RE = /https?:\/\/[^\s;|`$<>(){}\\&]*(?:&[\w.-]+=[^\s;|`$<>(){}\\&]*)*$/i;
+
+/** True when text could run as more than one command. Fails closed: prose with a `;` or `&` counts too. */
+function joinsCommands(title: string): boolean {
+  return /[;&|`\n\r]|[$<>]\(/.test(title.replace(URL_AT_END_RE, ''));
+}
 
 /**
  * @primitive permissionCallFromAcpToolCall
@@ -99,7 +106,8 @@ const COMMAND_KEYS = ['command', 'cmd', 'commandLine'] as const;
  * - Maps an ACP `session/request_permission` `toolCall` (title, kind, optional `rawInput` / `locations`) to a
  *   {@link PermissionToolCall}. MCP tools keep their `mcp__server__tool` name.
  * - A title can be text the agent wrote, such as its command. So a name never hides what the call does: a command or
- *   file it brings along, or a command written after the name, is in `carries`. Pure.
+ *   file it brings along, or a command written after the name, is in `carries`. When nothing but the title is known,
+ *   a title that could run more than one command counts as one. Pure.
  * @consumers `AcpAdapter`, `packages/engine/test/permission-rules.test.ts`
  */
 export function permissionCallFromAcpToolCall(
@@ -114,6 +122,7 @@ export function permissionCallFromAcpToolCall(
     MCP_TOOL_RE.exec(title) ??
     MCP_TOOL_RE.exec(stringField(raw, ['tool', 'toolName', 'name']) ?? '');
   const extracted = extractAcpToolCallPaths(toolCall);
+  const titleRuns = joinsCommands(title);
   const files = (toolName: string): PermissionToolCall => {
     const [first] = extracted.paths;
     return {
@@ -142,7 +151,7 @@ export function permissionCallFromAcpToolCall(
     return carries.length > 0 ? { ...call, carries } : call;
   };
   if (mcp?.[1]) {
-    const line = command ?? (kind === 'execute' && title !== mcp[1] ? title : null);
+    const line = command ?? (titleRuns || (kind === 'execute' && title !== mcp[1]) ? title : null);
     // Of a call that runs something, the title may be the agent's description: only the command itself counts.
     const argument = kind === 'execute' ? (line ?? title) : title;
     return withCarried({ toolName: mcp[1], argument, worktreeRoot }, line, fileToolsOf(kind));
@@ -155,11 +164,12 @@ export function permissionCallFromAcpToolCall(
     case 'move':
       return withCarried(files('Edit'), command);
     case 'execute':
-      return run(command ?? title);
+      return withCarried(run(command ?? title), null, ['Read']);
     case 'fetch':
       return withCarried(
         { toolName: 'WebFetch', argument: stringField(raw, ['url']) ?? title, worktreeRoot },
         command,
+        ['Read'],
       );
     case 'search':
       return withCarried(
@@ -169,14 +179,16 @@ export function permissionCallFromAcpToolCall(
           worktreeRoot,
         },
         command,
+        ['Read'],
       );
     case 'think':
-      return withCarried({ toolName: 'Think', argument: title, worktreeRoot }, command);
+      return withCarried({ toolName: 'Think', argument: title, worktreeRoot }, command, ['Read']);
     default: {
       const ident = IDENT_TOOL_RE.exec(title)?.[1] ?? 'Other';
+      const line = command ?? (titleRuns ? title : null);
       // A name that only reads can't be right when the call brings a command.
-      const toolName = command !== null && !isMutatingPermissionTool(ident) ? 'Other' : ident;
-      return withCarried({ toolName, argument: title, worktreeRoot }, command, fileToolsOf(kind));
+      const toolName = line !== null && !isMutatingPermissionTool(ident) ? 'Other' : ident;
+      return withCarried({ toolName, argument: title, worktreeRoot }, line, fileToolsOf(kind));
     }
   }
 }

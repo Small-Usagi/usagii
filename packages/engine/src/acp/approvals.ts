@@ -8,7 +8,6 @@ import {
   type ToolPermissionRule,
 } from '@usagii/shared';
 import {
-  canonicalPermissionToolName,
   evaluatePermissionRules,
   isMutatingPermissionTool,
   type PermissionRuleVerdict,
@@ -193,10 +192,10 @@ export class ApprovalPolicyEngine {
     if (verdict.decision === 'deny' || verdict.decision === 'ask') return verdict;
     const asks =
       this.defaultMode === 'always' ||
-      // Reads are otherwise never brought to `requestApproval`; secrets and other folders are.
+      // Reads and searches are otherwise never brought to `requestApproval`; secrets and other folders are.
       (this.defaultMode === 'risky' &&
         verdict.decision === null &&
-        canonicalPermissionToolName(call.toolName) === 'Read' &&
+        !isMutatingPermissionTool(call.toolName) &&
         isRiskyCall(call));
     return asks ? { decision: 'ask', rule: null } : verdict;
   }

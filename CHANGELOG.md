@@ -50,7 +50,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **`! npm test` no longer counts as passed.** With `!` in front, a check that failed could be shortened to "check passed"
   for the agent.
 - **Rules see the command behind a name.** An agent could write the name of an allowed tool in front of a command and get
-  past a rule that denies it. Now the command itself is checked too.
+  past a rule that denies it. Now the command itself is checked too, and so is each line of a script in `bash -c`.
 - **Read-only subagents follow your rules.** Explore, Review and Verify could read a file you had denied. Now they can't,
   and with Ask every time they ask before they read. Subagents you start with `/spawn:` follow your rules too.
 - **A role that may not create files can't.** Turning off "Create or replace files" now also stops files the agent has

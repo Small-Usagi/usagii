@@ -633,6 +633,41 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       expect(answers).toEqual(['reject_once', 'allow_once', 'reject_once', 'allow_once']);
     });
 
+    test('a rule added while a /spawn: child still runs counts for the next one', async () => {
+      let rules: readonly ToolPermissionRule[] = [];
+      const hold = new Deferred<void>();
+      const answers: string[] = [];
+      let children = 0;
+      const { chat, threadId, updates, launchParent } = await setup({
+        permissionRules: () => rules,
+        childScript: async function* (input) {
+          // The first one only keeps its approvals in use; a second write role couldn't start next to another.
+          if (children++ === 0) {
+            await hold.promise;
+            yield { kind: 'text', text: 'read', tokenIndex: 0 };
+            return;
+          }
+          for await (const event of editingChild(input)) {
+            if (event.kind === 'text') answers.push(event.text);
+            yield event;
+          }
+        },
+      });
+      await (await launchParent('full')).finishParent();
+      const spawn = async (profileId: string) =>
+        payloadOf(
+          await chat.handleCommand(cmd('subagent.dispatch', { threadId, profileId, task: 'Go' })),
+          'subagent.dispatch.result',
+        ).runId;
+      const reader = await spawn('explore');
+      await waitUntil(() => children === 1);
+      rules = [{ id: 'late', scope: 'user', decision: 'deny', matcher: 'Edit' }];
+      await settledRun(updates, await spawn('implement'));
+      expect(answers).toEqual(['reject_once']);
+      hold.resolve();
+      expect((await settledRun(updates, reader))?.status).toBe('completed');
+    });
+
     test('an active full-permission dispatch does not auto-approve a later write dispatch after the thread moves to ask', async () => {
       let releaseFirst!: () => void;
       const firstHold = new Promise<void>((resolve) => {

@@ -185,6 +185,27 @@ describe('SubagentApprovalScope (read-only): explicit policies', () => {
     }
   });
 
+  test('a search that carries a secret file or a command asks in "Ask on risky actions"', async () => {
+    for (const [rawInput, asks] of [
+      [{ pattern: 'KEY', path: '.env' }, true],
+      [{ command: 'grep KEY .env' }, true],
+      [{ pattern: 'KEY', path: 'src' }, false],
+    ] as const) {
+      const parent = new ApprovalPolicyEngine({ defaultMode: 'risky' });
+      const scope = readOnlyScope(parent, 'allow');
+      const permissionCall = permissionCallFromAcpToolCall(
+        { title: 'grep', kind: 'search', rawInput },
+        '/repo',
+      );
+      const reply = scope.requestApproval({ ...req('search', 'Search'), permissionCall });
+      await settle();
+      const [card] = scope.listPending(SCOPE.threadId);
+      expect(card !== undefined).toBe(asks);
+      if (card) scope.resolveRequest(card.requestId, 'reject_once', SCOPE.threadId);
+      expect((await reply).decision).toBe(asks ? 'reject_once' : 'allow_once');
+    }
+  });
+
   test('the built-in read-only roles follow a rule against one file and read the others silently', async () => {
     const roles = DEFAULT_SUBAGENT_PROFILES.filter((p) => p.workspaceMode === 'read_only');
     expect(roles.map((p) => p.id)).toEqual(['explore', 'review', 'verify']);

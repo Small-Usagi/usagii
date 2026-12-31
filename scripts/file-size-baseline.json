@@ -53,7 +53,7 @@
   "packages/engine/src/preview/trace-redaction.ts": 619,
   "packages/engine/src/providers/service.ts": 856,
   "packages/engine/src/script/host-bindings.ts": 989,
-  "packages/engine/src/security/permission-rules.ts": 725,
+  "packages/engine/src/security/permission-rules.ts": 723,
   "packages/engine/src/shell/inline-shell-runner.ts": 1471,
   "packages/engine/src/tools/artifact-spiller.ts": 557,
   "packages/engine/src/tools/tool-manager.ts": 678,

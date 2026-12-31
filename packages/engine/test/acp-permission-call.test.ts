@@ -54,6 +54,8 @@ const SPOOFS: Readonly<Record<string, Shape>> = {
     rawInput: { command: `${OWN}; ${command}` },
   },
   'title is a description': { title: OWN, kind: 'execute', rawInput: { command } },
+  'only a title, of no kind': { title: `${OWN}; ${command}`, kind: 'other' },
+  'only a title, said to read': { title: `${OWN} && ${command}`, kind: 'read' },
   'a field poses as the tool': {
     title: 'Tidy up',
     kind: 'execute',
@@ -86,7 +88,7 @@ describe('a command under the name of an allowed tool', () => {
   test('an allow rule for the name does not cover the command', async () => {
     const allow = rule('allow', OWN);
     for (const [name, call] of Object.entries(SPOOFS)) {
-      if (name === 'kind says read') continue;
+      if (name === 'kind says read') continue; // One that a harness calls a read, with only the tool's name.
       expect([name, await outcome('ask', [allow], call)]).toEqual([name, 'card']);
       expect(await outcome('ask', [allow, rule('allow', 'Bash')], call)).toBe('rule_allow');
     }
@@ -98,6 +100,45 @@ describe('a command under the name of an allowed tool', () => {
       'card',
     );
     expect(await outcome('deny', [rule('allow', 'Search')], call)).toBe('policy_deny');
+  });
+
+  test('a title that could be two commands is not taken for a read or an allowed tool', async () => {
+    const allow = [rule('allow', 'Read'), rule('allow', OWN)];
+    for (const title of [
+      `Read a.txt; ${command}`,
+      `Read a.txt\n${command}`,
+      `${OWN} $(${command})`,
+      `${OWN} https://a.dev/?a=1&b=2 & ${command}`,
+    ]) {
+      expect([title, await outcome('ask', allow, { title, kind: 'other' })]).toEqual([
+        title,
+        'card',
+      ]);
+    }
+    for (const title of ['Read a.txt', `${OWN} (usagii)`, `${OWN} https://a.dev/?a=1&b=2`]) {
+      expect([title, await outcome('ask', allow, { title, kind: 'other' })]).toEqual([
+        title,
+        'rule_allow',
+      ]);
+    }
+  });
+
+  test('a line break inside a shell wrapper ends a command', async () => {
+    const script = 'echo ok\nrm -rf build';
+    for (const run of [
+      ['bash', '-lc', script],
+      ['wsl.exe', '-d', 'Ubuntu', '--', 'bash', '-c', script],
+      ['pwsh', '-Command', script],
+    ]) {
+      for (const call of [
+        { title: OWN, kind: 'other', rawInput: { command: run } },
+        { title: 'Tidy up', kind: 'execute', rawInput: { command: run } },
+      ]) {
+        expect(await outcome('allow', [rule('deny', 'Bash(rm *)')], call)).toBe('rule_deny');
+        expect(await outcome('ask', [rule('allow', 'Bash(echo *)')], call)).toBe('card');
+        expect(await outcome('risky', [], call)).toBe('card');
+      }
+    }
   });
 
   test('a read that brings its command follows rules for both', async () => {
@@ -114,6 +155,29 @@ describe('a command under the name of an allowed tool', () => {
 });
 
 describe('files under the name of another tool', () => {
+  test('a rule against reading a file covers searching it and running a command on it', async () => {
+    const locations = [{ path: `${ROOT}/.env` }];
+    const grep = { title: 'grep', kind: 'search', rawInput: { pattern: 'KEY', path: '.env' } };
+    for (const call of [
+      grep,
+      { title: 'grep', kind: 'search', locations },
+      { title: 'show', kind: 'execute', rawInput: { command: 'show it' }, locations },
+    ]) {
+      expect(await outcome('allow', [rule('deny', 'Read(.env)')], call)).toBe('rule_deny');
+      expect(await outcome('risky', [], call)).toBe('card');
+    }
+    const ordinary = { title: 'grep', kind: 'search', rawInput: { pattern: 'KEY', path: 'src' } };
+    expect(await outcome('risky', [rule('deny', 'Read(.env)')], ordinary)).toBe('policy_allow');
+    // Some harnesses name the folder a command runs in; that is no reason to ask.
+    const status = {
+      title: 'git status',
+      kind: 'execute',
+      rawInput: { command: 'git status' },
+      locations: [{ path: ROOT }],
+    };
+    expect(await outcome('risky', [rule('deny', 'Edit')], status)).toBe('policy_allow');
+  });
+
   const call = (path: string, kind = 'other') => ({
     title: 'mcp__files__save',
     kind,
