@@ -31,11 +31,11 @@ The sessions pane on the left files every session under its project, with groups
 
 ---
 
-## Durable Threads, Lean Switch & Compaction
+## Durable Threads, Handoffs & Compaction
 
 Every turn, thought segment, tool call, full tool output (inline up to 16 KiB, or stored as a content-addressed blob ref on disk), file diff, and approval is persisted in Usagii's local SQLite event journal.
 
-- **Switching Harnesses Mid-Thread:** You can switch models or CLI harnesses at any point in a thread. Usagii's **Handoff Compiler** builds a budget-aware **Lean Switch** packet from the canonical journal (preserving a stable prefix hash for prompt caching), with **Full Replay** available when deeper context is needed. A smooth wave divider marks each harness switch in the timeline.
+- **Switching Harnesses Mid-Thread:** You can switch models or CLI harnesses at any point in a thread. By default the next harness gets a **Summary**: the goal, plan, changed files and last messages, in under 2,000 tokens, built on your PC from the journal without asking a model. Choose **Full history** when the exact wording matters; it sends the messages themselves, newest first, up to a limit. A smooth wave divider marks each harness switch in the timeline.
 - **In-Place Compaction Summary:** Compaction dividers expand inline into a full-width panel showing who wrote the summary, the token delta, and quick actions to copy or open beside the chat. While compacting, the live row opens automatically as text streams in unless folded.
 - **Model Persistence:** Selecting a model in the composer automatically persists it as the default for new sessions.
 - **Per-Turn Controls:** Configure model, reasoning effort, and permission level (`full`, `ask`, `read_only`) directly from the composer (`docs/specs/composer-model-effort-permissions.md`).
