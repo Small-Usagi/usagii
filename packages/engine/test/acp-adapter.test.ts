@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { type ToolPermissionRule, ToolPermissionRuleSchema } from '@usagii/shared';
 import { AcpAdapter, type AcpApprovedPermissionCall } from '../src/acp/adapter';
@@ -976,60 +985,133 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     await adapter.dispose();
   });
 
-  test('an allowed read is no yes to a write of the same file', async () => {
-    const root = tempDir('usagii-read-then-write-');
-    writeFileSync(join(root, 'notes.md'), 'old');
-    const approvals = new ApprovalPolicyEngine({
-      defaultMode: 'ask',
-      rules: [rule('allow', 'Read'), rule('allow', 'mcp__docs__open')],
-    });
-    const adapter = new AcpAdapter({
-      launch: makeMockLaunch('codebuddy-code'),
-      dialect: OPENCODE_ACP_DIALECT,
-      worktreeRoot: root,
-      threadId: 'thread-read-then-write',
-      approvals,
-    });
-    const { announcedTools } = adapter as unknown as { announcedTools: AnnouncedToolCalls };
-    const cards = async (
-      method: string,
-      params: unknown,
-      decision: 'allow_once' | 'reject_once',
+  describe('a yes in the harness covers here only what it was given for', () => {
+    /** An adapter in a folder with `files`, and `cards`: how many questions one call raises, and its answer. */
+    const setUp = (
+      files: Readonly<Record<string, string>>,
+      rules: readonly ToolPermissionRule[],
+      options: Partial<ConstructorParameters<typeof AcpAdapter>[0]> = {},
     ) => {
-      const reply = callbackOf(adapter)(method, params, new AbortController().signal);
-      const done = reply.catch(() => undefined);
-      await settle();
-      const asked = approvals.listPending();
-      for (const card of asked) approvals.resolveRequest(card.requestId, decision);
-      await done;
-      return asked.length;
-    };
-    const write = { sessionId: 's', path: join(root, 'notes.md'), content: 'new' };
-    const steps = [
-      { title: 'Read notes.md', cards: [0, 1] },
-      { title: 'mcp__docs__open', cards: [0, 1] },
-      // A card for a tool that writes still covers its one write.
-      { title: 'Write notes.md', cards: [1, 0] },
-    ];
-    for (const [index, step] of steps.entries()) {
-      const toolCallId = `call-${index}`;
-      announcedTools.set(toolCallId, {
-        title: step.title,
-        kind: 'other',
-        locations: [{ path: 'notes.md' }],
+      const root = tempDir('usagii-covered-');
+      for (const [name, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, name)), { recursive: true });
+        writeFileSync(join(root, name), text);
+      }
+      const approvals = new ApprovalPolicyEngine({ defaultMode: 'ask', rules: [...rules] });
+      const adapter = new AcpAdapter({
+        launch: makeMockLaunch('codebuddy-code'),
+        dialect: OPENCODE_ACP_DIALECT,
+        worktreeRoot: root,
+        threadId: 'thread-covered',
+        approvals,
+        ...options,
       });
-      const request = {
-        sessionId: 's',
-        toolCall: { toolCallId },
-        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      const { announcedTools } = adapter as unknown as { announcedTools: AnnouncedToolCalls };
+      const cards = async (
+        method: string,
+        params: unknown,
+        decision: 'allow_once' | 'allow_tool_in_thread' | 'reject_once',
+      ) => {
+        const reply = callbackOf(adapter)(method, params, new AbortController().signal);
+        const done = reply.then(
+          () => 'done',
+          () => 'failed',
+        );
+        await settle();
+        const asked = approvals.listPending();
+        for (const card of asked) approvals.resolveRequest(card.requestId, decision);
+        return [asked.length, await done];
       };
-      const asked = [
-        await cards('session/request_permission', request, 'allow_once'),
-        await cards('fs/write_text_file', write, 'reject_once'),
-      ];
-      expect([step.title, asked]).toEqual([step.title, step.cards]);
-    }
-    await adapter.dispose();
+      let calls = 0;
+      const request = (
+        call: Parameters<AnnouncedToolCalls['set']>[1],
+        decision: 'allow_once' | 'allow_tool_in_thread' = 'allow_once',
+      ) => {
+        calls += 1;
+        const toolCallId = `call-${calls}`;
+        announcedTools.set(toolCallId, call);
+        const params = {
+          sessionId: 's',
+          toolCall: { toolCallId },
+          options: [{ optionId: 'allow', kind: 'allow_once' }],
+        };
+        return cards('session/request_permission', params, decision);
+      };
+      return { root, adapter, cards, request };
+    };
+
+    test('a read, or a rule for a tool by name, is no yes to a write', async () => {
+      const rules = [rule('allow', 'Read'), rule('allow', 'mcp__docs__open')];
+      const { root, adapter, cards, request } = setUp({ 'notes.md': 'old' }, rules);
+      const path = join(root, 'notes.md');
+      const write = { sessionId: 's', path, content: 'new' };
+      const call = { kind: 'other', locations: [{ path: 'notes.md' }] };
+      for (const title of ['Read notes.md', 'mcp__docs__open']) {
+        expect(await request({ ...call, title })).toEqual([0, 'done']);
+        expect(await cards('fs/write_text_file', write, 'reject_once')).toEqual([1, 'failed']);
+        expect(readFileSync(path, 'utf8')).toBe('old');
+      }
+      const named = { ...call, kind: 'edit', title: 'mcp__docs__open' };
+      expect(await request(named)).toEqual([0, 'done']);
+      expect(await cards('fs/write_text_file', write, 'reject_once')).toEqual([1, 'failed']);
+      // A card for a tool that writes still covers its one write.
+      expect(await request({ ...call, title: 'Write notes.md' })).toEqual([1, 'done']);
+      expect(await cards('fs/write_text_file', write, 'reject_once')).toEqual([0, 'done']);
+      expect(readFileSync(path, 'utf8')).toBe('new');
+      await adapter.dispose();
+    });
+
+    test('a chat-wide yes to a tool by name covers one write, a yes to Write each of its own', async () => {
+      const { root, adapter, cards, request } = setUp({}, []);
+      const write = { sessionId: 's', path: join(root, 'notes.md'), content: 'new' };
+      for (const [title, later] of [
+        ['mcp__docs__save', 1],
+        ['Write notes.md', 0],
+      ] as const) {
+        const call = { title, kind: 'other', locations: [{ path: 'notes.md' }] };
+        expect(await request(call, 'allow_tool_in_thread')).toEqual([1, 'done']);
+        expect(await cards('fs/write_text_file', write, 'allow_once')).toEqual([0, 'done']);
+        expect(await request(call)).toEqual([0, 'done']);
+        expect(await cards('fs/write_text_file', write, 'allow_once')).toEqual([later, 'done']);
+      }
+      await adapter.dispose();
+    });
+
+    test('a yes to a tool by name is no yes to its command in a terminal', async () => {
+      const call = { title: 'mcp__x__run', kind: 'other', rawInput: { command: 'rm -rf build' } };
+      const terminal = { sessionId: 's', command: 'rm -rf build' };
+      const byRule = setUp({}, [rule('allow', 'mcp__x__run')]);
+      expect(await byRule.request(call)).toEqual([0, 'done']);
+      expect(await byRule.cards('terminal/create', terminal, 'reject_once')).toEqual([1, 'failed']);
+      await byRule.adapter.dispose();
+
+      const byChat = setUp({}, []);
+      expect(await byChat.request(call, 'allow_tool_in_thread')).toEqual([1, 'done']);
+      expect(await byChat.request(call)).toEqual([0, 'done']);
+      expect(await byChat.cards('terminal/create', terminal, 'reject_once')).toEqual([1, 'failed']);
+      await byChat.adapter.dispose();
+    });
+
+    test('a file swapped after the question is asked about again', async () => {
+      const swap: { root?: string } = {};
+      const { root, adapter, cards, request } = setUp(
+        { 'open/a.txt': 'a', 'other/a.txt': 'b' },
+        [rule('ask', 'Read')],
+        {
+          onBeforeApprovedPermission: () => {
+            const folder = join(swap.root ?? '', 'open');
+            renameSync(folder, `${folder}-before`);
+            symlinkSync(join(swap.root ?? '', 'other'), folder, 'junction');
+          },
+        },
+      );
+      swap.root = root;
+      const call = { title: 'Read', kind: 'read', locations: [{ path: 'open/a.txt' }] };
+      expect(await request(call)).toEqual([1, 'done']);
+      const read = { sessionId: 's', path: join(root, 'other', 'a.txt') };
+      expect(await cards('fs/read_text_file', read, 'reject_once')).toEqual([1, 'failed']);
+      await adapter.dispose();
+    });
   });
 
   test('a yes for a file covers another spelling of its name only where that is the same file', async () => {

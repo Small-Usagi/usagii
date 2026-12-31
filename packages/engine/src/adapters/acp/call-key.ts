@@ -1,6 +1,13 @@
 import { realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { MutationKind } from '../../acp/worktree-broker';
+import type { AcpPermissionToolCallShape } from '../../security/acp-permission-call';
+import {
+  canonicalPermissionToolName,
+  hiddenCommands,
+  isMutatingPermissionTool,
+  type PermissionToolCall,
+} from '../../security/permission-rules';
 
 /**
  * A path as the file system spells it, so two spellings match exactly when they are one file: only the file system knows
@@ -22,4 +29,34 @@ export function callKey(
   subject: string,
 ): string {
   return `${kind}:${kind === 'terminal.exec' ? subject : realName(resolve(worktreeRoot, subject))}`;
+}
+
+/**
+ * What a yes to a harness's request covers when Usagii is asked to do the same: one command or one file. Taken before
+ * anyone answers, so a file swapped while they decide is asked about again. `card` marks a yes that only a card can
+ * give: a rule or a chat-wide yes for a tool that is no file tool by name says nothing about writing this file.
+ */
+export function coveredCall(input: {
+  readonly call: AcpPermissionToolCallShape;
+  readonly permissionCall: PermissionToolCall;
+  readonly toolKind: string;
+  readonly worktreeRoot: string;
+  readonly paths: readonly string[];
+}): { readonly key: string; readonly card: boolean } | null {
+  const { permissionCall, toolKind, worktreeRoot, paths } = input;
+  const command = (input.call.rawInput as { command?: unknown } | undefined)?.command;
+  if (typeof command === 'string') {
+    // Only when the command itself was checked: a yes to a tool's name is none to the same command in a terminal.
+    const checked =
+      canonicalPermissionToolName(permissionCall.toolName) === 'Bash' ||
+      hiddenCommands(permissionCall).length > 0;
+    return checked ? { key: callKey('terminal.exec', worktreeRoot, command), card: false } : null;
+  }
+  const [file] = paths;
+  if (!file || paths.length > 1) return null;
+  if (toolKind === 'read') return { key: callKey('fs.read', worktreeRoot, file), card: false };
+  const writes = toolKind === 'other' && isMutatingPermissionTool(permissionCall.toolName);
+  if (toolKind !== 'edit' && !writes) return null;
+  const card = canonicalPermissionToolName(permissionCall.toolName) !== 'Edit';
+  return { key: callKey('fs.write', worktreeRoot, file), card };
 }

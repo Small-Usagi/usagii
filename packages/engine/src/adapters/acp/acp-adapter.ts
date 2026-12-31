@@ -43,7 +43,6 @@ import {
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
 } from '../../security/acp-permission-call';
-import { isMutatingPermissionTool } from '../../security/permission-rules';
 import type { MaybeSpillToolOutputResult } from '../../tools/artifact-spiller';
 import type {
   AdapterCapabilities,
@@ -56,7 +55,7 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
-import { callKey } from './call-key';
+import { callKey, coveredCall } from './call-key';
 import {
   buildAcpInitializeParams,
   buildOpenSessionExtras,
@@ -1564,6 +1563,9 @@ export class AcpAdapter implements AdapterContract {
       }
 
       const permissionCall = permissionCallFromAcpToolCall(call, this.options.worktreeRoot);
+      const { worktreeRoot } = this.options;
+      const { paths } = inspectContainedPermissionPaths(worktreeRoot, call);
+      const covered = coveredCall({ call, permissionCall, toolKind, worktreeRoot, paths });
       const asksItself =
         !['execute', 'edit', 'delete', 'move'].includes(toolKind) &&
         this.options.asksItself?.(title) === true &&
@@ -1670,21 +1672,8 @@ export class AcpAdapter implements AdapterContract {
       }
       if (!asksItself) {
         this.commitApprovedPermission(approvedCall);
-        const command = (call.rawInput as { command?: unknown } | undefined)?.command;
-        if (typeof command === 'string') {
-          this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
-        } else if (
-          // A read, or a rule for a tool's name, is no yes to a write: of a kind that says nothing, only a card is.
-          (toolKind === 'edit' ||
-            toolKind === 'read' ||
-            (toolKind === 'other' &&
-              resolution.reason !== 'rule_allow' &&
-              isMutatingPermissionTool(permissionCall.toolName))) &&
-          affectedPaths.length === 1 &&
-          affectedPaths[0]
-        ) {
-          const kind = toolKind === 'read' ? 'fs.read' : 'fs.write';
-          this.approvedCalls.add(callKey(kind, this.options.worktreeRoot, affectedPaths[0]));
+        if (covered && (!covered.card || resolution.reason === 'user_decision')) {
+          this.approvedCalls.add(covered.key);
         }
       }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };
