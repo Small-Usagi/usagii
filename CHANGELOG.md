@@ -18,6 +18,14 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Improved
 
+- **A calmer chat.** Thinking and tool calls share one block until the agent writes to you, and its messages stand between
+  those blocks. When it is done, the work folds into one line, such as "Worked for 4m 12s", and the buttons under the
+  reply appear.
+- **Commands read like a terminal.** A command and its output share one panel with a copy button. A step that failed has a
+  yellow triangle, and its block says how many there were.
+- **See who is working.** The model's name and logo stay above the message box while it works, wherever you scroll.
+- **OpenCode's subagents in one row.** What a subagent of OpenCode does is listed under its own row, not between the
+  agent's own steps.
 - **Remove any harness.** Every harness in Settings has a bin. Hold Remove to delete a custom one or a copy Usagii
   installed, and Undo it from the notice that follows. One you installed yourself only leaves the list. The program
   stays, and Browse puts it back.
@@ -40,6 +48,12 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **Long turns are not cut off.** A turn was ended after 15 minutes, also while the agent was still working. Now it only
+  ends when nothing happens for two minutes, and a running command or an open question holds that off.
+- **Less lag while the agent thinks.** A long chat slowed down with every word that came in.
+- **Sentences stay whole.** A tool call could cut a sentence in two. Older chats are put right when you open them.
+- **Thinking scrolls along.** It follows the newest text until you scroll, and shows code blocks.
+- **The hint in the message box comes back** when you delete all your text.
 - **Steer reaches the agent.** A message sent with Steer was shown in the chat, but the agent never got it. Now it gets the
   message after the step it is on, and carries on from there.
 - **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error

@@ -7,6 +7,7 @@
 
 .ura-chat-feed,
 .ura-chat-composer-card,
+.ura-composer-status,
 .ura-chat-composer {
   --ura-chat-inline-padding: clamp(var(--ura-space-5), 4vw, var(--ura-space-8));
   padding-inline: var(--ura-chat-inline-padding);

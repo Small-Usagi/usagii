@@ -16,6 +16,7 @@ import {
   AiSchedulingIcon,
   AiSecurity01Icon,
   ALargeSmallIcon,
+  Alert02Icon,
   AlertCircleIcon,
   Archive02Icon,
   ArchiveArrowUpIcon,
@@ -392,6 +393,8 @@ export const AiSecurity = makeIcon(AiSecurity01Icon);
 export const SecurityWarning = makeIcon(SecurityWarningIcon);
 /** @primitive AlertCircle @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `BackgroundTasksPill` (a failed task's mark). */
 export const AlertCircle = makeIcon(AlertCircleIcon);
+/** @primitive AlertTriangle @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ThinkingBlock` (a failed step's mark). */
+export const AlertTriangle = makeIcon(Alert02Icon);
 /** @primitive CancelCircle @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `BackgroundTasksPill` (a stopped task's mark). */
 export const CancelCircle = makeIcon(CancelCircleIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);

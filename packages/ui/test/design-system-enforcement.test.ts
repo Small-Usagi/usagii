@@ -71,13 +71,12 @@ describe('Design System & Primitive Enforcement', () => {
     expect(curtain).toContain('scale: var(--ura-glass-rest-scale)');
   });
 
-  test('ThinkingBlock uses OrbitalIconSpinner with BrainIcon and without yellow circle or repeating Sparkles icons', () => {
-    const src = readRepoFile('packages/ui/src/components/chat/thinking/ThinkingBlock.tsx');
-    expect(src).toContain('OrbitalIconSpinner');
-    expect(src).toContain('BrainIcon');
-    expect(src).not.toContain('ura-thinking-orb');
-    expect(src).not.toContain('ura-thinking-orb-settled');
-    expect(src).not.toMatch(/\bSparkles\b/);
+  test('the pill above the composer puts the provider logo, not a brain, in OrbitalIconSpinner', () => {
+    const pill = readRepoFile('packages/ui/src/primitives/motion/LiveStatusPill.tsx');
+    expect(pill).toContain('OrbitalIconSpinner');
+    const src = readRepoFile('packages/ui/src/components/chat/composer/ComposerStatus.tsx');
+    expect(src).toContain('ProviderMark');
+    expect(src).not.toMatch(/\b(?:BrainIcon|Sparkles)\b/);
   });
 
   test('ModelPicker does not render a redundant Use as default for new sessions toggle', () => {

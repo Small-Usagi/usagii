@@ -1573,10 +1573,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(actions).toEqual(['switch:start', 'switch:start', 'switch:complete', 'send']);
     expect(fake.counts.sent[0]).toMatchObject({ route: 'acp', harnessId: 'opencode' });
 
-    fireEvent.click(view.getByRole('button', { name: /^Thought/ }));
-    // The thought is both a timeline step and the raw reasoning text.
+    // The turn waits for an answer, so its steps are open.
     expect(view.getAllByText('Planning ACP edit...').length).toBeGreaterThan(0);
     expect(view.getAllByText('Edit README').length).toBeGreaterThan(0);
+    fireEvent.click(view.getByRole('button', { name: /^Plan/ }));
     // The plan step shows in the Timeline; the Inspector has no Task list card.
     expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(1);
     const activeInspector = view.getByLabelText('Session Overview');

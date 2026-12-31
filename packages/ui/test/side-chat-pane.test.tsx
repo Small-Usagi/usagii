@@ -297,7 +297,8 @@ describe('SideChatPane live status pill', () => {
     const { container, getByPlaceholderText, getByRole } = renderWithI18n(() => (
       <SideChatPane store={store} anchor={ANCHOR} />
     ));
-    const pill = () => container.querySelector('[data-live-status-pill="true"]');
+    const pill = () =>
+      container.querySelector('[data-collapse-open="true"] > [data-live-status-pill="true"]');
     try {
       await waitFor(() => expect(store.threadId()).toBe(TID));
       fireEvent.input(getByPlaceholderText('Ask a side question…'), { target: { value: 'Hi' } });

@@ -55,7 +55,6 @@ import {
   Trash2,
   X,
 } from '../../primitives/icon';
-import { LiveStatusPill } from '../../primitives/motion';
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { ChatErrorAlert } from './ChatErrorAlert';
 import type { ComposerModelSource } from './Composer';
@@ -63,6 +62,7 @@ import { useChatDetail } from './chat-detail';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerPopover } from './composer/ComposerPopover';
+import { ComposerStatus } from './composer/ComposerStatus';
 import { GithubChipMenu } from './composer/GithubChipMenu';
 import { HarnessIcon } from './composer/harness-icons';
 import { IconPillMenu, type IconPillMenuGroup } from './composer/IconPillMenu';
@@ -71,8 +71,9 @@ import { SettingsChangeView, settingsChangeTitle } from './SettingsChangeView';
 import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
-import { formatModelThinkingLabel } from './thinking/thinking-phrases';
+import { createTurnPacing } from './thinking/turn-pacing';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
+import { copySource } from './timeline/reply-copy';
 import { turnModelName } from './timeline/turn-model-name';
 import { MessageImage, MessageText } from './timeline/UserPromptBubble';
 
@@ -239,6 +240,9 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     if (!id || !props.session) return undefined;
     return props.session.harnesses().find((harness) => harness.harnessId === id)?.displayName;
   };
+
+  const modelName = (sent: HydratedTurn): string =>
+    turnModelName(props.session?.harnesses() ?? [], sent, t('chat.composer.model.default'));
 
   const threadTitle = createMemo(() => props.heading ?? t('chat.sideChat.title'));
   // Open a thread on first mount (and again after an in-place Clear), unless auto-open was
@@ -712,13 +716,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                     store={props.store}
                     copy={copy}
                     harnessName={harnessName}
-                    modelName={(sent) =>
-                      turnModelName(
-                        props.session?.harnesses() ?? [],
-                        sent,
-                        t('chat.composer.model.default'),
-                      )
-                    }
+                    modelName={modelName}
                     readImage={props.session?.readImage}
                   />
                 )}
@@ -762,6 +760,11 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         }}
       />
 
+      <ComposerStatus
+        turns={turns()}
+        waitingForUser={props.store.pendingApprovals().length > 0}
+        modelName={modelName}
+      />
       <SideChatComposer
         value={draft()}
         placeholder={placeholder()}
@@ -1028,12 +1031,13 @@ function SideChatTurnView(props: {
       : props.turn.thoughtText;
   const hasAssistantText = (): boolean => assistantText().trim().length > 0;
   const hasError = (): boolean => Boolean(props.turn.errorMessage || props.turn.errorCode);
-  const showProgress = (): boolean =>
-    isOpen() ||
-    props.turn.activity.length > 0 ||
-    props.turn.plan.length > 0 ||
-    reasoningText().trim().length > 0 ||
-    props.turn.tools.length > 0;
+  const paced = createTurnPacing({
+    activity: () => props.turn.activity,
+    thoughtText: reasoningText,
+    replyText: assistantText,
+    open: isOpen,
+    instant: () => awaitingApproval() || props.turn.status === 'stopped',
+  });
 
   const startedTime = (): string | undefined => {
     if (props.turn.startedAt === undefined) return undefined;
@@ -1085,38 +1089,27 @@ function SideChatTurnView(props: {
       </div>
 
       <div class="ura-chat-assistant">
-        <Show when={showProgress()}>
-          <ThinkingBlock
-            live={isOpen()}
-            activity={props.turn.activity}
-            plan={props.turn.plan}
-            thoughtText={reasoningText()}
-            startedAt={props.turn.startedAt}
-            duration={props.turn.reasoningDuration}
-          />
-        </Show>
+        <ThinkingBlock
+          turnId={props.turn.turnId}
+          live={paced.live()}
+          replying={Boolean(paced.replyText())}
+          activity={paced.activity()}
+          plan={props.turn.plan}
+          thoughtText=""
+          startedAt={props.turn.startedAt}
+          duration={
+            props.turn.startedAt !== undefined && props.turn.endedAt !== undefined
+              ? props.turn.endedAt - props.turn.startedAt
+              : undefined
+          }
+        />
 
-        <Show when={hasAssistantText()}>
+        <Show when={paced.replyText()}>
           <MarkdownReplyBody
             turnId={props.turn.turnId}
-            text={assistantText()}
-            isStreaming={isOpen()}
-          />
-        </Show>
-
-        <Show
-          when={
-            isOpen() &&
-            !awaitingApproval() &&
-            (!hasAssistantText() ||
-              props.turn.tools.some(
-                (tool) => tool.status === 'in_progress' || tool.status === 'pending',
-              ))
-          }
-        >
-          <LiveStatusPill
-            active
-            label={formatModelThinkingLabel(t, props.modelName(props.turn), props.turn.turnId)}
+            text={paced.replyText()}
+            paced
+            isStreaming={paced.live()}
           />
         </Show>
 
@@ -1124,71 +1117,77 @@ function SideChatTurnView(props: {
           <InlineAlert message={props.turn.errorMessage ?? props.turn.errorCode ?? ''} />
         </Show>
 
-        <footer class="ura-chat-footer">
-          <div class="ura-chat-meta">
-            <span class="ura-chat-meta-stack">
-              <Show when={chatDetail().showReplyModel}>
-                <span class="ura-chat-meta-field ura-chat-model">
-                  {props.modelName(props.turn)}
-                </span>
-              </Show>
-              <span class="ura-chat-meta-line">
-                <Show when={chatDetail().showReplyModel && props.harnessName(props.turn.harnessId)}>
-                  {(name) => (
-                    <span class="ura-chat-harness">
-                      <HarnessIcon id={props.turn.harnessId ?? ''} />
-                      {name()}
-                    </span>
-                  )}
-                </Show>
-                <Show when={statusLabel().length > 0}>
-                  <span class="ura-chat-status" data-status={status()}>
-                    <span class="ura-chat-meta-field">{statusLabel()}</span>
+        <Show when={!isOpen()}>
+          <footer class="ura-chat-footer">
+            <div class="ura-chat-meta">
+              <span class="ura-chat-meta-stack">
+                <Show when={chatDetail().showReplyModel}>
+                  <span class="ura-chat-meta-field ura-chat-model">
+                    {props.modelName(props.turn)}
                   </span>
                 </Show>
+                <span class="ura-chat-meta-line">
+                  <Show
+                    when={chatDetail().showReplyModel && props.harnessName(props.turn.harnessId)}
+                  >
+                    {(name) => (
+                      <span class="ura-chat-harness">
+                        <HarnessIcon id={props.turn.harnessId ?? ''} />
+                        {name()}
+                      </span>
+                    )}
+                  </Show>
+                  <Show when={statusLabel().length > 0}>
+                    <span class="ura-chat-status" data-status={status()}>
+                      <span class="ura-chat-meta-field">{statusLabel()}</span>
+                    </span>
+                  </Show>
+                </span>
               </span>
-            </span>
-          </div>
-          <div class="ura-chat-footer-controls">
-            <div class="ura-chat-rail">
-              <Show when={chatDetail().showReplyTime && startedTime()}>
-                {(time) => <span class="ura-chat-meta-field ura-chat-time">{time()}</span>}
-              </Show>
-              <div class="ura-chat-hover-actions">
-                <Show when={props.turn.status === 'stopped'}>
+            </div>
+            <div class="ura-chat-footer-controls">
+              <div class="ura-chat-rail">
+                <Show when={chatDetail().showReplyTime && startedTime()}>
+                  {(time) => <span class="ura-chat-meta-field ura-chat-time">{time()}</span>}
+                </Show>
+                <div class="ura-chat-hover-actions">
+                  <Show when={props.turn.status === 'stopped'}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      ariaLabel={t('chat.timeline.retry')}
+                      title={t('chat.timeline.retry')}
+                      onClick={() => {
+                        void props.store.retry(props.turn.turnId);
+                      }}
+                    >
+                      <RefreshCw class="ura-chat-action-icon shrink-0" aria-hidden="true" />
+                    </Button>
+                  </Show>
                   <Button
                     variant="ghost"
                     size="xs"
                     iconOnly
-                    ariaLabel={t('chat.timeline.retry')}
-                    title={t('chat.timeline.retry')}
-                    onClick={() => {
-                      void props.store.retry(props.turn.turnId);
-                    }}
+                    ariaLabel={t('chat.timeline.copy')}
+                    title={t('chat.timeline.copy')}
+                    disabled={!hasAssistantText()}
+                    onClick={() =>
+                      props.copy.copy(copyKey(), copySource(props.turn.activity, assistantText()))
+                    }
                   >
-                    <RefreshCw class="ura-chat-action-icon shrink-0" aria-hidden="true" />
+                    <Show
+                      when={props.copy.copiedKey() === copyKey()}
+                      fallback={<Copy class="ura-chat-action-icon" aria-hidden="true" />}
+                    >
+                      <Check class="ura-chat-action-icon" aria-hidden="true" />
+                    </Show>
                   </Button>
-                </Show>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  iconOnly
-                  ariaLabel={t('chat.timeline.copy')}
-                  title={t('chat.timeline.copy')}
-                  disabled={!hasAssistantText()}
-                  onClick={() => props.copy.copy(copyKey(), assistantText())}
-                >
-                  <Show
-                    when={props.copy.copiedKey() === copyKey()}
-                    fallback={<Copy class="ura-chat-action-icon" aria-hidden="true" />}
-                  >
-                    <Check class="ura-chat-action-icon" aria-hidden="true" />
-                  </Show>
-                </Button>
+                </div>
               </div>
             </div>
-          </div>
-        </footer>
+          </footer>
+        </Show>
       </div>
     </article>
   );

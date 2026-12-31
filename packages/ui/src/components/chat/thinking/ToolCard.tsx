@@ -3,21 +3,24 @@ import { createUniqueId, Show } from 'solid-js';
 import { ChevronRight } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { formatWorkTime } from './work-words';
 
 interface ToolCardProps {
-  /** Glyph in the round badge at the start. */
-  readonly icon: JSX.Element;
+  /** What stands in front of the label. */
+  readonly lead: JSX.Element;
   readonly label: string;
   /** Quiet content after the label. */
   readonly note?: JSX.Element;
-  /** Still working: the label shimmers, a spinner turns and the card stays filled. */
+  /** Marks before the time, such as how many steps failed. */
+  readonly marks?: JSX.Element;
+  /** Still working: the label shimmers. */
   readonly active: boolean;
-  /** Whole seconds it has taken, once known. */
-  readonly seconds?: number;
-  /** Mark shown at the end once it is no longer active. */
+  /** How long it has taken in milliseconds, once known. */
+  readonly time?: number;
+  /** Mark after the time: a tick, or a spinner. */
   readonly status?: JSX.Element;
   readonly open: boolean;
-  /** Without it the card has nothing to open: no chevron and no button. */
+  /** Without it the card has nothing to open: no arrow and no button. */
   readonly onToggle?: () => void;
   readonly children?: JSX.Element;
 }
@@ -25,10 +28,10 @@ interface ToolCardProps {
 /**
  * @feature ToolCard
  * @invariants
- * - The one card for work done in a turn: a 36px header (badge, label, note, time, mark, chevron) and a body that
- *   folds with `<Collapse />`. The label, not the badge, always starts in the same column as the thinking header's.
+ * - The one container for work done in a turn: a 34px header (lead, label, note, marks, time, status, arrow) and a body
+ *   that folds with `<Collapse />`. It fills the chat column, open or closed.
  * - Controlled: the caller decides whether it is open. Goes inside `.ura-thinking-stack`.
- * @consumers `ThinkingBlock` (tool calls), `AutoVerifyReceiptBlock` (check results)
+ * @consumers `WorkGroup` (thinking and tool calls), `AutoVerifyReceiptBlock` (check results)
  */
 export function ToolCard(props: ToolCardProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -36,11 +39,10 @@ export function ToolCard(props: ToolCardProps): JSX.Element {
   const header = (): JSX.Element => (
     <>
       <span class="ura-tools-hdr-left">
-        <span class="ura-tool-icon-badge" aria-hidden="true">
-          {props.icon}
-        </span>
+        {props.lead}
         <span
           class="ura-tool-group-label ura-shimmer-text"
+          title={props.label}
           data-shimmer={props.active ? 'true' : undefined}
         >
           {props.label}
@@ -48,19 +50,16 @@ export function ToolCard(props: ToolCardProps): JSX.Element {
         {props.note}
       </span>
       <span class="ura-tools-hdr-right">
-        <Show when={props.seconds !== undefined}>
-          <span class="ura-thinking-time">
-            {t('chat.thinking.seconds', { seconds: props.seconds ?? 0 })}
-          </span>
+        {props.marks}
+        <Show when={props.time !== undefined}>
+          <span class="ura-thinking-time">{formatWorkTime(t, props.time ?? 0)}</span>
         </Show>
-        <span class="ura-tool-status-slot">
-          <Show when={props.active} fallback={props.status}>
-            <span class="ura-tool-spinner" aria-hidden="true" />
+        <span class="ura-tool-status-slot">{props.status}</span>
+        <span class="ura-tool-chevron-slot" aria-hidden="true">
+          <Show when={props.onToggle}>
+            <ChevronRight class="ura-work-arrow size-4 shrink-0" />
           </Show>
         </span>
-        <Show when={props.onToggle} fallback={<span class="ura-tool-chevron-slot" />}>
-          <ChevronRight class="ura-thinking-chevron size-4 shrink-0" aria-hidden="true" />
-        </Show>
       </span>
     </>
   );
@@ -87,53 +86,9 @@ export function ToolCard(props: ToolCardProps): JSX.Element {
         >
           {header()}
         </button>
-        <Collapse id={id} open={props.open}>
+        <Collapse id={id} open={props.open} lazy>
           <div class="ura-tools-body">{props.children}</div>
         </Collapse>
-      </Show>
-    </div>
-  );
-}
-
-interface CommandDetailProps {
-  readonly command?: string;
-  readonly output?: string;
-  readonly exitCode?: number;
-  /** More output, between the first box and the exit code. */
-  readonly children?: JSX.Element;
-}
-
-/**
- * @feature CommandDetail
- * @invariants What a command did, as shown in an opened tool row: the command, its output and the exit code.
- * @consumers `ThinkingBlock` (command rows), `AutoVerifyReceiptBlock`
- */
-export function CommandDetail(props: CommandDetailProps): JSX.Element {
-  const t = usePrimitiveTranslate();
-  return (
-    <div class="ura-tool-cmd-detail">
-      <Show when={props.command}>
-        {(command) => (
-          <div class="ura-tool-cmd-box">
-            <code class="ura-tool-cmd-code font-code">{`$ ${command()}`}</code>
-          </div>
-        )}
-      </Show>
-      <Show when={props.output}>
-        {(output) => (
-          <pre class="ura-tool-output-pre m-0 max-w-full whitespace-pre-wrap break-words font-code text-caption text-fg-secondary">
-            {output()}
-          </pre>
-        )}
-      </Show>
-      {props.children}
-      <Show when={props.exitCode !== undefined}>
-        <span
-          class="ura-tool-exit-detail font-ui tabular-nums"
-          data-ok={props.exitCode === 0 ? 'true' : 'false'}
-        >
-          {t('chat.thinking.exitCode', { code: props.exitCode ?? 0 })}
-        </span>
       </Show>
     </div>
   );

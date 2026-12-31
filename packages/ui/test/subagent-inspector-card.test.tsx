@@ -508,7 +508,7 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     );
     expect(indexes).toEqual(['1', '2', '3', '4', '5']);
     const list = container.querySelector('.ura-sidechat-tools') as HTMLElement;
-    const live = container.querySelector('.ura-sidechat-feed .ura-thinking') as HTMLElement;
+    const live = container.querySelector('.ura-sidechat-feed .ura-live-status-pill') as HTMLElement;
     expect(list.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

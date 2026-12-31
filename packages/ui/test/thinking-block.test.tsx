@@ -10,385 +10,6 @@ import { visibleText } from './fixtures/visible-text';
 
 afterEach(cleanup);
 
-const activity: HydratedActivity[] = [
-  { kind: 'thought', id: 'thought', text: 'Compare options.\nFull reasoning.' },
-];
-
-test('starts open and automatically collapses to the completed duration', () => {
-  const [open, setOpen] = createSignal(true);
-  const view = render(() => (
-    <ThinkingBlock
-      live={open()}
-      activity={activity}
-      plan={[]}
-      thoughtText="Compare options."
-      duration={5000}
-    />
-  ));
-  expect(view.getByRole('button', { name: /^Thinking/ }).getAttribute('aria-expanded')).toBe(
-    'true',
-  );
-  const list = view.getByRole('list');
-  setOpen(false);
-  const header = view.getByRole('button', { name: /Thought/ });
-  expect(header.getAttribute('aria-expanded')).toBe('false');
-  expect(header.querySelector('.ura-thinking-label')?.textContent).toBe('Thought');
-  expect(header.querySelector('.ura-thinking-time')?.textContent).toBe('5s');
-  expect(view.queryByRole('list')).toBeNull();
-  expect(list.closest('[hidden]')?.id).toBe(header.getAttribute('aria-controls') ?? '');
-  expect(view.container.contains(list)).toBe(true);
-});
-
-test('keeps manual disclosure on completion and renders multi-paragraph reasoning inline without a raw pre box', () => {
-  const [open, setOpen] = createSignal(true);
-  const view = render(() => (
-    <ThinkingBlock
-      live={open()}
-      activity={[
-        {
-          kind: 'thought',
-          id: 'thought',
-          text: 'Compare options.\n\n**Next step**\nFull reasoning.',
-        },
-      ]}
-      plan={[]}
-      thoughtText={'Compare options.\n\n**Next step**\nFull reasoning.'}
-    />
-  ));
-  const header = view.getByRole('button', { name: 'Thinking' });
-  fireEvent.click(header);
-  expect(header.getAttribute('aria-expanded')).toBe('false');
-  fireEvent.click(header);
-  setOpen(false);
-  expect(view.getByRole('button', { name: 'Thought' }).getAttribute('aria-expanded')).toBe('true');
-  expect(view.container.querySelector('pre')).toBeNull();
-  expect(view.queryByRole('button', { name: /full reasoning/i })).toBeNull();
-  expect(view.getByText('Compare options.')).toBeTruthy();
-  expect(view.getByText('Next step')).toBeTruthy();
-  expect(view.getByText('Full reasoning.')).toBeTruthy();
-});
-
-test('merges live streaming thoughtText alongside existing activity and exposes aria-busy + orb while live', () => {
-  document.documentElement.setAttribute('data-reduced-motion', 'true');
-  try {
-    const [thought, setThought] = createSignal('Initial thought.');
-    const [live, setLive] = createSignal(true);
-    const view = render(() => (
-      <ThinkingBlock
-        live={live()}
-        activity={[{ kind: 'thought', id: 'th-1', text: 'Initial thought.' }]}
-        plan={[]}
-        thoughtText={thought()}
-      />
-    ));
-
-    const root = view.container.querySelector('.ura-thinking-stack');
-    expect(root?.getAttribute('aria-busy')).toBe('true');
-    expect(view.container.querySelector('.ura-orbital-spinner[data-active="true"]')).not.toBeNull();
-
-    setThought('Initial thought. More streaming words.');
-    expect(view.container.textContent).toContain('More streaming words.');
-
-    setLive(false);
-    expect(root?.getAttribute('aria-busy')).toBeNull();
-    expect(view.container.querySelector('.ura-orbital-spinner[data-active="true"]')).toBeNull();
-    expect(
-      view.container.querySelector('.ura-orbital-spinner[data-active="false"]'),
-    ).not.toBeNull();
-  } finally {
-    document.documentElement.removeAttribute('data-reduced-motion');
-  }
-});
-
-test('separates thinking from the tool calls card, in the order they happened', () => {
-  const view = render(() => (
-    <ThinkingBlock
-      live={false}
-      activity={[
-        { kind: 'thought', id: 'th-1', text: 'Plan the edit.' },
-        {
-          kind: 'tool',
-          id: 't-1',
-          toolCallId: 'c1',
-          title: 'read',
-          toolKind: 'read',
-          status: 'in_progress',
-          paths: ['src/app.ts'],
-          createdAt: 1000,
-          updatedAt: 1400,
-        },
-        {
-          kind: 'tool',
-          id: 't-2',
-          toolCallId: 'c2',
-          title: 'edit',
-          toolKind: 'edit',
-          status: 'completed',
-          paths: ['src/app.ts'],
-          createdAt: 1400,
-          updatedAt: 2400,
-        },
-        { kind: 'thought', id: 'th-2', text: 'Verify output.' },
-      ]}
-      plan={[]}
-      thoughtText="Plan the edit.Verify output."
-    />
-  ));
-
-  expect(view.container.querySelector('.ura-thinking-stack')).not.toBeNull();
-  const thoughtHdrs = view.getAllByRole('button', { name: /^Thought/ });
-  const toolsHdr = view.getByRole('button', { name: /^Used 2 tools/ });
-  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking']);
-  expect(thoughtHdrs.map((hdr) => hdr.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('false');
-  // One leading icon keeps labels in one column; the kinds follow the label.
-  expect(toolsHdr.querySelectorAll('.ura-tool-icon-badge').length).toBe(1);
-  expect(toolsHdr.querySelectorAll('.ura-tool-kinds svg').length).toBe(2);
-
-  fireEvent.click(toolsHdr);
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('true');
-  expect(visibleText(view.container)).toContain('Edited app.ts');
-  expect(view.container.querySelectorAll('.ura-tool-dur-label').length).toBe(2);
-  expect(view.container.querySelectorAll('.ura-tool-dur-fill').length).toBe(0);
-  // 944d239: read rows title the file directly, with no "Read:" prefix chip.
-  expect(view.container.querySelector('.ura-tool-row-prefix')).toBeNull();
-});
-
-test('renders turn-scoped pending approvals inline inside the tool calls card', () => {
-  const decisions: string[] = [];
-  const view = render(() => (
-    <ThinkingBlock
-      live={false}
-      activity={[]}
-      plan={[]}
-      thoughtText=""
-      pendingApprovals={[
-        {
-          requestId: 'req-1',
-          turnId: 'turn-1',
-          toolCallId: 'tc-1',
-          toolKind: 'edit',
-          title: 'Apply Palette A tokens',
-          toolKey: 'edit_file',
-        },
-      ]}
-      onRespondApproval={(requestId, decision) => decisions.push(`${requestId}:${decision}`)}
-    />
-  ));
-
-  const toolsHdr = view.getByRole('button', { name: /Awaiting approval/ });
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('true');
-  expect(view.getByText('Apply Palette A tokens')).toBeTruthy();
-  fireEvent.click(view.getByRole('button', { name: /Allow once/i }));
-  expect(decisions).toEqual(['req-1:allow_once']);
-});
-
-test('re-expands a manually collapsed tool card when a new pending approval arrives', () => {
-  const decisions: string[] = [];
-  const [approvals, setApprovals] = createSignal<PendingApprovalItem[]>([]);
-  const view = render(() => (
-    <ThinkingBlock
-      live={true}
-      activity={[
-        {
-          kind: 'tool',
-          id: 't-1',
-          toolCallId: 'c1',
-          title: 'read',
-          toolKind: 'read',
-          status: 'in_progress',
-          paths: ['src/app.ts'],
-          createdAt: 1000,
-          updatedAt: 1400,
-        },
-      ]}
-      plan={[]}
-      thoughtText=""
-      pendingApprovals={approvals()}
-      onRespondApproval={(requestId, decision) => decisions.push(`${requestId}:${decision}`)}
-    />
-  ));
-
-  const toolsHdr = view.container.querySelector('.ura-tools-hdr') as HTMLButtonElement;
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('true');
-
-  // The user collapses the tool card and the approval controls are hidden.
-  fireEvent.click(toolsHdr);
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('false');
-  expect(view.queryByRole('button', { name: /Allow once/i })).toBeNull();
-
-  // A brand-new pending approval arrives reactively.
-  setApprovals([
-    {
-      requestId: 'req-new',
-      turnId: 'turn-1',
-      toolCallId: 'tc-new',
-      toolKind: 'edit',
-      title: 'Apply palette tokens',
-      toolKey: 'edit_file',
-    },
-  ]);
-
-  // The card re-expands automatically and the approval actions are usable.
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('true');
-  expect(view.getByText('Apply palette tokens')).toBeTruthy();
-  const allowOnce = view.getByRole('button', { name: /Allow once/i });
-  expect(allowOnce).toBeTruthy();
-  fireEvent.click(allowOnce);
-  expect(decisions).toEqual(['req-new:allow_once']);
-
-  // The user can still collapse the card again without it springing back open.
-  fireEvent.click(toolsHdr);
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('false');
-});
-
-test('counts tool calls rather than grouped steps, paths or plan items', () => {
-  const read = {
-    kind: 'tool',
-    id: 'read-1',
-    toolCallId: 'read-1',
-    title: 'read',
-    toolKind: 'read',
-    status: 'completed',
-    paths: ['src/app.ts', 'src/util.ts'],
-  } as const;
-  const search = {
-    kind: 'tool',
-    id: 'search-1',
-    toolCallId: 'search-1',
-    title: 'search',
-    toolKind: 'search',
-    status: 'completed',
-    query: 'settings',
-  } as const;
-  const view = render(() => (
-    <ThinkingBlock
-      live={false}
-      activity={[
-        read,
-        { ...read, id: 'read-2', toolCallId: 'read-2' },
-        { ...read, id: 'read-3', toolCallId: 'read-3' },
-        search,
-        { ...search, id: 'search-2', toolCallId: 'search-2' },
-      ]}
-      plan={[{ content: 'Review settings', status: 'completed', priority: 'medium' }]}
-      thoughtText=""
-    />
-  ));
-  const toolsHdr = view.getByRole('button', { name: /^Used 5 tools$/ });
-  expect(toolsHdr).toBeTruthy();
-  fireEvent.click(toolsHdr);
-  expect(toolsHdr.getAttribute('aria-expanded')).toBe('true');
-});
-
-test('reacts to tool kind changes and exposes hidden status text for tool steps', () => {
-  const [kind, setKind] = createSignal<'read' | 'execute'>('read');
-  const [status, setStatus] = createSignal<'completed' | 'failed'>('completed');
-  const view = render(() => (
-    <ThinkingBlock
-      live={false}
-      activity={[
-        {
-          kind: 'tool',
-          id: 't-1',
-          toolCallId: 'c1',
-          title: 'read',
-          toolKind: kind(),
-          status: status(),
-          paths: ['src/app.ts'],
-          createdAt: 1000,
-          updatedAt: 1400,
-        },
-      ]}
-      plan={[]}
-      thoughtText=""
-    />
-  ));
-
-  const rowIcon = () => view.container.querySelector('.ura-tool-row-left svg')?.outerHTML;
-  const initialIcon = rowIcon();
-  expect(initialIcon).toBeTruthy();
-  setKind('execute');
-  expect(rowIcon()).not.toBe(initialIcon);
-
-  expect(view.container.textContent).toContain('Completed');
-  setStatus('failed');
-  expect(view.container.textContent).toContain('Failed');
-});
-
-test('auto-collapses thought trail when a tool starts and auto-collapses single tool when it finishes', () => {
-  const [activity, setActivity] = createSignal<HydratedActivity[]>([
-    { kind: 'thought', id: 'th-1', text: 'Checking repository status.' },
-  ]);
-  const view = render(() => (
-    <ThinkingBlock live={true} activity={activity()} plan={[]} thoughtText="" />
-  ));
-
-  const thoughtHdr = () =>
-    view.container.querySelector('.ura-thinking-header') as HTMLButtonElement;
-  expect(thoughtHdr().getAttribute('aria-expanded')).toBe('true');
-
-  // Tool starts -> thought auto-collapses, tool card opens
-  setActivity([
-    { kind: 'thought', id: 'th-1', text: 'Checking repository status.' },
-    {
-      kind: 'tool',
-      id: 't-1',
-      toolCallId: 'c1',
-      title: 'shell',
-      toolKind: 'execute',
-      status: 'in_progress',
-      command: 'git status',
-    },
-  ]);
-  expect(thoughtHdr().getAttribute('aria-expanded')).toBe('false');
-  const toolsHdr = () => view.container.querySelector('.ura-tools-hdr') as HTMLButtonElement;
-  expect(toolsHdr().getAttribute('aria-expanded')).toBe('true');
-
-  // Single tool finishes -> tool card auto-collapses even while turn is still live
-  setActivity([
-    { kind: 'thought', id: 'th-1', text: 'Checking repository status.' },
-    {
-      kind: 'tool',
-      id: 't-1',
-      toolCallId: 'c1',
-      title: 'shell',
-      toolKind: 'execute',
-      status: 'completed',
-      command: 'git status',
-      exitCode: 0,
-    },
-  ]);
-  expect(toolsHdr().getAttribute('aria-expanded')).toBe('false');
-});
-
-test('shows full thought trail while actively reasoning and caps long trails (>4 segments) once finished', () => {
-  const longThought = ['Step one.', 'Step two.', 'Step three.', 'Step four.', 'Step five.'].join(
-    '\n\n',
-  );
-  const [live, setLive] = createSignal(true);
-  const view = render(() => (
-    <ThinkingBlock
-      live={live()}
-      activity={[{ kind: 'thought', id: 'th-long', text: longThought }]}
-      plan={[]}
-      thoughtText={longThought}
-    />
-  ));
-
-  const wrap = () => view.container.querySelector('.ura-thinking-trail-wrap');
-  expect(wrap()?.getAttribute('data-capped')).toBe('false');
-  expect(view.queryByRole('button', { name: 'Show full reasoning' })).toBeNull();
-
-  setLive(false);
-  fireEvent.click(view.getByRole('button', { name: /Thought/i }));
-  expect(wrap()?.getAttribute('data-capped')).toBe('true');
-  const toggle = view.getByRole('button', { name: 'Show full reasoning' });
-  fireEvent.click(toggle);
-  expect(wrap()?.getAttribute('data-capped')).toBe('false');
-  expect(view.getByRole('button', { name: 'Hide full reasoning' })).toBeTruthy();
-});
-
 type HydratedTool = Extract<HydratedActivity, { kind: 'tool' }>;
 const FULL_REF_DIGEST = 'd'.repeat(64);
 
@@ -410,11 +31,9 @@ const flushMicrotasks = async (): Promise<void> => {
   await Promise.resolve();
 };
 
-function expandToolsAndRow(
-  view: ReturnType<typeof render>,
-  toolsName: RegExp = /Used 1 tool/,
-): HTMLButtonElement {
-  fireEvent.click(view.getByRole('button', { name: toolsName }));
+/** Unfolds a finished turn that did one thing, and the first row of its group. */
+function expandToolsAndRow(view: ReturnType<typeof render>): HTMLButtonElement {
+  fireEvent.click(view.getByRole('button', { name: /^Worked/ }));
   const row = view.container.querySelector('.ura-tool-row-btn') as HTMLButtonElement;
   expect(row).toBeTruthy();
   fireEvent.click(row);
@@ -478,18 +97,16 @@ test('inline full output reveals a second pre below the summary and hides on sec
   expect(fullPre?.textContent).toBe('FULL INLINE OUTPUT');
   expect(view.getByText('short summary')).toBeTruthy();
 
-  // Placement: summary pre -> full-output button -> full pre -> exit detail.
+  // Placement: summary pre -> full-output button -> full pre. A command that worked shows no exit code.
   const summaryPre = [...view.container.querySelectorAll('pre')].find(
     (pre) => pre.textContent === 'short summary',
   );
-  const exitDetail = view.container.querySelector('.ura-tool-exit-detail');
   expect(summaryPre).toBeTruthy();
-  expect(exitDetail?.textContent).toContain('Exit code: 0');
+  expect(view.container.textContent).not.toContain('Exit code');
   const follows = (from: Node, to: Node): boolean =>
     (from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   expect(Boolean(summaryPre && follows(summaryPre, button))).toBe(true);
   expect(Boolean(fullPre && follows(button, fullPre))).toBe(true);
-  expect(Boolean(exitDetail && fullPre && follows(fullPre, exitDetail))).toBe(true);
 
   fireEvent.click(view.getByRole('button', { name: /Hide full output/ }));
   expect(view.getByRole('button', { name: /Show full output/ }).getAttribute('aria-expanded')).toBe(
@@ -751,7 +368,7 @@ test('grouped read tools render one full-output block per outputRef, toggled ind
       }}
     />
   ));
-  expandToolsAndRow(view, /Used 2 tools/);
+  expandToolsAndRow(view);
 
   const buttons = view.getAllByRole('button', { name: /Show full output/ });
   expect(buttons).toHaveLength(2);
@@ -901,7 +518,256 @@ test('a running tool counts whole seconds and a finished one shows its exact tim
   await waitFor(() => expect(labels()).toEqual(['0.3s', '8s']), { timeout: 2500 });
 });
 
-test('compact keeps cards closed while they run, verbose keeps cards and rows open, an approval always shows', () => {
+type Block = ReturnType<typeof render>;
+const read = (overrides: Partial<HydratedTool> = {}): HydratedTool => ({
+  kind: 'tool',
+  id: 'r-1',
+  toolCallId: 'r1',
+  title: 'read',
+  toolKind: 'read',
+  status: 'completed',
+  paths: ['src/app.ts'],
+  ...overrides,
+});
+const approval = (requestId: string): PendingApprovalItem => ({
+  requestId,
+  turnId: 'turn-1',
+  toolCallId: `tc-${requestId}`,
+  toolKind: 'edit',
+  title: 'Apply palette tokens',
+  toolKey: 'edit_file',
+});
+const groups = (view: Block) => [...view.container.querySelectorAll('.ura-tools-card')];
+const groupHeader = (view: Block, index = 0) =>
+  groups(view)[index]?.querySelector('.ura-tools-hdr') as HTMLButtonElement;
+const isOpen = (el: Element | null | undefined) => el?.getAttribute('aria-expanded');
+
+test('a finished turn folds to how long it worked, and opens to what it did', () => {
+  const [live, setLive] = createSignal(true);
+  const view = render(() => (
+    <ThinkingBlock
+      live={live()}
+      activity={[
+        { kind: 'thought', id: 'th-1', text: 'Plan the edit.' },
+        read(),
+        { kind: 'message', id: 'm-1', text: 'Found the **bug**.' },
+        executeTool(),
+      ]}
+      plan={[]}
+      thoughtText=""
+      duration={252_000}
+    />
+  ));
+  expect(view.queryByRole('button', { name: /^Worked/ })).toBeNull();
+  expect(view.container.querySelector('.ura-thinking-stack')?.getAttribute('aria-busy')).toBe(
+    'true',
+  );
+  setLive(false);
+  const fold = view.getByRole('button', { name: /^Worked for 4m 12s/ });
+  expect(fold.textContent).toContain('3 steps');
+  expect(isOpen(fold)).toBe('false');
+  expect(visibleText(view.container)).not.toContain('Found the bug.');
+
+  fireEvent.click(fold);
+  expect(isOpen(fold)).toBe('true');
+  expect(view.container.querySelector('.ura-work-message strong')?.textContent).toBe('bug');
+  expect(groups(view).map((_, index) => isOpen(groupHeader(view, index)))).toEqual([
+    'false',
+    'false',
+  ]);
+  expect(groupHeader(view).textContent).toContain('Thought, read 1 file');
+  expect(groupHeader(view).querySelectorAll('.ura-tool-icon-badge')).toHaveLength(2);
+  expect(groupHeader(view, 1).textContent).toContain('Ran 1 command');
+});
+
+test('a finished turn that is still folded builds none of its steps', () => {
+  const view = render(() => (
+    <ThinkingBlock live={false} activity={[read(), executeTool()]} plan={[]} thoughtText="" />
+  ));
+  expect(groups(view)).toHaveLength(0);
+  expect(view.getByRole('button', { name: /^Worked/ })).toBeTruthy();
+});
+
+test('a group is open while it is worked on and folds when the agent writes, unless the reader chose', () => {
+  const [replying, setReplying] = createSignal(false);
+  const view = render(() => (
+    <ThinkingBlock live replying={replying()} activity={[read()]} plan={[]} thoughtText="" />
+  ));
+  const header = groupHeader(view);
+  expect([isOpen(header), groups(view)[0]?.getAttribute('data-live')]).toEqual(['true', 'true']);
+  setReplying(true);
+  expect([isOpen(header), groups(view)[0]?.getAttribute('data-live')]).toEqual(['false', 'false']);
+  fireEvent.click(header);
+  setReplying(false);
+  setReplying(true);
+  expect(isOpen(header)).toBe('true');
+});
+
+test('a thought renders its markdown, is open while it is written and then shows a preview', () => {
+  const [items, setItems] = createSignal<HydratedActivity[]>([
+    { kind: 'thought', id: 'th', text: 'Compare `both`.\n\n```ts\nconst a = 1;\n```' },
+  ]);
+  const view = render(() => <ThinkingBlock live activity={items()} plan={[]} thoughtText="" />);
+  const row = () => view.container.querySelector('.ura-tool-row-btn');
+  expect(isOpen(row())).toBe('true');
+  expect(view.container.querySelector('.ura-work-thought pre')?.textContent).toContain(
+    'const a = 1;',
+  );
+  expect(view.container.querySelector('.ura-work-preview')).toBeNull();
+  setItems((before) => [...before, read()]);
+  expect(isOpen(row())).toBe('false');
+  expect(view.container.querySelector('.ura-work-preview')?.textContent).toBe('Compare both.');
+});
+
+test('a failed step gets a warning mark, its group counts it and still ends with a tick', () => {
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      replying
+      activity={[executeTool({ exitCode: 1 }), read()]}
+      plan={[]}
+      thoughtText=""
+    />
+  ));
+  const header = groupHeader(view);
+  expect(header.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('1 step failed');
+  expect(header.querySelector('.ura-tool-status-slot svg')).not.toBeNull();
+  fireEvent.click(header);
+  const row = view.container.querySelector('.ura-tool-row');
+  expect(row?.getAttribute('data-state')).toBe('failed');
+  expect(row?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+    'Failed, exit code 1',
+  );
+});
+
+test('a command shows once: beside its name while closed, in the terminal panel while open', () => {
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      activity={[executeTool({ command: 'git log "--oneline" -8', description: 'See commits' })]}
+      plan={[]}
+      thoughtText=""
+    />
+  ));
+  const row = view.container.querySelector('.ura-tool-row-btn') as HTMLElement;
+  expect(view.container.querySelector('.ura-tool-row-cmd-inline')?.textContent).toBe(
+    'git log "--oneline" -8',
+  );
+  fireEvent.click(row);
+  expect(view.container.querySelector('.ura-tool-row-cmd-inline')).toBeNull();
+  const panel = view.container.querySelector('.ura-cmd-panel');
+  expect(panel?.querySelector('code')?.textContent).toBe('git log "--oneline" -8');
+  expect(panel?.querySelector('[data-part="program"]')?.textContent).toBe('git');
+  expect(view.getByRole('button', { name: 'Copy command' })).toBeTruthy();
+});
+
+test('a subagent opens to the steps it took', () => {
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      activity={[
+        read({ toolCallId: 'agent', title: 'subagent', toolKind: 'think', description: 'Map it' }),
+        read({ id: 'r-2', toolCallId: 'ses_1:a', title: 'Map it: read' }),
+      ]}
+      plan={[]}
+      thoughtText=""
+    />
+  ));
+  const row = view.container.querySelector('.ura-tool-row-btn') as HTMLElement;
+  expect(row.textContent).toContain('SubagentMap it1 step');
+  expect(view.container.querySelectorAll('.ura-tool-row')).toHaveLength(1);
+  fireEvent.click(row);
+  expect(view.container.querySelector('.ura-work-subagent')?.textContent).toContain('app.ts');
+});
+
+test('approvals show in the newest group and can be answered', () => {
+  const decisions: string[] = [];
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      activity={[]}
+      plan={[]}
+      thoughtText=""
+      pendingApprovals={[approval('req-1')]}
+      onRespondApproval={(requestId, decision) => decisions.push(`${requestId}:${decision}`)}
+    />
+  ));
+  expect(isOpen(view.getByRole('button', { name: /Awaiting approval/ }))).toBe('true');
+  expect(view.getByText('Apply palette tokens')).toBeTruthy();
+  fireEvent.click(view.getByRole('button', { name: /Allow once/i }));
+  expect(decisions).toEqual(['req-1:allow_once']);
+});
+
+test('a new approval opens a group the reader closed, once', () => {
+  const [approvals, setApprovals] = createSignal<PendingApprovalItem[]>([]);
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      activity={[read({ status: 'in_progress' })]}
+      plan={[]}
+      thoughtText=""
+      pendingApprovals={approvals()}
+    />
+  ));
+  const header = groupHeader(view);
+  fireEvent.click(header);
+  expect(isOpen(header)).toBe('false');
+  setApprovals([approval('req-new')]);
+  expect(isOpen(header)).toBe('true');
+  expect(view.getByRole('button', { name: /Allow once/i })).toBeTruthy();
+  fireEvent.click(header);
+  expect(isOpen(header)).toBe('false');
+});
+
+test('an approval after a message opens a group of its own below it', () => {
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      activity={[executeTool(), { kind: 'message', id: 'm', text: 'Needs a permission.' }]}
+      plan={[]}
+      thoughtText=""
+      pendingApprovals={[approval('req-1')]}
+    />
+  ));
+  expect(groups(view)).toHaveLength(2);
+  expect(groups(view)[1]?.textContent).toContain('Apply palette tokens');
+});
+
+test('new steps leave the groups and rows before them alone', () => {
+  const [items, setItems] = createSignal<HydratedActivity[]>([executeTool()]);
+  const view = render(() => <ThinkingBlock live activity={items()} plan={[]} thoughtText="" />);
+  const [first] = groups(view);
+  const row = view.container.querySelector('.ura-tool-row');
+  setItems((before) => [...before, { kind: 'message', id: 'm', text: 'Next.' }]);
+  setItems((before) => [...before, read({ status: 'in_progress' })]);
+  expect(groups(view)).toHaveLength(2);
+  expect(groups(view)[0]).toBe(first as Element);
+  expect(view.container.querySelector('.ura-tool-row')).toBe(row as Element);
+  expect(groups(view).map((card) => card.getAttribute('data-live'))).toEqual(['false', 'true']);
+});
+
+test('groups show their own time', () => {
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      replying
+      activity={[
+        { kind: 'thought', id: 'th-1', text: 'Plan.', createdAt: 1000 },
+        executeTool({ createdAt: 5000, updatedAt: 7000 }),
+        { kind: 'message', id: 'm', text: 'Next.', createdAt: 8000 },
+        executeTool({ id: 't-2', toolCallId: 'c2', createdAt: 9000, updatedAt: 12_000 }),
+      ]}
+      plan={[]}
+      thoughtText=""
+      startedAt={1000}
+    />
+  ));
+  expect(
+    [...view.container.querySelectorAll('.ura-thinking-time')].map((el) => el.textContent),
+  ).toEqual(['6s', '3s']);
+});
+
+test('compact keeps groups closed while they run, verbose keeps everything open, an approval always shows', () => {
   const [level, setLevel] = createSignal<'compact' | 'normal' | 'verbose'>('compact');
   const [live, setLive] = createSignal(true);
   const [approvals, setApprovals] = createSignal<readonly PendingApprovalItem[]>([]);
@@ -916,152 +782,27 @@ test('compact keeps cards closed while they run, verbose keeps cards and rows op
     >
       <ThinkingBlock
         live={live()}
-        activity={[
-          {
-            kind: 'tool',
-            id: 't-1',
-            toolCallId: 'c1',
-            title: 'bun test',
-            toolKind: 'execute',
-            command: 'bun test',
-            summary: '3 pass',
-            status: live() ? 'in_progress' : 'completed',
-            createdAt: 1000,
-          },
-        ]}
+        activity={[executeTool({ status: live() ? 'in_progress' : 'completed' })]}
         plan={[]}
         thoughtText=""
         pendingApprovals={approvals()}
       />
     </ChatDetailContext>
   ));
-  const card = () => view.container.querySelector('.ura-tools-card')?.getAttribute('data-expanded');
-  const row = () =>
-    view.container.querySelector('.ura-tool-row-btn')?.getAttribute('aria-expanded');
-  expect(card()).toBe('false');
+  const row = () => view.container.querySelector('.ura-tool-row-btn');
+  expect(isOpen(groupHeader(view))).toBe('false');
   setLevel('normal');
-  expect([card(), row()]).toEqual(['true', 'false']);
+  expect([isOpen(groupHeader(view)), isOpen(row())]).toEqual(['true', 'false']);
   setLive(false);
-  expect(card()).toBe('false');
+  expect(isOpen(view.getByRole('button', { name: /^Worked/ }))).toBe('false');
   setLevel('verbose');
-  expect([card(), row()]).toEqual(['true', 'true']);
+  expect(isOpen(view.getByRole('button', { name: /^Worked/ }))).toBe('true');
+  expect([isOpen(groupHeader(view)), isOpen(row())]).toEqual(['true', 'true']);
   // A row the reader closed stays closed.
-  fireEvent.click(view.container.querySelector('.ura-tool-row-btn') as HTMLElement);
-  expect(row()).toBe('false');
+  fireEvent.click(row() as HTMLElement);
+  expect(isOpen(row())).toBe('false');
+  setLive(true);
   setLevel('compact');
-  setApprovals([
-    { requestId: 'r1', turnId: 't', title: 'bun test', toolKind: 'execute' } as PendingApprovalItem,
-  ]);
-  expect(card()).toBe('true');
-});
-
-/** Top-level blocks in the order they are drawn. */
-const blockOrder = (view: ReturnType<typeof render>) =>
-  [...(view.container.querySelector('.ura-thinking-stack')?.children ?? [])].map((el) =>
-    el.classList.contains('ura-tools-card') ? 'tools' : 'thinking',
-  );
-
-test('thinking after a tool call starts a new block and leaves the older ones alone', () => {
-  const [items, setItems] = createSignal<HydratedActivity[]>([
-    { kind: 'thought', id: 'th-1', text: 'Look first.' },
-  ]);
-  const [thought, setThought] = createSignal('Look first.');
-  const view = render(() => (
-    <ThinkingBlock live activity={items()} plan={[]} thoughtText={thought()} />
-  ));
-  setItems((prev) => [...prev, executeTool()]);
-  expect(blockOrder(view)).toEqual(['thinking', 'tools']);
-  const [first, firstTools] = [
-    ...(view.container.querySelector('.ura-thinking-stack')?.children ?? []),
-  ];
-  const sealed = first?.textContent;
-
-  // Streamed thinking that is not saved yet already goes below the tool call.
-  setThought('Look first.Now fix it.');
-  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking']);
-  expect(first?.textContent).toBe(sealed);
-  const stack = view.container.querySelector('.ura-thinking-stack');
-  expect(stack?.children[2]?.getAttribute('data-expanded')).toBe('true');
-  const newest = stack?.children[2];
-
-  // Saving it keeps the same block, and the next tool call opens another one.
-  setItems((prev) => [
-    ...prev,
-    { kind: 'thought', id: 'th-2', text: 'Now fix it.' },
-    executeTool({ id: 't-2', toolCallId: 'c2', status: 'in_progress', exitCode: undefined }),
-  ]);
-  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking', 'tools']);
-  expect(stack?.children[0]).toBe(first as Element);
-  expect(stack?.children[1]).toBe(firstTools as Element);
-  expect(stack?.children[2]).toBe(newest as Element);
-  expect(firstTools?.textContent).toContain('Used 1 tool');
-});
-
-test('a late update to an older tool call changes its own block, not the newest one', () => {
-  const [status, setStatus] = createSignal<'in_progress' | 'completed'>('in_progress');
-  const view = render(() => (
-    <ThinkingBlock
-      live
-      activity={[
-        executeTool({ status: status(), exitCode: undefined }),
-        { kind: 'thought', id: 'th-1', text: 'Meanwhile.' },
-      ]}
-      plan={[]}
-      thoughtText="Meanwhile."
-    />
-  ));
-  const card = () => view.container.querySelector('.ura-tools-card');
-  expect(blockOrder(view)).toEqual(['tools', 'thinking']);
-  expect(card()?.getAttribute('data-live')).toBe('true');
-  setStatus('completed');
-  expect(blockOrder(view)).toEqual(['tools', 'thinking']);
-  expect(card()?.getAttribute('data-live')).toBe('false');
-});
-
-test('an approval for a tool call that is not listed yet opens a block after the thinking', () => {
-  const view = render(() => (
-    <ThinkingBlock
-      live
-      activity={[executeTool(), { kind: 'thought', id: 'th-1', text: 'Needs a permission.' }]}
-      plan={[]}
-      thoughtText="Needs a permission."
-      pendingApprovals={[
-        {
-          requestId: 'req-1',
-          turnId: 'turn-1',
-          toolCallId: 'c-new',
-          toolKind: 'edit',
-          title: 'Edit app.ts',
-          toolKey: 'edit_file',
-        },
-      ]}
-    />
-  ));
-  expect(blockOrder(view)).toEqual(['tools', 'thinking', 'tools']);
-  expect(
-    view.container.querySelector('.ura-thinking-stack')?.lastElementChild?.textContent,
-  ).toContain('Edit app.ts');
-});
-
-test('each block shows its own time, and blank thinking does not split tool calls', () => {
-  const view = render(() => (
-    <ThinkingBlock
-      live={false}
-      activity={[
-        { kind: 'thought', id: 'th-1', text: 'Plan.', createdAt: 1000 },
-        executeTool({ createdAt: 5000, updatedAt: 7000 }),
-        { kind: 'thought', id: 'th-blank', text: '\n', createdAt: 7000 },
-        executeTool({ id: 't-2', toolCallId: 'c2', createdAt: 7000, updatedAt: 8000 }),
-        { kind: 'thought', id: 'th-2', text: 'Done.', createdAt: 9000, updatedAt: 11_000 },
-      ]}
-      plan={[]}
-      thoughtText={'Plan.\nDone.'}
-      startedAt={1000}
-      duration={10_000}
-    />
-  ));
-  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking']);
-  expect(
-    [...view.container.querySelectorAll('.ura-thinking-time')].map((el) => el.textContent),
-  ).toEqual(['4s', '3s', '2s']);
+  setApprovals([approval('r1')]);
+  expect(isOpen(groupHeader(view))).toBe('true');
 });

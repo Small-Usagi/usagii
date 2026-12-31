@@ -803,83 +803,6 @@ button.ura-cg-row:hover {
   transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
-.ura-thinking-header[aria-expanded="true"] .ura-thinking-chevron {
-  transform: rotate(90deg);
-}
-
-.ura-thinking-steps {
-  display: grid;
-  gap: var(--ura-space-3);
-  margin: var(--ura-space-2) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ura-thinking-step {
-  position: relative;
-  display: grid;
-  grid-template-columns: var(--ura-thinking-rail-width) minmax(0, 1fr);
-  align-items: start;
-  column-gap: var(--ura-space-2);
-  min-block-size: var(--ura-space-5);
-  line-height: 1.55;
-}
-
-.ura-thinking-step:not(:last-child)::before {
-  position: absolute;
-  inset-block-start: calc(1.55em + var(--ura-space-1) / 2);
-  inset-block-end: calc(-1 * var(--ura-space-3) + var(--ura-space-1) / 2);
-  inset-inline-start: calc((var(--ura-thinking-rail-width) - var(--ura-cmp-hairline)) / 2);
-  border-inline-start: var(--ura-cmp-hairline) solid
-    color-mix(in srgb, var(--ura-border-strong) 38%, transparent);
-  content: "";
-}
-
-.ura-thinking-marker {
-  display: grid;
-  place-items: center;
-  block-size: 1.55em;
-}
-
-.ura-thinking-dot {
-  inline-size: var(--ura-thinking-dot-size);
-  block-size: var(--ura-thinking-dot-size);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-fg-disabled);
-}
-
-.ura-thinking-step[data-state="current"] {
-  color: var(--ura-fg-primary);
-}
-
-.ura-thinking-step[data-state="current"] .ura-thinking-dot {
-  background: var(--ura-fg-primary);
-}
-
-.ura-thinking-step[data-state="failed"] .ura-thinking-dot {
-  background: var(--ura-safety-error-fg);
-}
-
-.ura-thinking-step-content {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.ura-thinking-step-title {
-  display: block;
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-fg-primary);
-}
-
-.ura-thinking-thought-body {
-  margin-block-start: 0;
-  white-space: pre-wrap;
-}
-
-.ura-thinking-step-title + .ura-thinking-thought-body {
-  margin-block-start: var(--ura-space-1);
-}
-
 .ura-thinking-chips {
   display: flex;
   flex-wrap: wrap;
@@ -931,23 +854,6 @@ span.ura-thinking-detail {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ura-thinking[data-live="true"]
-    .ura-thinking-step-content:where(:not([data-reduced-motion="true"] *)) {
-    animation: ura-thinking-enter var(--ura-thinking-step-enter) var(--ura-ease-expo-out) both;
-  }
-
-  .ura-thinking
-    [data-collapse-open="true"]
-    > .flow-root:where(:not([data-reduced-motion="true"] *)) {
-    animation: ura-thinking-enter var(--ura-thinking-step-enter) var(--ura-ease-expo-out) both;
-  }
-
-  .ura-thinking[data-live="true"]
-    .ura-thinking-step[data-state="current"]
-    .ura-thinking-dot:where(:not([data-reduced-motion="true"] *)) {
-    animation: ura-thinking-pulse 1800ms ease-in-out infinite;
-  }
-
   .ura-stream-token:where(:not([data-reduced-motion="true"] *)) {
     display: inline;
     animation: ura-stream-token-in var(--ura-stream-token-enter) var(--ura-ease-expo-out) both;
@@ -965,19 +871,6 @@ span.ura-thinking-detail {
   }
 }
 
-@keyframes ura-thinking-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: 0.42;
-    transform: scale(0.84);
-  }
-}
-
 @keyframes ura-stream-token-in {
   from {
     opacity: 0;
@@ -985,17 +878,5 @@ span.ura-thinking-detail {
 
   to {
     opacity: 1;
-  }
-}
-
-@keyframes ura-thinking-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--ura-space-1));
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }

@@ -40,6 +40,7 @@ export function createStreaming(deps: {
   let pollHandle: ReturnType<typeof setInterval> | undefined;
   let pollingBusy = false;
   let lastCompletionCheckAt = 0;
+  let lastDelta: 'text' | 'thought' | undefined;
 
   const stopPolling = (): void => {
     if (pollHandle !== undefined) {
@@ -205,6 +206,16 @@ export function createStreaming(deps: {
         });
         needsHydrate = true;
       }
+
+      // Text of one kind is saved before the other starts, so a change is when the saved order tells which came first.
+      const delta =
+        disp.thoughtDelivery?.kind === 'delta'
+          ? 'thought'
+          : disp.delivery.kind === 'delta'
+            ? 'text'
+            : undefined;
+      if (delta && lastDelta && delta !== lastDelta) needsHydrate = true;
+      lastDelta = delta ?? lastDelta;
 
       if (needsHydrate) {
         await hydrateThread(threadId);

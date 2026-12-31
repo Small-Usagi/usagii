@@ -1,0 +1,239 @@
+/* What the rows of a work group open to: thoughts, subagents, plans and the terminal panel, and how they move. */
+
+/* A long thought or a subagent's steps scroll inside their row. */
+.ura-work-thought,
+.ura-work-subagent {
+  max-block-size: 320px;
+  overflow-y: auto;
+}
+
+.ura-chat-markdown.ura-work-thought-text {
+  padding: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-work-subagent .ura-tool-row-btn {
+  width: 100%;
+  margin: 0;
+}
+
+.ura-work-plan {
+  display: grid;
+  gap: var(--ura-space-1);
+  margin: 0;
+  padding: 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  list-style: none;
+}
+
+.ura-work-plan > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+}
+
+.ura-work-plan svg {
+  align-self: center;
+}
+
+.ura-work-plan > [data-status="completed"] {
+  color: var(--ura-fg-muted);
+}
+
+.ura-work-plan-dot {
+  flex: none;
+  align-self: center;
+  inline-size: 12px;
+  block-size: 12px;
+  border: var(--ura-hairline) solid currentColor;
+  border-radius: var(--ura-radius-pill);
+}
+
+/* One terminal panel: the command on top, its output below a line. */
+.ura-cmd-panel {
+  overflow: hidden;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  font-size: var(--ura-chat-detail-size);
+  line-height: 1.6;
+}
+
+.ura-cmd-panel-cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  padding: 8px 6px 8px 12px;
+}
+
+.ura-cmd-panel-prompt {
+  flex: none;
+  color: var(--ura-accent-fg);
+  font-weight: 600;
+  user-select: none;
+}
+
+.ura-cmd-panel-cmd > code {
+  flex: 1;
+  min-width: 0;
+  color: var(--ura-fg-secondary);
+  font-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ura-cmd-panel [data-part="program"] {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+.ura-cmd-panel [data-part="flag"] {
+  color: var(--ura-status-info-fg);
+}
+.ura-cmd-panel [data-part="string"] {
+  color: var(--ura-status-success-fg);
+}
+.ura-cmd-panel [data-part="variable"] {
+  color: var(--ura-accent-fg);
+}
+.ura-cmd-panel [data-part="operator"] {
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmd-panel-copy {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  margin-block: -2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmd-panel:hover .ura-cmd-panel-copy,
+.ura-cmd-panel-copy:focus-visible {
+  opacity: 1;
+}
+
+.ura-cmd-panel-copy:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-cmd-panel-out {
+  max-block-size: 240px;
+  overflow: auto;
+}
+
+.ura-cmd-panel-cmd + .ura-cmd-panel-out {
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-cmd-panel-out > pre {
+  margin: 0;
+  padding: 8px 12px 9px;
+  color: var(--ura-fg-muted);
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ura-cmd-panel[data-failed="true"] .ura-cmd-panel-out {
+  box-shadow: inset 2px 0 0 var(--ura-safety-error-border);
+}
+
+.ura-cmd-panel[data-failed="true"] .ura-cmd-panel-out > pre {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cmd-panel-caret {
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 13px;
+  background: var(--ura-accent-solid);
+  vertical-align: -2px;
+}
+
+/* Rows drop in one after another and leave together, faster; what a row holds does the same. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(html:not([data-reduced-motion="true"]))
+    .ura-tools-card
+    > [data-collapse-open="true"]
+    li.ura-tool-row {
+    animation: ura-work-drop-in 380ms var(--ura-ease-spring-soft) backwards;
+  }
+
+  :where(html:not([data-reduced-motion="true"]))
+    .ura-tool-row
+    > [data-collapse-open="true"]
+    > .ura-tool-row-detail {
+    animation: ura-work-drop-in 420ms var(--ura-ease-spring-soft) 40ms backwards;
+  }
+
+  :where(html:not([data-reduced-motion="true"]))
+    :is(
+      .ura-tools-card > [data-collapse-open="false"] > .ura-tools-body,
+      .ura-tool-row > [data-collapse-open="false"] > .ura-tool-row-detail
+    ) {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition:
+      opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+      transform var(--ura-motion-base) var(--ura-ease-expo-out);
+  }
+
+  :where(html:not([data-reduced-motion="true"])) :is(.ura-work-preview, .ura-tool-row-cmd-inline) {
+    animation: ura-work-slide-in 260ms var(--ura-ease-expo-out) 60ms backwards;
+  }
+
+  :where(html:not([data-reduced-motion="true"])) .ura-cmd-panel-caret {
+    animation: ura-work-caret 1100ms steps(2, jump-none) infinite;
+  }
+}
+
+.ura-tool-group-list > li:nth-child(2) {
+  animation-delay: 30ms;
+}
+.ura-tool-group-list > li:nth-child(3) {
+  animation-delay: 60ms;
+}
+.ura-tool-group-list > li:nth-child(4) {
+  animation-delay: 90ms;
+}
+.ura-tool-group-list > li:nth-child(5) {
+  animation-delay: 120ms;
+}
+.ura-tool-group-list > li:nth-child(n + 6) {
+  animation-delay: 150ms;
+}
+
+@keyframes ura-work-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes ura-work-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@keyframes ura-work-caret {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.15;
+  }
+}
