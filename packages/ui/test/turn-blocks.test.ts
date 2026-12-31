@@ -172,6 +172,18 @@ test('a sentence cut by a tool call ends where it began only within the repair w
     message('2', 'tests failed.'),
   ];
   expect(finishSentences(untimed)).toBe(untimed);
+  const three = [
+    message('1', 'Read', 1_000),
+    tool('x1', 'execute'),
+    message('2', 'ing ', 2_500),
+    tool('x2', 'execute'),
+    message('3', 'files.', 4_000),
+  ];
+  expect(finishSentences(three).map((item) => (item.kind === 'tool' ? '-' : item.text))).toEqual([
+    'Reading files.',
+    '-',
+    '-',
+  ]);
   const whole = [
     thought('1', 'All done.', 1_000),
     tool('x', 'execute'),

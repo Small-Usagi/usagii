@@ -39,8 +39,13 @@ export function finishSentences(
     ) {
       const end = SENTENCE_END_RE.exec(item.text);
       const cut = end ? end.index + 1 : item.text.length;
+      const mergedAt = item.updatedAt ?? item.createdAt;
       out ??= activity.slice(0, index);
-      out[at] = { ...before, text: before.text + item.text.slice(0, cut) };
+      out[at] = {
+        ...before,
+        text: before.text + item.text.slice(0, cut),
+        ...(mergedAt !== undefined ? { updatedAt: mergedAt } : {}),
+      };
       const rest = item.text.slice(cut);
       if (!rest.trim()) {
         // Blank rests stay, so the text as a whole keeps its length.

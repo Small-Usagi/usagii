@@ -16,6 +16,32 @@ export function withoutKey<T>(map: ReadonlyMap<string, T>, key: string): Readonl
   return next;
 }
 
+/** Adds or removes one blocking-question gate id for a thread, returning `map` when unchanged. */
+export function updatePendingQuestion(
+  map: ReadonlyMap<string, ReadonlySet<string>>,
+  threadId: string,
+  gateId: string,
+  pending: boolean,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const existing = map.get(threadId);
+  if (pending) {
+    if (existing?.has(gateId)) return map;
+    const nextSet = new Set(existing);
+    nextSet.add(gateId);
+    return new Map(map).set(threadId, nextSet);
+  }
+  if (!existing?.has(gateId)) return map;
+  const next = new Map(map);
+  if (existing.size === 1) {
+    next.delete(threadId);
+  } else {
+    const nextSet = new Set(existing);
+    nextSet.delete(gateId);
+    next.set(threadId, nextSet);
+  }
+  return next;
+}
+
 /**
  * @primitive createChatState
  * @invariants
@@ -32,6 +58,9 @@ export function createChatState() {
   const [pendingApprovals, setPendingApprovals] = createSyncedSignal<
     readonly PendingApprovalItem[]
   >([]);
+  const [pendingQuestionsByThread, setPendingQuestionsByThread] = createSyncedSignal<
+    ReadonlyMap<string, ReadonlySet<string>>
+  >(new Map());
   const [lastHandoff, setLastHandoff] = createSyncedSignal<PayloadOf<'harness.switched'> | null>(
     null,
   );
@@ -72,6 +101,8 @@ export function createChatState() {
     setActiveThread,
     pendingApprovals,
     setPendingApprovals,
+    pendingQuestionsByThread,
+    setPendingQuestionsByThread,
     lastHandoff,
     setLastHandoff,
     switchReplayOverride,

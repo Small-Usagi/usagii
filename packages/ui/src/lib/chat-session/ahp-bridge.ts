@@ -3,7 +3,7 @@ import type { AhpEnvelope, AhpErrorCode, ApprovalDecision } from '@usagii/shared
 import type { AhpClient, AhpDispatchResult } from '../ahp-client';
 import type { ChatSessionIpc } from '../engine-ipc';
 import type { TurnSelection } from './composer-selection';
-import type { ChatState } from './state';
+import { type ChatState, updatePendingQuestion, withoutKey } from './state';
 
 export const AHP_GATE_DECISION: Readonly<
   Record<ApprovalDecision, 'allow' | 'deny' | 'allow_for_session'>
@@ -63,7 +63,14 @@ export function subscribeAhp(deps: {
   readonly refreshChecklist: () => Promise<void>;
 }): () => void {
   const { ahp, ipc, hydrateThread, refreshThreads, refreshChecklist } = deps;
-  const { activeThreadId, captureError, life, pendingApprovals, setPendingApprovals } = deps.state;
+  const {
+    activeThreadId,
+    captureError,
+    life,
+    pendingApprovals,
+    setPendingApprovals,
+    setPendingQuestionsByThread,
+  } = deps.state;
   /** One v1 refresh per AHP tick: frames say *what* changed; v1 stays the source of truth. */
   const onAhpEnvelopes = async (envelopes: readonly AhpEnvelope[]): Promise<void> => {
     if (life.disposed) return;
@@ -73,7 +80,18 @@ export function subscribeAhp(deps: {
     let checklistChanged = false;
     let otherThreadChanged = false;
     for (const envelope of envelopes) {
-      const kind = envelope.payload.kind;
+      const payload = envelope.payload;
+      const kind = payload.kind;
+      if (kind === 'gate.status' && payload.gateId.startsWith('question:')) {
+        const pending = payload.status === 'pending';
+        setPendingQuestionsByThread((prev) =>
+          updatePendingQuestion(prev, envelope.threadId, payload.gateId, pending),
+        );
+      } else if (kind === 'turn.status' && payload.status !== 'started') {
+        setPendingQuestionsByThread((prev) =>
+          prev.has(envelope.threadId) ? withoutKey(prev, envelope.threadId) : prev,
+        );
+      }
       if (envelope.threadId !== active) {
         if (kind === 'turn.status' || kind === 'gate.status') otherThreadChanged = true;
         continue;
@@ -103,6 +121,7 @@ export function subscribeAhp(deps: {
       void onAhpEnvelopes(envelopes);
     },
     fullReload: () => {
+      setPendingQuestionsByThread((prev) => (prev.size > 0 ? new Map() : prev));
       const active = activeThreadId();
       if (active) void hydrateThread(active);
       void refreshThreads();

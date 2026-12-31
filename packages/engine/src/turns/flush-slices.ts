@@ -122,9 +122,16 @@ export function createFlushQueue(flushOnce: () => Promise<void>) {
 export type SplitPieceKind = 'thought' | 'text';
 
 /**
- * Queues text and thought pieces emitted synchronously by thought-tag splitting and flushes them
- * through `beforeEvent` in emission order, so thought-before-message ordering is preserved when
- * one incoming `text` event yields both kinds.
+ * @primitive createSplitPieceFlusher
+ * @invariants
+ * - Queues `thought` and `text` pieces emitted synchronously inside `run(fn)` or `handle(ev, pushText)`
+ *   and flushes each piece through `beforeEvent(piece.kind)` in emission order before pushing it,
+ *   preserving thought-before-message order when one incoming `text` event yields both kinds.
+ * - Calls to `run` and `handle` must be serialized (never overlapped) while `active` captures pieces.
+ * - Outside an active `run`/`handle` call, `emitThought` and `emitProse` forward immediately; empty
+ *   strings are ignored.
+ * - Public methods: `emitThought(text)`, `emitProse(text)`, `run(fn)`, `handle(ev, pushText)`.
+ * @consumers `DurableChatService` (`packages/engine/src/turns/durable-chat.ts`), `flush-slices.test.ts`
  */
 export function createSplitPieceFlusher(
   beforeEvent: (kind: string) => Promise<void>,

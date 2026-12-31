@@ -10,7 +10,7 @@ import {
 } from '../genui-store';
 import { createSyncedSignal } from '../sync-signal';
 import { type LocalOpLedger, localBlockKey } from './genui-local-ops';
-import type { ChatState } from './state';
+import { type ChatState, updatePendingQuestion } from './state';
 
 /**
  * Drops copies of one block stored under turn keys other than `keepTurnId`. A block edited while
@@ -59,7 +59,7 @@ export function createGenUiLive(deps: {
   readonly refreshThreads?: () => Promise<void>;
 }) {
   const { ipc, rehydrate, refreshThreads } = deps;
-  const { activeThreadId, activeThread, life } = deps.state;
+  const { activeThreadId, activeThread, setPendingQuestionsByThread, life } = deps.state;
   const { failedLocalOps, failedLocalVersion } = deps.ledger;
   const [liveGenUiByTurn, setLiveGenUiByTurn] = createSyncedSignal<
     ReadonlyMap<string, readonly GenUiBlockState[]>
@@ -205,6 +205,9 @@ export function createGenUiLive(deps: {
           applyUiActionResultToBlock(existing, result, input.value, componentKey),
         );
         if (result.status === 'ok') {
+          setPendingQuestionsByThread((prev) =>
+            updatePendingQuestion(prev, threadId, `question:${input.blockId}`, false),
+          );
           void rehydrate(threadId).catch(() => undefined);
           void refreshThreads?.().catch(() => undefined);
         }
@@ -216,6 +219,7 @@ export function createGenUiLive(deps: {
   const subscribeGenUi = () =>
     ipc.subscribeGenUi?.((payload, frameId) => {
       if (life.disposed) return;
+      let openedQuestion = false;
       setLiveGenUiByTurn((prev) => {
         // If this patch targets an existing blockId from an earlier turn (editMode), update it in-place
         // on its owning turn so the mounted OpenUiRenderer preserves live $variables and local state.
@@ -269,12 +273,27 @@ export function createGenUiLive(deps: {
             : payload.isComplete
               ? withoutRevision(patchedBlock)
               : { ...patchedBlock, revisingTurnId: payload.turnId };
+        if (
+          targetTurnId === payload.turnId &&
+          nextBlock.sourceTier === 'guided-tools' &&
+          nextBlock.isComplete &&
+          nextBlock.status === 'ready' &&
+          nextBlock.root &&
+          nextBlock.elements[nextBlock.root]?.type !== 'Diagram'
+        ) {
+          openedQuestion = true;
+        }
         const nextList =
           idx >= 0
             ? existingList.map((b, i) => (i === idx ? nextBlock : b))
             : [...existingList, nextBlock];
         return new Map(base).set(targetTurnId, nextList);
       });
+      if (openedQuestion) {
+        setPendingQuestionsByThread((prev) =>
+          updatePendingQuestion(prev, payload.threadId, `question:${payload.blockId}`, true),
+        );
+      }
     });
 
   return {

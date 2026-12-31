@@ -395,4 +395,123 @@ describe('reading a long thread', () => {
     await settle(() => shown(session).length === 49);
     expect(shown(session)).toEqual(range(1, 49));
   });
+
+  test('a title update invalidates and reruns an in-flight paginated refreshThreads', async () => {
+    const engine = createPagedEngine(1);
+    let currentTitle = 'Old Title';
+    let listCalls = 0;
+    let releasePage2 = () => {};
+    let page2Held = false;
+    let notifyTitle:
+      | ((p: { threadId: string; title: string; titleSource: 'user' }) => void)
+      | undefined;
+    const ipc: ChatSessionIpc = {
+      ...engine.ipc,
+      subscribeThreadTitles: (listener) => {
+        notifyTitle = listener;
+        return () => {
+          notifyTitle = undefined;
+        };
+      },
+      async listThreads(cursor) {
+        if (cursor === null) {
+          listCalls += 1;
+          const call = listCalls;
+          return {
+            items: [
+              {
+                threadId: A,
+                title: currentTitle,
+                archived: false,
+                pinned: false,
+                updatedAt: 1,
+                activeTurnId: null,
+              },
+            ],
+            nextCursor: call === 1 ? 'page-2' : null,
+          };
+        }
+        page2Held = true;
+        await new Promise<void>((resolve) => {
+          releasePage2 = resolve;
+        });
+        return {
+          items: [
+            {
+              threadId: B,
+              title: 'Other',
+              archived: false,
+              pinned: false,
+              updatedAt: 1,
+              activeTurnId: null,
+            },
+          ],
+          nextCursor: null,
+        };
+      },
+    };
+    const session = createChatSession(ipc);
+    sessions.push(session);
+    const firstRefresh = session.refreshThreads();
+    await settle(() => page2Held);
+
+    currentTitle = 'New Title';
+    notifyTitle?.({ threadId: A, title: 'New Title', titleSource: 'user' });
+    releasePage2();
+    await firstRefresh;
+    await settle(
+      () =>
+        listCalls >= 2 && session.threads().find((t) => t.threadId === A)?.title === 'New Title',
+    );
+    expect(session.threads().find((t) => t.threadId === A)?.title).toBe('New Title');
+    expect(listCalls).toBe(2);
+  });
+
+  test('hasPendingQuestion tracks only question gates independently of the sidebar list and clears on settle', async () => {
+    const engine = createPagedEngine(1);
+    let sendEnvelopes: ((envelopes: never[]) => void) | undefined;
+    const ahp = {
+      subscribe: (listener: {
+        envelopes: (envelopes: never[]) => void;
+        fullReload: () => void;
+      }) => {
+        sendEnvelopes = listener.envelopes;
+        return () => {
+          sendEnvelopes = undefined;
+        };
+      },
+    };
+    const session = createChatSession(engine.ipc, { ahp: ahp as never });
+    sessions.push(session);
+    await session.selectThread(A);
+    expect(session.threads()).toHaveLength(0);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+
+    // Non-question approval gate does not mark the thread as waiting for a question.
+    sendEnvelopes?.([
+      {
+        threadId: A,
+        payload: { kind: 'gate.status', gateId: 'req-1', status: 'pending' },
+      },
+    ] as never[]);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+
+    // Question gate marks pending even while the active thread is absent from the filtered sidebar list.
+    sendEnvelopes?.([
+      {
+        threadId: A,
+        payload: { kind: 'gate.status', gateId: 'question:q1', status: 'pending' },
+      },
+    ] as never[]);
+    expect(session.hasPendingQuestion?.()).toBe(true);
+
+    // Settling the question clears the state.
+    sendEnvelopes?.([
+      {
+        threadId: A,
+        payload: { kind: 'gate.status', gateId: 'question:q1', status: 'approved' },
+      },
+    ] as never[]);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+  });
 });

@@ -9,7 +9,12 @@ import {
 const IDLE_LIMIT_MS = 120_000;
 const TICK_MS = 30_000;
 
-/** Client callbacks that wait for the user and must stay exempt from the silent-tool limit. */
+/**
+ * Top-level ACP client callbacks that wait for the user and stay exempt from the silent-tool limit.
+ * Broker approval waits (`terminal/create`, `fs/write_text_file`, rule-gated `fs/read_text_file`)
+ * wrap `approvals.requestApproval` directly in `keepAlive.request` so execution and
+ * `terminal/wait_for_exit` stay outside the unbounded counter.
+ */
 export function isUserAcpCallback(harnessId: string, method: string): boolean {
   return (
     method === 'session/request_permission' ||

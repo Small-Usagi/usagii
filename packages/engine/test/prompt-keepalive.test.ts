@@ -66,8 +66,8 @@ describe('createPromptKeepAlive', () => {
   });
 
   test('a question arriving after the last tick and before the idle deadline keeps the prompt alive', async () => {
-    const idleLimitMs = 200;
-    const tickMs = 50;
+    const idleLimitMs = 1_000;
+    const tickMs = 250;
     let touches = 0;
     let deadline = 0;
     let timedOut = false;
@@ -97,26 +97,30 @@ describe('createPromptKeepAlive', () => {
         });
       },
     };
-    const alive = createPromptKeepAlive({ toolOpen: () => false }, tickMs);
-    const prompt = alive.prompt(peer, { sessionId: 's' }, idleLimitMs);
-    // Wait until after the last tick before the deadline (tickMs=50, idleLimitMs=200 -> after 150ms).
-    await wait(165);
-    expect(timedOut).toBe(false);
-    expect(Date.now()).toBeLessThan(deadline);
-    expect(touches).toBe(0);
+    try {
+      const alive = createPromptKeepAlive({ toolOpen: () => false }, tickMs);
+      const prompt = alive.prompt(peer, { sessionId: 's' }, idleLimitMs);
+      // Wait until after the last tick before the deadline (tickMs=250, idleLimitMs=1000 -> after 750ms, 230ms margin).
+      await wait(770);
+      expect(timedOut).toBe(false);
+      expect(Date.now()).toBeLessThan(deadline);
+      expect(touches).toBe(0);
 
-    let answer = (): void => {};
-    const question = alive.request(new Promise<void>((resolve) => (answer = resolve)));
-    // touch() must fire immediately on arrival, not wait for the next interval tick.
-    expect(touches).toBe(1);
-    await wait(60);
-    expect(timedOut).toBe(false);
+      let answer = (): void => {};
+      const question = alive.request(new Promise<void>((resolve) => (answer = resolve)));
+      // touch() must fire immediately on arrival, not wait for the next interval tick.
+      expect(touches).toBe(1);
+      await wait(280);
+      expect(timedOut).toBe(false);
 
-    answer();
-    await question;
-    peer.touchIdleKey();
-    end();
-    expect(await prompt).toBe('done');
+      answer();
+      await question;
+      peer.touchIdleKey();
+      end();
+      expect(await prompt).toBe('done');
+    } finally {
+      clearTimeout(timeoutTimer);
+    }
   });
 
   test('excludes terminal/fs waits from the unbounded question counter while keeping user questions exempt', async () => {

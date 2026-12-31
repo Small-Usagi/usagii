@@ -5,7 +5,7 @@ import { createSyncedSignal } from '../sync-signal';
 import type { ComposerSelection } from './composer-selection';
 import type { GenUiLive } from './genui-live';
 import { applyDeferredLiveOps, parseRowsIntoTurns } from './hydrate';
-import type { ChatState } from './state';
+import { type ChatState, withoutKey } from './state';
 import type { Streaming } from './streaming';
 import { createThreadRowReader, type ThreadRows } from './thread-rows';
 import { parseShellRunRows } from './turn-reducers';
@@ -41,6 +41,7 @@ export function createThreadHydration(deps: {
     activeThread,
     setActiveThread,
     setPendingApprovals,
+    setPendingQuestionsByThread,
     setChecklistTurnId,
     setChecklistItems,
     setChecklistStale,
@@ -194,6 +195,11 @@ export function createThreadHydration(deps: {
       updateLiveGenUiBlock(entry.turnId, entry.blockId, (existing) => existing);
     }
     syncWithHistory(turns);
+    if (!publishedTurns.some((t) => t.status === 'open')) {
+      setPendingQuestionsByThread((prev) =>
+        prev.has(threadId) ? withoutKey(prev, threadId) : prev,
+      );
+    }
   };
 
   /** Reads the rest of a thread that shows only its newest turns, and stops when it is left. */

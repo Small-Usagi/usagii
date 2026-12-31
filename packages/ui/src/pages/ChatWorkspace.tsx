@@ -386,8 +386,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
           turns={props.session.activeThread()?.turns ?? []}
           waitingForUser={
             props.session.pendingApprovals().length > 0 ||
-            props.session.threads().find((item) => item.threadId === props.session.activeThreadId())
-              ?.reviewStatus === 'needs_input'
+            (props.session.hasPendingQuestion?.() ?? false)
           }
           modelName={(turn) =>
             turnModelName(props.session.harnesses(), turn, t('chat.composer.model.default'))
