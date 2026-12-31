@@ -485,7 +485,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       if ((await terminalSessions.create(null, place)) === null) return;
       // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
       await new Promise((resolve) => setTimeout(resolve, 350));
-      terminalSessions.sendInput(`${command}\r`);
+      void terminalSessions.sendInput(`${command}\r`);
     })();
   };
   const showTerminalTab = (): void => {

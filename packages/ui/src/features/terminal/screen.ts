@@ -271,3 +271,10 @@ export function isXtermAppShortcutPassthrough(event: KeyboardEvent): boolean {
   const detached = event.target instanceof Node && event.target.ownerDocument !== document;
   return isTerminalPassthroughHotkey(event, published ?? appHotkeys, undefined, detached);
 }
+
+/** Resolves on the next frame, once the browser has laid the page out. */
+export const nextFrame = (): Promise<void> =>
+  new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+    else setTimeout(resolve, 0);
+  });

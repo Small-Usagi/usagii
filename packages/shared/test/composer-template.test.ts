@@ -62,6 +62,18 @@ describe('parseTemplate', () => {
     expect(shape(text)).toEqual([text]);
   });
 
+  test('a longer run of backticks at the end closes no command', () => {
+    expect(parseTemplate('!`echo ok```').some((node) => node.type === 'shell')).toBe(false);
+  });
+
+  test('an argument may be called like something every object has', () => {
+    const def = { argumentsSchema: [{ name: 'constructor', required: true, default: 'x' }] };
+    expect(commandValues(def, { values: {} })('constructor')).toBe('x');
+    expect(
+      missingRequiredArguments({ argumentsSchema: [{ name: 'toString', required: true }] }, {}),
+    ).toEqual(['toString']);
+  });
+
   test('older placeholders still work, also in backticks', () => {
     expect(shape('Run `$ARGUMENTS` in $file, not $file-name or \\$ARGUMENTS', ['file'])).toEqual([
       'Run `',
@@ -127,6 +139,7 @@ describe('refs from before this grammar', () => {
     ['!diff', 'diff', '@diff'],
     ['#thread:t1', 'thread', '@thread:t1'],
     ['#billing', 'project', '@project:billing'],
+    ['#diff', 'thread', '@thread:diff'],
     ['@explore', 'agent', '@agent:explore'],
     ['@codex', 'harness', '@agent:codex'],
     ['@agent:codex', 'harness', '@agent:codex'],

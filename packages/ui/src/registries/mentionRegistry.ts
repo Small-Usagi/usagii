@@ -211,16 +211,24 @@ export function createMentionProviderRegistry(
           .filter((e) => e.s > 0)
           .sort((a, b) => b.s - a.s)
           .map((e) => e.row);
-      const [direct, named] = await Promise.all([
-        Promise.all(
-          providers
-            .filter((p) => p.direct === 'always' || (p.direct === 'typed' && query !== ''))
-            .map(async (p) => p.search(query)),
-        ),
-        Promise.all(providers.filter((p) => p.mode === 'named').map(async (p) => p.search(query))),
+      const rowsOf = async (pick: (p: MentionProviderRegistration) => boolean) =>
+        (await Promise.all(providers.filter(pick).map(async (p) => p.search(query)))).flat();
+      const [always, typedOnly, named] = await Promise.all([
+        rowsOf((p) => p.direct === 'always'),
+        rowsOf((p) => p.direct === 'typed' && query !== ''),
+        rowsOf((p) => p.mode === 'named'),
       ]);
-      // Direct items arrive ranked by whoever searched them.
-      const items = [...direct.flat(), ...ranked(named.flat())];
+      // Direct items arrive ranked by whoever searched them. A name that starts with what was typed comes before a
+      // long list of files, which would push it out.
+      const exact = typedOnly.filter((row) =>
+        [row.label, row.keyword ?? ''].some((word) => score(word, query) >= 3),
+      );
+      const items = [
+        ...exact,
+        ...always,
+        ...typedOnly.filter((row) => !exact.includes(row)),
+        ...ranked(named),
+      ];
       if (query === '') {
         return [...items.slice(0, kinds.length > 0 ? DIRECT_ROWS : limit), ...kinds].slice(
           0,

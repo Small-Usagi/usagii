@@ -147,6 +147,7 @@ export function canonicalComposerRef(ref: string, kind?: string): string {
     return bare ? `@agent:${body}` : `@${body}`;
   }
   // `#billing` named a session or project by its slug; `!diff` and `!file:…` already say their kind.
-  const named = parts.prefix === '#' && !AT_KINDS.has(parts.name) && kind && AT_KINDS.has(kind);
+  const scoped = parts.arg !== undefined && AT_KINDS.has(parts.name);
+  const named = parts.prefix === '#' && !scoped && kind && AT_KINDS.has(kind);
   return named ? `@${kind}:${body}` : `@${body}`;
 }

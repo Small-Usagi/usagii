@@ -1123,6 +1123,18 @@ describe('review regressions (PR 9, round 3)', () => {
     expect(rows.map((row) => row.ref)).toContain('@agent:explore');
   });
 
+  test('an agent whose name was typed comes before a long list of files', async () => {
+    const registry = createMentionProviderRegistry();
+    bindComposerMentionProviders(registry, {
+      agents: () => [{ id: 'explore', name: 'Explorer' }],
+      searchProject: async (kind) =>
+        kind === 'file' ? Array.from({ length: 60 }, (_, i) => `src/explore-${i}.ts`) : [],
+    });
+    const rows = await registry.search('@', 'explore');
+    expect(rows[0]?.ref).toBe('@agent:explore');
+    expect(rows).toHaveLength(50);
+  });
+
   test('branches are not offered outside a git repo', async () => {
     const registry = createMentionProviderRegistry();
     let inRepo = false;

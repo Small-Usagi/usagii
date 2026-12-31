@@ -33,12 +33,19 @@ const nextId = (kind: string): string => `${kind}-restored-${++restoredSeq}`;
 export const draftHasContent = (draft: OrderedDraftState): boolean =>
   draftHasWords(draft) || draft.parts.some((part) => part.kind !== 'text');
 
-function rangesOf(text: string, token: string): TextRange[] {
+/** Where these become chips: a picture or issue once for each time it was attached, a mention wherever it stands. */
+function chipRanges(text: string, attached: readonly Attached[]): TextRange[] {
   const out: TextRange[] = [];
-  for (let at = text.indexOf(token); at >= 0; at = text.indexOf(token, at + token.length)) {
-    out.push([at, at + token.length]);
+  const next = new Map<string, number>();
+  for (const { token, once } of attached) {
+    let at = text.indexOf(token, next.get(token) ?? 0);
+    while (at >= 0) {
+      out.push([at, at + token.length]);
+      next.set(token, at + token.length);
+      at = once ? -1 : text.indexOf(token, at + token.length);
+    }
   }
-  return out;
+  return out.sort(([a], [b]) => a - b);
 }
 
 function attachedParts(
@@ -122,12 +129,7 @@ export function draftFromRestoredPrompt(restored: RestoredPrompt): OrderedDraftS
   const base =
     annotations.length > 0
       ? annotated
-      : createOrderedDraft(
-          escapeComposerText(
-            prompt,
-            attached.flatMap(({ token }) => rangesOf(prompt, token)),
-          ),
-        );
+      : createOrderedDraft(escapeComposerText(prompt, chipRanges(prompt, attached)));
 
   const parts: DraftPart[] = [];
   const left = [...attached];

@@ -13,6 +13,8 @@ export interface CommandValues {
   readonly prompt: string;
 }
 
+export const EMPTY_COMMAND: CommandValues = { name: '', description: '', prompt: '' };
+
 /** What the user types after the slash, without a leading slash and in lower case. */
 export const cleanName = (value: string): string => value.trim().replace(/^\//, '').toLowerCase();
 

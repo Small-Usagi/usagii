@@ -121,7 +121,9 @@ export function createComposerTriggerController(
     return trigger && `${keyOf(trigger)}\n${chosenTab() ?? ''}`;
   };
   /** The `@` the choice was made for, and the scope typed there. */
-  let tabFor: { readonly start: number; readonly scope: ContextTab | null } | null = null;
+  let tabFor: { readonly start: number; readonly scope: string | null } | null = null;
+  const scopeOf = (query: string): string | null =>
+    tabOfQuery(query) && query.slice(0, query.indexOf(':'));
   let seq = 0;
   let disposed = false;
   onCleanup(() => {
@@ -144,7 +146,7 @@ export function createComposerTriggerController(
         setChosenTab(null);
         return;
       }
-      const scope = tabOfQuery(trigger.query);
+      const scope = scopeOf(trigger.query);
       if (tabFor && (tabFor.start !== trigger.start || (scope && scope !== tabFor.scope))) {
         // Another `@`, or a scope typed since: the choice was for what stood there before. This runs again.
         tabFor = null;
@@ -187,7 +189,7 @@ export function createComposerTriggerController(
   const setTab = (next: ContextTab): void => {
     const trigger = active();
     if (!trigger || tab() === null) return;
-    tabFor = { start: trigger.start, scope: tabOfQuery(trigger.query) };
+    tabFor = { start: trigger.start, scope: scopeOf(trigger.query) };
     setChosenTab(next);
   };
 

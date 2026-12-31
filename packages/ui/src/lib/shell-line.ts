@@ -30,8 +30,8 @@ export interface ShellLineOptions {
     readonly ensure: (place: TerminalPlace) => Promise<string | null>;
     /** Shows a terminal and puts the keyboard in it. */
     readonly select: (id: string) => void;
-    /** Types into this terminal and no other; false when it is gone. */
-    readonly sendInput: (data: string, id: string) => boolean;
+    /** Types into this terminal and no other; false when it is gone or didn't take it. */
+    readonly sendInput: (data: string, id: string) => Promise<boolean>;
   };
   /** Told when a line was not run because a file name in it can't be written safely. */
   readonly refused?: () => void;

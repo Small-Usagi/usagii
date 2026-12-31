@@ -198,6 +198,16 @@ describe('backslash escapes', () => {
     expect(unescapeComposerText(draft)).toBe(draft);
   });
 
+  test('a backtick in the name of a chip hides nothing after it', () => {
+    const chip = '[image: `a.png]';
+    expect(unescapeComposerText(`${chip} \\@a.ts`, [[0, chip.length]])).toBe(`${chip} @a.ts`);
+  });
+
+  test('a chip at the start needs no backslash when the message comes back', () => {
+    expect(escapeComposerText('!file:src/a.ts', [[0, 14]])).toBe('!file:src/a.ts');
+    expect(escapeComposerText('!file:src/a.ts')).toBe('\\!file:src/a.ts');
+  });
+
   test('the backslash in front of a chip stays', () => {
     expect(unescapeComposerText('\\@file:a.ts', [[1, 11]])).toBe('\\@file:a.ts');
   });

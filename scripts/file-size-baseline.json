@@ -102,7 +102,7 @@
   "packages/ui/src/features/genui/openui-library.tsx": 1274,
   "packages/ui/src/features/import/ImportDialog.tsx": 561,
   "packages/ui/src/features/subagents/SubagentInspectorCard.tsx": 1588,
-  "packages/ui/src/features/terminal/terminalSessions.ts": 531,
+  "packages/ui/src/features/terminal/terminalSessions.ts": 530,
   "packages/ui/src/lib/engine-ipc/chat.ts": 533,
   "packages/ui/src/lib/genui-store.ts": 637,
   "packages/ui/src/lib/markdown.ts": 1221,

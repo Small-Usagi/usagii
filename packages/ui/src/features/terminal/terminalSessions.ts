@@ -6,6 +6,7 @@ import { createSyncedSignal } from '../../lib/sync-signal';
 import {
   type CellSize,
   createXtermScreen,
+  nextFrame,
   type ScreenFactory,
   type TerminalScreen,
 } from './screen';
@@ -68,12 +69,6 @@ const WRITE_CHUNK = 32_768;
 const KEY_ROW_PREF = 'ura.terminal.keyRow';
 const ASIDE_WIDTH_PREF = 'ura.terminal.asideWidth';
 const DEFAULT_SIZE: CellSize = { cols: 100, rows: 30 };
-
-const nextFrame = (): Promise<void> =>
-  new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
-    else setTimeout(resolve, 0);
-  });
 
 let sessionSeq = 0;
 
@@ -187,22 +182,27 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     if (!rt.pumping) schedule(id, rt, POLL_ACTIVE_MS);
   };
 
-  const sendTo = (id: string, data: string): void => {
+  /** False when the shell did not get all of it. */
+  const sendTo = async (id: string, data: string): Promise<boolean> => {
     const rt = runtimes.get(id);
-    if (!rt || rt.disposed || data.length === 0) return;
+    if (!rt || rt.disposed || data.length === 0) return false;
     if (!rt.terminalId) {
       rt.pendingInput += data;
-      return;
+      return true;
     }
+    let sent = true;
     const terminalId = rt.terminalId;
     // Writes are chained so keystrokes reach the PTY in order, chunked under the frame limit.
     for (let i = 0; i < data.length; i += WRITE_CHUNK) {
       const chunk = data.slice(i, i + WRITE_CHUNK);
       rt.writes = rt.writes
         .then(() => options.ipc.writeTerminal(terminalId, chunk))
-        .catch(() => undefined);
+        .catch(() => ({ ok: false }))
+        .then(({ ok }) => (sent &&= ok));
     }
-    void rt.writes.then(() => kick(id, rt));
+    await rt.writes;
+    kick(id, rt);
+    return sent;
   };
 
   const consumeMods = (): { ctrl: boolean; alt: boolean } => {
@@ -291,7 +291,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       setError('open_failed');
       return null;
     }
-    screen.onData((data) => sendTo(id, applyModifiers(data, consumeMods())));
+    screen.onData((data) => void sendTo(id, applyModifiers(data, consumeMods())));
     const session = { id, profile, screen, exited: false, exitCode: null };
     setSessions((prev) => [...prev, own ? { ...session, root: cwd } : session]);
     setActiveId(id);
@@ -319,7 +319,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       if (rt.pendingInput) {
         const queued = rt.pendingInput;
         rt.pendingInput = '';
-        sendTo(id, queued);
+        void sendTo(id, queued);
       }
       // The grid may have changed while the shell was starting.
       const now = screen.fit();
@@ -405,7 +405,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       setError('open_failed');
       return null;
     }
-    screen.onData((data) => sendTo(id, applyModifiers(data, consumeMods())));
+    screen.onData((data) => void sendTo(id, applyModifiers(data, consumeMods())));
     setSessions((prev) => [
       ...prev,
       {
@@ -492,15 +492,14 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     sendKey(key: Parameters<typeof keySequence>[0]): void {
       const s = active();
       if (!s) return;
-      sendTo(s.id, keySequence(key, consumeMods()));
+      void sendTo(s.id, keySequence(key, consumeMods()));
       s.screen.focus();
     },
-    /** Sends raw input (e.g. ^C) to the active session, or to `id` alone. False when it isn't there any more. */
-    sendInput(data: string, id = activeId()): boolean {
+    /** Sends raw input (e.g. ^C) to the active session, or to `id` alone. False when it didn't get there. */
+    async sendInput(data: string, id = activeId()): Promise<boolean> {
       const s = sessions().find((one) => one.id === id && !one.exited);
-      if (s) sendTo(s.id, data);
       if (s && s.id === activeId()) s.screen.focus();
-      return s !== undefined;
+      return s !== undefined && sendTo(s.id, data);
     },
     toggleModifier(mod: TerminalModifier): void {
       setMods((prev) => ({ ...prev, [mod]: !prev[mod] }));

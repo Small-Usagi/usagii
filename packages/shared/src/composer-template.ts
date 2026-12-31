@@ -85,8 +85,9 @@ function shellSpanAt(
   const span = ranges.find(([start]) => start === index + 1);
   if (!span) return null;
   const [start, end] = span;
-  // One closed pair of single backticks.
-  return end - start > 2 && text[start + 1] !== '`' && text[end - 1] === '`' ? span : null;
+  // One closed pair of single backticks; a longer run at the end of the line closes nothing.
+  const closed = text[end - 1] === '`' && text[end - 2] !== '`';
+  return end - start > 2 && text[start + 1] !== '`' && closed ? span : null;
 }
 
 /** Whether the line around `index` is a Markdown heading, where `#name` is not a snippet. */
@@ -198,6 +199,12 @@ export interface CommandInput {
   readonly values?: Readonly<Record<string, string>>;
 }
 
+/** A field's value; a declared `constructor` is not the one every object has. */
+const fieldOf = (
+  values: Readonly<Record<string, string>> | undefined,
+  name: string,
+): string | undefined => (values && Object.hasOwn(values, name) ? values[name] : undefined);
+
 /**
  * Looks up a command's `{{…}}` values: `arguments` is all the text, `1`, `2`, … its words, and a declared argument
  * its field, its word or its default. `undefined` leaves the placeholder as it is.
@@ -211,7 +218,7 @@ export function commandValues(
   const resolved = new Map<string, string>();
   declared.forEach((arg, idx) => {
     // A cleared field falls back to the declared default rather than sending an empty value.
-    const filled = input.values?.[arg.name];
+    const filled = fieldOf(input.values, arg.name);
     const value = (filled?.trim() ? filled : undefined) ?? words[idx] ?? arg.default;
     if (value !== undefined) resolved.set(arg.name, value);
   });
@@ -232,6 +239,6 @@ export function missingRequiredArguments(
   values: Readonly<Record<string, string>>,
 ): readonly string[] {
   return (def.argumentsSchema ?? [])
-    .filter((a) => a.required && !values[a.name]?.trim() && !a.default?.trim())
+    .filter((a) => a.required && !fieldOf(values, a.name)?.trim() && !a.default?.trim())
     .map((a) => a.name);
 }

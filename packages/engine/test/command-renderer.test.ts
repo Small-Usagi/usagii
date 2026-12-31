@@ -217,7 +217,7 @@ describe('commands.render', () => {
   });
 
   test('long output is kept as an artifact and only its ends are sent', async () => {
-    own('log', '!`seq 1 20000`');
+    own('log', process.platform === 'win32' ? '!`1..20000`' : '!`seq 1 20000`');
     await render('log');
     const [ref] = parseUserTurnEnvelope((await waitFor('log')).prompt ?? '').refs;
     expect(ref?.content).toContain('search_artifact(artifactId=');

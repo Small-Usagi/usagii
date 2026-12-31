@@ -22,14 +22,34 @@ export function shellWord(name: string, shell: ShellFamily): string | null {
   if (/^[\w./:+][\w./:@+-]*$/.test(path) && (shell !== 'cmd' || !path.includes('/'))) return path;
   // These mean the same in double quotes everywhere.
   if (/^[\w ./:@+-]+$/.test(path)) return `"${path}"`;
-  if (shell === 'powershell') return `'${path.replace(POWERSHELL_QUOTES, '$&$&')}'`;
+  if (shell === 'powershell') {
+    // A `.cmd` script, such as npm's, gets the name from cmd: bare when it has no space, and `%NAME%` filled in.
+    if (/["%]/.test(path) || (/[&|<>^]/.test(path) && !path.includes(' '))) return null;
+    return `'${path.replace(POWERSHELL_QUOTES, '$&$&')}'`;
+  }
   if (shell === 'cmd') return /["%]/.test(path) ? null : `"${path}"`;
   // A backslash stands outside the quotes, because fish reads one inside them.
   return shell === 'posix' ? `'${path.replace(/['\\]/g, "'\\$&'")}'` : null;
 }
 
+/**
+ * Whether a quoted word may follow this typed text: outside any quotes the person opened, where a shell would read the
+ * word's own quotes as text and act on what is in the name. Only plain, closed quotes are followed; a text with
+ * anything trickier in it says no.
+ */
+function takesQuotedWord(before: string): boolean {
+  if (/\(\(|\$\[|<</.test(before)) return false;
+  return /^(?:[^'"`\\^\u2018-\u201f]|[\\^](?!['"`\\^\u2018-\u201f]|$)|'[^'"`\\\u2018-\u201f]*'|"[^'"`\\\u2018-\u201f]*")*$/.test(
+    before,
+  );
+}
+
 /** The path of a file or folder chip, which stands for that path in a shell line. */
 function pathOf(part: DraftPart): string | null {
+  // From the file picker, or dropped on the box.
+  if (part.kind === 'forge_ref' && part.kindTag === 'file') {
+    return part.refId.startsWith('file:') ? part.refId.slice('file:'.length) : null;
+  }
   if (part.kind !== 'mention') return null;
   if (part.mentionKind === 'file') return fileRefPath(part.ref);
   const arg = part.mentionKind === 'folder' ? parseComposerRef(part.ref)?.arg : undefined;
@@ -43,21 +63,25 @@ function pathOf(part: DraftPart): string | null {
  */
 export function draftShellCommand(draft: OrderedDraftState): ShellLine | null {
   if (draft.parts[0]?.kind !== 'text') return null;
-  const written = (word: (path: string) => string): string =>
-    draft.parts
-      .map((part) => {
-        if (part.kind === 'text') return part.text;
-        const path = pathOf(part);
-        return path === null ? '' : word(path);
-      })
-      .join('');
+  const written = (word: (path: string, before: string) => string): string => {
+    let line = '';
+    // What the person typed, with a plain letter for each chip.
+    let typed = '';
+    for (const part of draft.parts) {
+      const path = part.kind === 'text' ? null : pathOf(part);
+      line += part.kind === 'text' ? part.text : path === null ? '' : word(path, typed);
+      typed += part.kind === 'text' ? part.text : path === null ? '' : 'x';
+    }
+    return line;
+  };
   // Whether it is a command depends on what was typed, never on a file's name.
   if (parseShellSubmission(written(() => 'x')) === null) return null;
   return (shell) => {
     let safe = true;
-    const line = written((path) => {
+    const line = written((path, before) => {
       const word = shellWord(path, shell);
-      safe &&= word !== null;
+      const quoted = word !== null && /["']/.test(word);
+      safe &&= word !== null && (!quoted || takesQuotedWord(before));
       return word ?? '';
     });
     return safe ? (parseShellSubmission(line)?.command ?? null) : null;

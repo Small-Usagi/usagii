@@ -4,14 +4,24 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
 import { Composer } from '../src/components/chat/Composer';
 import { InlineShellCard } from '../src/features/chat/blocks/InlineShellCard';
-import { draftShellCommand, shellWord } from '../src/features/composer/shell-draft';
+import {
+  draftShellCommand,
+  shellWord,
+  withoutShellCommand,
+} from '../src/features/composer/shell-draft';
 import { EN_CATALOG } from '../src/i18n/locales/en';
 import { JA_CATALOG } from '../src/i18n/locales/ja';
 import { ZH_HANS_CATALOG } from '../src/i18n/locales/zh-Hans';
 import { ZH_HANT_CATALOG } from '../src/i18n/locales/zh-Hant';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
-import { createOrderedDraft, insertMentionAt } from '../src/lib/ordered-draft';
+import {
+  attachForgeRef,
+  createOrderedDraft,
+  insertMentionAt,
+  reserveImageSlotAt,
+  resolveImageSlot,
+} from '../src/lib/ordered-draft';
 import {
   bindShellLineRunner,
   createShellLineRunner,
@@ -64,7 +74,7 @@ function terminals(initial: Session[] = [], envKind: 'windows' | 'wsl' = 'window
       focused.push(id);
     },
     place: () => ({ cwd: '/repo' }),
-    sendInput: (data, id) => {
+    sendInput: async (data, id) => {
       if (!sessions.some((session) => session.id === id && !session.exited)) return false;
       typed.push([id, data]);
       return true;
@@ -278,6 +288,45 @@ describe('`!cmd` in the composer', () => {
     expect(box.hasAttribute('data-shell-hint')).toBe(false);
   });
 
+  test('a file from the picker is its path too', () => {
+    const draft = attachForgeRef(createOrderedDraft('!cat '), {
+      refId: 'file:docs/test.txt',
+      label: 'test.txt',
+      kindTag: 'file',
+    });
+    expect(draftShellCommand(draft)?.('posix')).toBe('cat docs/test.txt');
+    expect(withoutShellCommand(draft.parts)).toEqual([]);
+  });
+
+  test('a picture that finished loading meanwhile stays loaded when the command comes back', async () => {
+    let answer = (_ran: boolean): void => undefined;
+    const { box, session } = mountComposer(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    typeInto(box, '!cat ');
+    session.updateCurrentDraft((prev) => reserveImageSlotAt(prev, { label: 'a.png' }).state);
+    flush();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    const image = () => session.currentDraft().parts.find((part) => part.kind === 'image');
+    const slotId = image()?.slotId ?? '';
+    session.updateCurrentDraft((prev) =>
+      resolveImageSlot(prev, slotId, {
+        digest: 'a'.repeat(64),
+        mediaType: 'image/png',
+        width: 1,
+        height: 1,
+      }),
+    );
+    answer(false);
+    await settle();
+    flush();
+    expect(session.currentDraft().parts.some((part) => part.kind === 'text')).toBe(true);
+    expect(image()).toMatchObject({ status: 'ready' });
+  });
+
   test('a file chip in the line is its path; an image stays in the draft', () => {
     const draft = insertMentionAt(
       createOrderedDraft('!cat '),
@@ -312,6 +361,38 @@ describe('a file name in a shell line never runs', () => {
     expect(shellWord('a\\', 'posix')).toBe("'a'\\\\''");
     expect(shellWord('@args', 'powershell')).toBe('"@args"');
     expect(shellWord('%PATH%.txt', 'cmd')).toBeNull();
+  });
+
+  test('PowerShell refuses what a script run by cmd would act on', () => {
+    expect(shellWord('a&calc.txt', 'powershell')).toBeNull();
+    expect(shellWord('%PATH%.txt', 'powershell')).toBeNull();
+    expect(shellWord('R&D notes.md', 'powershell')).toBe("'R&D notes.md'");
+  });
+
+  test('a name that needs quotes is refused inside quotes the person opened', () => {
+    const typed = (before: string, name: string, after = '') =>
+      draftShellCommand(
+        insertMentionAt(
+          createOrderedDraft(`${before}${after}`),
+          { partIndex: 0, start: before.length, end: before.length },
+          { prefix: '@', mentionKind: 'file', ref: `@file:${name}`, label: 'x' },
+        ),
+      )?.('posix');
+    const evil = 'a$(id).txt';
+    expect(typed('!cat ', evil)).toBe("cat 'a$(id).txt'");
+    expect(typed('!printf "%s" ', evil)).toBe(`printf "%s" 'a$(id).txt'`);
+    for (const before of [
+      '!cat "',
+      "!cat '",
+      '!cat `',
+      '!cat "$(cat ',
+      '!echo "a\\" ',
+      '!cat \\',
+    ]) {
+      expect(typed(before, evil, '"')).toBeNull();
+    }
+    expect(typed('!echo $((', evil, '))')).toBeNull();
+    expect(typed('!cat "', 'src/a.ts', '"')).toBe('cat "src/a.ts "');
   });
 
   test('a control character is refused by every shell', () => {

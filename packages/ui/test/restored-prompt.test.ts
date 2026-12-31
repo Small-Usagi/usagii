@@ -37,6 +37,23 @@ describe('draftFromRestoredPrompt', () => {
     expect(kinds({ prompt: '!rm -rf build', parts: [] })).toEqual(['\\!rm -rf build']);
   });
 
+  test('a second mention of an attached issue stays text and is sent the same', () => {
+    const prompt = 'See [issue 12: Escape \\@name] and [issue 12: Escape \\@name]';
+    const draft = draftFromRestoredPrompt({
+      prompt,
+      parts: [
+        {
+          kind: 'forge_ref',
+          refId: '12',
+          label: 'Escape \\@name',
+          resourceKind: 'issue',
+          caret: 0,
+        },
+      ],
+    });
+    expect(toPlainPrompt(draft)).toBe(prompt);
+  });
+
   test('pictures and issues return to their places and can be sent again', () => {
     const draft = draftFromRestoredPrompt({
       prompt: 'See [image: shot.png] and [issue 12: Login loop] again [image: shot.png]',

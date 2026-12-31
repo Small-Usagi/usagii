@@ -348,7 +348,12 @@ const draftShell =
 
 /** Where the runs of backslashes start that turn a trigger off, outside code and the chips in `skip`. */
 function activeEscapes(text: string, skip: readonly TextRange[] = []): number[] {
-  const inCode = rangeCursor(codeRanges(text));
+  // A backtick in a chip's name opens no code.
+  let typed = '';
+  for (const [start, end] of skip) {
+    typed += `${text.slice(typed.length, start)}${'x'.repeat(end - start)}`;
+  }
+  const inCode = rangeCursor(codeRanges(typed + text.slice(typed.length)));
   const inSkip = rangeCursor(skip);
   const chips = new Set(skip.map(([start]) => start));
   const shell = draftShell(text);
@@ -401,7 +406,8 @@ export const unescapeComposerText = (text: string, skip: readonly TextRange[] = 
  * same text and it runs neither as a `!cmd` nor as a `/command`. `skip` holds the ranges that become chips.
  */
 export function composerEscapePoints(text: string, skip: readonly TextRange[] = []): number[] {
-  const runs = parseShellSubmission(text) !== null || /^[/／][a-zA-Z]/.test(text);
+  const chipFirst = skip[0]?.[0] === 0;
+  const runs = !chipFirst && (parseShellSubmission(text) !== null || /^[/／][a-zA-Z]/.test(text));
   return [...(runs ? [0] : []), ...activeEscapes(text, skip)];
 }
 

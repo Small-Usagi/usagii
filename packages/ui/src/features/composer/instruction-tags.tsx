@@ -61,7 +61,10 @@ export function useInstructionTags(
         label: 'Files',
         search: async (query) =>
           canFind()
-            ? (await sources.searchFiles(query, project?.())).map((path) => row('file', path, path))
+            ? // A search that fails leaves out the files, not the subagents.
+              (await sources.searchFiles(query, project?.()).catch(() => [])).map((path) =>
+                row('file', path, path),
+              )
             : [],
       },
     ]);

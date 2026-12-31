@@ -121,9 +121,16 @@ export function createPromptSender(chat: SenderChat): PromptSender {
           );
         },
         putBack(was) {
-          update((prev) =>
-            hasWords(prev) ? prev : withParts(replaceDraftParts(prev, was.parts), prev.parts),
-          );
+          const attached = new Set(withoutShellCommand(was.parts).map((part) => part.id));
+          update((prev) => {
+            if (hasWords(prev)) return prev;
+            // Attachments that stayed are taken as they are now: loaded, or removed.
+            const now = new Map(prev.parts.map((part) => [part.id, part]));
+            const back = was.parts.flatMap(
+              (part) => now.get(part.id) ?? (attached.has(part.id) ? [] : part),
+            );
+            return withParts(replaceDraftParts(prev, back), prev.parts);
+          });
         },
       };
     },

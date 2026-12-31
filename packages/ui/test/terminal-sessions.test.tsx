@@ -117,6 +117,37 @@ describe('terminal sessions', () => {
     expect(keySequence('esc', { ctrl: false, alt: false })).toBe('\x1b');
   });
 
+  test('input says whether its shell took it, and goes to no other', async () => {
+    const engine = fakeIpc();
+    let broken = false;
+    await createRoot(async (dispose) => {
+      const s = createTerminalSessions({
+        ipc: {
+          ...engine.ipc,
+          writeTerminal: async (id: string, data: string) => {
+            if (broken) throw new Error('pipe closed');
+            return engine.ipc.writeTerminal(id, data);
+          },
+        },
+        available: () => true,
+        cwd: () => 'C:\\repo',
+        createScreen: async () => fakeScreen(),
+        storage: null,
+      });
+      const first = (await s.create(null)) ?? '';
+      await s.create(null);
+      expect(await s.sendInput('dir\r', first)).toBe(true);
+      expect(engine.ptys.get('pty-1')?.out).toContain('dir');
+      expect(engine.ptys.get('pty-2')?.out).not.toContain('dir');
+      broken = true;
+      expect(await s.sendInput('dir\r', first)).toBe(false);
+      await s.close(first);
+      expect(await s.sendInput('dir\r', first)).toBe(false);
+      s.dispose();
+      dispose();
+    });
+  });
+
   test('opens at the fitted size, streams output, keeps writes ordered, and closes on exit', async () => {
     const engine = fakeIpc();
     const screens: ReturnType<typeof fakeScreen>[] = [];
