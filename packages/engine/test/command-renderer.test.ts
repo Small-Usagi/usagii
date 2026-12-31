@@ -168,10 +168,15 @@ describe('commands.render', () => {
   });
 
   test("the user's own command runs at once; secrets are masked and the exit code is told", async () => {
-    own('status', 'See !`echo sk-live_ABCDEFGHIJKLMNOPQRSTUV` and !`echo $SHOWN` and !`exit 3`');
+    // Native Windows commands run in PowerShell.
+    const shown = process.platform === 'win32' ? '$env:SHOWN' : '$SHOWN';
+    own(
+      'status',
+      `See !\`echo sk-live_ABCDEFGHIJKLMNOPQRSTUV\` and !\`echo ${shown}\` and !\`exit 3\``,
+    );
     expect(await render('status')).toEqual({ state: 'running' });
     const { refs, prompt } = parseUserTurnEnvelope((await waitFor('status')).prompt ?? '');
-    expect(prompt).toContain('and @terminal:echo%20$SHOWN and');
+    expect(prompt).toContain(`and @terminal:echo%20${shown} and`);
     expect(refs).toHaveLength(3);
     expect(refs[0]?.content).toContain('{{API_KEY_');
     expect(JSON.stringify(rendered)).not.toContain('OPQRSTUV');
