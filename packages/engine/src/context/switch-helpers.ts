@@ -2,6 +2,14 @@ import type { HandoffSourceRow } from '../acp/handoff';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { computeAgentInstructionsKey } from './handoff-helpers';
 
+const GIT_SHA_RE = /^[0-9a-fA-F]{7,64}$/;
+
+/** Returns `sha` when it is a plausible git object name, else `null` (never stores junk). */
+export function normalizeSha(sha: string | null | undefined): string | null {
+  const trimmed = sha?.trim() ?? '';
+  return GIT_SHA_RE.test(trimmed) ? trimmed : null;
+}
+
 /** Resolves the active source preset, instruction key, and skill paths for switch/preflight checks. */
 export async function resolveSwitchSourceAgent(input: {
   readonly worker: SqliteWorkerClient;
