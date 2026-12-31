@@ -26,6 +26,7 @@ import { createWorkerHotkeySettingsStore } from '../db/hotkey-settings-store';
 import { MIGRATIONS } from '../db/migrations/index';
 import { createWorkerUsageRailStore } from '../db/usage-rail-store';
 import {
+  isSqliteCorrupt,
   PENDING_FILE,
   schemaVersionOf,
   sha256File,
@@ -80,15 +81,16 @@ function readMeta(folder: string, id: string): MetaFile | undefined {
 /**
  * @primitive BackupFileStore
  * @invariants
- * - One backup is `<id>.sqlite` (a consistent `VACUUM INTO` snapshot of the profile database only, not `blobs/`
- *   or credentials) plus `<id>.meta.json` (reason, size, timestamp, SHA-256, schema version) in the backup folder.
+ * - One backup is `<id>.sqlite` (a consistent `VACUUM INTO` snapshot of `profile.db` only, not `blobs/`
+ *   or Windows Credential Manager keys; encrypted `app_secret` rows are copied but unusable without the key)
+ *   plus `<id>.meta.json` (reason, size, timestamp, SHA-256, schema version) in the backup folder.
  * - `list()` checks metadata validity and file presence; full SHA-256 and `PRAGMA integrity_check` verification run
  *   on creation and before restoring (`verified()`, `verifiedFile()`, `applyPendingRestore()`).
  * - Manual backups are never pruned by `keep`; automatic and pre-change backups beyond `keep` are removed oldest first.
  * - Profiles never share a backup folder, so one never lists, prunes or restores the backups of another.
  * - A backup from a newer Usagii is refused, because this version could not open it.
- * - Restore never writes over the live database: it saves a pre-restore backup (unless the live database itself is
- *   unreadable/corrupt) and writes `restore-pending.json` (with SHA-256) next to the database, which
+ * - Restore never writes over the live database: it saves a pre-restore backup (skipped only when the live database
+ *   is confirmed corrupt) and writes `restore-pending.json` (with SHA-256) next to the database, which
  *   `applyPendingRestore` verifies and swaps in at the next engine start.
  * @consumers `attachBackup`, `registerBackupFeature`, `applyPendingRestore`, `packages/engine/test/app-backup.test.ts`
  */
@@ -233,9 +235,9 @@ export class BackupFileStore {
     return path;
   }
 
-  /** Whether the live database is currently readable and intact. */
-  isLiveReadable(): boolean {
-    return verifySqlite(this.dbPath);
+  /** Returns `true` only when the live database is confirmed corrupt (not on lock/permission errors). */
+  isLiveCorrupt(): boolean {
+    return isSqliteCorrupt(this.dbPath);
   }
 
   /** Queues a verified file for the next start, recording its SHA-256 so swaps detect tampering. */
@@ -282,7 +284,13 @@ export function applyPendingRestore(dbPath: string, maxSchemaVersion?: number): 
   return ok;
 }
 
-/** Startup wrapper that enforces this build's schema ceiling (`MIGRATIONS.length`). */
+/**
+ * @primitive applyStartupRestore
+ * @invariants Enforces this build's schema ceiling (`MIGRATIONS.length`) when applying any queued
+ * restore during engine startup, delegating verification and sidecar-safe replacement to
+ * `applyPendingRestore` / `swapPendingRestore`.
+ * @consumers `packages/engine/src/main.ts`
+ */
 export function applyStartupRestore(dbPath: string): boolean {
   return applyPendingRestore(dbPath, MIGRATIONS.length);
 }
@@ -352,7 +360,7 @@ export function attachBackup(deps: {
       const canSkip =
         error instanceof AppError &&
         (error.code === 'backup_write_failed' || error.code === 'backup_integrity_failed') &&
-        !store.isLiveReadable();
+        store.isLiveCorrupt();
       if (!canSkip) throw error;
     }
     store.queueRestore(file);

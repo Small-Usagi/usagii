@@ -4,6 +4,13 @@ import { dirname, join } from 'node:path';
 
 export const PENDING_FILE = 'restore-pending.json';
 
+function isSqliteCorruptionError(error: unknown): boolean {
+  const code = (error as { readonly code?: unknown } | null)?.code;
+  return (
+    typeof code === 'string' && (code.startsWith('SQLITE_CORRUPT') || code === 'SQLITE_NOTADB')
+  );
+}
+
 /** Checks whether a SQLite file passes `PRAGMA integrity_check`. */
 export function verifySqlite(filePath: string): boolean {
   try {
@@ -16,6 +23,25 @@ export function verifySqlite(filePath: string): boolean {
     }
   } catch {
     return false;
+  }
+}
+
+/**
+ * Returns `true` only when `filePath` is confirmed corrupt (`SQLITE_CORRUPT*`, `SQLITE_NOTADB`,
+ * or a non-`'ok'` `PRAGMA integrity_check`). Returns `false` for transient access/lock/I/O errors
+ * (`SQLITE_CANTOPEN`, `SQLITE_BUSY`, `EACCES`, etc.) so callers fail closed instead of skipping backups.
+ */
+export function isSqliteCorrupt(filePath: string): boolean {
+  try {
+    const db = new Database(filePath, { readonly: true });
+    try {
+      const row = db.query<{ integrity_check: string }, []>('PRAGMA integrity_check').get();
+      return row?.integrity_check !== 'ok';
+    } finally {
+      db.close();
+    }
+  } catch (error) {
+    return isSqliteCorruptionError(error);
   }
 }
 
@@ -44,16 +70,33 @@ export function sha256File(filePath: string): string {
   return new Bun.CryptoHasher('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
+function restoreSidecars(moved: readonly { readonly from: string; readonly bak: string }[]): void {
+  for (const item of moved) {
+    try {
+      if (existsSync(item.bak)) renameSync(item.bak, item.from);
+    } catch {
+      // Best-effort rollback if the final rename fails.
+    }
+  }
+}
+
 /**
- * Swaps a queued backup over `dbPath` before the engine opens it.
- * Verifies integrity, optional SHA-256 digest (both before and after copying to `.restore.tmp`),
- * and optional `maxSchemaVersion`. A corrupt live database that cannot be checkpointed is still
- * replaced cleanly; any other failure removes the pending file and leaves `dbPath` untouched.
+ * @primitive swapPendingRestore
+ * @invariants
+ * - Verifies SQLite integrity, optional `sha256` (both before and after copying to `.restore.tmp`),
+ *   and optional `maxSchemaVersion` before modifying `dbPath`.
+ * - Checkpoints the existing database when readable; tolerates checkpoint errors only for confirmed
+ *   corruption (`SQLITE_CORRUPT*` / `SQLITE_NOTADB`).
+ * - Moves `-wal` and `-shm` sidecars to temporary `.restore.bak` paths before replacing `dbPath` and
+ *   restores them if the rename fails, so committed WAL state is never dropped on a failed swap.
+ * - Removes the pending file on completion or failure.
+ * @consumers `applyPendingRestore` (`packages/engine/src/app/backup.ts`)
  */
 export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): boolean {
   const pending = join(dirname(dbPath), PENDING_FILE);
   if (!existsSync(pending)) return false;
   const tmp = `${dbPath}.restore.tmp`;
+  const moved: Array<{ from: string; bak: string }> = [];
   try {
     const parsed = JSON.parse(readFileSync(pending, 'utf8')) as {
       backupPath?: unknown;
@@ -83,7 +126,7 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
       return false;
     }
     // Changes the old database had not merged yet live beside it. Merge them when readable so a
-    // failed swap loses nothing; ignore checkpoint failures when the live database itself is corrupt.
+    // failed swap loses nothing; tolerate checkpoint failure only for confirmed corruption.
     if (existsSync(dbPath)) {
       try {
         const old = new Database(dbPath);
@@ -92,17 +135,23 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
         } finally {
           old.close();
         }
-      } catch {
-        // Proceed so a corrupt main database can still be recovered from the verified backup.
+      } catch (error) {
+        if (!isSqliteCorruptionError(error)) throw error;
       }
     }
-    rmSync(`${dbPath}-wal`, { force: true });
-    rmSync(`${dbPath}-shm`, { force: true });
+    for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
+      if (!existsSync(sidecar)) continue;
+      const bak = `${sidecar}.restore.bak`;
+      renameSync(sidecar, bak);
+      moved.push({ from: sidecar, bak });
+    }
     renameSync(tmp, dbPath);
+    for (const item of moved) rmSync(item.bak, { force: true });
     rmSync(pending, { force: true });
     return true;
   } catch {
-    rmSync(tmp, { force: true });
+    restoreSidecars(moved);
+    if (existsSync(tmp)) rmSync(tmp, { force: true });
     rmSync(pending, { force: true });
     return false;
   }

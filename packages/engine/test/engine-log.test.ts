@@ -45,3 +45,35 @@ test('readEngineLog redacts secrets even if an unredacted line is already on dis
   expect(lines.join('\n')).not.toContain(skToken);
   expect(lines.join('\n')).not.toContain(bearerToken);
 });
+
+test('installEngineLog and readEngineLog redact quoted and split-line credentials', async () => {
+  const { writeFileSync } = await import('node:fs');
+  dir = mkdtempSync(join(tmpdir(), 'usagii-log-quoted-'));
+  const secretA = ['my', 'quoted', 'secret', 'value', '123'].join('_');
+  const secretB = ['json', 'secret', 'value', '456'].join('_');
+  const secretC = ['split', 'line', 'secret', '789'].join('_');
+  const { warn, error } = console;
+  console.warn = () => undefined;
+  console.error = () => undefined;
+  const stop = installEngineLog(dir);
+  try {
+    console.warn(`{ apiKey: '${secretA}' }`);
+    console.error(`{"api_key":"${secretB}"}`);
+  } finally {
+    stop();
+    console.warn = warn;
+    console.error = error;
+  }
+  const written = readEngineLog(dir, 10).join('\n');
+  expect(written).not.toContain(secretA);
+  expect(written).not.toContain(secretB);
+
+  writeFileSync(
+    join(dir, 'engine.log'),
+    `2026-12-31 error {"api_key":"${secretB}"}\npassword=\n${secretC}\n`,
+    'utf8',
+  );
+  const readLines = readEngineLog(dir, 10);
+  expect(readLines.join('\n')).not.toContain(secretB);
+  expect(readLines.join('\n')).not.toContain(secretC);
+});

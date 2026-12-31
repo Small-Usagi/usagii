@@ -271,6 +271,55 @@ describe('restoring safely', () => {
     expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
     expect(existsSync(folder)).toBe(false);
   });
+
+  test('fails closed and keeps WAL sidecars when the live database hits a permission error', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return;
+    const { chmodSync } = await import('node:fs');
+    const dir = tempDir('usagii-backup-eacces-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const live = new Database(dbPath);
+    live.run('PRAGMA journal_mode = WAL');
+    live.run("UPDATE marker SET value = 'wal-commit'");
+    const savedWal = join(dir, 'saved.wal');
+    copyFileSync(`${dbPath}-wal`, savedWal);
+    live.close();
+    copyFileSync(savedWal, `${dbPath}-wal`);
+    const folder = join(dir, 'backups');
+    const good = usagiiDb(join(dir, 'good.sqlite'), 40);
+    const store = new BackupFileStore(dir, dbPath, 40);
+    const router = new AppRouter();
+    const settings = new AppSettingsService(memoryWorker(), router);
+    await settings.patch('backup', { folder });
+    let restarted = 0;
+    attachBackup({
+      router,
+      store,
+      settings,
+      resetOlderSettings: async () => undefined,
+      openFolder: async () => undefined,
+      restartApp: async () => {
+        restarted += 1;
+      },
+      speedTest: async () => undefined,
+      working: () => 0,
+    });
+
+    chmodSync(dbPath, 0o000);
+    try {
+      await expect(router.call('backups.restoreFile', { path: good })).rejects.toThrow(
+        'backup_write_failed',
+      );
+      expect(restarted).toBe(0);
+      expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
+
+      // Even if a restore was already queued, a non-corruption checkpoint failure keeps -wal intact.
+      store.queueRestore(good);
+      expect(applyPendingRestore(dbPath, 40)).toBe(false);
+      expect(existsSync(`${dbPath}-wal`)).toBe(true);
+    } finally {
+      chmodSync(dbPath, 0o644);
+    }
+  });
 });
 
 describe('backups on the app channel', () => {
