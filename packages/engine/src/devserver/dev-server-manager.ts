@@ -343,7 +343,7 @@ export class DevServerManager {
           }
           if (!ready || controller.signal.aborted) return;
 
-          // After a crash this is another start, maybe in another terminal: nothing of the old one stays.
+          // After a crash this is another start, maybe elsewhere: nothing of the old one stays or is sent.
           const known = this.runtimeByKey.get(key);
           const rt: TargetRuntimeState =
             known && known.status !== 'error' ? known : { status: 'idle' };
@@ -357,7 +357,7 @@ export class DevServerManager {
           if (threadId && !rt.threadId) rt.threadId = threadId;
           this.runtimeByKey.set(key, rt);
 
-          const updatedTarget = this.mergeTargetState(worktreePath, target);
+          const updatedTarget = this.list(worktreePath).find((t) => t.id === target.id) ?? target;
           this.emitNow({
             v: 1,
             kind: 'dev_server_ready',
