@@ -283,3 +283,22 @@ test('a match at the edge of what fits is shown whole', () => {
     expect(text.slice(from, end)).toContain(words);
   }
 });
+
+test('a whole word goes before the same letters inside another one', () => {
+  const far = '. '.repeat(4_050);
+  for (const [first, word, query] of [
+    ['start', 'art', 'art'],
+    ['start', 'art', 'art missing'],
+    ['\u0131', 'i', 'i'],
+    ['x(a+b)', '(a+b)', ' (a+b) '],
+  ] as const) {
+    const text = `${first}\n${far}${word}\n${far}`;
+    const { from, end } = clipToMatch(text, 0, query, 200, counter);
+    // The last one starts with a sign, so what stands before it doesn't matter.
+    expect(from > 0).toBe(!word.startsWith('('));
+    expect(text.slice(from, end)).toContain(word);
+  }
+  const inside = `${far}restarting\n${far}`;
+  const { from, end } = clipToMatch(inside, 0, 'start', 200, counter);
+  expect(inside.slice(from, end)).toContain('restarting');
+});

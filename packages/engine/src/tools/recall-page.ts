@@ -39,6 +39,7 @@ function fittingLength(text: string, maxTokens: number, counter: TokenCounter): 
 /** One letter as the index (`unicode61`) keeps it: no case, and no accent on a letter from A to Z. */
 function foldLetter(letter: string): string {
   if (letter < '\u0080') return letter.toLowerCase();
+  if (letter === '\u0131') return letter; // Turkish `ı`, whose capital is that of `i`.
   if (/[\u0300-\u0331]/.test(letter)) return '';
   const parts = letter.normalize('NFD');
   const base = parts.length === 2 && parts < '\u0080' ? parts.slice(0, 1) : letter;
@@ -64,15 +65,28 @@ function fold(text: string): { readonly folded: string; readonly at: readonly nu
   return { folded, at };
 }
 
-/** Where the words of `query` stand in `text`: all of them together, else the longest one. */
+/** Where `words` stand in `folded` with no letter or number of another word against them, or -1. */
+function wholeWordsAt(folded: string, words: string): number {
+  const inWord = '[\\p{L}\\p{N}\\p{Co}]';
+  const before = new RegExp(`^${inWord}`, 'u').test(words) ? `(?<!${inWord})` : '';
+  const after = new RegExp(`${inWord}$`, 'u').test(words) ? `(?!${inWord})` : '';
+  return folded.search(new RegExp(`${before}${RegExp.escape(words)}${after}`, 'u'));
+}
+
+/**
+ * Where the words of `query` stand in `text`: all of them together, else the longest one. Whole words
+ * go first, because the index finds only those: `art` is not in `start`.
+ */
 function findMatch(text: string, query: string): { readonly from: number; readonly end: number } {
   const { folded, at: places } = fold(text);
   const wanted = query.trim();
   const words = wanted.split(/[^\p{L}\p{N}\p{M}_]+/u).toSorted((a, b) => b.length - a.length);
-  for (const what of [wanted, ...words]) {
-    const plain = fold(what).folded;
-    const at = plain ? folded.indexOf(plain) : -1;
-    if (at >= 0) return { from: places[at] ?? 0, end: places[at + plain.length] ?? text.length };
+  const plains = [wanted, ...words].map((what) => fold(what).folded).filter(Boolean);
+  for (const find of [wholeWordsAt, (all: string, part: string) => all.indexOf(part)]) {
+    for (const plain of plains) {
+      const at = find(folded, plain);
+      if (at >= 0) return { from: places[at] ?? 0, end: places[at + plain.length] ?? text.length };
+    }
   }
   return { from: 0, end: 0 };
 }
