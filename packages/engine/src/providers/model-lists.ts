@@ -31,7 +31,8 @@ export interface ModelListResult {
  * @primitive ModelLists
  * @invariants Reads one provider's models (`fetchProviderModels`) and saves them. What the user did to a model while the
  * list was on its way stays. Only a list of the provider's own is remembered, so a failed one is asked for again; and
- * only for the key it was read with, because another key may open other models.
+ * only for the key it was read with, because another key may open other models. A list whose key changed on the way is
+ * dropped and read again.
  * @consumers `ProviderRegistryService` (Find models, a new key), `ModelListRefresher`
  */
 export class ModelLists {
@@ -85,6 +86,8 @@ export class ModelLists {
           })
         ).value
       : await compute();
+    // The key changed on the way: what the old one opens would stay on the list of the new one.
+    if (this.options.getCredential?.(providerId) !== credential) return this.fetch(providerId);
     return worker.providerOp<ModelListResult>('applyDiscoveredModels', {
       providerId: target.providerId,
       models: outcome.models,

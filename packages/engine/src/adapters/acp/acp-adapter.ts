@@ -523,7 +523,7 @@ export class AcpAdapter implements AdapterContract {
   private readonly approvedCalls = new Set<string>();
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
   private readonly announcedTools = new Map<string, { title: string; kind: string }>();
-  private turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
+  private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   private readonly steering = new AcpSteering(() => this.sendCancel());
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
@@ -726,7 +726,6 @@ export class AcpAdapter implements AdapterContract {
     this.stopRequested = false;
     this.promptSent = false;
     this.settled = false;
-    this.turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
     this.announcedTools.clear();
     this.approvedCalls.clear();
     this.steering.reset();
@@ -832,6 +831,7 @@ export class AcpAdapter implements AdapterContract {
         const peer = this.peer;
         const sessionId = this.activeSessionId;
         const send = async (params: Record<string, unknown>) => {
+          this.promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
           const result = await this.steering.run(() =>
             peer.request<unknown>('session/prompt', { sessionId, ...params }, promptTimeoutOptions),
           );
@@ -858,7 +858,7 @@ export class AcpAdapter implements AdapterContract {
         };
         const goOnSteered = async () => {
           while (!this.stopRequested) {
-            const text = this.steering.next();
+            const text = this.steering.next(peer.terminalError);
             if (text === null) return;
             await goOn(text);
           }
@@ -869,9 +869,9 @@ export class AcpAdapter implements AdapterContract {
           !this.stopRequested &&
           isThinkingBudgetExhausted({
             finishReason: stopReason,
-            visibleText: this.turnActivity.visibleText,
-            thoughtText: this.turnActivity.thoughtText,
-            toolCallCount: this.turnActivity.toolCallCount,
+            visibleText: this.promptActivity.visibleText,
+            thoughtText: this.promptActivity.thoughtText,
+            toolCallCount: this.promptActivity.toolCallCount,
           })
         ) {
           await goOn(THINKING_EXHAUSTION_NUDGE_PROMPT, { reasoningEffort: 'low' });
@@ -1219,12 +1219,12 @@ export class AcpAdapter implements AdapterContract {
           this.steering.track(ev);
           if (ev.kind === 'tool_call') {
             this.announcedTools.set(ev.toolCallId, { title: ev.title, kind: ev.toolKind });
-            this.turnActivity.toolCallCount += 1;
+            this.promptActivity.toolCallCount += 1;
             this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);
           } else if (ev.kind === 'thought') {
-            this.turnActivity.thoughtText += ev.text;
+            this.promptActivity.thoughtText += ev.text;
           } else if (ev.kind === 'text') {
-            this.turnActivity.visibleText += ev.text;
+            this.promptActivity.visibleText += ev.text;
           }
           queue.push(ev);
         },

@@ -835,6 +835,9 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
     'npm test -- -t "a|b" | tail',
     'bash -c "npm test; true"',
     'echo "$(npm test; true)"',
+    '! npm test',
+    'cd app && ! npm test',
+    '! (cd app && npm test)',
   ]) {
     expect([command, collapses(command)]).toEqual([command, false]);
   }
@@ -842,6 +845,10 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
     [true, 'bun', 'test', '--test-name-pattern', 'alpha|beta'],
     [true, 'bash', '-lc', 'cd app && npm test -- -t "a|b"'],
     [true, 'C:\\Windows\\System32\\cmd.exe', '/c', 'npm test -- -t "a|b"'],
+    [true, 'bun', 'test', '-t', 'does not ! fail'],
+    [false, 'bash', '-lc', '! npm test'],
+    [false, 'pwsh', '-Command', '!(npm test)'],
+    [false, 'pwsh', '-Command', '-not(npm test)'],
     [false, 'bash', '-lc', 'npm test | tail'],
     [false, '/bin/sh', '-c', 'npm test; true'],
     [false, 'cmd', '/c', "npm test -- 'a|b'"],

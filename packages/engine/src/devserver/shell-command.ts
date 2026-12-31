@@ -8,14 +8,20 @@ const MAX_REASON = 300;
 /**
  * The line typed into a shell so that the shell ends together with the server. Without this a server
  * that crashes leaves its shell open, and nobody hears of it. A comment or `;` at the command's end is
- * dropped, as it would swallow or break what follows.
+ * dropped, as it would swallow or break what follows; an escaped space or `;` is part of the command.
  *
  * @consumers `DevServerManager`
  */
 export function endWithCommand(command: string, profile: TerminalProfileId): string {
   if (profile === 'cmd') return `${command} && exit 0 || exit 1`;
-  const line = command.replace(/\s+#[^'"`]*$/, '').replace(/[\s;]+$/, '');
-  if (profile === 'powershell' || profile === 'pwsh') {
+  const powershell = profile === 'powershell' || profile === 'pwsh';
+  const line = command
+    .replace(
+      powershell ? /(?<!(?<!`)(?:``)*`)\s+#[^'"`]*$/ : /(?<!(?<!\\)(?:\\\\)*\\)\s+#[^'"`]*$/,
+      '',
+    )
+    .replace(powershell ? /(?<!(?<!`)(?:``)*`)[\s;]+$/ : /(?<!(?<!\\)(?:\\\\)*\\)[\s;]+$/, '');
+  if (powershell) {
     return `${line}; if (!$?) { exit 1 }; exit 0`;
   }
   return `${line}; exit ${profile === 'fish' ? '$status' : '$?'}`;

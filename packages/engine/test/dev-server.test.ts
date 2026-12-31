@@ -511,6 +511,15 @@ describe('DevServerManager', () => {
     expect(endWithCommand('bun dev; # web', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');
     expect(endWithCommand("run 'a # b'", 'wsl')).toBe("run 'a # b'; exit $?");
     expect(endWithCommand('open /#home', 'wsl')).toBe('open /#home; exit $?');
+    expect(endWithCommand('serve public\\ #assets', 'wsl')).toBe('serve public\\ #assets; exit $?');
+    expect(endWithCommand('serve a\\\\ # web', 'wsl')).toBe('serve a\\\\; exit $?');
+    expect(endWithCommand('find . -exec x {} \\;', 'wsl')).toBe('find . -exec x {} \\;; exit $?');
+    expect(endWithCommand('serve C:\\web\\ # web', 'pwsh')).toBe(
+      'serve C:\\web\\; if (!$?) { exit 1 }; exit 0',
+    );
+    expect(endWithCommand('serve public` #assets', 'pwsh')).toBe(
+      'serve public` #assets; if (!$?) { exit 1 }; exit 0',
+    );
   });
 
   test('probeLoopbackReady retries with backoff and aborts cleanly on AbortSignal', async () => {

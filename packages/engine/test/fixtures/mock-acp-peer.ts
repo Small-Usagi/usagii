@@ -84,6 +84,20 @@ async function handlePrompt(id: number | string, params: Record<string, unknown>
     return;
   }
 
+  if (mode === 'steer_thinks' && promptText.startsWith('The user sent')) {
+    const update = {
+      sessionUpdate: 'agent_thought_chunk',
+      content: { type: 'text', text: 'Thinking' },
+    };
+    sendFrame({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: activeSessionId, update },
+    });
+    sendFrame({ jsonrpc: '2.0', id, result: { stopReason: 'max_tokens' } });
+    return;
+  }
+
   if (mode === 'gemini_signin') {
     writeRaw(
       'https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&redirect_uri=https://codeassist.google.com/authcode\n',

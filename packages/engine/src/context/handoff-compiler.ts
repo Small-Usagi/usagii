@@ -613,7 +613,10 @@ export class HandoffCompiler {
       if (isPreflight || input.skipPoolUpdate) return null;
       this.options.onCrossHarnessSwitch?.(input.threadId);
       if (!this.options.harnessPool) return null;
-      const lastUsed = input.rows.at(-1)?.createdAt;
+      // A switch and what the user does between turns are saved too, but don't reach the provider.
+      const lastUsed = input.rows.findLast((row) =>
+        /^(?:turn|text|thought|tool)\./.test(row.kind),
+      )?.createdAt;
       const cacheAge = lastUsed === undefined ? 0 : Math.max(0, this.now() - lastUsed);
       const sha =
         input.preSwitchSha !== undefined
@@ -949,9 +952,17 @@ export class HandoffCompiler {
       .map((item) => item.itemId);
 
     const used = this.options.tokenCounter.countTokens(render(recentItems), targetFamily);
-    earlier = listEarlier(selectedIds, Math.min(earlierMax, leanBudget - used - 4));
-    const renderedReplay = render(recentItems);
-    const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
+    let earlierRoom = Math.min(earlierMax, leanBudget - used - 4);
+    earlier = listEarlier(selectedIds, earlierRoom);
+    let renderedReplay = render(recentItems);
+    let estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
+    // The list can cost more than it does alone: Claude's estimate goes by how dense the whole text is.
+    while (earlier && estimatedTokens > leanBudget) {
+      earlierRoom = Math.floor(earlierRoom / 2);
+      earlier = listEarlier(selectedIds, earlierRoom);
+      renderedReplay = render(recentItems);
+      estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
+    }
     const tokensSaved = Math.max(0, rawHistoryTokens - estimatedTokens);
     const overflowTokens = Math.max(0, estimatedTokens - leanBudget);
 

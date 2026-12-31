@@ -72,7 +72,7 @@ export interface DevServerStore {
     targetId: string,
     run?: DevServerRun,
   ) => Promise<DevTarget | null>;
-  /** Stops every server that is up. */
+  /** Stops every server that is up or on its way. */
   readonly stopAll: () => Promise<StoppedServers>;
   readonly openPreview: (target: DevTarget) => void;
   readonly focusTerminal: (ptyId: string) => void;
@@ -107,6 +107,16 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
   const reopened = new Map<string, { readonly id: string; readonly endedAt: number }>();
   /** The last start or stop asked for of each server. An earlier one still under way gives way to it. */
   const latest = new Map<string, { readonly kind: 'start' | 'stop' }>();
+  /** Starts the engine has not answered yet: a first one still shows its server as idle. */
+  const launching = new Map<
+    string,
+    {
+      readonly request: object;
+      readonly path: string;
+      readonly targetId: string;
+      readonly threadId: string | undefined;
+    }
+  >();
   const ask = (key: string, kind: 'start' | 'stop'): { readonly kind: 'start' | 'stop' } => {
     const request = { kind };
     latest.set(key, request);
@@ -226,12 +236,17 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
   ): Promise<DevTarget | null> => {
     if (!options.ipc?.launchDevServer) return null;
     const key = serverKey(path, targetId);
-    const reply = await options.ipc.launchDevServer({
-      worktreePath: path,
-      targetId,
-      ...(threadId ? { threadId } : {}),
-      ...distroOf(path),
-    });
+    launching.set(key, { request, path, targetId, threadId: threadId ?? undefined });
+    const reply = await options.ipc
+      .launchDevServer({
+        worktreePath: path,
+        targetId,
+        ...(threadId ? { threadId } : {}),
+        ...distroOf(path),
+      })
+      .finally(() => {
+        if (launching.get(key)?.request === request) launching.delete(key);
+      });
     const last = latest.get(key);
     if (last !== request) {
       // The stop may have come before there was anything to stop.
@@ -365,7 +380,7 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
   };
 
   const stopAll = async (): Promise<StoppedServers> => {
-    const live = entries()
+    const up = entries()
       .filter(({ target }) => isLive(target))
       .map(({ path, target }) => {
         // Halfway through a restart the server has no chat, but its card does.
@@ -373,13 +388,19 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
         const run = runs().find(
           (one) => one.endedAt === undefined && serverKey(one.path, one.targetId) === key,
         );
-        return { path, target, threadId: target.threadId ?? run?.threadId };
+        return { path, targetId: target.id, threadId: target.threadId ?? run?.threadId };
       });
-    const results = await Promise.allSettled(live.map(({ path, target }) => stop(target.id, path)));
+    const coming = [...launching].flatMap(([key, { request, ...one }]) =>
+      latest.get(key) === request && !isLive(find(one.path, one.targetId)) ? [one] : [],
+    );
+    const live = [...up, ...coming];
+    const results = await Promise.allSettled(
+      live.map(({ path, targetId }) => stop(targetId, path)),
+    );
     const stopped = live.filter((_, index) => results[index]?.status === 'fulfilled');
     const startAgain = async (): Promise<void> => {
       await Promise.all(
-        stopped.map(({ path, target, threadId }) => resume(path, target.id, threadId)),
+        stopped.map(({ path, targetId, threadId }) => resume(path, targetId, threadId)),
       );
     };
     return {

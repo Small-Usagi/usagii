@@ -38,6 +38,11 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   message after the step it is on, and carries on from there.
 - **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
   before it has done anything, the next backup model gets the task. Before, the subagent just failed.
+- **Stop all gets every dev server.** It missed one that was still starting for the first time. The list of dev servers
+  now also says when some projects could not be checked.
+- **Your changes to a model stay.** A model list that was already on its way could hide a model you had just changed.
+- **`! npm test` no longer counts as passed.** With `!` in front, a check that failed could be shortened to "check passed"
+  for the agent.
 
 ## 0.1.0 - 2026-12-30
 
