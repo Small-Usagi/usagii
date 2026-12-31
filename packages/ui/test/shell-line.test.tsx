@@ -22,6 +22,7 @@ import {
   insertTextAt,
   reserveImageSlotAt,
   resolveImageSlot,
+  toPlainPrompt,
   undo,
 } from '../src/lib/ordered-draft';
 import {
@@ -257,6 +258,29 @@ describe('`!cmd` in the composer', () => {
     flush();
     expect(session.currentDraft().parts).toMatchObject([{ kind: 'text', text: '!bun test' }]);
     expect(session.currentDraft().undoStack).toEqual(undoStack);
+  });
+
+  test('two commands that both fail can both be had back', async () => {
+    const answers: ((ran: boolean) => void)[] = [];
+    const { box, session } = mountComposer(
+      () => new Promise<boolean>((resolve) => answers.push(resolve)),
+    );
+    for (const text of ['!echo FIRST', '!echo SECOND']) {
+      typeInto(box, text);
+      fireEvent.keyDown(box, { key: 'Enter' });
+      flush();
+    }
+    for (const answer of answers) answer(false);
+    await settle();
+    flush();
+    expect(toPlainPrompt(session.currentDraft())).toBe('!echo SECOND');
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      session.updateCurrentDraft(undo);
+      flush();
+      seen.push(toPlainPrompt(session.currentDraft()));
+    }
+    expect(seen).toContain('!echo FIRST');
   });
 
   test('messages with `!` in them, several lines and code are not commands', () => {

@@ -37,6 +37,13 @@ describe('draftFromRestoredPrompt', () => {
     expect(kinds({ prompt: '!rm -rf build', parts: [] })).toEqual(['\\!rm -rf build']);
   });
 
+  test('a line break in the name of a picture does not turn a message into a command', () => {
+    const prompt = '!echo hello [image: shot\n.png]';
+    const draft = draftFromRestoredPrompt({ prompt, parts: [image('shot\n.png', 'a')] });
+    expect(draftShellCommand(draft)).toBeNull();
+    expect(toPlainPrompt(draft)).toBe(prompt);
+  });
+
   test('a second mention of an attached issue stays text and is sent the same', () => {
     const prompt = 'See [issue 12: Escape \\@name] and [issue 12: Escape \\@name]';
     const draft = draftFromRestoredPrompt({

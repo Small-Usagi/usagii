@@ -55,6 +55,9 @@ const withParts = (draft: OrderedDraftState, parts: readonly DraftPart[]): Order
   return missing.length > 0 ? replaceDraftParts(draft, [...draft.parts, ...missing]) : draft;
 };
 
+/** What was put back and not touched since, so that a second command that fails too doesn't take it for new words. */
+const putBackParts = new WeakSet<readonly DraftPart[]>();
+
 /** Runs the draft's `!cmd`, if it is one. It comes back when it could not be typed into a terminal. */
 export function runShellDraft(
   chat: SenderChat & Pick<ChatSession, 'updateCurrentDraft'>,
@@ -123,9 +126,12 @@ export function createPromptSender(chat: SenderChat): PromptSender {
         putBack(was) {
           const attached = new Set(withoutShellCommand(was.parts).map((part) => part.id));
           update((prev) => {
-            if (hasWords(prev)) return prev;
+            // Two failed in a row: the later one shows, and undo brings back the earlier one.
+            const earlier = putBackParts.has(prev.parts);
+            if (hasWords(prev) && !earlier) return prev;
+            const stayed = earlier ? withoutShellCommand(prev.parts) : prev.parts;
             // Attachments that stayed are taken as they are now: loaded, or removed.
-            const now = new Map(prev.parts.map((part) => [part.id, part]));
+            const now = new Map(stayed.map((part) => [part.id, part]));
             const back = was.parts.flatMap(
               (part) => now.get(part.id) ?? (attached.has(part.id) ? [] : part),
             );
@@ -133,9 +139,14 @@ export function createPromptSender(chat: SenderChat): PromptSender {
               steps.map((parts) =>
                 parts.map((part) => (part.kind === 'text' ? part : (now.get(part.id) ?? part))),
               );
+            const whole = withParts(replaceDraftParts(prev, back), stayed);
+            putBackParts.add(whole.parts);
             return {
-              ...withParts(replaceDraftParts(prev, back), prev.parts),
-              undoStack: asNow(was.undoStack),
+              ...whole,
+              undoStack: [
+                ...(earlier ? [...prev.undoStack, prev.parts] : []),
+                ...asNow(was.undoStack),
+              ],
               redoStack: asNow(was.redoStack),
             };
           });

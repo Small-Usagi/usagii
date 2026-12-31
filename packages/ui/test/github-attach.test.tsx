@@ -333,6 +333,27 @@ describe('pull request and issue chips', () => {
     expect(parseUserTurnEnvelope(toPlainPrompt(draft)).refs).toEqual(
       parseUserTurnEnvelope(prompt).refs,
     );
+    const chips = (text: string, sentRefs: readonly string[]) =>
+      appendPromptToDraft(
+        createOrderedDraft(),
+        serializeUserTurnEnvelope({
+          prompt: text,
+          pills: sentRefs.map((ref) => ({ prefix: '@', kind: 'file', ref, label: ref })),
+        }),
+      ).parts.map((part) => (part.kind === 'mention' ? [part.ref] : 'text' in part && part.text));
+    // One name inside another, in either order.
+    expect(chips('See @file:a.ts.bak and @file:a.ts', ['@file:a.ts.bak', '@file:a.ts'])).toEqual([
+      'See ',
+      ['@file:a.ts.bak'],
+      ' and ',
+      ['@file:a.ts'],
+    ]);
+    expect(chips('Like `@file:a.ts`: read @file:a.ts.', ['@file:a.ts'])).toEqual([
+      'Like `@file:a.ts`: read ',
+      ['@file:a.ts'],
+      '.',
+    ]);
+
     const plain = appendPromptToDraft(createOrderedDraft(), 'just words');
     expect(toPlainPrompt(plain)).toBe('just words');
   });

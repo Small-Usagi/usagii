@@ -2,6 +2,7 @@ import {
   ANNOTATION_TOKEN_RE,
   annotationRef,
   type BrowserAnnotationAttachment,
+  codeRanges,
   composerEscapePoints,
   composerMentionKindSchema,
   composerTriggerPrefixOf,
@@ -58,14 +59,29 @@ export function appendPromptToDraft(state: OrderedDraftState, message: string): 
   const hasText = state.parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
   const base = hasText ? insertTextAt(state, '\n') : state;
   const mentions: { readonly at: number; readonly end: number; readonly part: DraftPart }[] = [];
-  // Where a reference stands, and not a longer one that starts the same (`@pr:1` in `@pr:12`).
-  const placeOf = (ref: string): number => {
+  const taken: TextRange[] = [];
+  // Where a reference stands, and not a longer one that starts the same (`@pr:1` in `@pr:12`), which is placed first.
+  const find = (ref: string, off: readonly TextRange[]): number => {
     let at = prompt.indexOf(ref);
-    while (at >= 0 && /[\w/-]/.test(prompt.charAt(at + ref.length)))
+    while (
+      at >= 0 &&
+      (/[\w/-]/.test(prompt.charAt(at + ref.length)) ||
+        off.some(([start, end]) => at < end && at + ref.length > start))
+    )
       at = prompt.indexOf(ref, at + 1);
     return at;
   };
-  const places = refs.map((ref) => ({ ref, at: placeOf(ref.ref) })).sort((a, b) => a.at - b.at);
+  const code = codeRanges(prompt);
+  const places = refs
+    .toSorted((a, b) => b.ref.length - a.ref.length)
+    .map((ref) => {
+      // In code it is most likely an example.
+      const typed = find(ref.ref, [...taken, ...code]);
+      const at = typed >= 0 ? typed : find(ref.ref, taken);
+      if (at >= 0) taken.push([at, at + ref.ref.length]);
+      return { ref, at };
+    })
+    .sort((a, b) => a.at - b.at);
   for (const { ref, at } of places) {
     const prefix = composerTriggerPrefixOf(ref.ref.charAt(0));
     const mentionKind = composerMentionKindSchema.safeParse(ref.kind);

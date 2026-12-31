@@ -346,19 +346,24 @@ const draftShell =
   (index: number): boolean =>
     /^\\*$/.test(text.slice(0, index)) && parseShellSubmission(text.slice(index)) !== null;
 
-/** Where the runs of backslashes start that turn a trigger off, outside code and the chips in `skip`. */
-function activeEscapes(text: string, skip: readonly TextRange[] = []): number[] {
-  // A backtick in a chip's name opens no code.
+/** `text` with a plain letter for each character of a chip: a backtick or line break in its name was not typed. */
+function withoutChipNames(text: string, skip: readonly TextRange[]): string {
   let typed = '';
   for (const [start, end] of skip) {
     // One name can start another (`@file:a` in `@file:abc`), so ranges may overlap.
     typed += text.slice(typed.length, start);
     typed += 'x'.repeat(Math.max(0, end - typed.length));
   }
-  const inCode = rangeCursor(codeRanges(typed + text.slice(typed.length)));
+  return typed + text.slice(typed.length);
+}
+
+/** Where the runs of backslashes start that turn a trigger off, outside code and the chips in `skip`. */
+function activeEscapes(text: string, skip: readonly TextRange[] = []): number[] {
+  const typed = withoutChipNames(text, skip);
+  const inCode = rangeCursor(codeRanges(typed));
   const inSkip = rangeCursor(skip);
   const chips = new Set(skip.map(([start]) => start));
-  const shell = draftShell(text);
+  const shell = draftShell(typed);
   const found: number[] = [];
   let i = 0;
   while (i < text.length) {
@@ -409,7 +414,8 @@ export const unescapeComposerText = (text: string, skip: readonly TextRange[] = 
  */
 export function composerEscapePoints(text: string, skip: readonly TextRange[] = []): number[] {
   const chipFirst = skip[0]?.[0] === 0;
-  const runs = !chipFirst && (parseShellSubmission(text) !== null || /^[/／][a-zA-Z]/.test(text));
+  const typed = withoutChipNames(text, skip);
+  const runs = !chipFirst && (parseShellSubmission(typed) !== null || /^[/／][a-zA-Z]/.test(text));
   return [...(runs ? [0] : []), ...activeEscapes(text, skip)];
 }
 
