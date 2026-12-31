@@ -59,6 +59,7 @@ import {
   RECALL_THREAD_HISTORY_MAX_TOKENS,
   RECALL_THREAD_HISTORY_TOOL_NAME,
   RecallHistoryRegistry,
+  readRecallEvent,
   recallThreadHistory,
 } from '../src/tools/recall-history';
 
@@ -677,14 +678,10 @@ test('lazy recall_thread_history activates only after compaction/switch and quer
     expect(byQuery.truncated).toBe(true);
     expect(byQuery.elapsedMs).toBeLessThan(50);
 
-    const byEventId = recallThreadHistory({
-      db,
-      threadId: 'fresh-thread',
-      eventId: Number(inserted.seq),
-    });
-    expect(byEventId.ok).toBe(true);
-    expect(byEventId.hits[0]?.eventId).toBe(Number(inserted.seq));
-    expect(byEventId.tokens).toBeLessThanOrEqual(RECALL_THREAD_HISTORY_MAX_TOKENS);
+    const eventId = Number(inserted.seq);
+    const byEventId = readRecallEvent({ db, threadId: 'fresh-thread', eventId });
+    expect(byEventId?.text.match(/token payload detail/g)).toHaveLength(600);
+    expect(readRecallEvent({ db, threadId: 'other-thread', eventId })).toBeNull();
   } finally {
     db.close();
   }

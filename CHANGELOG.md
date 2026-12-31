@@ -3,6 +3,14 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Improved
+
+- **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
+  read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the
+  start of the message.
+
 ## 0.1.0 - 2026-12-30
 
 ### New

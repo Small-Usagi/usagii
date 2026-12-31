@@ -17,7 +17,7 @@ import {
   type SearchArtifactResult,
   searchArtifact,
 } from '../tools/artifact-spiller';
-import { type RecallThreadHistoryResult, recallThreadHistory } from '../tools/recall-history';
+import * as recall from '../tools/recall-history';
 import { type ContextExclusionStore, createContextExclusionStore } from './context-exclusion-store';
 import { createEphemeralArtifactStore } from './ephemeral-artifact-store';
 import { visibleTurnSql } from './visible-turns';
@@ -121,12 +121,10 @@ export interface ContextStore extends ContextExclusionStore {
   }): void;
   cacheClear(input?: { readonly namespace?: string }): number;
   getCacheStats(): ContextStats;
-  recallThreadHistory(input: {
-    readonly threadId: string;
-    readonly query?: string;
-    readonly eventId?: number;
-    readonly maxTokens?: number;
-  }): RecallThreadHistoryResult;
+  recallThreadHistory(
+    input: Omit<recall.RecallThreadHistoryInput, 'db'>,
+  ): recall.RecallThreadHistoryResult;
+  readRecallEvent(input: { threadId: string; eventId: number }): recall.RecallEvent | null;
   spillToolOutput(input: {
     readonly threadId: string;
     readonly turnId?: string;
@@ -617,13 +615,10 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
     },
 
     recallThreadHistory(input) {
-      return recallThreadHistory({
-        db,
-        threadId: input.threadId,
-        query: input.query,
-        eventId: input.eventId,
-        maxTokens: input.maxTokens,
-      });
+      return recall.recallThreadHistory({ ...input, db });
+    },
+    readRecallEvent(input) {
+      return recall.readRecallEvent({ ...input, db });
     },
 
     spillToolOutput(input) {
