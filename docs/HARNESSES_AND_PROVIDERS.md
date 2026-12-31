@@ -186,9 +186,26 @@ A chat in a project inside a WSL distro uses that distro's own copy of the harne
 
 The lookup, the folders, the relay, hook commands and terminals were run in a real distro with stand-in programs. No chat has been run with a real harness inside WSL yet.
 
+### MCP Servers
+
+Add a server once in **Settings > MCP**. Usagii gives it to a harness in one of two ways:
+
+- **Over ACP**, when the chat starts. Most harnesses work this way.
+- **Through a config file** that Usagii writes for the chat and passes along, for a harness that only reads servers from a file. Auggie works this way today (`mcpConfigFlag` in its manifest).
+
+In both cases the harness connects to Usagii's relay, so it never sees a server's address, key or sign-in.
+
+Usagii also asks each installed CLI what it accepts. Devin, Jouzu, Perch AI and Step Code start without your servers, and get them as soon as their version says over ACP that it takes them. Aider has no MCP support, so its chats go without.
+
 ### Custom ACP Harnesses
 
-In **Settings → Harnesses**, you can also register custom ACP-compatible binaries (`custom:<id>`) with explicit executable paths and launch arguments (per-argument cap up to 4,096 characters on Windows).
+Any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) over standard input and output can be added:
+
+1. Open **Settings > Harnesses** and choose **Set up** beside **Custom harness**.
+2. Fill in **Name** (shown in the model picker), **Command** (the program to start, such as `my-agent.exe`) and **Arguments** (what it needs to start in ACP mode, such as `--acp`).
+3. Choose **Add harness**.
+
+Usagii saves it as `custom:<id>`. It takes up to 16 arguments of 4,096 characters each, split at spaces, so a path with a space in it doesn't work as an argument. The harness uses its own sign-in. Usagii can't guarantee that it stays read-only.
 
 ---
 

@@ -51,4 +51,4 @@ Usagii is designed around strict process, credential, and UI isolation boundarie
 
 ## Supported Versions
 
-Usagii is currently in pre-1.0 development (`0.1.x`). Security fixes are applied directly to the default branch.
+Usagii is currently in pre-1.0 development (`0.1.x`). Security fixes go through `dev` like every other change and ship in the next release.

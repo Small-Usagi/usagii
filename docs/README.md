@@ -9,8 +9,8 @@ Welcome to the Usagii documentation hub. These guides cover setup, daily workflo
 | Document | Audience | Description |
 | :--- | :--- | :--- |
 | [**Getting Started**](GETTING_STARTED.md) | Users & Developers | Prerequisites (Windows 10/11, Bun, Rust, WebView2, optional WSL2), running in dev mode & isolated worktrees, building the desktop app and engine sidecar, scripts, and troubleshooting |
-| [**Harnesses, Providers & Auth Boundary**](HARNESSES_AND_PROVIDERS.md) | Users & Contributors | How Usagii's locked auth boundary works (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`), 43 built-in CLI manifests (41 certified), custom ACP binaries, API/local endpoints, multi-harness bindings, and prompt-cache governance |
-| [**Workspace & Workflows**](WORKSPACE_AND_WORKFLOWS.md) | Users & Contributors | The 3-pane workspace layout, 8-harness chat imports, Lean Switch handoffs, mid-stream queueing/steering, checkpoint `/rewind`, clipboard error chip, session recaps, browser preview & takeover, and subagents (`/spawn:`) |
+| [**Harnesses, Providers & Auth Boundary**](HARNESSES_AND_PROVIDERS.md) | Users & Contributors | How Usagii's locked auth boundary works (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`), 47 built-in coding CLIs, custom ACP binaries, API/local endpoints, multi-harness bindings, and prompt-cache governance |
+| [**Workspace & Workflows**](WORKSPACE_AND_WORKFLOWS.md) | Users & Contributors | The 3-pane workspace layout, 8-harness chat imports, Summary and Full history handoffs, mid-stream queueing/steering, checkpoint `/rewind`, clipboard error chip, session recaps, browser preview & takeover, and subagents (`/spawn:`) |
 
 ---
 
@@ -18,7 +18,7 @@ Welcome to the Usagii documentation hub. These guides cover setup, daily workflo
 
 | Document | Description |
 | :--- | :--- |
-| [**Repository Architecture**](../ARCHITECTURE.md) | System overview, project structure tree, workspace packages (`@usagii/shared`, `@usagii/engine`, `@usagii/ui`), and Rust host (`src-tauri/`) |
+| [**Repository Architecture**](../ARCHITECTURE.md) | How the processes fit together, folder map, workspace packages (`@usagii/shared`, `@usagii/engine`, `@usagii/ui`), and Rust host (`src-tauri/`) |
 | [**Agent & Engineering Rules**](../AGENTS.md) | Non-negotiable UI/systems invariants, verification loop, Solid 2.0 rules, and branching/release policy |
 | [**Product Specification**](../PRODUCT.md) | Platform scope, target users, product principles, Settings inventory, and accessibility commitments |
 | [**Core Elements & Primitives Catalog**](PRIMITIVES.md) | Authoritative contracts, invariants, and consumers for shared protocol schemas, UI layout primitives, typed registries, and core engine services |

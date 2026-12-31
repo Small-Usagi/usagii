@@ -10,31 +10,35 @@ Rendered in a Tauri v2 / WebView2 desktop shell on **Windows 10 and Windows 11 (
 
 ## Users
 
-Developers who run AI coding agents daily across long sessions, multiple models, vendor CLIs, and Git worktrees — switching agents mid-thread when hitting rate limits, requesting a second-opinion review, running background automations, or isolating work and personal accounts.
+Developers who run AI coding agents daily across long sessions, multiple models, vendor CLIs, and Git worktrees — switching coding CLIs mid-thread when hitting rate limits, requesting a second-opinion review, running background automations, or isolating work and personal accounts.
 
 ## Product Purpose
 
-Usagii is a local-first desktop workspace for AI coding agents. It runs 43+ official vendor CLIs alongside direct API and local model endpoints (Ollama, LM Studio, custom endpoints) inside one fast desktop app, keeping one durable, replayable SQLite thread per task across harnesses — with Git worktrees, diff review, integrated terminals, a native isolated browser with annotation and agent takeover, background Automations, parallel subagents, and checkpoint `/rewind`.
+Usagii is a local-first desktop workspace for AI coding agents. It runs 47 coding CLIs and custom ACP harnesses alongside 350+ built-in providers, local models (Ollama, LM Studio) and custom endpoints inside one fast desktop app, keeping one durable, replayable SQLite thread per task across harnesses — with Git worktrees, diff review, integrated terminals, a native isolated browser with annotation and agent takeover, dev server controls, computer use, tabs in separate windows, background Automations, parallel subagents, and `/rewind` that can be undone.
 
 ## Positioning
 
-Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (~16 KB in milliseconds, zero LLM calls) with just-in-time local recall and **`Full history`** replay on demand — plus delta file reads, passing-log collapse, and 20 provider prompt-cache policies.
+Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens, built locally with zero LLM calls) with lookup of earlier messages and **`Full history`** replay on demand — plus delta file reads, passing-log collapse, and 20 provider prompt-cache policies.
 
 ## Operating Context
 
-Long desktop coding sessions with a main chat column, up to two right split panes (browser preview, Git diff, file explorer, terminal), and a docked bottom terminal drawer open side by side. Settings is opened on demand with grouped vertical navigation on the left, then closed to return to the workspace.
+Long desktop coding sessions with a main chat column, up to two right split panes (browser, Git diff, file explorer, dev servers, terminal), and a docked bottom terminal drawer open side by side. Tabs and whole panes can move to their own window, except browser tabs. Settings is opened on demand with grouped vertical navigation on the left, then closed to return to the workspace.
 
 ## Capabilities and Constraints
 
 - **Locked auth boundary:** Consumer subscriptions stay exclusively inside official installed vendor CLIs (`OfficialBinaryRoute`); Usagii never scrapes, stores, or proxies vendor OAuth tokens or cookies. Direct API keys enter via the native Win32 masked credential dialog and are stored in the OS keychain (`DirectApiKeyRoute`).
+- **One setup for every harness:** MCP servers, skills, slash commands, `AGENTS.md` rules, agents (Build, Ask and your own) and subagent roles are set up once and reach whichever harness runs the chat.
+- **Generative UI:** Agents can answer with forms, choices, charts, tables and diagrams.
+- **Usage:** Shows what is left of each plan or prepaid credit that reports it. Nothing is estimated.
 - **Workspace profiles:** Isolated profiles separate CLI logins, API keys, MCP secrets, browser cookies, and usage stats while letting users share projects or settings when desired.
 - **Automations & safety:** Visual Automations Builder and `/automate` support schedule, Git, session, and tool triggers; agent-proposed automations always require explicit inline approval before activating.
+- **Computer use:** While an agent controls another app, a pill names that app and offers Stop. The tray and a shortcut stop it too.
 - **Locales:** English (`en`), Japanese (`ja`), Simplified Chinese (`zh-Hans`), and Traditional Chinese (`zh-Hant`).
 - **WebView2 overlay coordination:** Native WebView2 browser panes park off-screen with live screencast under `<ModalHost />` modals and cut `SetWindowRgn` holes under `<GlassPopover />` popovers so web content never clips over app chrome.
 - **Settings sections:**
   - *App:* General, Profiles, Notifications, Keybindings, Appearance
   - *Workspace:* Browser, Computer, Project
-  - *AI:* Providers, Harnesses, Context & Cache, Agents, Subagents, Usage
+  - *AI & orchestration:* Providers, Harnesses, Context & Cache, Agents, Subagents, Usage
   - *Extensions:* Integrations, MCP, Skills, Commands, Plugins
   - *System:* Recovery & Updates, About (plus Diagnostics in development builds only)
 - **Extensibility roadmap:** Custom Mods (`MOD_API_VERSION = 1`, versioned API + safe-mode boot) are planned for `v0.1.1`.
@@ -46,7 +50,7 @@ Long desktop coding sessions with a main chat column, up to two right split pane
 
 ## Evidence on Hand
 
-Only reproducible local engine benchmarks (`bun run scripts/perf-check.ts` and `docs/spikes/abort.md`) exist. Do not fabricate testimonials, customer counts, external benchmarks, or pricing.
+Only reproducible local engine benchmarks (`bun scripts/readme-bench.ts`, `bun run scripts/perf-check.ts` and `docs/spikes/abort.md`) exist. Do not fabricate testimonials, customer counts, external benchmarks, or pricing.
 
 ## Product Principles
 

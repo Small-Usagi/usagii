@@ -6,49 +6,7 @@ Authoritative engineering rules for AI coding agents and human contributors work
 
 ## Project Structure
 
-All packages and feature modules in this repo should be structured like this:
-
-```text
-packages/
-├── shared/                              # @usagii/shared (ES2022/ES2023 — WebView2 safe)
-│   ├── src/                             # Zod IPC schemas, AgentEvent unions, auth routes, tokens
-│   ├── fixtures/                        # Cross-language TS/Rust protocol compat fixtures
-│   └── test/                            # Schema, payload & contrast tests
-├── engine/                              # @usagii/engine (ES2026 — Bun sidecar)
-│   ├── src/
-│   │   ├── turns/                       # Durable chat orchestrator & display batching
-│   │   ├── context/                     # Summary handoff compiler, delta reads & compaction
-│   │   ├── db/                          # Serialized SQLite WAL worker, stores & migrations/
-│   │   ├── adapters/                    # Harness adapters (acp/, openrouter/, fake/)
-│   │   ├── automations/                 # Triggers, targets & inline approval flow
-│   │   ├── ipc/                         # NDJSON named-pipe server & binary private-key pipe
-│   │   └── <domain>/                    # Focused engine services (ahp, cache, git, mcp, wsl…)
-│   └── test/                            # Unit tests & serial *.integration.test.ts suites
-└── ui/                                  # @usagii/ui (ES2022/ES2023 — Solid 2.0)
-    ├── src/
-    │   ├── primitives/                  # Domain-free layout hosts, controls & motion/
-    │   │   ├── <primitive>/             # Zero imports from features/* or domain schemas
-    │   │   └── motion/                  # Only directory allowed to import `motion`
-    │   ├── registries/                  # Typed slot registries (panes, modals, settings, commands)
-    │   ├── features/                    # Domain modules mounted strictly inside registry slots
-    │   │   └── <feature>/
-    │   │       ├── index.ts             # Public barrel (only entry other features may import)
-    │   │       └── *.tsx / *.ts         # Feature views, state & helpers (zero layout chrome)
-    │   ├── pages/                       # Workspace views & grouped settings/ pages
-    │   ├── lib/                         # Engine IPC client, sessions, markdown & sync-signal
-    │   ├── i18n/                        # 4 locales (en, ja, zh-Hans, zh-Hant)
-    │   └── styles/                      # tokens.css & layered stylesheets
-    └── test/                            # Isolated happy-dom UI & logic tests
-src-tauri/
-├── src/
-│   ├── lib.rs                           # Tauri builder, plugins, state & command registration
-│   ├── protocol.rs                      # Envelope & forbidden-type IPC validation
-│   ├── commands/                        # Tauri invoke commands grouped by area
-│   └── preview*.rs                      # Isolated WebView2 panes, screencast & cutouts
-└── capabilities/                        # Main-window-only permissions
-```
-
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full repository map.
+The folder map is in [`ARCHITECTURE.md`](ARCHITECTURE.md). Read it before you add a folder or move code between packages.
 
 ---
 
