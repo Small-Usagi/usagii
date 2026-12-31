@@ -125,30 +125,84 @@
 }
 
 /* ===== composer triggers (`@` `/` `$` `#`): popovers, pills, arguments bar ===== */
-/* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
-   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with the icon of their
-   kind, and the list scrolls once it is taller than about eleven of them. */
+/* Typed-trigger popover (`ComposerTriggerPopover`): the surface insets 6px 8px (GlassPopover
+   padding="compact") except at its end, where the scrollbar runs (scroll="content"), so each part
+   adds that 8px itself. Rows are 28px with the icon of their kind. The surface sets how tall the
+   menu gets; the list takes what the tabs and the keys leave, and is the only part that scrolls. */
 .ura-cmp-trigger-menu {
-  padding: 0;
+  --ura-cmp-trigger-heading-height: 24px;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ura-cmp-trigger-menu > * {
+  flex: none;
+  margin-inline-end: var(--ura-space-2);
+}
+
+.ura-cmp-trigger-menu > .ura-command-root {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-inline-end: 0;
+}
+
+.ura-cmp-trigger-scroll {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ura-cmp-trigger-scroll > .ura-scrollbar-track {
+  inset-inline-end: 0;
 }
 
 .ura-cmp-trigger-menu .ura-command-list {
-  max-height: min(326px, 40vh);
-  padding: 0;
+  flex: 0 1 auto;
   gap: 0;
+  min-height: 0;
+  max-height: none;
+  padding: 0 var(--ura-space-2) 0 0;
+  scrollbar-width: none;
+  /* A row an arrow key goes to must not end up below the heading. */
+  scroll-padding-top: var(--ura-cmp-trigger-heading-height);
+}
+
+.ura-cmp-trigger-menu .ura-command-group {
+  flex: none;
 }
 
 .ura-cmp-trigger-menu .ura-command-group-heading {
-  padding: var(--ura-space-1) var(--ura-space-2);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--ura-cmp-trigger-heading-height);
+  padding: 0 var(--ura-space-2);
+  container-type: scroll-state;
+}
+
+/* The glass lets rows show through, so a heading gets a solid fill, but only while rows pass below it. */
+@container scroll-state(stuck: top) {
+  .ura-cmp-trigger-menu .ura-command-group-heading::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgb(from var(--ura-glass-floating-bg) r g b / 1);
+    content: "";
+  }
 }
 
 .ura-cmp-trigger-menu .ura-slash-group {
   padding: 0;
 }
 
-/* Each keystroke's search returns fresh candidates, so `<For>` remounts every row: any row
-   entrance (the popover cascade, or `.ura-cmp-row-in`'s own fade) would replay per keystroke.
-   Rows stay still; only the surface blooms on open. */
+/* Rows come and go while someone types, and an entrance on each (the popover cascade) would
+   flicker. Rows stay still; only the surface blooms on open. */
 /* `[role="option"]` matches the cascade rule's (0,3,0) specificity; declared later, this wins. */
 .ura-cmp-trigger-menu .ura-command-item[role="option"] {
   animation: none;

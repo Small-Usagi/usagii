@@ -173,7 +173,17 @@ function collectSkillFiles(rootDir: string, maxDepth = 4): string[] {
       continue;
     }
     for (const entry of entries) {
+      // A skill's own scripts and pictures: most of the files, and none of them is looked at.
+      if (entry.isFile() && entry.name !== 'SKILL.md') continue;
       const candidate = join(dir, entry.name);
+      // A plain folder is where it seems to be; only a link (also a junction) can lead elsewhere.
+      if (entry.isDirectory()) {
+        if (depth < maxDepth && !visited.has(candidate)) {
+          visited.add(candidate);
+          queue.push({ dir: candidate, depth: depth + 1 });
+        }
+        continue;
+      }
       let real: string;
       try {
         real = realpathSync(candidate);
