@@ -14,6 +14,11 @@
   list-style: none;
 }
 
+.ura-dev-note {
+  margin: 0;
+}
+
+.ura-dev-note,
 .ura-dev-heading {
   padding: var(--ura-space-3) var(--ura-space-2) var(--ura-space-1);
   color: var(--ura-fg-secondary);

@@ -649,7 +649,12 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
 
   test('a session is kept as long as its provider probably caches it, and never under 10 minutes', async () => {
     const MIN = 60_000;
-    const keptFor = async (providerId: string, modelId: string, usedAgo = 0): Promise<number> => {
+    const keptFor = async (
+      providerId: string,
+      modelId: string,
+      usedAgo = 0,
+      switchedAgo?: number,
+    ): Promise<number> => {
       const start = 1_700_000_000_000;
       let now = start;
       const pool = new HarnessPool({ now: () => now });
@@ -664,7 +669,21 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       await compiler.compile({
         packetId: 'pkt-keep',
         threadId: 't-keep',
-        rows: makeRows().map((row) => ({ ...row, createdAt: start - usedAgo })),
+        rows: [
+          ...makeRows().map((row) => ({ ...row, createdAt: start - usedAgo })),
+          ...(switchedAgo === undefined
+            ? []
+            : [
+                {
+                  seq: '999',
+                  turnId: null,
+                  presetId: 'builder',
+                  kind: 'handoff.packet',
+                  payloadJson: '{}',
+                  createdAt: start - switchedAgo,
+                },
+              ]),
+        ],
         source,
         target: { ...CLAUDE, providerId: 'anthropic' },
         sourceSessionId: 'sess-real',
@@ -685,6 +704,8 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     // The cache has been ageing since the last use, not since the switch.
     expect(await keptFor('openai', 'gpt-5.5', 10 * MIN)).toBe(15);
     expect(await keptFor('openai', 'gpt-5.5', 60 * MIN)).toBe(10);
+    // Another switch in between is not a use.
+    expect(await keptFor('openai', 'gpt-5.5', 10 * MIN, 0)).toBe(15);
   });
 
   test('concurrent switches on one thread are serialised: only one reuses the warm session', async () => {

@@ -96,6 +96,23 @@ describe('the list of earlier messages in a handoff', () => {
     }
   });
 
+  test('the list never pushes a Summary for Claude over its budget', async () => {
+    // Claude's estimate rises for the whole text once enough of it is symbols, as in this list.
+    const rows = chat(60, (n) =>
+      n > 56 ? `Words only ${'and more '.repeat(n)}` : '{[(:;=)]}'.repeat(12),
+    );
+    let listed = 0;
+    for (let budgetTokens = 400; budgetTokens <= 1_400; budgetTokens += 20) {
+      const { text, list } = await handoff(rows, { budgetTokens });
+      if (list) listed += 1;
+      expect([budgetTokens, counter.countTokens(text, 'anthropic') <= budgetTokens]).toEqual([
+        budgetTokens,
+        true,
+      ]);
+    }
+    expect(listed).toBeGreaterThan(0);
+  });
+
   test('a removed message is not listed, and a reply kept from lookups has no number', async () => {
     const rows = chat(8).map((row) => ({ ...row, eventId: `ev-${row.seq}` }));
     // The reply of turn 2 comes in two pieces.

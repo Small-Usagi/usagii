@@ -13,6 +13,8 @@ export interface DevServersHost {
   readonly sessionTitle: (threadId: string) => string | undefined;
   readonly openSession: (threadId: string) => void;
   readonly openDrawer: () => void;
+  /** Whether the drawer shows. Closed, it stays mounted. */
+  readonly drawerOpen: () => boolean;
   /** The folders of all projects: `undefined` until they were read, which is after the shell shows; `null` when that failed. */
   readonly folders: () => readonly string[] | null | undefined;
   /** Reads them again. */

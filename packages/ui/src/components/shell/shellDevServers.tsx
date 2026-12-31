@@ -161,6 +161,7 @@ export function registerShellDevServers(
       chatSession.threads().find((thread) => thread.threadId === threadId)?.title,
     openSession: shellLayout.openNotifiedChat,
     openDrawer: () => shellLayout.openDrawer('devservers'),
+    drawerOpen: () => shellLayout.sidebarOpen() && shellLayout.drawerPanel() === 'devservers',
     folders: store.folders,
     readFolders: () => void store.readProjects(),
     askToFix: ({ target }) => {

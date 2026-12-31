@@ -128,7 +128,7 @@ export class AcpJsonRpcPeer {
   private readonly framer: NdjsonFramer;
   private nextId = 1;
   private queuedWriteBytes = 0;
-  private terminalError: Error | undefined;
+  terminalError: Error | undefined; // Why the connection ended. Only set in here.
   private drainingNotifications = false;
 
   constructor(
