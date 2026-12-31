@@ -58,7 +58,7 @@ You don't have to configure each CLI again. Usagii hands these to the one you pi
 | **Commands** | Save a prompt and send it with `/`. |
 | **Rules** | Your `AGENTS.md`, for one project or for all of them. |
 | **Agents** | Ways of working you pick for a chat. **Build** writes code and **Ask** only answers. Make your own with its instructions, model and permissions. |
-| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. |
+| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. Give a role up to four backup models, even from other CLIs, in case its model can't start. |
 
 Plugins bundle commands and skills. The [guide](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers) says how each CLI gets your MCP servers.
 
