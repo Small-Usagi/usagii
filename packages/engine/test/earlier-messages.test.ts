@@ -121,6 +121,9 @@ describe('the list of earlier messages in a handoff', () => {
     );
     expect(list).not.toContain('event_id=1 ');
     expect(list).not.toContain('Pruned');
+    // Someone can write about it, though.
+    const written = await handoff(chat(8, (n) => `[Pruned by user request ${n}]`));
+    expect(written.list).toContain('- event_id=1 (reply: event_id=2): [Pruned by user request 1]');
     expect(list).toContain('- event_id=3: Question number 2');
     expect(list).toContain('- event_id=5 (reply: event_id=6): Question number 3');
   });
