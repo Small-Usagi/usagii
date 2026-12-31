@@ -199,7 +199,7 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Use it for small panels with inputs or pickers that open from a control.',
         'Anchor it to the control that opens it.',
-        'Use padding="compact" for small hover cards, such as the Inspector step and commit popovers.',
+        'Use padding="compact" for small hover cards, such as the Session Overview step and commit popovers.',
       ],
       avoid: [
         'Using it for action lists; use GlassMenu or ContextMenu.',
@@ -350,7 +350,7 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     section: 'overlays',
     status: 'canonical',
     summary:
-      "A menu of actions on one thing, such as a session, a project or a group, opened from a ••• button or a right-click. It is tighter than a popover: the model picker's 3px inset, 1px between rows, rows with corners that follow the menu's own, and a little more width so labels stay on one line. ContextMenuSub opens a nested menu beside its row on hover, click or the right arrow key. ContextMenuGroup puts rows under a small heading, such as Sort by. Rows can be radio choices, on/off checkboxes, carry a second line or a small hint like A-Z. The sidebar's session, project, group, Explorer Settings, new project and environment menus all use it. Popovers that hold forms stay GlassPopovers.",
+      "A menu of actions on one thing, such as a session, a project or a group, opened from a ••• button or a right-click. It is tighter than a popover: the model picker's 3px inset, 1px between rows, rows with corners that follow the menu's own, and a little more width so labels stay on one line. ContextMenuSub opens a nested menu beside its row on hover, click or the right arrow key. ContextMenuGroup puts rows under a small heading, such as Sort by. Rows can be radio choices, on/off checkboxes, carry a second line or a small hint like A-Z. The sidebar's session, project, group, Session settings, new project and environment menus all use it. Popovers that hold forms stay GlassPopovers.",
     importStatement:
       "import { ContextMenu, ContextMenuGroup, ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/overlay/ContextMenu.tsx',
@@ -832,16 +832,13 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { ErrorBoundaryCard } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/ErrorBoundaryCard.tsx',
     props: [
-      {
-        name: 'title',
-        type: 'string',
-        defaultValue: '"Surface failed to render"',
-        description: 'Heading shown above the captured error message.',
-      },
+      { name: 'name', type: 'string', description: 'What failed; becomes the localized title.' },
+      { name: 'title', type: 'string', description: 'Replaces the title made from `name`.' },
+      { name: 'layout', type: "'card' | 'surface'", description: 'Boxed, or centred in its host.' },
       {
         name: 'retryLabel',
         type: 'string',
-        defaultValue: '"Retry"',
+        defaultValue: '"Try again"',
         description: 'Label for the recovery PillButton.',
       },
       {
@@ -869,7 +866,8 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       );
       return (
         <ErrorBoundaryCard
-          title="Sample ErrorBoundaryCard"
+          name="Sample surface"
+          layout="surface"
           retryLabel="Retry surface"
           onReset={() => {
             setCrashed(false);

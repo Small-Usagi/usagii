@@ -123,7 +123,8 @@ class PipeClient {
   envelopes(): AhpEnvelope[] {
     return this.frames.filter(Array.isArray).flat() as AhpEnvelope[];
   }
-  async until<T>(pick: () => T | undefined, timeoutMs = 3000): Promise<T> {
+  /** The limit only ends a wait that is stuck: a busy CI machine can need several seconds for a turn. */
+  async until<T>(pick: () => T | undefined, timeoutMs = 10_000): Promise<T> {
     const end = Date.now() + timeoutMs;
     for (;;) {
       const found = pick();

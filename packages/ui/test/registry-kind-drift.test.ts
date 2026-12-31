@@ -55,7 +55,12 @@ describe('registry kind lists match what the app registers', () => {
   });
 
   test('rail drawers', () => {
-    const ids = registeredKeys(panes, 'createDrawerRegistry', 'id');
+    // The two session drawers have their own file, whose list is spread into the registry's.
+    const sessionIds = [
+      ...shellSource('sessionDrawers.tsx').matchAll(/\n {6}id: '([a-z0-9_-]+)'/g),
+    ].map((m) => m[1] ?? '');
+    expect(sessionIds).toEqual(['threads', 'archive']);
+    const ids = [...sessionIds, ...registeredKeys(panes, 'createDrawerRegistry', 'id')];
     expect(ids.length).toBeGreaterThan(2);
     for (const id of ids) expect(BUILT_IN_DRAWER_IDS as readonly string[]).toContain(id);
   });

@@ -2,13 +2,13 @@ import type {
   ExplorerEntry,
   ExternalAppEntry,
   ExternalAppId,
-  GitBlameLine,
   GitCommitEntry,
   GitDiffFile,
   ProjectRecord,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import { AppearanceIpcError, type PayloadOf, type WorkspaceSessionIpc } from './engine-ipc';
+import { createGitHistoryStore, type GitHistoryStore } from './git-history-store';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
 /** What a project selection came to; see `WorkspaceSession.selectProject`. */
@@ -40,11 +40,8 @@ export interface WorkspaceSession {
   readonly indexVersion: Accessor<string | null>;
   readonly staleWarning: Accessor<boolean>;
   readonly commits: Accessor<readonly GitCommitEntry[]>;
-  readonly blameFile: Accessor<string | null>;
-  readonly blameLines: Accessor<readonly GitBlameLine[]>;
-  readonly terminalId: Accessor<string | null>;
-  readonly terminalOutput: Accessor<string>;
-  readonly terminalExited: Accessor<boolean>;
+  /** Paged log, commit details and blame behind the History & Blame pane. */
+  readonly history: GitHistoryStore;
   readonly externalApps?: Accessor<readonly ExternalAppEntry[]>;
   readonly defaultExternalAppId?: Accessor<ExternalAppId | null>;
   readonly errorCode: Accessor<string | null>;
@@ -130,24 +127,14 @@ export interface WorkspaceSession {
     expectedBranch?: string,
   ) => Promise<boolean>;
   readonly loadLog: (filePath?: string) => Promise<void>;
-  readonly loadBlame: (filePath: string) => Promise<void>;
-  readonly openTerminal: (cols?: number, rows?: number) => Promise<void>;
-  readonly sendTerminalInput: (data: string) => Promise<void>;
-  readonly resizeTerminal: (cols: number, rows: number) => Promise<void>;
-  readonly closeTerminal: () => Promise<void>;
   readonly dispose: () => void;
 }
 
 /**
- * Reactive workspace session managing M4 projects, contained file explorer, Git status/diff/hunk
- * staging/commit/history/blame, and interactive ConPTY/WSL2 terminal output polling.
+ * Reactive workspace session managing M4 projects, contained file explorer, and Git status/diff/hunk
+ * staging/commit/history/blame.
  */
-export function createWorkspaceSession(
-  ipc: WorkspaceSessionIpc,
-  options: { readonly pollIntervalMs?: number } = {},
-): WorkspaceSession {
-  const pollIntervalMs = options.pollIntervalMs ?? 50;
-
+export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSession {
   const [projects, setProjects] = createSyncedSignal<readonly ProjectRecord[]>([]);
   const [activeProjectId, setActiveProjectId] = createSyncedSignal<string | null>(null);
   const [activeWorktreePath, setActiveWorktreePath] = createSyncedSignal<string | null>(null);
@@ -195,11 +182,6 @@ export function createWorkspaceSession(
   const [indexVersion, setIndexVersion] = createSyncedSignal<string | null>(null);
   const [staleWarning, setStaleWarning] = createSyncedSignal(false);
   const [commits, setCommits] = createSyncedSignal<readonly GitCommitEntry[]>([]);
-  const [blameFile, setBlameFile] = createSyncedSignal<string | null>(null);
-  const [blameLines, setBlameLines] = createSyncedSignal<readonly GitBlameLine[]>([]);
-  const [terminalId, setTerminalId] = createSyncedSignal<string | null>(null);
-  const [terminalOutput, setTerminalOutput] = createSyncedSignal('');
-  const [terminalExited, setTerminalExited] = createSyncedSignal(false);
   const [externalApps, setExternalApps] = createSyncedSignal<readonly ExternalAppEntry[]>([]);
   const [defaultExternalAppId, setDefaultExternalAppId] = createSyncedSignal<ExternalAppId | null>(
     null,
@@ -215,9 +197,6 @@ export function createWorkspaceSession(
   let externalAppsLoaded = false;
 
   let disposed = false;
-  let terminalCursor = 0;
-  let pollTimer: ReturnType<typeof setInterval> | undefined;
-  let pollBusy = false;
   let worktreeRequest = 0;
   let previewRequest = 0;
   const isCurrentWorktreeRequest = (request: number): boolean =>
@@ -229,6 +208,15 @@ export function createWorkspaceSession(
     return proj?.distro ?? undefined;
   };
 
+  const history = createGitHistoryStore({
+    ipc,
+    repoPath: activeWorktreePath,
+    distro: activeDistro,
+    headOid: () => gitStatus()?.headOid,
+    statusStamp: gitStatus,
+    seed: commits,
+  });
+
   const captureError = (err: unknown): void => {
     if (err instanceof AppearanceIpcError) {
       setErrorCode(err.code);
@@ -237,40 +225,29 @@ export function createWorkspaceSession(
     setErrorCode('worker_failed');
   };
 
-  const stopTerminalPolling = (): void => {
-    if (pollTimer !== undefined) {
-      clearInterval(pollTimer);
-      pollTimer = undefined;
+  /** Moves to `next` and drops what belonged to the checkout being left. Call inside `withoutSyncFlush`. */
+  const enterCheckout = (projectId: string | null, next: string | null): void => {
+    ++summaryRequest;
+    ++generation;
+    ++worktreeVisit;
+    // Listings from the visit that ends here no longer count; neither does an error they showed.
+    failedListings.clear();
+    latestListing.clear();
+    clearListingError();
+    // Another checkout's branches must not be offered here; the branch menus load their own on open.
+    if (next !== activeWorktreePath()) {
+      setBranches([]);
+      history.reset();
     }
-  };
-
-  const pollTerminalOnce = async (): Promise<void> => {
-    const id = terminalId();
-    if (disposed || !id || pollBusy) return;
-    pollBusy = true;
-    try {
-      const out = await ipc.readTerminal(id, terminalCursor);
-      if (disposed || terminalId() !== id) return;
-      if (out.data.length > 0) {
-        setTerminalOutput((prev) => `${prev}${out.data}`);
-      }
-      terminalCursor = out.nextByte;
-      if (out.exited) {
-        setTerminalExited(true);
-        stopTerminalPolling();
-      }
-    } catch {
-      // Ignore transient poll failure.
-    } finally {
-      pollBusy = false;
-    }
-  };
-
-  const startTerminalPolling = (): void => {
-    stopTerminalPolling();
-    pollTimer = setInterval(() => {
-      void pollTerminalOnce();
-    }, pollIntervalMs);
+    setActiveProjectId(projectId);
+    setActiveWorktreePath(next);
+    setExplorerRelPath('');
+    previewRequest += 1;
+    setPreviewFile(null);
+    setDiffFileDetails(emptyDict<GitDiffFile>());
+    setLoadingDiffFiles(emptyDict<boolean>());
+    setFailedDiffFiles(emptyDict<boolean>());
+    setStaleWarning(false);
   };
 
   const refreshWorktree = async (
@@ -290,30 +267,13 @@ export function createWorkspaceSession(
     // A project removed while its checkout loaded never becomes active.
     if (!projects().some((p) => p.projectId === project.projectId)) return false;
     withoutSyncFlush(() => {
-      ++summaryRequest;
-      ++generation;
-      ++worktreeVisit;
-      // Listings from the visit that ends here no longer count; neither does an error they showed.
-      failedListings.clear();
-      latestListing.clear();
-      clearListingError();
+      enterCheckout(project.projectId, rootPath);
       setDiffStagedSignal(staged);
-      setActiveProjectId(project.projectId);
-      setActiveWorktreePath(rootPath);
-      setExplorerRelPath('');
       setExplorerEntries(expRes.entries);
-      previewRequest += 1;
-      setPreviewFile(null);
       setGitStatus(statusRes);
       setDiffFiles(diffRes?.files ?? []);
-      setDiffFileDetails(emptyDict<GitDiffFile>());
-      setLoadingDiffFiles(emptyDict<boolean>());
-      setFailedDiffFiles(emptyDict<boolean>());
       setIndexVersion(diffRes?.indexVersion ?? statusRes?.indexVersion ?? null);
-      setStaleWarning(false);
       setCommits(logRes?.commits ?? []);
-      setBlameFile(null);
-      setBlameLines([]);
     });
     syncFlush();
     syncExplorerWatch(rootPath);
@@ -333,7 +293,7 @@ export function createWorkspaceSession(
       const [statusRes, diffRes, logRes] = await Promise.all([
         ipc.getGitStatus(repoPath, distro),
         ipc.getGitDiff({ repoPath, staged, summaryOnly: true, distro }),
-        ipc.getGitLog({ repoPath, limit: 50, distro }),
+        ipc.getGitLog({ repoPath, limit: 50, distro }).catch(() => null),
       ]);
       if (disposed || request !== summaryRequest || repoPath !== activeWorktreePath()) return;
       withoutSyncFlush(() => {
@@ -345,7 +305,7 @@ export function createWorkspaceSession(
         setLoadingDiffFiles(emptyDict<boolean>());
         setFailedDiffFiles(emptyDict<boolean>());
         setIndexVersion(diffRes.indexVersion);
-        setCommits(logRes.commits);
+        if (logRes) setCommits(logRes.commits);
       });
       syncFlush();
     } catch (err) {
@@ -456,28 +416,12 @@ export function createWorkspaceSession(
   /** Clears the active checkout: no project, folder, files, preview or Git state. */
   const detachWorktree = (): void => {
     withoutSyncFlush(() => {
-      ++summaryRequest;
-      ++generation;
-      ++worktreeVisit;
-      failedListings.clear();
-      latestListing.clear();
-      clearListingError();
-      setActiveProjectId(null);
-      setActiveWorktreePath(null);
-      setExplorerRelPath('');
+      enterCheckout(null, null);
       setExplorerEntries([]);
-      previewRequest += 1;
-      setPreviewFile(null);
       setGitStatus(null);
       setDiffFiles([]);
-      setDiffFileDetails(emptyDict<GitDiffFile>());
-      setLoadingDiffFiles(emptyDict<boolean>());
-      setFailedDiffFiles(emptyDict<boolean>());
       setIndexVersion(null);
-      setStaleWarning(false);
       setCommits([]);
-      setBlameFile(null);
-      setBlameLines([]);
     });
     syncFlush();
     syncExplorerWatch(null);
@@ -896,95 +840,6 @@ export function createWorkspaceSession(
     }
   };
 
-  // A blame reply is applied only during the checkout visit it was requested in: one that lands
-  // after the project was removed or another checkout opened would show the old file's lines.
-  const loadBlame = async (filePath: string): Promise<void> => {
-    const repoPath = activeWorktreePath();
-    if (!repoPath) return;
-    const visit = worktreeVisit;
-    const isCurrentVisit = (): boolean => !disposed && visit === worktreeVisit;
-    try {
-      setErrorCode(null);
-      const res = await ipc.getGitBlame({
-        repoPath,
-        filePath,
-        ...(activeDistro() ? { distro: activeDistro() } : {}),
-      });
-      if (isCurrentVisit()) {
-        setBlameFile(res.filePath);
-        setBlameLines(res.lines);
-      }
-    } catch (err) {
-      if (isCurrentVisit()) captureError(err);
-    }
-  };
-
-  const openTerminal = async (cols = 100, rows = 28): Promise<void> => {
-    const worktreeRoot = activeWorktreePath();
-    if (!worktreeRoot) return;
-    try {
-      setErrorCode(null);
-      const existing = terminalId();
-      if (existing) {
-        await ipc.closeTerminal(existing).catch(() => undefined);
-      }
-      const opened = await ipc.openTerminal({
-        worktreeRoot,
-        cols,
-        rows,
-        ...(activeDistro() ? { distro: activeDistro() } : {}),
-      });
-      if (disposed) return;
-      terminalCursor = 0;
-      setTerminalId(opened.terminalId);
-      setTerminalOutput('');
-      setTerminalExited(false);
-
-      startTerminalPolling();
-      await pollTerminalOnce();
-    } catch (err) {
-      captureError(err);
-    }
-  };
-
-  const sendTerminalInput = async (data: string): Promise<void> => {
-    const id = terminalId();
-    if (!id || !data) return;
-    try {
-      setErrorCode(null);
-      await ipc.writeTerminal(id, data);
-      await pollTerminalOnce();
-    } catch (err) {
-      captureError(err);
-    }
-  };
-
-  const resizeTerminal = async (cols: number, rows: number): Promise<void> => {
-    const id = terminalId();
-    if (!id) return;
-    try {
-      await ipc.resizeTerminal(id, cols, rows);
-    } catch (err) {
-      captureError(err);
-    }
-  };
-
-  const closeTerminal = async (): Promise<void> => {
-    const id = terminalId();
-    stopTerminalPolling();
-    if (!id) return;
-    try {
-      await ipc.closeTerminal(id);
-    } catch {
-      // Ignore already-closed terminal.
-    } finally {
-      if (!disposed) {
-        setTerminalId(null);
-        setTerminalExited(false);
-      }
-    }
-  };
-
   const loadExternalApps = async (): Promise<void> => {
     if (externalAppsLoaded || !ipc.listExternalApps) return;
     externalAppsLoaded = true;
@@ -1026,7 +881,6 @@ export function createWorkspaceSession(
   const dispose = (): void => {
     syncExplorerWatch(null);
     disposed = true;
-    stopTerminalPolling();
     unsubscribeExplorerPush?.();
     unsubscribeExplorerPush = undefined;
     explorerChangeListeners.clear();
@@ -1054,11 +908,7 @@ export function createWorkspaceSession(
     indexVersion,
     staleWarning,
     commits,
-    blameFile,
-    blameLines,
-    terminalId,
-    terminalOutput,
-    terminalExited,
+    history,
     externalApps,
     defaultExternalAppId,
     errorCode,
@@ -1085,11 +935,6 @@ export function createWorkspaceSession(
     createBranch,
     syncGit,
     loadLog,
-    loadBlame,
-    openTerminal,
-    sendTerminalInput,
-    resizeTerminal,
-    closeTerminal,
     dispose,
   };
 }

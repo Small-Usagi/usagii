@@ -55,9 +55,9 @@ export const contextPageText = {
     'contextPage.collapseChecks.label': 'Collapse passing checks',
     'contextPage.collapseChecks.info':
       'A test or build that passes becomes one line. Failures are never collapsed.',
-    'contextPage.savings.label': 'Tokens saved',
+    'contextPage.savings.label': 'Cache tokens saved (est.)',
     'contextPage.savings.info.entries':
-      '{entries} cache entries and {checkpoints} saved chat summaries on this device.',
+      '{entries} local cache entries and {checkpoints} saved chat summaries on this device.',
     'contextPage.savings.info.empty':
       'The cache is empty. {checkpoints} saved chat summaries on this device.',
     'contextPage.savings.entries': '{entries} entries',
@@ -70,7 +70,7 @@ export const contextPageText = {
     'contextPage.clear.hold': 'Hold to clear',
     'contextPage.holding': 'Keep holding',
     'contextPage.clear.done': 'Cleared',
-    'contextPage.error.load': "Couldn't load the context settings. Try again.",
+    'contextPage.error.load': "Couldn't load the context settings.",
   },
   ja: {
     'contextPage.tabs.label': 'コンテキストのセクション',
@@ -125,9 +125,9 @@ export const contextPageText = {
     'contextPage.collapseChecks.label': '成功したチェックを折りたたむ',
     'contextPage.collapseChecks.info':
       '成功したテストやビルドは 1 行になります。失敗は折りたたみません。',
-    'contextPage.savings.label': '節約したトークン',
+    'contextPage.savings.label': 'キャッシュで節約したトークン（推定）',
     'contextPage.savings.info.entries':
-      'このデバイスにキャッシュ {entries} 件と保存済みチャット要約 {checkpoints} 件。',
+      'このデバイスにローカルキャッシュ {entries} 件と保存済みチャット要約 {checkpoints} 件。',
     'contextPage.savings.info.empty':
       'キャッシュは空です。このデバイスに保存済みチャット要約 {checkpoints} 件。',
     'contextPage.savings.entries': '{entries} 件',
@@ -140,7 +140,7 @@ export const contextPageText = {
     'contextPage.clear.hold': '長押しでクリア',
     'contextPage.holding': '押し続けてください',
     'contextPage.clear.done': 'クリアしました',
-    'contextPage.error.load': 'コンテキスト設定を読み込めませんでした。もう一度試してください。',
+    'contextPage.error.load': 'コンテキスト設定を読み込めませんでした。',
   },
   'zh-Hans': {
     'contextPage.tabs.label': '上下文分区',
@@ -188,9 +188,9 @@ export const contextPageText = {
     'contextPage.shortenOutput.info': '超过 3,000 令牌时，智能体会得到预览并可搜索其余内容。',
     'contextPage.collapseChecks.label': '折叠通过的检查',
     'contextPage.collapseChecks.info': '通过的测试或构建变成一行。失败永远不会折叠。',
-    'contextPage.savings.label': '节省的令牌',
+    'contextPage.savings.label': '缓存节省的令牌（估算）',
     'contextPage.savings.info.entries':
-      '此设备上有 {entries} 条缓存项和 {checkpoints} 个已保存的聊天摘要。',
+      '此设备上有 {entries} 条本地缓存项和 {checkpoints} 个已保存的聊天摘要。',
     'contextPage.savings.info.empty': '缓存为空。此设备上有 {checkpoints} 个已保存的聊天摘要。',
     'contextPage.savings.entries': '{entries} 项',
     'contextPage.namespace.compaction': '压缩聊天',
@@ -202,7 +202,7 @@ export const contextPageText = {
     'contextPage.clear.hold': '按住以清除',
     'contextPage.holding': '继续按住',
     'contextPage.clear.done': '已清除',
-    'contextPage.error.load': '无法加载上下文设置。请再试一次。',
+    'contextPage.error.load': '无法加载上下文设置。',
   },
   'zh-Hant': {
     'contextPage.tabs.label': '內容分區',
@@ -250,9 +250,9 @@ export const contextPageText = {
     'contextPage.shortenOutput.info': '超過 3,000 權杖時，代理程式會得到預覽並可搜尋其餘內容。',
     'contextPage.collapseChecks.label': '折疊通過的檢查',
     'contextPage.collapseChecks.info': '通過的測試或建置變成一行。失敗永遠不會折疊。',
-    'contextPage.savings.label': '節省的權杖',
+    'contextPage.savings.label': '快取節省的權杖（估算）',
     'contextPage.savings.info.entries':
-      '此裝置上有 {entries} 個快取項目和 {checkpoints} 個已儲存的聊天摘要。',
+      '此裝置上有 {entries} 個本機快取項目和 {checkpoints} 個已儲存的聊天摘要。',
     'contextPage.savings.info.empty': '快取是空的。此裝置上有 {checkpoints} 個已儲存的聊天摘要。',
     'contextPage.savings.entries': '{entries} 項',
     'contextPage.namespace.compaction': '壓縮聊天',
@@ -264,6 +264,6 @@ export const contextPageText = {
     'contextPage.clear.hold': '按住以清除',
     'contextPage.holding': '繼續按住',
     'contextPage.clear.done': '已清除',
-    'contextPage.error.load': '無法載入內容設定。請再試一次。',
+    'contextPage.error.load': '無法載入內容設定。',
   },
 } as const;

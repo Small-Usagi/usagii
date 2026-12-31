@@ -1,11 +1,10 @@
 import type { SyntaxThemeSpec, SyntaxTokenLine } from '../../lib/syntax-theme';
-import {
-  executeRenderWorkerTaskAsync,
-  type RenderWorkerBatchRequest,
-  type RenderWorkerBatchResponse,
-  type RenderWorkerOutput,
-  type RenderWorkerResult,
-  type RenderWorkerTask,
+import type {
+  RenderWorkerBatchRequest,
+  RenderWorkerBatchResponse,
+  RenderWorkerOutput,
+  RenderWorkerResult,
+  RenderWorkerTask,
 } from './renderWorker';
 
 export interface RenderWorkerLike {
@@ -138,10 +137,17 @@ export function createRenderWorkerClient(
         worker = null;
       }
     }
-    // Headless / test / post-crash fallback when Worker is unavailable.
-    for (const task of tasks) {
-      void executeRenderWorkerTaskAsync(task).then(settleResult);
-    }
+    // Headless / test / post-crash fallback when Worker is unavailable. Loaded only then: it brings
+    // the whole syntax highlighter.
+    void import('./renderWorker').then(
+      ({ executeRenderWorkerTaskAsync }) => {
+        for (const task of tasks) void executeRenderWorkerTaskAsync(task).then(settleResult);
+      },
+      () => {
+        for (const task of tasks)
+          settleResult({ id: task.id, ok: false, error: 'worker_unavailable' });
+      },
+    );
   };
 
   const enqueue = <T extends RenderWorkerOutput>(

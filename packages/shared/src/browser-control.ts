@@ -6,6 +6,17 @@ import {
   annotationThemeSchema,
   browserAnnotationAttachmentSchema,
 } from './browser-annotation';
+import {
+  BROWSER_MENU_MAX_ITEMS,
+  BROWSER_OVERLAY_FRAME_MAX_BASE64,
+  browserMenuAnchorSchema,
+  browserMenuEntrySchema,
+  browserMenuEventSchema,
+  browserMenuThemeSchema,
+  browserPageStateSchema,
+} from './browser-menu';
+
+export * from './browser-menu';
 
 const PROTOCOL_VERSION = 1 as const;
 const messageId = z.string().min(1).max(64);
@@ -190,6 +201,53 @@ export const browserControlMessageSchema = z.discriminatedUnion('type', [
     'browser.annotation.created',
     z.strictObject({ tabId, annotation: browserAnnotationAttachmentSchema }),
   ),
+  envelope(
+    'browser.menu.open',
+    z.strictObject({
+      tabId,
+      menuToken: z.int().positive(),
+      anchor: browserMenuAnchorSchema,
+      items: z.array(browserMenuEntrySchema).min(1).max(BROWSER_MENU_MAX_ITEMS),
+      theme: browserMenuThemeSchema,
+      ariaLabel: z.string().min(1).max(120),
+      initialFocus: z.enum(['first', 'last', 'none']).optional(),
+    }),
+  ),
+  envelope(
+    'browser.menu.close',
+    z.strictObject({
+      tabId,
+      menuToken: z.int().positive().optional(),
+    }),
+  ),
+  envelope(
+    'browser.menu.ack',
+    z.strictObject({
+      ok: z.boolean(),
+      tabId,
+      menuToken: z.int().positive().optional(),
+      reason: z.string().min(1).max(64).optional(),
+    }),
+  ),
+  envelope('browser.menu.event', browserMenuEventSchema),
+  envelope('browser.page.probe', z.strictObject({ tabId })),
+  envelope('browser.page.state', browserPageStateSchema),
+  envelope(
+    'browser.overlay.park',
+    z.strictObject({
+      tabId,
+      parked: z.boolean(),
+    }),
+  ),
+  envelope('browser.overlay.ack', z.strictObject({ ok: z.boolean() })),
+  envelope(
+    'browser.overlay.frame',
+    z.strictObject({
+      tabId,
+      mimeType: z.enum(['image/png', 'image/jpeg']),
+      data: z.string().min(1).max(BROWSER_OVERLAY_FRAME_MAX_BASE64),
+    }),
+  ),
 ]);
 export type BrowserControlMessage = z.infer<typeof browserControlMessageSchema>;
 
@@ -207,4 +265,13 @@ export const BROWSER_CONTROL_MESSAGE_TYPES = [
   'browser.annotation.set',
   'browser.annotation.state',
   'browser.annotation.created',
+  'browser.menu.open',
+  'browser.menu.close',
+  'browser.menu.ack',
+  'browser.menu.event',
+  'browser.page.probe',
+  'browser.page.state',
+  'browser.overlay.park',
+  'browser.overlay.ack',
+  'browser.overlay.frame',
 ] as const;

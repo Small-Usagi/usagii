@@ -3,9 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DevServerAgentEvent } from '@usagii/shared';
-import { DevServerManager, extractLoopbackUrls } from '../src/devserver/dev-server-manager';
+import { DevServerManager } from '../src/devserver/dev-server-manager';
+import { extractLoopbackUrls } from '../src/devserver/loopback-urls';
 import { probeLoopbackReady } from '../src/devserver/port-probe';
 import { hostReadableRoot, ProjectDetector } from '../src/devserver/project-detector';
+import { endWithCommand } from '../src/devserver/shell-command';
 import { type PtySpawnFn, PtyTerminalManager } from '../src/pty/manager';
 
 const tempDirs: string[] = [];
@@ -372,6 +374,143 @@ describe('DevServerManager', () => {
     expect(events.some((e) => e.kind === 'dev_server_stopped' && e.status === 'idle')).toBe(true);
 
     await devServer.dispose();
+  });
+
+  test('a crash ends the shell, keeps the chat and says why', async () => {
+    const dir = makeTempWorkspace('web-crash');
+    writeJson(join(dir, 'package.json'), {
+      scripts: { dev: 'vite' },
+      devDependencies: { vite: '^6.0.0' },
+    });
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const devServer = new DevServerManager({ pty, batchMs: 0, probeReady: async () => true });
+    const before = Date.now();
+    const launched = await devServer.launch(dir, 'web', 'thread-web');
+    expect(launched.threadId).toBe('thread-web');
+    expect(launched.startedAt).toBeGreaterThanOrEqual(before);
+
+    sessions[0]?.emitData('\u001b[31mError: Port 5173 is already in use\u001b[0m\r\n');
+    sessions[0]?.emitData('error: script "dev" exited with code 1\r\n');
+    sessions[0]?.exit(1);
+    await Bun.sleep(10);
+    expect(devServer.list(dir)[0]).toMatchObject({
+      status: 'error',
+      threadId: 'thread-web',
+      errorMessage: 'Error: Port 5173 is already in use',
+    });
+    // Keeps its place among the servers.
+    expect(devServer.list(dir)[0]?.startedAt).toBe(launched.startedAt);
+
+    // Starting again clears the error.
+    expect((await devServer.launch(dir, 'web', 'thread-web')).errorMessage).toBeUndefined();
+    await devServer.dispose();
+  });
+
+  const viteProject = (name: string): string => {
+    const dir = makeTempWorkspace(name);
+    writeJson(join(dir, 'package.json'), {
+      scripts: { dev: 'vite' },
+      devDependencies: { vite: '^6.0.0' },
+    });
+    return dir;
+  };
+
+  test('two restarts at once leave one server', async () => {
+    const dir = viteProject('web-restarts');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const devServer = new DevServerManager({ pty, batchMs: 0, probeReady: async () => true });
+    await devServer.launch(dir, 'web');
+    const restart = async () => {
+      await devServer.stop(dir, 'web');
+      return devServer.launch(dir, 'web');
+    };
+    // The third starts while the server is being stopped.
+    const [a, b, c] = await Promise.all([restart(), restart(), devServer.launch(dir, 'web')]);
+    expect(sessions.filter((session) => !session.killed)).toHaveLength(1);
+    expect(new Set([a.ptyId, b.ptyId, c.ptyId, devServer.list(dir)[0]?.ptyId]).size).toBe(1);
+    await devServer.stop(dir, 'web');
+    expect(sessions.every((session) => session.killed)).toBe(true);
+    await devServer.dispose();
+  });
+
+  test('a server started by hand after a crash is the one that stop ends', async () => {
+    const dir = viteProject('web-by-hand');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const devServer = new DevServerManager({ pty, batchMs: 0, probeReady: async () => true });
+    await devServer.launch(dir, 'web', 'thread-web');
+    sessions[0]?.exit(1);
+    await Bun.sleep(10);
+    const own = pty.open({ worktreeRoot: dir, cols: 80, rows: 24 });
+    sessions[1]?.emitData('Local: http://localhost:5173/\n');
+    await Bun.sleep(10);
+    expect(devServer.list(dir)[0]).toMatchObject({ status: 'running', ptyId: own.terminalId });
+    await devServer.stop(dir, 'web');
+    expect(sessions[1]?.killed).toBe(true);
+    await devServer.dispose();
+  });
+
+  test('a server started by hand after a crash does not go to the chat of the crashed one', async () => {
+    const dir = viteProject('web-by-hand-chat');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const events: DevServerAgentEvent[] = [];
+    const devServer = new DevServerManager({
+      pty,
+      batchMs: 0,
+      probeReady: async () => true,
+      onEvent: (event) => events.push(event),
+    });
+    await devServer.launch(dir, 'web', 'thread-web');
+    sessions[0]?.exit(1);
+    await Bun.sleep(10);
+    pty.open({ worktreeRoot: dir, cols: 80, rows: 24 });
+    sessions[1]?.emitData('Local: http://localhost:5173/\n');
+    await Bun.sleep(10);
+    const ready = events.find((event) => event.kind === 'dev_server_ready');
+    if (ready?.kind !== 'dev_server_ready') throw new Error('not ready');
+    expect(ready.target.status).toBe('running');
+    expect(ready.target.threadId).toBeUndefined();
+    expect(ready.target.errorMessage).toBeUndefined();
+    await devServer.dispose();
+  });
+
+  test('a server that leaves the manifest while it starts is still reported as running', async () => {
+    const dir = viteProject('web-gone');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const events: DevServerAgentEvent[] = [];
+    const probe = Promise.withResolvers<boolean>();
+    const detector = new ProjectDetector();
+    const devServer = new DevServerManager({
+      pty,
+      detector,
+      batchMs: 0,
+      probeReady: () => probe.promise,
+      onEvent: (event) => events.push(event),
+    });
+    await devServer.launch(dir, 'web', 'thread-web');
+    sessions[0]?.emitData('Local: http://localhost:5173/\n');
+    detector.detect = () => [];
+    probe.resolve(true);
+    await Bun.sleep(10);
+    const ready = events.find((event) => event.kind === 'dev_server_ready');
+    if (ready?.kind !== 'dev_server_ready') throw new Error('not ready');
+    expect(ready.target).toMatchObject({
+      status: 'running',
+      detectedPort: 5173,
+      threadId: 'thread-web',
+    });
+    await devServer.dispose();
+  });
+
+  test('the typed line ends each kind of shell with the server', () => {
+    expect(endWithCommand('bun dev', 'cmd')).toBe('bun dev && exit 0 || exit 1');
+    expect(endWithCommand('bun dev', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');
+    expect(endWithCommand('bun dev', 'wsl')).toBe('bun dev; exit $?');
+    expect(endWithCommand('bun dev', 'fish')).toBe('bun dev; exit $status');
+    expect(endWithCommand('bun dev;', 'wsl')).toBe('bun dev; exit $?');
+    expect(endWithCommand('bun dev # port 3000', 'wsl')).toBe('bun dev; exit $?');
+    expect(endWithCommand('bun dev; # web', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');
+    expect(endWithCommand("run 'a # b'", 'wsl')).toBe("run 'a # b'; exit $?");
+    expect(endWithCommand('open /#home', 'wsl')).toBe('open /#home; exit $?');
   });
 
   test('probeLoopbackReady retries with backoff and aborts cleanly on AbortSignal', async () => {

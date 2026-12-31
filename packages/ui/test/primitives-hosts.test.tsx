@@ -74,8 +74,23 @@ describe('Architecture & Layer Boundaries', () => {
   });
 });
 
+/** Right-clicks a pane's tab and returns the row for one action of its menu. */
+function tabAction(
+  container: HTMLElement,
+  paneId: string,
+  tabName: string,
+  action: 'move' | 'close' | 'close-all',
+): HTMLButtonElement | null {
+  const tab = [
+    ...container.querySelectorAll<HTMLElement>(`[data-right-pane-id="${paneId}"] [role="tab"]`),
+  ].find((el) => el.textContent?.includes(tabName));
+  if (!tab) throw new Error(`no ${tabName} tab in ${paneId}`);
+  fireEvent.contextMenu(tab);
+  return container.ownerDocument.querySelector(`[role="menu"] [data-tab-action="${action}"]`);
+}
+
 describe('RightSplitHost & PaneTabBar invariants', () => {
-  test('enforces MAX_RIGHT_PANES = 2, disables Split Right at cap, and auto-collapses empty panes', () => {
+  test('enforces MAX_RIGHT_PANES = 2, and auto-collapses empty panes', () => {
     expect(MAX_RIGHT_PANES).toBe(2);
 
     const registry = createRightPaneRegistry([
@@ -118,7 +133,6 @@ describe('RightSplitHost & PaneTabBar invariants', () => {
         onSpawnTab={(paneId, kind) => {
           spawned.push({ paneId, kind });
         }}
-        onSplitRight={() => {}}
       />
     ));
 
@@ -126,18 +140,6 @@ describe('RightSplitHost & PaneTabBar invariants', () => {
     const renderedPanes = container.querySelectorAll('[data-right-pane-id]');
     expect(renderedPanes.length).toBe(2);
     expect(container.querySelector('[data-right-pane-id="pane-3"]')).toBeNull();
-
-    // Opening Pane 1 More menu shows Split Right disabled at MAX_RIGHT_PANES = 2
-    const moreBtn = container.querySelector<HTMLButtonElement>(
-      '[data-right-pane-id="pane-1"] [data-pane-more-trigger="true"]',
-    );
-    expect(moreBtn).not.toBeNull();
-    fireEvent.click(moreBtn as HTMLButtonElement);
-    const splitBtnAtCap = container.querySelector<HTMLButtonElement>(
-      '[data-split-right-trigger="true"]',
-    );
-    expect(splitBtnAtCap?.disabled).toBe(true);
-    fireEvent.click(moreBtn as HTMLButtonElement);
 
     // Clicking '+' when 2+ entries are registered opens GlassPopover menu and tracks popover overlay
     const addBtn = container.querySelector<HTMLButtonElement>(
@@ -159,22 +161,13 @@ describe('RightSplitHost & PaneTabBar invariants', () => {
     expect(isPopoverOverlayActive()).toBe(false);
     expect(spawned).toEqual([{ paneId: 'pane-1', kind: 'browser' }]);
 
-    // Closing the last tab of pane-2 collapses pane-2 and re-enables Split Right when 1 pane remains
+    // Closing the last tab of pane-2 collapses pane-2
     setPanes([
       { id: 'pane-1', activeTabId: 't1', tabs: [{ id: 't1', kind: 'browser' }] },
       { id: 'pane-2', activeTabId: null, tabs: [] },
     ]);
     flush();
     expect(container.querySelectorAll('[data-right-pane-id]').length).toBe(1);
-    const remainingMoreBtn = container.querySelector<HTMLButtonElement>(
-      '[data-right-pane-id="pane-1"] [data-pane-more-trigger="true"]',
-    );
-    fireEvent.click(remainingMoreBtn as HTMLButtonElement);
-    const remainingSplitBtn = container.querySelector<HTMLButtonElement>(
-      '[data-split-right-trigger="true"]',
-    );
-    expect(remainingSplitBtn?.disabled).toBe(false);
-
     // Closing the final pane's tab collapses the entire RightSplitHost
     setPanes([]);
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
@@ -593,7 +586,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     // Toggle terminal lives in the top bar (not the left rail) and the right-pane Preview button was removed.
     const topBar = container.querySelector('header[data-shell-topbar="true"]');
     expect(topBar?.querySelector('button[aria-label="Open Terminal"]')).not.toBeNull();
-    expect(topBar?.querySelector('button[aria-label="Close Inspector"]')).not.toBeNull();
+    expect(topBar?.querySelector('button[aria-label="Close Session Overview"]')).not.toBeNull();
     expect(topBar?.querySelector('button[aria-label="Git changes"]')).toBeNull();
     expect(topBar?.querySelector('button[aria-label="Preview"]')).toBeNull();
     expect(
@@ -679,7 +672,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(toggleSidePanesBtn.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(toggleSidePanesBtn);
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).not.toBeNull();
     expect(getByRole('button', { name: 'Open Split Pane' }).getAttribute('aria-pressed')).toBe(
       'false',
     );
@@ -687,34 +680,21 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('1');
-    expect(container.querySelector('[aria-label="Inspector"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).toBeNull();
 
-    // More menu holds Split Right and Close Pane (caps at MAX_RIGHT_PANES = 2)
-    const primaryMoreBtn = container.querySelector<HTMLButtonElement>(
-      '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
-    );
-    fireEvent.click(primaryMoreBtn as HTMLButtonElement);
-    const splitRightBtn = container.querySelector<HTMLButtonElement>(
-      '[data-split-right-trigger="true"]',
-    );
-    expect(splitRightBtn?.disabled).toBe(false);
-    fireEvent.click(splitRightBtn as HTMLButtonElement);
-    expect(
-      container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
-    ).toBe('2');
+    // Right-click a tab: it moves into a second pane (caps at MAX_RIGHT_PANES = 2)
+    const moveRight = tabAction(container, 'primary', 'Browser', 'move');
+    expect(moveRight?.textContent).toContain('Move to right pane');
+    expect(moveRight?.disabled).toBe(false);
+    fireEvent.click(moveRight as HTMLButtonElement);
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
+      ).toBe('2');
+    });
     expect(container.querySelector('[data-right-pane-id="secondary"]')?.textContent).toContain(
       'Browser',
     );
-
-    fireEvent.click(
-      container.querySelector<HTMLButtonElement>(
-        '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
-      ) as HTMLButtonElement,
-    );
-    const disabledSplitRight = container.querySelector<HTMLButtonElement>(
-      '[data-split-right-trigger="true"]',
-    );
-    expect(disabledSplitRight?.disabled).toBe(true);
 
     // Unified topBar keeps window controls above right split panes (no overlap)
     expect(topBar?.querySelector('button[aria-label="Close window"]')).not.toBeNull();
@@ -722,15 +702,31 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       container.querySelector('[data-right-split-host="true"] button[aria-label="Close window"]'),
     ).toBeNull();
 
-    // Closing pane 1 via More -> Close Pane removes pane 1's own slot: pane 2 keeps its id and DOM node and becomes
+    // Collapse folds only its own pane and keeps its tabs; the titlebar toggle brings it back.
+    const primaryPane = container.querySelector('[data-right-pane-id="primary"]') as HTMLElement;
+    const primaryTabs = primaryPane.querySelectorAll('[data-pane-tab]').length;
+    fireEvent.click(
+      primaryPane.querySelector('[data-collapse-pane-trigger="true"]') as HTMLButtonElement,
+    );
+    const paneCount = () =>
+      container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count');
+    expect(paneCount()).toBe('1');
+    expect(primaryPane.isConnected).toBe(true);
+    expect(primaryPane.getAttribute('data-pane-folded')).toBe('true');
+    expect(primaryPane.className).toContain('hidden');
+    fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
+    expect(paneCount()).toBe('2');
+    expect(primaryPane.getAttribute('data-pane-folded')).toBeNull();
+    expect(primaryPane.className.split(' ')).not.toContain('hidden');
+    expect(primaryPane.querySelectorAll('[data-pane-tab]')).toHaveLength(primaryTabs);
+
+    // Closing all tabs of pane 1 removes pane 1's own slot: pane 2 keeps its id and DOM node and becomes
     // the first column (no content swap into pane 1's slot), and Inspector stays hidden.
     const survivorBeforeClose = container.querySelector('[data-right-pane-id="secondary"]');
     expect(survivorBeforeClose).not.toBeNull();
-    const primaryClosePaneBtn = container.querySelector<HTMLButtonElement>(
-      '[data-close-pane-trigger="true"]',
-    );
-    expect(primaryClosePaneBtn?.textContent).toContain('Close Pane');
-    fireEvent.click(primaryClosePaneBtn as HTMLButtonElement);
+    const closeAll = tabAction(container, 'primary', 'Terminal', 'close-all');
+    expect(closeAll?.textContent).toContain('Close all tabs');
+    fireEvent.click(closeAll as HTMLButtonElement);
     expect(
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('1');
@@ -738,7 +734,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(container.querySelector('[data-right-pane-id="secondary"]')).toBe(
       survivorBeforeClose as Element,
     );
-    expect(container.querySelector('[aria-label="Inspector"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).toBeNull();
 
     // Promoted pane closes via tab Close button and restores Inspector
     const promotedPane = container.querySelector('[data-right-pane-id="secondary"]');
@@ -750,26 +746,15 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       fireEvent.click(btn);
     }
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).not.toBeNull();
 
-    // External close via Close Split Pane when 2 right panes are open hides both panes and restores Inspector
+    // Collapsing the only pane hides the split without closing it, and restores Inspector
     fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(
-      container.querySelector<HTMLButtonElement>(
-        '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
-      ) as HTMLButtonElement,
+      container.querySelector('[data-collapse-pane-trigger="true"]') as HTMLButtonElement,
     );
-    fireEvent.click(
-      container.querySelector<HTMLButtonElement>(
-        '[data-split-right-trigger="true"]',
-      ) as HTMLButtonElement,
-    );
-    expect(
-      container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
-    ).toBe('2');
-    fireEvent.click(getByRole('button', { name: 'Close Split Pane' }));
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Session Overview"]')).not.toBeNull();
 
     // Settings ModalHost coordinates isModalOverlayActive()
     expect(isModalOverlayActive()).toBe(false);
@@ -930,7 +915,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(tabs[1]?.textContent).toContain('Side Chat');
   });
 
-  test('Split right creates a horizontal secondary column in RightSplitHost with PaneLauncher and no Split bottom menu item', () => {
+  test('moving a tab right opens a second column, and moving it back returns it', async () => {
     const layoutStorage = createMemoryLayoutStorage({
       version: 1,
       splitOpen: true,
@@ -969,29 +954,32 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       />
     ));
 
-    const moreBtn = container.querySelector<HTMLButtonElement>(
-      '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
-    );
-    fireEvent.click(moreBtn as HTMLButtonElement);
-    expect(container.querySelector('[data-split-bottom-trigger="true"]')).toBeNull();
-    const splitRightBtn = container.querySelector<HTMLButtonElement>(
-      '[data-split-right-trigger="true"]',
-    );
-    expect(splitRightBtn?.disabled).toBe(false);
-    fireEvent.click(splitRightBtn as HTMLButtonElement);
+    // A pane's only tab has nowhere to go while no second pane is open.
+    expect(tabAction(container, 'primary', 'Browser', 'move')?.disabled).toBe(true);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
 
-    const group = container.querySelector<HTMLElement>('[data-right-pane-group="true"]');
-    expect(group?.className).toContain('flex-row');
+    fireEvent.click(
+      container.querySelector(
+        '[data-right-pane-id="primary"] [data-pane-add-trigger="true"]',
+      ) as HTMLElement,
+    );
+    fireEvent.click(tabAction(container, 'primary', 'New tab', 'move') as HTMLButtonElement);
+    expect(
+      container.querySelector<HTMLElement>('[data-right-pane-group="true"]')?.className,
+    ).toContain('flex-row');
     const secondary = container.querySelector<HTMLElement>('[data-right-pane-id="secondary"]');
     expect(secondary?.querySelector('[data-pane-launcher="true"]')).not.toBeNull();
-    expect(secondary?.textContent).toContain('Browser');
-    expect(secondary?.textContent).toContain('Changes');
 
-    // Split right is disabled at MAX_RIGHT_PANES = 2
-    fireEvent.click(moreBtn as HTMLButtonElement);
+    // From the right column the same row points left; its last tab leaving closes the column.
+    const moveLeft = tabAction(container, 'secondary', 'New tab', 'move');
+    expect(moveLeft?.textContent).toContain('Move to left pane');
+    fireEvent.click(moveLeft as HTMLButtonElement);
+    await waitFor(() => {
+      expect(container.querySelector('[data-right-pane-id="secondary"]')).toBeNull();
+    });
     expect(
-      container.querySelector<HTMLButtonElement>('[data-split-right-trigger="true"]')?.disabled,
-    ).toBe(true);
+      container.querySelectorAll('[data-right-pane-id="primary"] [data-pane-tab]'),
+    ).toHaveLength(2);
   });
 
   test('PaneLauncher renders searchbar, filters dock items, reveals hover description, and triggers selection', () => {

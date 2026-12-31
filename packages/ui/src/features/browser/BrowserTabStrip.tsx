@@ -3,11 +3,12 @@ import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { browserTabTitle } from '../../lib/browser-tab-title';
 import { cn } from '../../lib/cn';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
-import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
+import { FadeTruncate } from '../../primitives/controls/FadeTruncate';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { Globe, Plus, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
 import { SpinnerIcon } from '../../primitives/shared-icons';
+import { PaneTabMenu, type PaneTabMenuActions } from '../../primitives/tabs/PaneTabMenu';
 import {
   createTabStripScrollEdges,
   handleTabStripWheel,
@@ -29,6 +30,7 @@ export function BrowserTabStrip(props: {
   readonly labels: BrowserTabStripLabels;
   readonly embedded?: boolean;
   readonly hideNewTabButton?: boolean;
+  readonly tabMenu?: PaneTabMenuActions;
   readonly onLastTabClosed?: () => void;
 }): JSX.Element {
   const flipRef = createFlipList({
@@ -37,6 +39,16 @@ export function BrowserTabStrip(props: {
     exitTo: 'translateY(100%)',
     fade: false,
   });
+  const rowFlipRef = createFlipList({ spring: 'popover' });
+  const [menu, setMenu] = createSignal<{
+    readonly tabId: string;
+    readonly anchorEl: HTMLElement;
+  } | null>(null);
+  const titleOf = (tabId: string): string =>
+    browserTabTitle(
+      props.session.tabs().find((tab) => tab.tabId === tabId),
+      props.labels.untitled,
+    );
   const [tabListEl, setTabListEl] = createSignal<HTMLDivElement | undefined>(undefined);
   const tabIds = createMemo(() => props.session.tabs().map((tab) => tab.tabId));
   const { edges: scrollEdges, refresh: refreshScrollEdges } = createTabStripScrollEdges(
@@ -92,12 +104,13 @@ export function BrowserTabStrip(props: {
 
   return (
     <div
+      ref={rowFlipRef}
       class={
         props.embedded
-          ? 'ura-browser-tab-strip flex min-w-0 h-full shrink items-stretch gap-1 font-ui select-none'
+          ? 'ura-browser-tab-strip relative flex min-w-0 h-full shrink items-stretch gap-1 font-ui select-none'
           : // TODO(primitives): this standalone (non-embedded) strip is a feature-owned tab strip, which
             // AGENTS.md rule 2 forbids; migrate it to <PaneTabBar /> and keep only the embedded variant here.
-            'ura-browser-tab-strip ura-pane-tab-bar flex min-w-0 items-center gap-1 ura-divider-b bg-bg-subtle pl-1 pr-1.5 font-ui select-none'
+            'ura-browser-tab-strip ura-pane-tab-bar relative flex min-w-0 items-center gap-1 ura-divider-b pl-1 pr-1.5 font-ui select-none'
       }
     >
       {/* Not flex-1: the list hugs its tabs so the new-tab button sits right after the last one,
@@ -121,6 +134,10 @@ export function BrowserTabStrip(props: {
             const selected = () => props.session.activeTabId() === tabId;
             const title = () => browserTabTitle(tab(), props.labels.untitled);
             onCleanup(() => tabButtons.delete(tabId));
+            const openMenu = (event: MouseEvent & { currentTarget: HTMLElement }): void => {
+              event.preventDefault();
+              setMenu({ tabId, anchorEl: event.currentTarget });
+            };
 
             return (
               <div
@@ -151,28 +168,39 @@ export function BrowserTabStrip(props: {
                   aria-label={title()}
                   tabindex={selected() ? 0 : -1}
                   variant="strip-tab"
+                  onContextMenu={openMenu}
                   onClick={() => activate(tabId)}
                   onKeyDown={(event) => handleKeyDown(event, tabId, index())}
                 >
-                  <span aria-hidden="true" class="ura-tab-icon-slot">
-                    <Show
-                      when={tab()?.faviconUrl}
-                      fallback={<Globe class="size-3 shrink-0 stroke-icon text-fg-muted" />}
+                  <Show
+                    when={tab()?.loading}
+                    fallback={
+                      <span aria-hidden="true" class="ura-tab-icon-slot">
+                        <Show
+                          when={tab()?.faviconUrl}
+                          fallback={<Globe class="size-3 shrink-0 stroke-icon text-fg-muted" />}
+                        >
+                          {(url) => (
+                            <img src={url()} alt="" class="size-4 shrink-0 object-contain" />
+                          )}
+                        </Show>
+                      </span>
+                    }
+                  >
+                    <output
+                      aria-label={props.labels.loading}
+                      class="ura-tab-icon-slot [&>svg]:size-4"
                     >
-                      {(url) => <img src={url()} alt="" class="size-4 shrink-0 object-contain" />}
-                    </Show>
-                  </span>
-                  <MiddleTruncate text={title()} title={title()} class="min-w-0 flex-1" />
-                  <Show when={tab()?.loading}>
-                    <output aria-label={props.labels.loading} class="inline-flex shrink-0">
                       <SpinnerIcon />
                     </output>
                   </Show>
+                  <FadeTruncate text={title()} class="min-w-0 flex-1" />
                 </UnstyledButton>
                 <UnstyledButton
                   type="button"
                   aria-label={props.labels.closeTab(title())}
                   variant="strip-tab-close"
+                  onContextMenu={openMenu}
                   onClick={(event) => {
                     event.stopPropagation();
                     closeBrowserTab(tabId);
@@ -186,15 +214,30 @@ export function BrowserTabStrip(props: {
         </For>
       </div>
       <Show when={!props.hideNewTabButton}>
-        <UnstyledButton
-          type="button"
-          aria-label={props.labels.newTab}
-          title={props.labels.newTab}
-          variant="pane-bar-icon"
-          onClick={() => void props.session.openTab()}
-        >
-          <Plus aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
-        </UnstyledButton>
+        <span data-flip-item class="inline-flex shrink-0">
+          <UnstyledButton
+            type="button"
+            aria-label={props.labels.newTab}
+            title={props.labels.newTab}
+            variant="pane-bar-icon"
+            onClick={() => void props.session.openTab()}
+          >
+            <Plus aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
+          </UnstyledButton>
+        </span>
+      </Show>
+      <Show when={menu()}>
+        {(state) => (
+          <PaneTabMenu
+            tabId={state().tabId}
+            anchorEl={state().anchorEl}
+            label={titleOf(state().tabId)}
+            closable
+            actions={props.tabMenu}
+            onCloseTab={closeBrowserTab}
+            onDismiss={() => setMenu(null)}
+          />
+        )}
       </Show>
       <Show when={!props.embedded}>
         <div class="flex-1 self-stretch min-w-0" />

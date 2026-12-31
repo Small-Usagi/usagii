@@ -6,6 +6,7 @@ import {
   type BuiltinThemeId,
   builtinThemeForSlot,
   DEFAULT_APPEARANCE_SETTINGS,
+  interfaceFontWeightSchema,
   type ThemeSlotKind,
   type ThemeSnapshot,
 } from '@usagii/shared';
@@ -127,7 +128,7 @@ const isDeviceFont = (font: string): boolean => font.startsWith('device:');
 export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const fields = createAppearanceFields(props.session);
-  const { settings, ready, errorFor, save } = fields;
+  const { settings, ready, save } = fields;
   const rpc = useAppRpc();
   const [browsing, setBrowsing] = createSignal<GalleryTarget | null>(null);
   const [deviceFonts, setDeviceFonts] = createSignal<readonly string[]>([]);
@@ -238,7 +239,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
           defaultValue={DEFAULT_APPEARANCE_SETTINGS[name]}
           resetLabel={`${t('appearance.resetDefault')}: ${label()}`}
           disabled={!ready()}
-          error={errorFor(name)}
           onChange={(value) => save(name, value)}
         />
       </PropertyRow>
@@ -312,7 +312,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                       { value: 'system', label: t('appearance.mode.system') },
                     ]}
                     disabled={!ready() || locked()}
-                    error={errorFor('mode')}
                     onChange={(mode) => save('mode', mode)}
                   />
                 </PropertyRow>
@@ -351,7 +350,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                     ariaLabel={t('appearance.increasedContrast.label')}
                     checked={settings().increasedContrast && !locked()}
                     disabled={!ready() || locked()}
-                    error={errorFor('increasedContrast')}
                     onChange={(on) => save('increasedContrast', on)}
                   />
                 </PropertyRow>
@@ -369,7 +367,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                     ariaLabel={t('appearance.highContrast.label')}
                     checked={locked()}
                     disabled={!ready() || (locked() && settings().highContrast !== 'on')}
-                    error={errorFor('highContrast')}
                     onChange={(on) => save('highContrast', on ? 'on' : 'system')}
                   />
                 </PropertyRow>
@@ -395,7 +392,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                       emptyLabel: t('appearance.interfaceFont.noMatch'),
                     }}
                     disabled={!ready()}
-                    error={errorFor('interfaceFont')}
                     onChange={(font) => save('interfaceFont', font)}
                   />
                 </PropertyRow>
@@ -414,7 +410,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                         label: t(`appearance.allo.roundness.${step.id}`),
                       }))}
                       disabled={!ready()}
-                      error={errorFor('alloRoundness')}
                       onChange={(id) => {
                         const step = ROUNDNESS_STEPS.find((entry) => entry.id === id);
                         if (step) save('alloRoundness', step.value);
@@ -432,7 +427,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                           ariaLabel={t(`appearance.allo.${set}.label`)}
                           checked={settings().alloStylisticSets.includes(set)}
                           disabled={!ready()}
-                          error={errorFor('alloStylisticSets')}
                           onChange={(on) => {
                             const rest = settings().alloStylisticSets.filter((x) => x !== set);
                             save('alloStylisticSets', on ? [...rest, set] : rest);
@@ -457,13 +451,11 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                   <SegmentedControl
                     ariaLabel={t('appearance.interfaceFontWeight.label')}
                     value={settings().interfaceFontWeight}
-                    options={[
-                      { value: 'regular', label: t('appearance.interfaceFontWeight.regular') },
-                      { value: 'balanced', label: t('appearance.interfaceFontWeight.balanced') },
-                      { value: 'strong', label: t('appearance.interfaceFontWeight.strong') },
-                    ]}
+                    options={interfaceFontWeightSchema.options.map((value) => ({
+                      value,
+                      label: t(`appearance.interfaceFontWeight.${value}`),
+                    }))}
                     disabled={!ready()}
-                    error={errorFor('interfaceFontWeight')}
                     onChange={(weight) => save('interfaceFontWeight', weight)}
                   />
                 </PropertyRow>
@@ -502,7 +494,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                     value={settings().codeFont}
                     options={codeFonts()}
                     disabled={!ready()}
-                    error={errorFor('codeFont')}
                     onChange={(font) => save('codeFont', font)}
                   />
                 </PropertyRow>
@@ -542,7 +533,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                       { value: 'on', label: t('appearance.reduceMotion.on') },
                     ]}
                     disabled={!ready()}
-                    error={errorFor('reduceMotion')}
                     onChange={(motion) => save('reduceMotion', motion)}
                   />
                 </PropertyRow>
@@ -681,8 +671,7 @@ function ThemeGallery(props: {
         .discoveries()
         .find((candidate) => `${DISCOVERY_PREFIX}${candidate.id}` === id);
       if (entry === undefined) return;
-      props.fields.setField(key);
-      void props.session.selectDiscovery(entry, target, key);
+      void props.fields.selectDiscovery(entry, target, key);
       return;
     }
     props.fields.save(key, id as AppearanceSettings['lightSlot']);

@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { ownerDocumentOf } from '../../lib/own-window';
 import { Check, ChevronRight } from '../icon';
 import { GlassPopover } from './GlassPopover';
 
@@ -51,9 +52,10 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
   createEffect(
     () => props.open,
     (open) => {
-      if (!open || typeof document === 'undefined') return undefined;
+      if (!open) return undefined;
+      const doc = ownerDocumentOf(props.anchorEl?.());
       const onKeyDown = (ev: KeyboardEvent): void => {
-        const menu = document.getElementById(menuId());
+        const menu = doc.getElementById(menuId());
         const target = ev.target;
         if (!menu || !(target instanceof Node)) return;
         const inMenu = menu.contains(target);
@@ -70,7 +72,7 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
         }
         const rows = menuRows(menu);
         if (rows.length === 0) return;
-        const at = rows.indexOf(document.activeElement as HTMLElement);
+        const at = rows.indexOf(doc.activeElement as HTMLElement);
         let next: number | undefined;
         if (ev.key === 'ArrowDown') next = at < 0 ? 0 : (at + 1) % rows.length;
         else if (ev.key === 'ArrowUp')
@@ -81,8 +83,8 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
         ev.preventDefault();
         rows[next]?.focus();
       };
-      document.addEventListener('keydown', onKeyDown);
-      return () => document.removeEventListener('keydown', onKeyDown);
+      doc.addEventListener('keydown', onKeyDown);
+      return () => doc.removeEventListener('keydown', onKeyDown);
     },
   );
 
@@ -277,6 +279,8 @@ export interface ContextMenuSubProps {
   readonly menuOpen: boolean;
   readonly label: string;
   readonly icon?: JSX.Element;
+  /** The value set inside the nested menu, at the row's right end before the arrow. */
+  readonly hint?: string;
   readonly children: JSX.Element;
 }
 
@@ -292,7 +296,7 @@ const SUB_FOCUS_FRAMES = 30;
  *   open state, and that menu closes whenever `menuOpen` (the outer menu) closes.
  * - Rows inside the nested menu follow the same rule as `<ContextMenuItem />`: the caller closes the outer menu in
  *   their `onSelect`.
- * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`
+ * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<SidebarSettingsMenu />`
  *
  * Hovering the row
  * opens it after a short pause; leaving both closes it after a grace period long enough to cross the
@@ -315,7 +319,13 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
       () => {
         timer = undefined;
         // The pointer leaving must not pull the menu out from under keyboard focus inside it.
-        if (!next && document.getElementById(subId)?.contains(document.activeElement)) return;
+        if (
+          !next &&
+          ownerDocumentOf(anchorEl)
+            .getElementById(subId)
+            ?.contains(ownerDocumentOf(anchorEl).activeElement)
+        )
+          return;
         setOpen(next);
       },
       next ? SUB_OPEN_DELAY_MS : SUB_CLOSE_DELAY_MS,
@@ -334,7 +344,7 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
   );
 
   const focusFirstRow = (): void => {
-    const menu = document.getElementById(subId);
+    const menu = ownerDocumentOf(anchorEl).getElementById(subId);
     if (menu) menuRows(menu)[0]?.focus();
   };
 
@@ -355,12 +365,13 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
       let tries = 0;
       const attempt = (): void => {
         // The user moved on (ArrowDown to another row, say): leave their focus where it is.
-        if (document.activeElement !== anchorEl) return;
-        const menu = document.getElementById(subId);
+        if (ownerDocumentOf(anchorEl).activeElement !== anchorEl) return;
+        const menu = ownerDocumentOf(anchorEl).getElementById(subId);
         const row = menu ? menuRows(menu)[0] : undefined;
         row?.focus();
         tries += 1;
-        if ((row && document.activeElement === row) || tries >= SUB_FOCUS_FRAMES) return;
+        if ((row && ownerDocumentOf(anchorEl).activeElement === row) || tries >= SUB_FOCUS_FRAMES)
+          return;
         frame = requestAnimationFrame(attempt);
       };
       frame = requestAnimationFrame(attempt);
@@ -417,6 +428,9 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
       >
         {props.icon}
         <span class="ura-context-menu-label">{props.label}</span>
+        <Show when={props.hint}>
+          {(hint) => <span class="ura-context-menu-hint">{hint()}</span>}
+        </Show>
         <ChevronRight class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       </button>
       <ContextMenu

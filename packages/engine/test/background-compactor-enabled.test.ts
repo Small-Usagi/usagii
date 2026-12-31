@@ -47,11 +47,13 @@ function compactorWith(providers: readonly ProviderRecord[], keyStore: ProviderK
   });
 }
 
-function resolveAuto(compactor: BackgroundCompactor): Promise<UtilityTarget> {
+function resolveAuto(compactor: BackgroundCompactor): Promise<readonly UtilityTarget[]> {
   const settings = { compactionModel: 'auto' } as unknown as ContextSettings;
   return (
-    compactor as unknown as { resolveUtilityTarget(s: ContextSettings): Promise<UtilityTarget> }
-  ).resolveUtilityTarget(settings);
+    compactor as unknown as {
+      resolveUtilityTargets(s: ContextSettings): Promise<readonly UtilityTarget[]>;
+    }
+  ).resolveUtilityTargets(settings);
 }
 
 describe('background compactor auto fallback honours the stored enabled flag', () => {
@@ -59,27 +61,45 @@ describe('background compactor auto fallback honours the stored enabled flag', (
     const keyStore = new ProviderKeyStore();
     keyStore.set('openrouter', new TextEncoder().encode('sk-disabled'));
     const compactor = compactorWith([openRouterRecord(false)], keyStore);
-    expect(await resolveAuto(compactor)).toBeNull();
+    expect(await resolveAuto(compactor)).toEqual([]);
   });
 
-  test('an enabled built-in OpenRouter with a stored key is still the fallback', async () => {
+  test('an enabled built-in OpenRouter with a stored key returns ordered fallback candidates', async () => {
     const keyStore = new ProviderKeyStore();
     keyStore.set('openrouter', new TextEncoder().encode('sk-enabled'));
     const compactor = compactorWith([openRouterRecord(true)], keyStore);
-    expect(await resolveAuto(compactor)).toEqual({
-      providerId: 'openrouter',
-      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      modelId: 'anthropic/claude-haiku-4.5',
-      apiKey: 'sk-enabled',
-      keyOptional: false,
-      verbatimModel: false,
-    } as unknown as UtilityTarget);
+    expect(await resolveAuto(compactor)).toEqual([
+      {
+        providerId: 'openrouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelId: 'anthropic/claude-haiku-4.5',
+        apiKey: 'sk-enabled',
+        keyOptional: false,
+        verbatimModel: false,
+      },
+      {
+        providerId: 'openrouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelId: 'google/gemini-2.5-flash',
+        apiKey: 'sk-enabled',
+        keyOptional: false,
+        verbatimModel: false,
+      },
+      {
+        providerId: 'openrouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelId: 'openai/gpt-4.1-mini',
+        apiKey: 'sk-enabled',
+        keyOptional: false,
+        verbatimModel: false,
+      },
+    ] as unknown as readonly UtilityTarget[]);
   });
 
   test('without a stored OpenRouter key there is no fallback, enabled or not', async () => {
     const keyStore = new ProviderKeyStore();
-    expect(await resolveAuto(compactorWith([openRouterRecord(true)], keyStore))).toBeNull();
-    expect(await resolveAuto(compactorWith([openRouterRecord(false)], keyStore))).toBeNull();
+    expect(await resolveAuto(compactorWith([openRouterRecord(true)], keyStore))).toEqual([]);
+    expect(await resolveAuto(compactorWith([openRouterRecord(false)], keyStore))).toEqual([]);
   });
 });
 
@@ -104,6 +124,72 @@ describe('background compactor live state', () => {
     const outcome = await compactor.compactNow('thread-1');
     expect(outcome.reason).toBe('too_few_turns');
     expect(states).toEqual([]);
+  });
+
+  test.each([
+    [10, 'below_threshold'],
+    // Over the threshold, but with nothing old enough to compact.
+    [90_000, 'too_few_turns'],
+  ])(
+    'Compact pressed while the check after a reply of %i tokens runs is not refused',
+    async (contextTokens, reason) => {
+      const slow = Promise.withResolvers<void>();
+      let reads = 0;
+      const worker = {
+        contextOp: async (method: string) => {
+          if (method !== 'getContextSettings') return null;
+          reads += 1;
+          if (reads === 1) await slow.promise;
+          return { compactionModel: 'off', compactionThresholdTokens: 45_000 };
+        },
+      } as unknown as SqliteWorkerClient;
+      const compactor = new BackgroundCompactor({
+        worker,
+        keyStore: new ProviderKeyStore(),
+        localCache: {} as never,
+        tokenCounter: {} as never,
+        astLedger: {} as never,
+        handoffCompiler: { computeUncompactedTokens: () => 0 } as never,
+        readThreadRows: async () => [],
+        getWorktreeRoot: async () => undefined,
+      });
+      const check = compactor.maybeCompact('thread-1', { contextTokens, contextWindow: 100_000 });
+      const manual = compactor.compactNow('thread-1');
+      slow.resolve();
+      expect((await check).reason).toBe(reason);
+      // It got its turn: an empty chat has too few turns, instead of "already compacting".
+      expect((await manual).reason).toBe('too_few_turns');
+    },
+  );
+
+  test('Compact is refused when a reply started while it waited', async () => {
+    const slow = Promise.withResolvers<void>();
+    let reads = 0;
+    const compactor = new BackgroundCompactor({
+      worker: {
+        contextOp: async () => {
+          reads += 1;
+          await slow.promise;
+          return { compactionModel: 'off', compactionThresholdTokens: 45_000 };
+        },
+      } as unknown as SqliteWorkerClient,
+      keyStore: new ProviderKeyStore(),
+      localCache: {} as never,
+      tokenCounter: {} as never,
+      astLedger: {} as never,
+      handoffCompiler: {} as never,
+      readThreadRows: async () => [],
+      getWorktreeRoot: async () => undefined,
+    });
+    let replying = false;
+    const check = compactor.maybeCompact('thread-1', { contextTokens: 10, contextWindow: 100_000 });
+    const manual = compactor.compactNow('thread-1', () => replying);
+    replying = true;
+    slow.resolve();
+    expect((await check).reason).toBe('below_threshold');
+    expect((await manual).reason).toBe('already_compacting');
+    // It stopped before it read anything.
+    expect(reads).toBe(1);
   });
 
   test('the summary being written is pushed as running, throttled, trimmed and capped', () => {

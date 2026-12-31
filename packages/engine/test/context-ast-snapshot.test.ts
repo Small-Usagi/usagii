@@ -15,6 +15,7 @@ import { TokenCounter } from '../src/context/tokenizer';
 import { createContextStore } from '../src/db/context-store';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
+import { fakeSwitchGit } from './helpers/fake-switch-git';
 
 describe('Phase 2: AST Symbol Ledger & Semantic Snapshot Builder', () => {
   test('extractFileOutline parses TypeScript, Rust, Python, and Go symbols with exact line spans', async () => {
@@ -200,7 +201,7 @@ describe('Phase 2: AST Symbol Ledger & Semantic Snapshot Builder', () => {
           { itemId: 'c2', label: 'Wire HandoffCompiler', checked: false, revision: 0 },
         ],
         worktreeRoot: dir,
-        gitExec: async () => ({ exitCode: 0, stdout: mockDiff, stderr: '' }),
+        gitExec: fakeSwitchGit({ diff: { exitCode: 0, stdout: mockDiff, stderr: '' } }),
         astLedger: ledger,
         localCache: cache,
         tokenCounter: counter,
@@ -502,6 +503,94 @@ describe('AstWorkingSetLedger bare names with glob characters', () => {
         paths: ['routes/users/[id].tsx'],
       });
       expect(ledger.formatWorkingSet('full-path', 300, dir)).toContain('routes/users/[id].tsx');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('in-flight recordFileTouch cannot restore symbols after clearThread', async () => {
+    let releaseGet: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      releaseGet = resolve;
+    });
+    const fakeCache = {
+      get: async () => {
+        await gate;
+        return null;
+      },
+      set: async () => {},
+    };
+    const ledger = new AstWorkingSetLedger({
+      tokenCounter: new TokenCounter(),
+      cache: fakeCache as never,
+    });
+    const staleTouch = ledger.recordFileTouch({
+      threadId: 't-gen',
+      filePath: 'src/stale.ts',
+      content: 'export function staleFn(): void {}\n',
+    });
+    ledger.clearThread('t-gen');
+    releaseGet?.();
+    await staleTouch;
+    expect(ledger.getFileCount('t-gen')).toBe(0);
+    expect(ledger.listEntries('t-gen')).toEqual([]);
+
+    await ledger.recordFileTouch({
+      threadId: 't-gen',
+      filePath: 'src/fresh.ts',
+      content: 'export function freshFn(): void {}\n',
+    });
+    expect(ledger.getFileCount('t-gen')).toBe(1);
+    expect(ledger.listEntries('t-gen').map((e) => e.symbolName)).toEqual(['freshFn']);
+  });
+
+  test('recordToolEvent and rehydrateFromRows stop restoring entries after clearThread', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-ast-outer-'));
+    try {
+      mkdirSync(join(dir, 'src'));
+      writeFileSync(join(dir, 'src/a.ts'), 'export function fnA(): void {}\n');
+      writeFileSync(join(dir, 'src/b.ts'), 'export function fnB(): void {}\n');
+      let clearOnGet = false;
+      let gets = 0;
+      const ledger = new AstWorkingSetLedger({
+        tokenCounter: new TokenCounter(),
+        cache: {
+          get: async () => {
+            gets += 1;
+            if (clearOnGet && gets === 1) ledger.clearThread('t-outer');
+            return null;
+          },
+          set: async () => {},
+        } as never,
+      });
+
+      // Tool event: clear runs before child touch starts resolving; outer generation stops restoration.
+      clearOnGet = true;
+      await ledger.recordToolEvent({
+        threadId: 't-outer',
+        worktreeRoot: dir,
+        paths: ['src/a.ts', 'src/b.ts'],
+      });
+      expect(ledger.getFileCount('t-outer', dir)).toBe(0);
+      expect(gets).toBe(1);
+
+      // Rehydration: clear runs during first file; second file never runs or restores state.
+      gets = 0;
+      await ledger.rehydrateFromRows({
+        threadId: 't-outer',
+        worktreeRoot: dir,
+        rows: [
+          {
+            seq: '1',
+            turnId: 'turn-1',
+            kind: 'tool.call',
+            presetId: 'builder',
+            payloadJson: JSON.stringify({ paths: ['src/a.ts', 'src/b.ts'] }),
+          },
+        ],
+      });
+      expect(ledger.getFileCount('t-outer', dir)).toBe(0);
+      expect(gets).toBe(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

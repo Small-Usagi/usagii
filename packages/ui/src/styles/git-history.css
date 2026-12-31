@@ -1,0 +1,480 @@
+/* History & Blame pane, and the CommitRow primitive; git-blame.css has the Blame half. */
+.ura-history-pane {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ura-bg-canvas);
+  font-size: var(--ura-type-body);
+  overflow: hidden;
+}
+
+.ura-history-bar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  background: var(--ura-bg-canvas);
+}
+
+.ura-history-bar::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 16px;
+  background: linear-gradient(to bottom, var(--ura-bg-canvas), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-history-bar[data-scrolled="true"]::after {
+  opacity: 1;
+}
+
+.ura-history-bar-row,
+.ura-history-search,
+.ura-history-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ura-history-bar-row {
+  justify-content: space-between;
+}
+
+.ura-history-scope {
+  gap: 2px;
+}
+
+.ura-history-scope-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-history-search > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-history-total {
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-history-list {
+  margin: 2px 6px 0;
+}
+
+.ura-history-mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ura-accent-solid) 32%, transparent);
+  color: inherit;
+}
+
+.ura-history-foot {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 12px 0 16px;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+/* CommitRow */
+.ura-commit-row {
+  position: relative;
+}
+
+.ura-commit-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  padding: 0 10px 0 calc(var(--ura-commit-gutter, 26px) + 6px);
+  border: 0;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-commit-row:not([data-kind="commit"]) > .ura-commit-head {
+  height: 30px;
+}
+
+.ura-commit-row[data-dense] > .ura-commit-head {
+  gap: 8px;
+  padding: 0 6px 0 calc(var(--ura-commit-gutter, 22px) + 3px);
+}
+
+.ura-commit-head:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-commit-row[data-open="true"] > .ura-commit-head {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-commit-head:active {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-commit-head:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-commit-graph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--ura-commit-gutter, 26px);
+  pointer-events: none;
+}
+
+.ura-commit-row [data-lane] {
+  --ura-commit-color: var(--ura-accent-solid);
+}
+
+.ura-commit-row [data-lane="1"] {
+  --ura-commit-color: var(--ura-role-sky-dot);
+}
+
+.ura-commit-row [data-lane="2"] {
+  --ura-commit-color: var(--ura-role-emerald-dot);
+}
+
+.ura-commit-row [data-lane="3"] {
+  --ura-commit-color: var(--ura-role-violet-dot);
+}
+
+.ura-commit-row [data-lane="4"] {
+  --ura-commit-color: var(--ura-border-strong);
+}
+
+.ura-commit-lane {
+  fill: none;
+  stroke: var(--ura-commit-color);
+  stroke-width: 1.5;
+}
+
+.ura-commit-dot {
+  fill: var(--ura-commit-color);
+  stroke: var(--ura-commit-surface, var(--ura-bg-canvas));
+  stroke-width: 2;
+}
+
+.ura-commit-dot[data-kind="work"] {
+  fill: var(--ura-commit-surface, var(--ura-bg-canvas));
+  stroke: var(--ura-commit-color);
+  stroke-width: 1.5;
+}
+
+.ura-commit-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ura-commit-title,
+.ura-commit-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ura-commit-subject {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--ura-label-weight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-commit-row[data-kind="merge"] .ura-commit-subject {
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-text-weight);
+}
+
+.ura-commit-meta,
+.ura-commit-trailing {
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-commit-trailing {
+  flex: none;
+}
+
+.ura-commit-meta code {
+  font-family: var(--ura-font-code);
+}
+
+.ura-commit-branch {
+  display: inline-flex;
+  flex: none;
+  color: var(--ura-commit-color);
+}
+
+.ura-commit-branch svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ura-commit-fold {
+  position: relative;
+}
+
+.ura-commit-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(13px + var(--ura-commit-lane) * 12px - 0.75px);
+  width: 1.5px;
+  background: var(--ura-commit-color);
+}
+
+.ura-commit-detail {
+  padding: 8px 4px 18px calc(var(--ura-commit-gutter, 26px) + 6px);
+}
+
+/* Commit details */
+.ura-history-subject {
+  max-width: 68ch;
+  margin: 0 10px 6px 0;
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ura-history-body {
+  max-width: 68ch;
+  margin: 0 10px 8px 0;
+  color: var(--ura-fg-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.ura-history-body[data-clamped="true"] {
+  display: -webkit-box;
+  margin-bottom: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.ura-history-body-more {
+  margin-left: -14px;
+}
+
+.ura-history-facts,
+.ura-history-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-history-facts {
+  min-height: 24px;
+  margin-bottom: 6px;
+}
+
+.ura-history-count {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.ura-history-sha {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+}
+
+.ura-history-files {
+  min-height: 30px;
+  margin: 0 0 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-history-file-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  border-radius: var(--ura-radius-row);
+}
+
+.ura-history-file-row:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-history-row-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-history-choices > .ura-history-row-button,
+.ura-history-picker .ura-history-row-button {
+  flex: none;
+}
+
+.ura-history-row-button:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-history-choices .ura-history-row-button:hover,
+.ura-history-picker .ura-history-row-button:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-history-row-button[aria-pressed="true"] {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-history-file .ura-history-row-button > :first-child {
+  transition: rotate var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-history-file[data-open="true"] .ura-history-row-button > :first-child {
+  rotate: 90deg;
+}
+
+.ura-history-file-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-history-file-dir {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-history-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-history-patch {
+  margin: 4px 6px 8px 8px;
+  padding: 6px 0;
+  overflow: auto;
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  line-height: 19px;
+  tab-size: 2;
+}
+
+.ura-history-patch-line {
+  min-width: max-content;
+  padding: 0 12px;
+  white-space: pre;
+}
+
+.ura-history-patch-line[data-kind="add"] {
+  background: var(--ura-diff-add-bg);
+}
+
+.ura-history-patch-line[data-kind="del"] {
+  background: var(--ura-diff-remove-bg);
+}
+
+.ura-history-patch-line[data-kind="hunk"],
+.ura-history-patch-sign {
+  color: var(--ura-fg-muted);
+}
+
+.ura-history-patch-sign {
+  display: inline-block;
+  width: 14px;
+}
+
+.ura-history-patch-line[data-kind="hunk"] .ura-history-patch-sign {
+  display: none;
+}
+
+.ura-history-skeleton {
+  min-height: 60px;
+}
+
+.ura-history-loading {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 18px;
+}
+
+.ura-history-loading-row {
+  display: flex;
+  align-items: center;
+  height: 48px;
+}
+
+.ura-history-loading-row::before {
+  content: "";
+  width: 62%;
+  height: 9px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-history-loading-row:nth-child(even)::before {
+  width: 44%;
+}

@@ -6,6 +6,7 @@ pub mod attention;
 pub mod clipboard_guard;
 mod commands;
 pub mod computer;
+pub mod control_pill;
 pub mod desktop_settings;
 pub mod detached_pane;
 mod engine_boot;
@@ -30,11 +31,13 @@ pub mod preview_devtools_dock;
 pub mod preview_events;
 pub mod preview_ipc;
 mod preview_runtime;
+mod preview_stack;
 pub mod preview_tabs;
 pub mod private_key;
 pub mod profile_switch;
 pub mod protocol;
 pub mod provider_keys;
+mod read_lane;
 pub mod secrets;
 mod setup;
 pub mod supervisor;
@@ -85,7 +88,6 @@ pub fn run() {
         supervisor = supervisor.with_legacy_lock_name(user::legacy_lock_name_for_sid(&sid));
     }
     let close_supervisor = supervisor.clone();
-    let abort_supervisor = supervisor.clone();
     let tray_supervisor = supervisor.clone();
     let setup_supervisor = supervisor.clone();
     let setup_dev_instance = dev_instance.clone();
@@ -100,21 +102,9 @@ pub fn run() {
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |_app, _shortcut, event| {
+                .with_handler(|_app, _shortcut, event| {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        // First, and without waiting for the engine: an agent may be typing in another app.
-                        computer::stop_everything();
-                        let sup = abort_supervisor.clone();
-                        let relay = abort_relay.clone();
-                        tauri::async_runtime::spawn(async move {
-                            // Fast path: AHP aborts never queue behind the v1 supervisor mutex.
-                            if relay.is_connected().await {
-                                relay.abort_running().await;
-                            }
-                            // Backstop: v1 abort.all covers turns AHP has not observed. On a connection of
-                            // its own, so stopping neither waits for nor holds up the window's requests.
-                            let _ = sup.request_side_frame(hotkey::ABORT_ALL_FRAME).await;
-                        });
+                        hotkey::stop_keys_pressed();
                     }
                 })
                 .build(),
@@ -129,6 +119,7 @@ pub fn run() {
                     dev_instance: setup_dev_instance,
                     supervisor: setup_supervisor,
                     tray_supervisor,
+                    abort_relay,
                 },
             )
         })
@@ -153,7 +144,6 @@ pub fn run() {
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
         .manage(MainWindowMinimizedState::default())
-        .manage(detached_pane::DetachedPaneState::default())
         .manage(memory_governance::MemoryGovernanceState::default())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
@@ -223,27 +213,29 @@ pub fn run() {
             clipboard_guard::clipboard_read_safe,
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
-            webview2_bridge::webview2_bridge_set_cutouts,
-            webview2_bridge::webview2_bridge_start_screencast,
-            webview2_bridge::webview2_bridge_stop_screencast,
             webview2_bridge::webview2_bridge_set_background_color,
-            webview2_bridge::webview2_bridge_dispatch_wheel,
-            webview2_bridge::webview2_bridge_dispatch_click,
-            detached_pane::pane_detach_spawn,
-            detached_pane::pane_detach_get_payload,
-            detached_pane::pane_reattach_request,
-            detached_pane::pane_reattach_ack,
-            detached_pane::pane_detach_close
+            detached_pane::pane_detach_close,
+            control_pill::control_pill_watch,
+            control_pill::control_pill_size,
+            control_pill::control_pill_go_on,
+            control_pill::control_pill_stop
         ])
         // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
         .on_webview_event(|webview, event| {
-            if webview.label() != "main" {
+            let detached = detached_pane::is_detached_window_label(webview.label());
+            let tauri::WebviewEvent::DragDrop(drag) = event else {
+                return;
+            };
+            if !detached && webview.label() != "main" {
                 return;
             }
-            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+            if let tauri::DragDropEvent::Drop { paths, .. } = drag {
                 if let Some(picks) = webview.try_state::<attachment_picker::AttachmentPickState>() {
                     picks.record_drop(paths);
                 }
+            }
+            if detached {
+                detached_pane::forward_file_drag(webview, drag);
             }
         })
         .on_window_event(move |window, event| {

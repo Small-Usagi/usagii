@@ -211,6 +211,69 @@ describe('which repository and which item', () => {
   });
 });
 
+describe('github.branchPrs', () => {
+  const pull = (number: number, state: string, login: string, isDraft = false) => ({
+    number,
+    title: `Pull ${number}`,
+    state,
+    isDraft,
+    headRepositoryOwner: { login },
+  });
+  const answer = (nodes: unknown[], defaultBranch = 'main') =>
+    ok({
+      data: {
+        repository: { defaultBranchRef: { name: defaultBranch }, pullRequests: { nodes } },
+      },
+    });
+
+  test("lists this clone's pull requests of the branch in any state, five at most", async () => {
+    const { router, next, calls } = setup(() =>
+      answer([
+        pull(9, 'OPEN', 'Acme', true),
+        pull(8, 'OPEN', 'stranger'),
+        ...[7, 6, 5, 4, 3].map((number) => pull(number, 'MERGED', 'acme')),
+      ]),
+    );
+    await router.call('github.branchPrs', { id: 'b', chat: {}, branch: 'feat/start' });
+    const found = await next('github.branchPrs');
+    expect(found).toMatchObject({ id: 'b', outcome: 'ok' });
+    expect(found.items.map((item) => item.number)).toEqual([9, 7, 6, 5, 4]);
+    expect(found.items[0]).toEqual({
+      repo: 'acme/app',
+      number: 9,
+      title: 'Pull 9',
+      state: 'open',
+      draft: true,
+    });
+    expect(calls[0]).toContain('branch=feat/start');
+  });
+
+  test('finds its own behind many forks with the same branch name, in one request', async () => {
+    const forks = Array.from({ length: 99 }, (_, i) => pull(200 - i, 'OPEN', 'stranger'));
+    const { router, next, calls } = setup(() => answer([...forks, pull(4, 'OPEN', 'acme')]));
+    await router.call('github.branchPrs', { id: 'b', chat: {}, branch: 'feat/start' });
+    expect((await next('github.branchPrs')).items.map((item) => item.number)).toEqual([4]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.join(' ')).toContain('pullRequests(first: 100,');
+  });
+
+  test('a branch everyone shares has none, and signed out says so', async () => {
+    const shared = setup(() => answer([pull(1, 'OPEN', 'acme')], 'release'));
+    for (const branch of ['main', 'release']) {
+      await shared.router.call('github.branchPrs', { id: branch, chat: {}, branch });
+      expect(await shared.next('github.branchPrs')).toEqual({
+        id: branch,
+        outcome: 'ok',
+        items: [],
+      });
+    }
+    expect(shared.calls).toHaveLength(1);
+    const missing = setup(() => null);
+    await missing.router.call('github.branchPrs', { id: 'x', chat: {}, branch: 'feat/start' });
+    expect((await missing.next('github.branchPrs')).outcome).toBe('no_program');
+  });
+});
+
 describe('github.find', () => {
   test('lists open items with their checks and marks the pull request of the current branch', async () => {
     const { find } = setup(listAnswer);

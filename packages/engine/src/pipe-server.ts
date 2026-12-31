@@ -27,6 +27,7 @@ import {
 import { EXTENSIBILITY_INBOUND_TYPES, type ExtensibilityInboundMessage } from './m8/service';
 import { QUALIFICATION_INBOUND_TYPES, type QualificationInboundMessage } from './m10/service';
 import { PARALLEL_INBOUND_TYPES, type ParallelInboundMessage } from './parallel/service';
+import { handleBrowserOverlayMessage, isBrowserOverlayMessage } from './pipe-browser-handlers';
 import type { BrowserAgentService } from './preview/browser-agent-service';
 import {
   BROWSER_TABS_INBOUND_TYPES,
@@ -780,16 +781,8 @@ export class EnginePipeServer {
           this.send(socket, this.handleBrowserControl(msg));
           return;
         }
-        if (msg.type === 'browser.annotation.set') {
-          const { tabId, ...request } = msg.payload;
-          const off = { tabId, mode: 'off', pinned: false, reason: 'tab_unavailable' } as const;
-          const payload = (await this.browserAgent?.setAnnotation(tabId, request)) ?? off;
-          this.send(socket, {
-            v: PROTOCOL_VERSION,
-            id: msg.id,
-            type: 'browser.annotation.state',
-            payload,
-          });
+        if (isBrowserOverlayMessage(msg)) {
+          this.send(socket, await handleBrowserOverlayMessage(msg, this.browserAgent));
           return;
         }
         if (CONTEXT_INBOUND_TYPES.has(msg.type)) {

@@ -29,6 +29,7 @@ export function playSound(sound: string, volume: number): void {
   const Ctor = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
   if (!Ctor) return;
   audio ??= new Ctor();
+  if (audio.state === 'suspended') void audio.resume().catch(() => undefined);
   for (const [frequency, start, length] of notes) {
     const at = audio.currentTime + start;
     const tone = audio.createOscillator();
@@ -41,4 +42,46 @@ export function playSound(sound: string, volume: number): void {
     tone.start(at);
     tone.stop(at + length);
   }
+}
+
+/** Plays any sound and spawns an in-app toast for a `notifications.show` event. */
+export function presentNotification(
+  event: {
+    readonly kind: string;
+    readonly threadId?: string;
+    readonly title: string;
+    readonly body: string;
+    readonly toast: boolean;
+    readonly sound?: 'done' | 'waiting';
+  },
+  settings: { readonly doneSound: string; readonly waitingSound: string; readonly volume: number },
+  deps: {
+    readonly activeThreadId: string | null;
+    readonly openLabel: string;
+    readonly onOpen: (threadId: string) => void;
+    readonly onRefresh: () => void;
+    readonly spawn: (
+      tone: 'error' | 'success' | 'info',
+      message: string,
+      actionLabel?: string,
+      onAction?: () => void,
+    ) => void;
+  },
+): void {
+  if (event.threadId) deps.onRefresh();
+  if (event.sound) {
+    playSound(event.sound === 'done' ? settings.doneSound : settings.waitingSound, settings.volume);
+  }
+  if (!event.toast) return;
+  const tone =
+    event.kind === 'problem' || event.kind === 'checks'
+      ? 'error'
+      : event.kind === 'done'
+        ? 'success'
+        : 'info';
+  const open =
+    event.threadId && event.threadId !== deps.activeThreadId
+      ? () => deps.onOpen(event.threadId as string)
+      : undefined;
+  deps.spawn(tone, `${event.title}: ${event.body}`, open ? deps.openLabel : undefined, open);
 }

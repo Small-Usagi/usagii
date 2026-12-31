@@ -6,8 +6,16 @@ import { DiskBlobStore } from '../blobs/disk-store';
 import { hideSecrets, hideSecretsIn } from '../preview/hide-secrets';
 import { pretokenize } from '../search/tokenize';
 import { keyOf, type ProjectRow } from './shared-projects';
+import {
+  hideRowColumns,
+  indexRowsByKey,
+  OWN_COLUMNS,
+  restoreLocalColumns,
+  type Schema,
+  SESSION_TABLES,
+  TURNS,
+} from './shared-session-tables';
 
-type Schema = 'main' | 'shared';
 type Row = Record<string, SQLQueryBindings>;
 
 export interface SharedSessionsPlace {
@@ -41,35 +49,6 @@ const KEPT_KEY = 'profile.keptSession';
 const SESSIONS_KEY = 'profile.projectSessions';
 const DIGEST_RE = /^[0-9a-f]{64}$/;
 
-const TURNS = (schema: Schema): string =>
-  `message_id IN (SELECT turn_id FROM ${schema}.turn WHERE thread_id = ?1)`;
-const THREAD = (): string => 'thread_id = ?1';
-
-/** Everything a session is made of, besides its events. `text` and `json` columns can hold secrets. */
-const TABLES: readonly {
-  readonly table: string;
-  readonly where: (schema: Schema) => string;
-  readonly text?: readonly string[];
-  readonly json?: readonly string[];
-}[] = [
-  { table: 'thread', where: THREAD, text: ['title'] },
-  { table: 'turn', where: THREAD },
-  { table: 'thread_filter', where: THREAD },
-  { table: 'thread_worktree', where: THREAD },
-  { table: 'checklist_item', where: THREAD },
-  { table: 'message_part', where: TURNS, text: ['text'], json: ['blob_ref'] },
-  { table: 'context_pins', where: THREAD },
-  { table: 'context_snapshots', where: THREAD, json: ['snapshot_json'] },
-  { table: 'compaction_checkpoints', where: THREAD, text: ['summary_md'] },
-  {
-    table: 'subagent_runs',
-    where: () => 'parent_thread_id = ?1',
-    text: ['return_envelope'],
-    json: ['steps_json'],
-  },
-  { table: 'search_doc', where: THREAD, text: ['title', 'body'] },
-];
-
 /**
  * @primitive SharedSessions
  * @invariants
@@ -81,7 +60,7 @@ const TABLES: readonly {
  * - Two copies that went on separately (only after a crash) are left alone; neither overwrites the other.
  * - `home` is the profile a session was started in. When its project stops sharing sessions, it goes back there with
  *   everything written since, and leaves the other profiles and the shared database for good.
- * - Never shared: approvals, queued messages, undo points, token counts, handoff packets and side chats.
+ * - Never shared: approvals, queued messages, file snapshots, token counts, handoff packets and side chats.
  * - Needs the shared database attached as `shared`.
  * @consumers `createSharedSettingsStore`, `packages/engine/test/shared-sessions.test.ts`
  */
@@ -191,6 +170,14 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
           id,
         ) ?? {},
       ),
+      // Neither writes an event, and a session that has none looks as it always did.
+      ...all<{ change: string }>(
+        `SELECT id || state || recall_policy || (restored_at IS NULL) AS change
+           FROM main.context_exclusions WHERE thread_id = ?1
+         UNION ALL SELECT id || (undone_at IS NULL) FROM main.thread_rewinds WHERE thread_id = ?1
+         ORDER BY change`,
+        id,
+      ).map(({ change }) => change),
     ]);
   /** Whether one copy is the beginning of the other. */
   const samePast = (id: string): boolean => {
@@ -314,23 +301,18 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
   const copyTables = (from: Schema, id: string): void => {
     const to = from === 'main' ? 'shared' : 'main';
     const remappedDigests = new Map<string, string>();
-    for (const { table, where, text = [], json = [] } of TABLES) {
+    for (const { table, where, text = [], json = [] } of SESSION_TABLES) {
       const keys = all<{ name: string; pk: number }>(`PRAGMA ${from}.table_info(${table})`)
         .filter((column) => column.pk > 0)
         .map((column) => column.name);
-      const hidden = (row: Row, publishBlobs = true): Row => {
-        const next = { ...row };
-        for (const column of text) {
-          if (typeof next[column] === 'string') next[column] = hideSecrets(next[column] as string);
-        }
-        for (const column of json) {
-          if (typeof next[column] === 'string') {
-            next[column] = hideJson(next[column] as string, publishBlobs);
-          }
-        }
-        return next;
-      };
-      if (table === 'context_pins') run(`DELETE FROM ${to}.${table} WHERE thread_id = ?1`, id);
+      const hidden = (row: Row, publishBlobs = true): Row =>
+        hideRowColumns(row, text, json, hideSecrets, (v) => hideJson(v, publishBlobs));
+      const replaceTable = table === 'context_pins' || table === 'context_exclusions';
+      const deletedMain =
+        replaceTable && from === 'shared' && text.length + json.length > 0
+          ? indexRowsByKey(all(`SELECT * FROM main.${table} WHERE thread_id = ?1`, id), keys)
+          : null;
+      if (replaceTable) run(`DELETE FROM ${to}.${table} WHERE thread_id = ?1`, id);
       for (const source of all(`SELECT * FROM ${from}.${table} WHERE ${where(from)}`, id)) {
         const row = from === 'main' ? hidden(source, true) : source;
         if (table === 'compaction_checkpoints' && row.up_to_event_id !== null) {
@@ -341,6 +323,10 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
                  ON b.thread_id = a.thread_id AND b.thread_rev = a.thread_rev WHERE a.seq = ?1`,
               Number(row.up_to_event_id),
             )?.seq ?? null;
+        }
+        if (table === 'thread_rewinds') {
+          row.undo_checkpoint_id = null;
+          row.checkpoint_ids_json = '[]';
         }
         if (table === 'message_part' && typeof row.digest === 'string') {
           if (from === 'main') {
@@ -353,24 +339,25 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
           }
         }
         if (from === 'shared' && text.length + json.length > 0) {
-          const mine = one(
-            `SELECT * FROM main.${table} WHERE ${keys.map((key, index) => `${key} = ?${index + 1}`).join(' AND ')}`,
-            ...keys.map((key) => row[key] ?? null),
-          );
-          // The same row, only without the secrets this profile wrote itself.
-          if (mine) {
-            const known = hidden(mine, false);
-            for (const column of [...text, ...json]) {
-              if (known[column] === row[column]) row[column] = mine[column] ?? null;
-            }
-          }
+          const whereKey = keys.map((k, i) => `${k} = ?${i + 1}`).join(' AND ');
+          const mine =
+            deletedMain?.get(row) ??
+            one(
+              `SELECT * FROM main.${table} WHERE ${whereKey}`,
+              ...keys.map((k) => row[k] ?? null),
+            );
+          restoreLocalColumns(row, mine, [...text, ...json], (m) => hidden(m, false));
         }
-        const changes = Object.keys(row).filter((column) => !keys.includes(column));
+        const changes = Object.keys(row).filter(
+          (column) => !keys.includes(column) && !OWN_COLUMNS.includes(`${table}.${column}`),
+        );
         insert(
           to,
           table,
           row,
-          `ON CONFLICT(${keys.join(', ')}) DO UPDATE SET ${changes.map((column) => `${column} = excluded.${column}`).join(', ')}`,
+          changes.length === 0
+            ? 'ON CONFLICT DO NOTHING'
+            : `ON CONFLICT(${keys.join(', ')}) DO UPDATE SET ${changes.map((column) => `${column} = excluded.${column}`).join(', ')}`,
         );
         if (table === 'search_doc' && to === 'main' && hasSearch()) {
           run('DELETE FROM main.search_fts WHERE source_id = ?1', row.source_id ?? null);

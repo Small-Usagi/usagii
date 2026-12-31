@@ -3,6 +3,7 @@
 /* <TitleInput />: text on the card until the pointer or the caret reaches it. */
 .ura-title-input-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ura-space-2);
   min-width: 0;
 }
@@ -25,6 +26,19 @@
   transition:
     background-color var(--ura-motion-fast) var(--ura-motion-ease),
     border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-title-input[data-size="sm"] {
+  padding: 0 calc(var(--ura-space-2) - 1px);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-heading-weight);
+  line-height: 20px;
+  letter-spacing: normal;
+}
+
+.ura-title-input[data-size="sm"] input {
+  field-sizing: content;
+  text-overflow: ellipsis;
 }
 
 .ura-title-input:hover {
@@ -273,6 +287,107 @@
   flex: none;
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-muted);
+}
+
+/* `look="quiet"`: the card around it is the box. */
+.ura-md-editor[data-look="quiet"] {
+  container: md-editor / inline-size;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-body,
+.ura-md-editor[data-look="quiet"] .ura-md-text {
+  min-height: 228px;
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-bar {
+  border: 0;
+  background: transparent;
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-tools {
+  flex-wrap: nowrap;
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-tool-group + .ura-md-tool-group {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  border: 0;
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-tools .ura-btn {
+  width: 28px;
+  min-width: 0;
+  height: 28px;
+  border-radius: var(--ura-radius-pill);
+  color: var(--ura-fg-muted);
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-tools .ura-btn:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-tools .ura-btn:disabled {
+  background: transparent;
+  color: var(--ura-fg-disabled);
+}
+
+.ura-md-editor[data-look="quiet"] .ura-md-tools .ura-btn:disabled .ura-btn-visual {
+  background: transparent;
+}
+
+@container md-editor (max-width: 540px) {
+  .ura-md-tool-extra.ura-md-tool-extra {
+    display: none;
+  }
+}
+
+/* Phone width: the tools get a line of their own. */
+@container md-editor (max-width: 400px) {
+  .ura-md-tools {
+    order: -1;
+    width: 100%;
+  }
+}
+
+.ura-md-insert {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: 28px;
+  padding: 0 var(--ura-space-2_5);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-md-insert:hover,
+.ura-md-insert[aria-expanded="true"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-md-insert:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+}
+
+.ura-md-insert:disabled {
+  color: var(--ura-fg-disabled);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-md-insert {
+    transition: none;
+  }
 }
 
 @media (forced-colors: active) {

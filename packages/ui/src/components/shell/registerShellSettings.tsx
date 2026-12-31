@@ -1,15 +1,12 @@
 /**
  * Settings hub state, unsaved-changes leave guard, and `SettingsRegistry` builder.
- *
- * Registers all 21 lazy-loaded Settings pages under their semantic groups, manages active section
- * navigation, and coordinates the leave guard and idle settings-page preloading.
- *
  * @consumers `AppShell.tsx`, `registerShellModals.tsx`
  */
 import { chatPermission } from '@usagii/shared';
 import { createEffect, createSignal, Show } from 'solid-js';
 import type { DesktopSettingsPort } from '../../lib/desktop-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
+import { openInBrowser } from '../../lib/open-in-browser';
 import { createProjectSettings } from '../../lib/project-settings';
 import {
   AboutPage,
@@ -35,8 +32,8 @@ import {
   UpdatesPage,
   UsagePage,
 } from '../../pages/settings/lazy-pages';
+import { projectSettingsEntries } from '../../pages/settings/project/project-entries';
 import { harnessInstalled } from '../../pages/settings/providers/provider-data';
-import type { IndexLeaveGuardApi } from '../../primitives';
 import {
   AiProgramming,
   Bell,
@@ -63,29 +60,8 @@ import {
 import { createSettingsRegistry, usageMeterRegistry } from '../../registries';
 import { APP_HOTKEY_I18N, APP_HOTKEY_IDS } from '../../registries/appHotkeys';
 import type { ShellSessions } from './createShellSessions';
-
-export type SettingsTab =
-  | 'profiles'
-  | 'notifications'
-  | 'computer'
-  | 'agents'
-  | 'integrations'
-  | 'mcp'
-  | 'skills'
-  | 'commands'
-  | 'plugins'
-  | 'general'
-  | 'appearance'
-  | 'keybindings'
-  | 'browser'
-  | 'project'
-  | 'providers'
-  | 'harnesses'
-  | 'context'
-  | 'subagents'
-  | 'usage'
-  | 'recovery'
-  | 'about';
+import type { SettingsTab } from './settings-tabs';
+import { createSettingsNavigation } from './settingsNavigation';
 
 export interface PendingSettingsLeave {
   readonly proceed: () => void;
@@ -131,11 +107,6 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
   const [settingsTab, setSettingsTab] = createSignal<SettingsTab>('general');
   const [pendingProviderId, setPendingProviderId] = createSignal<string | null>(null);
   const [startNewProfile, setStartNewProfile] = createSignal(false);
-  // Unsaved-changes guard for the Settings hub: the host hands us its check, and a pending leave shows the confirm.
-  let settingsGuard: IndexLeaveGuardApi | undefined;
-  const setSettingsGuard = (api: IndexLeaveGuardApi | undefined): void => {
-    settingsGuard = api;
-  };
   const [pendingLeave, setPendingLeave] = createSignal<PendingSettingsLeave | null>(null);
   const [leaveSaving, setLeaveSaving] = createSignal(false);
 
@@ -153,19 +124,11 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
   // The page on screen loads first; the others follow one by one while the app is idle.
   createEffect(settingsOpen, (open) => (open ? preloadSettingsPages() : undefined));
 
-  const leaveSettings = (proceed: () => void): void => {
-    if (settingsOpen() && settingsGuard) settingsGuard.requestLeave(proceed);
-    else proceed();
-  };
-  const openSettingsOn = (target: SettingsTab): void => {
-    // Open: a guarded jump that also leaves a sub-page of the same section (e.g. Add provider from Providers / X).
-    if (settingsOpen() && settingsGuard) settingsGuard.goToSection(target);
-    else if (settingsOpen()) setSettingsTab(target);
-    else {
-      setSettingsTab(target);
-      setSettingsOpen(true);
-    }
-  };
+  const { setSettingsGuard, leaveSettings, openSettingsOn } = createSettingsNavigation({
+    settingsOpen,
+    setSettingsOpen,
+    setSettingsTab,
+  });
   const openProviderPage = (providerId: string): void => {
     setPendingProviderId(providerId);
     setSettingsTab('providers');
@@ -220,9 +183,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
     },
   } as const;
 
-  const openInBrowser = (url: string): void => {
-    if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
-  };
+  const openLink = (url: string): Promise<boolean> => openInBrowser(previewIpc, url);
 
   const settingsRegistry = createSettingsRegistry<SettingsTab>([
     {
@@ -505,7 +466,11 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       },
       icon: () => <Monitor class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
-      component: () => <ComputerPage />,
+      component: () => (
+        <ComputerPage
+          onOpenKeybindings={() => openSettingsOn('keybindings', 'keybindings.computer.abort')}
+        />
+      ),
       get entries() {
         return [
           { id: 'computer.enabled', label: i18n.t('computer.on.label') },
@@ -545,44 +510,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
         />
       ),
       get entries() {
-        return [
-          { id: 'project.model', label: i18n.t('projectPage.model.label') },
-          { id: 'project.permission', label: i18n.t('projectPage.permission.label') },
-          {
-            id: 'project.rules',
-            label: i18n.t('projectPage.rules.label'),
-            keywords: [i18n.t('projectPage.tab.rules'), 'rules'],
-          },
-          {
-            id: 'project.env',
-            label: i18n.t('projectPage.env.label'),
-            keywords: ['env', 'dotenv', 'secret'],
-          },
-          { id: 'project.sendMode', label: i18n.t('projectPage.sendMode.label') },
-          { id: 'project.visualResponses', label: i18n.t('projectPage.visualResponses.label') },
-          { id: 'project.notifications', label: i18n.t('projectPage.notifications.label') },
-          { id: 'project.subagents', label: i18n.t('projectPage.subagents.label') },
-          { id: 'project.homepage', label: i18n.t('browserPage.homepage.label') },
-          { id: 'project.screenSize', label: i18n.t('browserPage.screenSize.label') },
-          { id: 'project.computer', label: i18n.t('projectPage.computer.title') },
-          {
-            id: 'project.autoVerify.command',
-            label: i18n.t('projectPage.command.label'),
-            keywords: ['tsc', 'bun test', 'lint', 'verify'],
-          },
-          {
-            id: 'project.autoVerify',
-            label: i18n.t('projectPage.checks.label'),
-            keywords: ['verify', 'check', 'test'],
-          },
-          {
-            id: 'project.autoVerify.maxRetries',
-            label: i18n.t('projectPage.attempts.label'),
-            keywords: ['retry', 'self-heal'],
-          },
-          { id: 'project.autoVerify.timeout', label: i18n.t('projectPage.timeout.label') },
-          { id: 'project.reset', label: i18n.t('projectPage.reset.label') },
-        ];
+        return projectSettingsEntries(i18n);
       },
     },
     {
@@ -627,6 +555,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
         <HarnessesPage
           session={providerSession}
           chat={chatSession}
+          openLink={openLink}
           onOpenProvider={openProviderPage}
           onRunCommand={runHarnessCommandInTerminal}
           installs={harnessInstalls}
@@ -813,7 +742,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       },
       icon: () => <LayoutGrid class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
-      component: () => <IntegrationsPage openLink={openInBrowser} />,
+      component: () => <IntegrationsPage openLink={openLink} />,
     },
     {
       id: 'mcp',
@@ -825,7 +754,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       },
       icon: () => <McpServer class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
-      component: () => <McpPage openLink={openInBrowser} />,
+      component: () => <McpPage openLink={openLink} />,
     },
     {
       id: 'skills',

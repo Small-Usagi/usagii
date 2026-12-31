@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { ownerWindowOf } from '../../lib/own-window';
 import { Plus, Search } from '../icon';
 import {
   notifyPopoverGeometryChanged,
@@ -139,7 +140,7 @@ function findNextEnabledIndex<T extends string>(
 /**
  * @primitive Select
  * @invariants
- * - `12px` (`rounded-control`) recessed dropdown field (`36px` default / `28px` compact) with a shared rotating chevron and a frosted translucent floating listbox (`rounded-floating`, `8px` list rows, `.smart-scroll`).
+ * - `12px` (`rounded-control`) filled dropdown field (`36px` default / `28px` compact) with a shared rotating chevron and a frosted translucent floating listbox (`rounded-floating`, `8px` list rows, `.smart-scroll`).
  * - `corners="token" | "concentric"` (default `"token"`): concentric options follow the listbox corner, `14 - 6 - 1 = 7px`, instead of the 8px row token.
  * - Uses the retained origin bloom of `<PopoverPortal bloom />` and registers with `OverlayBoundsRegistry` through exit so `<WebView2Surface />` swaps atomically without layout shifts or clipping.
  * - Supports optional `compact` sizing, `displayValue`, and grouped/detailed option items (`group`, `detail`) while preserving full ARIA combobox semantics.
@@ -360,14 +361,13 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
         }
         closeListbox(false);
       };
-      const handleWindowBlur = (): void => {
-        closeListbox(false);
-      };
-      document.addEventListener('pointerdown', handlePointerDown);
-      window.addEventListener('blur', handleWindowBlur);
+      const handleWindowBlur = (): void => closeListbox(false);
+      const view = ownerWindowOf(rootEl);
+      view.document.addEventListener('pointerdown', handlePointerDown);
+      view.addEventListener('blur', handleWindowBlur);
       return () => {
-        document.removeEventListener('pointerdown', handlePointerDown);
-        window.removeEventListener('blur', handleWindowBlur);
+        view.document.removeEventListener('pointerdown', handlePointerDown);
+        view.removeEventListener('blur', handleWindowBlur);
       };
     },
   );
@@ -424,9 +424,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
           !isIcon() && 'w-full justify-between',
           props.variant !== 'ghost' &&
             !isIcon() &&
-            'ura-select-trigger rounded-control bg-bg-canvas min-h-control-height px-control-padding-inline py-control-padding-block text-body text-fg-primary hover:bg-element-fill-hover hover:border-border-strong focus-visible:border-accent-solid',
+            'ura-select-trigger rounded-control bg-element-fill-rest min-h-control-height px-control-padding-inline py-control-padding-block text-body text-fg-primary hover:bg-element-fill-hover focus-visible:border-accent-solid',
           Boolean(props.compact) && !isIcon() && 'ura-select-compact',
-          props.variant !== 'ghost' && !isIcon() && !hasError() && 'border-border-subtle',
+          props.variant !== 'ghost' && !isIcon() && !hasError() && 'border-edge-container',
           props.variant === 'ghost' &&
             !hasError() &&
             'rounded-pill bg-transparent border-transparent px-3 py-1 text-caption text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary',

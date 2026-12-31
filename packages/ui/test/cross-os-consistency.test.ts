@@ -3,9 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isModKey } from '../src/lib/platform';
 import { shouldOpenExternal } from '../src/lib/preview-address-bar';
-import type { OverlayCutoutRect } from '../src/primitives/overlay/OverlayBoundsRegistry';
 import { computeEdgeAlignedPhysicalBounds } from '../src/primitives/webview-surface/scale-factor';
-import { computePhysicalCutouts } from '../src/primitives/webview-surface/WebView2Surface';
 import { readStyles } from './helpers/read-styles';
 
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(navigator, 'platform');
@@ -45,86 +43,8 @@ describe('cross-OS shortcut modifier helper (isModKey)', () => {
   });
 });
 
-describe('WebView2Surface computePhysicalCutouts inward DPI rounding', () => {
-  const slotRect = {
-    left: 100,
-    top: 50,
-    right: 900,
-    bottom: 650,
-    width: 800,
-    height: 600,
-    x: 100,
-    y: 50,
-    toJSON: () => ({}),
-  } as DOMRectReadOnly;
-
-  const makeCutout = (
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-    radius = 14,
-  ): OverlayCutoutRect => ({
-    left,
-    top,
-    right,
-    bottom,
-    radius,
-    borderRadius: radius,
-    transformOrigin: 'top left',
-    animating: false,
-    bloomSource: null,
-  });
-
-  it('snaps cutout edges inward (ceil left/top, floor right/bottom) at 1.25x and 1.5x DPI', () => {
-    // At 1.25x: slotOrigin = (125, 63).
-    // Cutout left=110.2 -> 137.75 (ceil=138), top=60.2 -> 75.25 (ceil=76),
-    // right=310.6 -> 388.25 (floor=388), bottom=260.6 -> 325.75 (floor=325).
-    const cutouts125 = computePhysicalCutouts(
-      [makeCutout(110.2, 60.2, 310.6, 260.6, 14)],
-      slotRect,
-      null,
-      1.25,
-    );
-    expect(cutouts125).toEqual([
-      {
-        x: 138 - 125,
-        y: 76 - 63,
-        width: 388 - 138,
-        height: 325 - 76,
-        radius: 18,
-      },
-    ]);
-
-    // At 1.5x: slotOrigin = (150, 75).
-    // Cutout left=110.1 -> 165.15 (ceil=166), top=60.1 -> 90.15 (ceil=91),
-    // right=310.5 -> 465.75 (floor=465), bottom=260.5 -> 390.75 (floor=390).
-    const cutouts150 = computePhysicalCutouts(
-      [makeCutout(110.1, 60.1, 310.5, 260.5, 14)],
-      slotRect,
-      null,
-      1.5,
-    );
-    expect(cutouts150).toEqual([
-      {
-        x: 166 - 150,
-        y: 91 - 75,
-        width: 465 - 166,
-        height: 390 - 91,
-        radius: 21,
-      },
-    ]);
-  });
-
-  it('keeps edges that land on a whole pixel despite floating-point noise', () => {
-    // 110 * 1.2 = 132.00000000000003 and 200 * 1.15 = 229.99999999999997.
-    const [at120] = computePhysicalCutouts([makeCutout(110, 60, 310, 260)], slotRect, null, 1.2);
-    expect(at120).toMatchObject({ x: 132 - 120, width: 372 - 132 });
-    const [at115] = computePhysicalCutouts([makeCutout(120, 60, 200, 260)], slotRect, null, 1.15);
-    expect(at115).toMatchObject({ x: 138 - 115, width: 230 - 138 });
-  });
-
-  it('measures cutouts from the same origin as the native view', () => {
+describe('WebView2Surface edge-aligned physical bounds DPI rounding', () => {
+  it('snaps slot edges inward at 1.25x DPI', () => {
     const left = 100.3;
     const slot: DOMRectReadOnly = {
       left,
@@ -138,9 +58,7 @@ describe('WebView2Surface computePhysicalCutouts inward DPI rounding', () => {
       toJSON: () => ({}),
     };
     const origin = computeEdgeAlignedPhysicalBounds(slot, 1.25)?.x;
-    expect(origin).toBe(126); // 125.375: rounding would give 125
-    const [cutout] = computePhysicalCutouts([makeCutout(200, 60, 300, 260)], slot, null, 1.25);
-    expect(cutout?.x).toBe(250 - 126);
+    expect(origin).toBe(126);
   });
 });
 

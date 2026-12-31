@@ -31,13 +31,29 @@ export function makeTempDir(prefix: string, options: TempDirOptions = {}): strin
   return raw;
 }
 
+/**
+ * Removes a directory, waiting up to two seconds for Windows to let go of files another thread or process just closed.
+ * Bun ignores `rmSync`'s own `maxRetries`.
+ */
+function removeDir(dir: string): void {
+  const giveUpAt = Date.now() + 2000;
+  for (;;) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (!['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(code) || Date.now() >= giveUpAt) throw error;
+      Bun.sleepSync(50);
+    }
+  }
+}
+
 /** Recursively remove a list of tracked directories (LIFO) and empty the array. */
 export function cleanupTempDirs(dirs: string[]): void {
   while (dirs.length > 0) {
     const dir = dirs.pop();
-    if (dir && existsSync(dir)) {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    }
+    if (dir && existsSync(dir)) removeDir(dir);
   }
 }
 

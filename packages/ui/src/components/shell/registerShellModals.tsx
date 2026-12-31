@@ -13,11 +13,12 @@ import { InstructionTagsContext } from '../../features/composer/instruction-tags
 import { BusySwitchActions, busySwitchText } from '../../features/profiles/ProfileSwitcher';
 import { closeGithubAttach, githubAttachRequest } from '../../lib/github-attach';
 import { importHeading } from '../../lib/import-session';
-import { HarnessModelsContext } from '../../pages/settings/shared/HarnessModelField';
+import { HarnessModelsContext } from '../../pages/settings/shared/harness-models-context';
 import { ListSkeleton } from '../../pages/settings/shared/Skeletons';
 import { IndexTabsHost, MAX_RIGHT_PANES } from '../../primitives';
 import { Button } from '../../primitives/controls/Button';
 import { createModalRegistry, type RightPaneRegistry } from '../../registries';
+import { RewindDialog, rewindPromptLine } from '../chat/rewind/RewindDialog';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {
@@ -26,7 +27,8 @@ import {
   LazyImportDialog,
   LazySettingsScope,
 } from './lazyShellViews';
-import type { SettingsTab, ShellSettingsController } from './registerShellSettings';
+import type { ShellSettingsController } from './registerShellSettings';
+import type { SettingsTab } from './settings-tabs';
 
 // Stable entries: ModalHost keys its stack by reference, so a fresh object would remount Settings (and drop the
 // very draft the confirm protects) whenever the confirm opens or closes.
@@ -46,6 +48,8 @@ const ENGINE_RECONNECTING_ENTRY = {
   instanceId: 'engine-reconnecting',
   modalId: 'engine-reconnecting',
 } as const;
+/** The answer to "revert this file?": only its presence counts. */
+const REVERT_FILE = { scope: 'code', restorePrompt: false, messages: 0 } as const;
 const PROFILE_BUSY_ENTRY = { instanceId: 'profile-busy', modalId: 'profile-busy' } as const;
 
 export interface RegisterShellModalsArgs {
@@ -59,6 +63,7 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
   const { sessions, shellLayout, settings, rightPaneRegistry } = args;
   const {
     i18n,
+    appRpc,
     appearanceSession,
     chatSession,
     workspaceSession,
@@ -99,6 +104,15 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
   } = settings;
 
   const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false);
+
+  const revertedFile = (): string | undefined => {
+    const asked = pendingRewind();
+    return asked && 'filePath' in asked ? asked.filePath : undefined;
+  };
+  const rewindQuestion = () => {
+    const asked = pendingRewind();
+    return asked && 'turnId' in asked ? asked : null;
+  };
 
   const profileBusyText = () => {
     const busy = profileSession.busy();
@@ -157,12 +171,16 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
               onSwitchHarnessModel: () => openSettingsOn('providers'),
               // Compaction runs as the context action, never as chat text. Verify has no action
               // of its own yet, so it is not offered.
-              onCompactContext: chatSession.activeThreadId()
-                ? () => {
-                    const threadId = chatSession.activeThreadId();
-                    if (threadId) void contextSession.compactThread(threadId);
-                  }
-                : undefined,
+              onCompactContext:
+                chatSession.activeThreadId() &&
+                (sessions.appSettings.setting('commands').value().enabled.compact ?? true)
+                  ? () => {
+                      const threadId = chatSession.activeThreadId();
+                      if (threadId) void contextSession.compactThread(threadId);
+                    }
+                  : undefined,
+              onStopAll: () =>
+                void appRpc.call('computer.stopEverything', {}).catch(() => undefined),
               threads: chatSession
                 .threads()
                 .slice(0, 12)
@@ -355,25 +373,32 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
     {
       id: 'confirm-rewind',
       get title() {
-        return i18n.t(pendingRewind()?.filePath ? 'git.file.revert' : 'chat.rewind.confirmTitle');
+        return i18n.t(revertedFile() ? 'git.file.revert' : 'chat.rewind.confirmTitle');
       },
       get description() {
-        const file = pendingRewind()?.filePath;
-        return file
-          ? i18n.t('git.file.confirmRevert', { file })
-          : i18n.t('chat.rewind.confirmBody');
+        const file = revertedFile();
+        if (file) return i18n.t('git.file.confirmRevert', { file });
+        const line = rewindPromptLine(rewindQuestion()?.prompt ?? '');
+        return line ? `“${line}”` : undefined;
       },
       size: 'sm',
       dismissible: true,
       component: (modalProps) => (
-        <div class="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={() => modalProps.onClose()}>
-            {i18n.t('chat.rewind.cancel')}
-          </Button>
-          <Button variant="destructive" onClick={() => settleRewindConfirm(true)}>
-            {i18n.t(pendingRewind()?.filePath ? 'git.file.revert' : 'chat.rewind.confirmAction')}
-          </Button>
-        </div>
+        <Show
+          when={rewindQuestion()}
+          fallback={
+            <div class="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => modalProps.onClose()}>
+                {i18n.t('chat.rewind.cancel')}
+              </Button>
+              <Button variant="destructive" onClick={() => settleRewindConfirm(REVERT_FILE)}>
+                {i18n.t('git.file.revert')}
+              </Button>
+            </div>
+          }
+        >
+          {(question) => <RewindDialog question={question()} onAnswer={settleRewindConfirm} />}
+        </Show>
       ),
     },
     {
@@ -425,7 +450,7 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
     if (instanceId === 'command-palette') setCommandPaletteOpen(false);
     else if (instanceId === 'import-chats') setImportOpen(false);
     else if (instanceId === 'github-attach') closeGithubAttach();
-    else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
+    else if (instanceId === 'confirm-rewind') settleRewindConfirm(null);
     else if (instanceId === 'profile-busy') profileSession.closeBusy();
     else if (instanceId === 'confirm-leave') setPendingLeave(null);
     else leaveSettings(() => setSettingsOpen(false));

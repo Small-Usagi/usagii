@@ -1,11 +1,13 @@
 import type { Database } from 'bun:sqlite';
 import { TokenCounter } from '../context/tokenizer';
+import { isArtifactRecallBlocked } from '../db/context-exclusion-store';
 import {
   createEphemeralArtifactStore,
   type EphemeralArtifactRecord,
   type EphemeralArtifactStore,
   hasEphemeralArtifactsFtsTable,
 } from '../db/ephemeral-artifact-store';
+import { isTurnHidden } from '../db/visible-turns';
 import type { SemanticUiTool } from '../genui/catalog-compiler';
 import { stripAnsiSafe } from './output-collapser';
 import { buildSafeFtsQuery } from './recall-history';
@@ -56,6 +58,7 @@ export interface MaybeSpillToolOutputInput {
   readonly db?: Database;
   readonly store?: EphemeralArtifactStore;
   readonly threadId: string;
+  readonly turnId?: string;
   readonly toolName: string;
   readonly rawText: string;
   readonly exitCode?: number | null;
@@ -209,16 +212,18 @@ export function maybeSpillToolOutput(input: MaybeSpillToolOutputInput): MaybeSpi
   }
 
   // Re-reading the same output (an ACP agent polling `terminal/output` after exit) reuses the
-  // earlier artifact instead of inserting another copy of the full text.
+  // turn's earlier artifact instead of inserting another copy of the full text.
   const existing = store.findDuplicate({
     threadId: input.threadId,
     toolName: input.toolName,
     fullText: cleaned,
+    turnId: input.turnId,
   });
   const record =
     existing ??
     store.saveArtifact({
       threadId: input.threadId,
+      turnId: input.turnId,
       toolName: input.toolName,
       fullText: cleaned,
       tokenCount: totalTokens,
@@ -368,18 +373,20 @@ export function searchArtifact(input: SearchArtifactInput): SearchArtifactResult
   const artifactId = input.artifactId.trim();
   const query = input.query.trim();
 
+  const fail = (error: string, content: string): SearchArtifactResult => ({
+    ok: false,
+    artifactId,
+    query,
+    matches: [],
+    content,
+    tokens: counter.countTokens(content),
+    truncated: false,
+    elapsedMs: performance.now() - started,
+    error,
+  });
+
   if (!artifactId) {
-    return {
-      ok: false,
-      artifactId,
-      query,
-      matches: [],
-      content: '[search_artifact error: artifactId is required]',
-      tokens: counter.countTokens('[search_artifact error: artifactId is required]'),
-      truncated: false,
-      elapsedMs: performance.now() - started,
-      error: 'invalid_artifact_id',
-    };
+    return fail('invalid_artifact_id', '[search_artifact error: artifactId is required]');
   }
 
   const store = createEphemeralArtifactStore(input.db);
@@ -387,35 +394,17 @@ export function searchArtifact(input: SearchArtifactInput): SearchArtifactResult
     artifactId,
     ...(input.threadId ? { threadId: input.threadId } : {}),
   });
-  if (!artifact) {
-    const msg = `[Artifact ${artifactId} not found or already purged.]`;
-    return {
-      ok: false,
-      artifactId,
-      query,
-      matches: [],
-      content: msg,
-      tokens: counter.countTokens(msg),
-      truncated: false,
-      elapsedMs: performance.now() - started,
-      error: 'artifact_not_found',
-    };
+  if (
+    !artifact ||
+    (artifact.turnId && isTurnHidden(input.db, artifact.turnId)) ||
+    (input.threadId && isArtifactRecallBlocked(input.db, input.threadId, artifact.turnId))
+  ) {
+    return fail('artifact_not_found', `[Artifact ${artifactId} not found or already purged.]`);
   }
 
   const ftsQuery = buildSafeFtsQuery(query);
   if (!ftsQuery) {
-    const msg = `[search_artifact error: query must contain searchable terms.]`;
-    return {
-      ok: false,
-      artifactId,
-      query,
-      matches: [],
-      content: msg,
-      tokens: counter.countTokens(msg),
-      truncated: false,
-      elapsedMs: performance.now() - started,
-      error: 'invalid_query',
-    };
+    return fail('invalid_query', '[search_artifact error: query must contain searchable terms.]');
   }
 
   let ftsHit: RawFtsArtifactHit | null = null;
@@ -551,7 +540,7 @@ export class EphemeralArtifactRegistry {
 
   /**
    * Returns `baseTools` unchanged when no artifacts exist for `threadId`; appends
-   * `SEARCH_ARTIFACT_TOOL_SCHEMA` (deterministically sorted by function name) once activated.
+   * `SEARCH_ARTIFACT_TOOL_SCHEMA` at a fixed suffix position once activated so tool indices stay stable.
    */
   getToolSchemasForThread(
     threadId: string,
@@ -563,10 +552,6 @@ export class EphemeralArtifactRegistry {
     if (baseTools.some((t) => t.function.name === SEARCH_ARTIFACT_TOOL_NAME)) {
       return baseTools;
     }
-    return Object.freeze(
-      [...baseTools, SEARCH_ARTIFACT_TOOL_SCHEMA].sort((a, b) =>
-        a.function.name < b.function.name ? -1 : a.function.name === b.function.name ? 0 : 1,
-      ),
-    );
+    return Object.freeze([...baseTools, SEARCH_ARTIFACT_TOOL_SCHEMA]);
   }
 }

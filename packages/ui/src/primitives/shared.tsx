@@ -28,9 +28,11 @@ import {
 import { type I18nInstance, resolveLocale, translate } from '../i18n/catalog';
 import type { CatalogKey, CatalogParams, SupportedLocale } from '../i18n/types';
 import { cn } from '../lib/cn';
+import { ownerWindowOf } from '../lib/own-window';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 // Direct-file import (not the `primitives/controls` barrel) so shared <-> ErrorBoundaryCard never cycles.
 import { InlineAlert } from './controls/InlineAlert';
+import { useOwnerDocument } from './detached-window';
 import { CircleCheck, Info, X } from './icon';
 import { createFlipList } from './motion';
 import { ErrorIcon, SpinnerIcon, WarningIcon } from './shared-icons';
@@ -228,6 +230,7 @@ function attachCustomPopoverScrollbar(panelEl: HTMLElement): () => void {
       ev.preventDefault();
       ev.stopPropagation();
       activeThumb.setAttribute('data-dragging', 'true');
+      const view = ownerWindowOf(panelEl);
       const startY = ev.clientY;
       const startScrollTop = panelEl.scrollTop;
       const { scrollHeight, clientHeight } = panelEl;
@@ -246,13 +249,13 @@ function attachCustomPopoverScrollbar(panelEl: HTMLElement): () => void {
       };
       const onUp = (): void => {
         activeThumb.removeAttribute('data-dragging');
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
+        view.removeEventListener('pointermove', onMove);
+        view.removeEventListener('pointerup', onUp);
+        view.removeEventListener('pointercancel', onUp);
       };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+      view.addEventListener('pointermove', onMove);
+      view.addEventListener('pointerup', onUp);
+      view.addEventListener('pointercancel', onUp);
     });
   }
 
@@ -290,12 +293,12 @@ export function clampFloatingPopover(panelEl: HTMLElement | null | undefined): v
     const margin = 8;
     let boundLeft = margin;
     let boundTop = margin;
-    let boundRight = Math.max(margin, window.innerWidth - margin);
-    let boundBottom = Math.max(margin, window.innerHeight - margin);
+    let boundRight = Math.max(margin, ownerWindowOf(panelEl).innerWidth - margin);
+    let boundBottom = Math.max(margin, ownerWindowOf(panelEl).innerHeight - margin);
 
     let ancestor: HTMLElement | null = panelEl.parentElement;
-    while (ancestor && ancestor !== document.body && ancestor !== document.documentElement) {
-      const style = window.getComputedStyle(ancestor);
+    while (ancestor && ancestor !== ancestor.ownerDocument.body) {
+      const style = ownerWindowOf(ancestor).getComputedStyle(ancestor);
       const clipsX =
         style.overflowX === 'hidden' ||
         style.overflowX === 'clip' ||
@@ -381,6 +384,7 @@ function rippleEnabled(): boolean {
  * `data-button-ripple="true"` (the `buttonRipple` appearance setting, off by default).
  */
 export function GlobalGlassTooltip(): JSX.Element {
+  const doc = useOwnerDocument();
   const [active, setActive] = createSignal<{
     text: string;
     shortcut?: string;
@@ -463,8 +467,6 @@ export function GlobalGlassTooltip(): JSX.Element {
   createEffect(
     () => undefined,
     () => {
-      if (typeof document === 'undefined') return;
-
       const findTooltipAnchor = (target: EventTarget | null): HTMLElement | null => {
         if (!(target instanceof Element)) return null;
         return target.closest<HTMLElement>('[data-tooltip], [title], [data-ura-tooltip]');
@@ -496,11 +498,11 @@ export function GlobalGlassTooltip(): JSX.Element {
         if (rippleBtn && !rippleBtn.hasAttribute('disabled')) {
           const rect = rippleBtn.getBoundingClientRect();
           if (rect.width > 0 || rect.height > 0) {
-            const ring = document.createElement('span');
+            const ring = doc.createElement('span');
             ring.className = 'ura-kinetic-ring';
             ring.style.left = `${event.clientX}px`;
             ring.style.top = `${event.clientY}px`;
-            document.body.appendChild(ring);
+            doc.body.appendChild(ring);
             setTimeout(() => ring.remove(), 380);
           }
         }
@@ -535,22 +537,18 @@ export function GlobalGlassTooltip(): JSX.Element {
         clear();
       };
 
-      document.addEventListener('pointerover', onPointerOver, true);
-      document.addEventListener('pointerout', onPointerOut, true);
-      document.addEventListener('pointerdown', onPointerDown, true);
-      document.addEventListener('focusin', onFocusIn, true);
-      document.addEventListener('focusout', onFocusOut, true);
-      document.addEventListener('keydown', onKeyDown, true);
-      document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      const listening = new AbortController();
+      const options = { capture: true, signal: listening.signal };
+      doc.addEventListener('pointerover', onPointerOver, options);
+      doc.addEventListener('pointerout', onPointerOut, options);
+      doc.addEventListener('pointerdown', onPointerDown, options);
+      doc.addEventListener('focusin', onFocusIn, options);
+      doc.addEventListener('focusout', onFocusOut, options);
+      doc.addEventListener('keydown', onKeyDown, options);
+      doc.addEventListener('scroll', onScroll, { ...options, passive: true });
 
       return () => {
-        document.removeEventListener('pointerover', onPointerOver, true);
-        document.removeEventListener('pointerout', onPointerOut, true);
-        document.removeEventListener('pointerdown', onPointerDown, true);
-        document.removeEventListener('focusin', onFocusIn, true);
-        document.removeEventListener('focusout', onFocusOut, true);
-        document.removeEventListener('keydown', onKeyDown, true);
-        document.removeEventListener('scroll', onScroll, { capture: true });
+        listening.abort();
         restoreTitle(active()?.anchor);
       };
     },
@@ -558,12 +556,14 @@ export function GlobalGlassTooltip(): JSX.Element {
 
   createEffect(active, (current) => {
     const el = tooltipRef;
-    if (!current || !el || typeof window === 'undefined') return;
+    if (!current || !el) return;
+    const view = ownerWindowOf(el);
 
     const position = (): void => {
       if (!el.isConnected || !current.anchor.isConnected) return;
       const aRect = current.anchor.getBoundingClientRect();
-      const tRect = el.getBoundingClientRect();
+      // Layout size: the rect is still scaled down by the entrance animation.
+      const tRect = { width: el.offsetWidth, height: el.offsetHeight };
       const gap = 8;
       const margin = 8;
 
@@ -576,18 +576,18 @@ export function GlobalGlassTooltip(): JSX.Element {
       } else {
         left = aRect.left + (aRect.width - tRect.width) / 2;
         top = aRect.bottom + gap;
-        if (top + tRect.height > window.innerHeight - margin) {
+        if (top + tRect.height > view.innerHeight - margin) {
           top = aRect.top - gap - tRect.height;
         }
       }
 
-      const maxLeft = Math.max(margin, window.innerWidth - margin - tRect.width);
-      const maxTop = Math.max(margin, window.innerHeight - margin - tRect.height);
+      const maxLeft = Math.max(margin, view.innerWidth - margin - tRect.width);
+      const maxTop = Math.max(margin, view.innerHeight - margin - tRect.height);
       left = Math.min(maxLeft, Math.max(margin, left));
       top = Math.min(maxTop, Math.max(margin, top));
 
       // Native WebView2 HWNDs sit above HTML DOM layers: flip tooltips away from visible native slots.
-      const nativeSlot = document.querySelector<HTMLElement>(
+      const nativeSlot = doc.querySelector<HTMLElement>(
         '[data-native-preview-slot="true"][data-native-preview-hidden="false"]',
       );
       if (nativeSlot) {
@@ -618,7 +618,7 @@ export function GlobalGlassTooltip(): JSX.Element {
                 top = besideTop;
               } else if (
                 besideClearOfNative &&
-                besideRight + tRect.width <= window.innerWidth - margin
+                besideRight + tRect.width <= view.innerWidth - margin
               ) {
                 left = besideRight;
                 top = besideTop;
@@ -807,7 +807,7 @@ export function GlobalToastStack(): JSX.Element {
       ref={flipRef}
       data-toast-stack="true"
       aria-live="polite"
-      class="ura-toast-stack fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"
+      class="ura-toast-stack absolute bottom-4 right-4 z-60 flex flex-col gap-2 pointer-events-none"
     >
       <For each={globalToasts()}>
         {(toast) => {

@@ -35,7 +35,7 @@ import {
   type SideThreadStore,
 } from '../../lib/side-thread';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { Button, ChatBubble, IconButton, SmartScrollArea } from '../../primitives';
+import { Button, ChatBubble, IconButton, InlineAlert, SmartScrollArea } from '../../primitives';
 import { createFileDropTarget } from '../../primitives/controls/file-drop';
 import {
   Check,
@@ -1128,11 +1128,7 @@ function SideChatTurnView(props: {
         </Show>
 
         <Show when={hasError()}>
-          <div class="ura-chat-turn-error" role="alert">
-            <p class="ura-chat-turn-error-message">
-              {props.turn.errorMessage ?? props.turn.errorCode}
-            </p>
-          </div>
+          <InlineAlert message={props.turn.errorMessage ?? props.turn.errorCode ?? ''} />
         </Show>
 
         <footer class="ura-chat-footer">

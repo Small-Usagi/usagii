@@ -263,7 +263,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
       'A subagent run in the side pane, in the same conversation layout as the other side chats. The worker header and step bar stay at the top, the live step shimmers, the steps fold into a "Used N tools" card, and the result reads as markdown, oldest at the top and newest at the bottom. It has no composer: a subagent works from its own brief and hands back one short result, so where the composer would be, a bar says it can’t be messaged and holds Stop or Retry on the right. A permission waits just above that bar.',
     guidelines: {
       doUse: [
-        'Open it from the subagent card in the Inspector or the chat.',
+        'Open it from the subagent card in the Session Overview or the chat.',
         'Let the step card open while the run works and fold once it settles.',
       ],
       avoid: [

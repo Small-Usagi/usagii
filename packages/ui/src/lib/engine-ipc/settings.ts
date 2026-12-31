@@ -1,4 +1,5 @@
 import type { AppearanceSessionIpc } from '../appearance-session';
+import { type ContextItemsIpc, createContextItemsIpc } from './context-items';
 import type { EngineTransport, PayloadOf } from './transport';
 
 /**
@@ -23,6 +24,8 @@ export interface ContextSessionIpc {
     input: PayloadOf<'context.switch.preflight'>,
   ): Promise<PayloadOf<'context.switch.preflight.result'>>;
   runCompaction(threadId: string): Promise<PayloadOf<'context.compact.result'>>;
+  /** Per-item pruning; left out by an engine without it. */
+  readonly items?: ContextItemsIpc;
 }
 
 export interface OptionalToolsSessionIpc {
@@ -112,6 +115,8 @@ export function createSettingsIpc(transport: EngineTransport): SettingsBundleIpc
     importExternalProjects(): Promise<PayloadOf<'projects.importExternal.result'>> {
       return request('projects.importExternal', {}, 'projects.importExternal.result');
     },
+
+    items: createContextItemsIpc(transport),
 
     getContextSettings(): Promise<PayloadOf<'context.settings'>> {
       return request('context.settings.get', {}, 'context.settings');

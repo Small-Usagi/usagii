@@ -71,7 +71,7 @@ export const PREVIEW_SIZE_MIN = DEVICE_SIDE_MIN;
 // A square limit keeps every accepted size valid after rotation.
 export const PREVIEW_SIZE_MAX = DEVICE_SIDE_MAX;
 
-export const UI_DEVICE_PRESET_GROUPS = [
+const UI_DEVICE_PRESET_GROUPS = [
   {
     labelKey: 'preview.device.groupResponsive',
     presets: [RESPONSIVE_DEVICE],

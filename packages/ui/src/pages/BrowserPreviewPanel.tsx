@@ -6,15 +6,23 @@ import { BrowserTabStrip } from '../features/browser/BrowserTabStrip';
 import { BrowserToolbar } from '../features/browser/BrowserToolbar';
 import { DeviceEmulationBar } from '../features/browser/DeviceEmulationBar';
 import { FindBar } from '../features/browser/FindBar';
+import {
+  buildBrowserControlLabels,
+  buildBrowserOverflowLabels,
+  createParkedOverlayFrame,
+} from '../features/browser/use-parked-overlay-frame';
 import { previewErrorKey } from '../i18n/preview-error';
 import type { CatalogKey, SupportedLocale } from '../i18n/types';
 import type { BrowserAnnotator } from '../lib/browser-annotator';
 import type { BrowserControl, BrowserControlAction } from '../lib/browser-control';
 import { cn } from '../lib/cn';
+import { resolvePaneCornerRadii } from '../lib/pane-corner-radii';
 import type { createPreviewHistory } from '../lib/preview-history';
 import {
   computePreviewFitScale,
   createDeviceControl,
+  PREVIEW_SIZE_MAX,
+  PREVIEW_SIZE_MIN,
   type PreviewSession,
   RESPONSIVE_PREVIEW_ID,
   UI_DEVICE_PRESETS,
@@ -38,6 +46,7 @@ import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
 import { isViewportFrozen } from '../primitives/motion/viewport-freeze';
 import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
 import { usePrimitiveTranslate } from '../primitives/shared';
+import { ResizableStage } from '../primitives/split-pane/ResizableStage';
 import {
   BrowserControlPill,
   createEdgeAlignedBoundsTracker,
@@ -60,6 +69,8 @@ export interface BrowserPreviewChrome {
   readonly control?: BrowserControl;
   /** The page annotation tool; without it no annotate button is shown. */
   readonly annotator?: BrowserAnnotator;
+  /** Optional Tier 1 menu & parked-tab single-frame refresh IPC. */
+  readonly overlayIpc?: import('../lib/engine-ipc/browser-overlay').BrowserOverlayIpc;
   readonly hideTabStrip?: boolean;
   readonly hideNewTabButton?: boolean;
   readonly onOpenFind: () => void;
@@ -144,6 +155,12 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   const surfaceId = `browser-preview-${createUniqueId()}`;
   const [paneSize, setPaneSize] = createSignal<{ width: number; height: number }>();
   const fitScale = createMemo(() => computePreviewFitScale(control().device(), paneSize()));
+  // The native view gets the size of the device, so the edges around it can be dragged.
+  const stageSize = createMemo(() => {
+    const device = props.chrome?.session.device();
+    if (!device || device.presetId === RESPONSIVE_PREVIEW_ID) return undefined;
+    return { width: device.viewportWidth, height: device.viewportHeight };
+  });
   const isResponsive = () => props.session.device().presetId === RESPONSIVE_PREVIEW_ID;
   const [frameRadii, setFrameRadii] = createSignal({ bl: 0, br: 0 });
   const [surfaceSwapped, setSurfaceSwapped] = createSignal(false);
@@ -224,33 +241,15 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     suggestions: b('suggestions'),
     removeSuggestion: (title: string) => b('removeSuggestion', { title }),
   }));
-  const overflowLabels = createMemo(() => ({
-    menu: b('menu'),
-    devtools: b('devtools'),
-    zoomIn: b('zoomIn'),
-    zoomOut: b('zoomOut'),
-    zoomReset: b('zoomReset'),
-    hardReload: b('hardReload'),
-    clearData: b('clearData'),
-    clearDataNote: b('clearDataNote'),
-    find: b('find'),
-    theme: b('theme'),
-    themeLight: b('themeLight'),
-    themeDark: b('themeDark'),
-    themeSystem: b('themeSystem'),
-    device: t(key('preview.device.label')),
-    deviceRotate: t(key('preview.device.rotate')),
-    openExternal: b('openExternal'),
-  }));
-  const controlLabels = createMemo(() => ({
-    group: b('control.group'),
-    agent: b('control.agent'),
-    human: b('control.human'),
-    credential: b('control.credential'),
-    takeOver: b('control.takeOver'),
-    handBack: b('control.handBack'),
-    stop: b('control.stop'),
-  }));
+  const overflowLabels = createMemo(() =>
+    buildBrowserOverflowLabels(b, t(key('preview.device.label')), t(key('preview.device.rotate'))),
+  );
+  const parkedOverlayFrame = createParkedOverlayFrame({
+    ipc: () => props.chrome?.overlayIpc,
+    tabId: () => props.chrome?.session.activeTabId() ?? null,
+    parked: surfaceSwapped,
+  });
+  const controlLabels = createMemo(() => buildBrowserControlLabels(b));
   const controlLease = createMemo(() =>
     props.chrome?.control?.leaseFor(props.chrome.session.activeTabId()),
   );
@@ -318,39 +317,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     );
   };
 
-  const resolveBottomRadii = (rect: DOMRect): { bl: number; br: number } => {
-    const paneEl = slotRef?.closest('[data-right-pane-id]');
-    const groupEl = slotRef?.closest('[data-right-pane-group="true"]');
-    const candidates = [paneEl, groupEl].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement,
-    );
-    if (candidates.length === 0 || typeof getComputedStyle !== 'function') {
-      return { bl: 0, br: 0 };
-    }
-    let bl = 0;
-    let br = 0;
-    for (const el of candidates) {
-      const box = el.getBoundingClientRect();
-      if (Math.abs(box.bottom - rect.bottom) > 6) {
-        continue;
-      }
-      const cs = getComputedStyle(el);
-      if (Math.abs(rect.left - box.left) <= 6) {
-        bl = Math.max(
-          bl,
-          Math.max(0, Math.round((Number.parseFloat(cs.borderBottomLeftRadius) || 0) - 1)),
-        );
-      }
-      if (Math.abs(box.right - rect.right) <= 6) {
-        br = Math.max(
-          br,
-          Math.max(0, Math.round((Number.parseFloat(cs.borderBottomRightRadius) || 0) - 1)),
-        );
-      }
-    }
-    return { bl, br };
-  };
-
   const flushBounds = (): void => {
     if (!slotRef) return;
     clearTimeout(parkedTimer);
@@ -373,7 +339,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     setPaneSize((previous) =>
       previous?.width === pane.width && previous.height === pane.height ? previous : pane,
     );
-    const outer = resolveBottomRadii(rect);
+    const outer = resolvePaneCornerRadii(slotRef, rect);
     setFrameRadii((previous) =>
       previous.bl === outer.bl && previous.br === outer.br ? previous : outer,
     );
@@ -520,6 +486,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       const canvasEl =
         slotRef?.closest('[data-workspace-canvas]') ?? slotRef?.closest('[data-workspace-shell]');
       const groupEl = slotRef?.closest('[data-right-pane-group="true"]');
+      const stageEl = slotRef?.closest('[data-resizable-stage]');
       const observer =
         typeof ResizeObserver !== 'undefined' && slotRef
           ? new ResizeObserver(() => scheduleSyncBounds())
@@ -532,6 +499,8 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         if (groupEl instanceof Element) {
           observer.observe(groupEl);
         }
+        // The view can move inside its stage without changing size.
+        if (stageEl) observer.observe(stageEl);
       }
       const onResize = (): void => {
         boundsTracker.reset();
@@ -744,6 +713,11 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                     session={chrome().session}
                     labels={overflowLabels()}
                     narrow={narrow()}
+                    surfaceId={surfaceId}
+                    overlayIpc={chrome().overlayIpc}
+                    onBeforeOpen={() => {
+                      if (annotating()) chrome().annotator?.toggle(chrome().session.activeTabId());
+                    }}
                     onOpenFind={() => chrome().onOpenFind()}
                   />
                 </div>
@@ -860,97 +834,109 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       </Show>
 
       <div class="relative flex-1 min-h-0 flex flex-col overflow-hidden">
-        <WebView2Surface
-          surfaceId={surfaceId}
-          targetLabel={props.chrome?.session.activeTabId() ?? null}
-          active={hasChrome() && !isBlocked() && !clippedByMotion() && !inspectorOpen()}
-          hiddenNative={isNativeHidden()}
-          dataNativePreviewSlot
-          frameTone={
-            hasChrome()
-              ? controlStatus() === 'agent' || controlStatus() === 'credential'
-                ? 'active'
-                : 'idle'
-              : undefined
-          }
-          frameRadii={frameRadii()}
-          refSlot={(el) => {
-            slotRef = el;
-          }}
-          onSwapActiveChange={setSurfaceSwapped}
-          onIntersectionChange={(state) => setSurfaceIntersecting(state.active)}
-          class="flex-1 min-h-0 bg-bg-canvas"
-          classList={{
-            'p-0': hasChrome(),
-            'p-3 rounded-panel border border-solid border-border-subtle': !hasChrome(),
-          }}
+        <ResizableStage
+          size={stageSize()}
+          resizable={hasChrome() && emulationOpen() && !isBlocked()}
+          frame={hasChrome() ? WEBVIEW2_SURFACE_FRAME_PX : 0}
+          min={PREVIEW_SIZE_MIN}
+          max={PREVIEW_SIZE_MAX}
+          widthLabel={t('preview.device.dragWidth')}
+          heightLabel={t('preview.device.dragHeight')}
+          onResize={({ width, height }) => tabControl.setDeviceSize(width, height)}
+          onReset={() => tabControl.selectDevice(RESPONSIVE_PREVIEW_ID)}
         >
-          <Show when={props.chrome?.session.snapshotUrl()}>
-            {(underlayUrl) => (
-              <div
-                aria-hidden="true"
-                data-preview-resize-underlay="true"
-                style={layerStyle()}
-                class={cn(
-                  'absolute inset-0 overflow-hidden pointer-events-none',
-                  (surfaceSwapped() || props.chrome?.session.device()) && 'invisible',
-                )}
-              >
-                <img
-                  src={underlayUrl()}
-                  alt=""
-                  class="hidden"
-                  onLoad={(event) => drawUnderlay(event.currentTarget)}
-                />
-                <canvas
-                  ref={(el) => {
-                    underlayCanvas = el;
-                  }}
-                  width="1"
-                  class="block w-full h-full"
-                />
-              </div>
-            )}
-          </Show>
-          <Show
-            when={pictureUrl()}
-            fallback={
-              <Show
-                when={hasChrome()}
-                fallback={
-                  <p class="m-0 font-code text-code text-fg-secondary">
-                    {props.session.status().url}
-                  </p>
-                }
-              >
-                <Show when={isNativeHidden()}>
-                  <div class="flex-1 min-h-0 flex items-center justify-center p-4">
-                    <span class="font-code text-caption text-fg-muted truncate">
-                      {props.session.status().url}
-                    </span>
-                  </div>
-                </Show>
-              </Show>
+          <WebView2Surface
+            surfaceId={surfaceId}
+            targetLabel={props.chrome?.session.activeTabId() ?? null}
+            active={hasChrome() && !isBlocked() && !clippedByMotion() && !inspectorOpen()}
+            hiddenNative={isNativeHidden()}
+            dataNativePreviewSlot
+            frameTone={
+              hasChrome()
+                ? controlStatus() === 'agent' || controlStatus() === 'credential'
+                  ? 'active'
+                  : 'idle'
+                : undefined
             }
-          >
-            {(snapshotUrl) => (
-              <div
-                aria-hidden="true"
-                data-preview-snapshot="true"
-                style={layerStyle()}
-                class="absolute inset-0 overflow-hidden select-none pointer-events-none"
-              >
-                {/* The density descriptor draws the picture at the page's own size, however wide the slot is. */}
-                <img
-                  src={snapshotUrl()}
-                  srcset={`${snapshotUrl()} ${osScale ?? fallbackDeviceScale()}x`}
-                  alt=""
-                  class="block w-auto h-auto max-w-none"
-                />
-              </div>
+            frameRadii={frameRadii()}
+            refSlot={(el) => {
+              slotRef = el;
+            }}
+            onSwapActiveChange={setSurfaceSwapped}
+            onIntersectionChange={(state) => setSurfaceIntersecting(state.active)}
+            refreshedFrame={parkedOverlayFrame()}
+            class={cn(
+              'flex-1 min-h-0 bg-bg-canvas',
+              hasChrome() ? 'p-0' : 'p-3 rounded-panel border border-solid border-edge-container',
             )}
-          </Show>
-        </WebView2Surface>
+          >
+            <Show when={props.chrome?.session.snapshotUrl()}>
+              {(underlayUrl) => (
+                <div
+                  aria-hidden="true"
+                  data-preview-resize-underlay="true"
+                  style={layerStyle()}
+                  class={cn(
+                    'absolute inset-0 overflow-hidden pointer-events-none',
+                    (surfaceSwapped() || props.chrome?.session.device()) && 'invisible',
+                  )}
+                >
+                  <img
+                    src={underlayUrl()}
+                    alt=""
+                    class="hidden"
+                    onLoad={(event) => drawUnderlay(event.currentTarget)}
+                  />
+                  <canvas
+                    ref={(el) => {
+                      underlayCanvas = el;
+                    }}
+                    width="1"
+                    class="block w-full h-full"
+                  />
+                </div>
+              )}
+            </Show>
+            <Show
+              when={pictureUrl()}
+              fallback={
+                <Show
+                  when={hasChrome()}
+                  fallback={
+                    <p class="m-0 font-code text-code text-fg-secondary">
+                      {props.session.status().url}
+                    </p>
+                  }
+                >
+                  <Show when={isNativeHidden()}>
+                    <div class="flex-1 min-h-0 flex items-center justify-center p-4">
+                      <span class="font-code text-caption text-fg-muted truncate">
+                        {props.session.status().url}
+                      </span>
+                    </div>
+                  </Show>
+                </Show>
+              }
+            >
+              {(snapshotUrl) => (
+                <div
+                  aria-hidden="true"
+                  data-preview-snapshot="true"
+                  style={layerStyle()}
+                  class="absolute inset-0 overflow-hidden select-none pointer-events-none"
+                >
+                  {/* The density descriptor draws the picture at the page's own size, however wide the slot is. */}
+                  <img
+                    src={snapshotUrl()}
+                    srcset={`${snapshotUrl()} ${osScale ?? fallbackDeviceScale()}x`}
+                    alt=""
+                    class="block w-auto h-auto max-w-none"
+                  />
+                </div>
+              )}
+            </Show>
+          </WebView2Surface>
+        </ResizableStage>
         <Show when={hasChrome() && hasContextualNotices()}>
           <div
             data-preview-floating-notices="true"
@@ -979,7 +965,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           aria-label={t(key('preview.streaming.label'))}
           aria-live="off"
           data-streaming-output="true"
-          class="p-2 rounded-control bg-bg-elevated border border-solid border-border-subtle font-code text-code text-fg-secondary"
+          class="p-2 rounded-control bg-bg-elevated border border-solid border-edge-container font-code text-code text-fg-secondary"
         >
           {props.streamingOutput}
         </section>

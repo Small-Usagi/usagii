@@ -2,12 +2,12 @@ import type { JSX } from '@solidjs/web';
 import type { ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
 import { For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
-import { focusField } from '../../../lib/focus-field';
 import { DisclosurePill } from '../../../primitives/controls';
 import {
   Archive,
   ArchiveRestore,
   Bot,
+  Columns2,
   Copy,
   Ellipsis,
   Folder,
@@ -28,7 +28,9 @@ import {
   ContextMenuSeparator,
   ContextMenuSub,
 } from '../../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { SessionStatusMark } from './SessionStatusMark';
+import { SidebarRenameInput } from './SidebarRenameInput';
 
 function formatShortRelativeTime(ts: number): string {
   if (!Number.isFinite(ts) || ts <= 0) return '';
@@ -65,6 +67,11 @@ export interface ThreadRowProps {
   /** Moves the session to a project (null: out of any project), and into a folder there if given. */
   readonly onMove?: (projectId: string | null, folderId?: string | null) => void;
   readonly status: ThreadReviewStatus;
+  /** Id of the hover card while it is open on this row. */
+  readonly describedBy?: string;
+  /** The pointer came over the row, or (`focused`) the keyboard reached it. */
+  readonly onHoverStart?: (anchorEl: HTMLElement, focused: boolean) => void;
+  readonly onHoverEnd?: () => void;
   readonly selected: boolean;
   /** True when this session is open in another visible docked pane (secondary visual indicator). */
   readonly secondaryOpen?: boolean;
@@ -80,6 +87,8 @@ export interface ThreadRowProps {
   readonly onArchiveToggle: () => void;
   /** Marked as done in this sidebar (listed under Done). */
   readonly done?: boolean;
+  /** Shows "Open in split pane" in the menu when given (the session is not open in Main). */
+  readonly onOpenBeside?: () => void;
   /** Shows "Attach session as context" first in the menu when given (another session is open). */
   readonly onAttach?: () => void;
   /** Shows "Mark as done" / "Mark as not done" in the menu when given. */
@@ -92,8 +101,8 @@ export interface ThreadRowProps {
   readonly onCancelRename: () => void;
   /**
    * How many subagents the session spawned. Above 0 (with `onToggleSubagents`) it shows a
-   * disclosure pill (chevron, robot, count) in place of the age; the host renders the nested rows
-   * after this row.
+   * disclosure pill (chevron, robot, count) before the age; the host renders the nested rows after
+   * this row.
    */
   readonly subagentCount?: number;
   readonly subagentsExpanded?: boolean;
@@ -111,12 +120,14 @@ export interface ThreadMoveTarget {
 }
 
 /**
- * Single thread list item: the session name, and under it the branch (with the worktree icon for a
- * worktree session), plus inline rename, running/age indicator and context menu. The row is a drag
+ * Single thread list item: the session name with its age, and under them the branch (with the worktree icon for a
+ * worktree session) with the status mark. The ••• menu button takes the age's place on hover; the mark stays, and
+ * its tooltip names it. Renaming swaps the name for a field and moves nothing else. The row is a drag
  * source for the sessions pane (`data-sb-drag="thread"`).
  */
 export function ThreadRow(props: ThreadRowProps): JSX.Element {
   const t = usePrimitiveTranslate();
+  let rowEl: HTMLLIElement | undefined;
   let menuAnchorEl: HTMLButtonElement | undefined;
   const closeMenu = (): void => props.onCloseMenu();
   const menuItem = (run: () => void) => () => {
@@ -124,14 +135,58 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
     run();
   };
 
-  const isRunning = () => props.item.activeTurnId !== null || props.status === 'running';
   const relativeAge = () => formatShortRelativeTime(props.item.updatedAt);
   const showsSubagents = () => (props.subagentCount ?? 0) > 0 && Boolean(props.onToggleSubagents);
+  const hoverStart = (focused: boolean): void => {
+    if (rowEl && !props.menuOpen && !props.renaming) props.onHoverStart?.(rowEl, focused);
+  };
+
+  const projectLine = (): JSX.Element => (
+    <Show when={props.project}>
+      {(project) => <span class="ura-thread-row-project ura-fade-end">{project()}</span>}
+    </Show>
+  );
+  /** The branch, or else the last reply's start: every row has a line under its name. */
+  const secondLine = (): JSX.Element => (
+    <>
+      <Show when={props.branch}>
+        {(branch) => (
+          <span class="ura-thread-row-meta">
+            <Show
+              when={props.worktree}
+              fallback={<GitBranch class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />}
+            >
+              <span
+                role="img"
+                aria-label={t('chat.threads.worktree')}
+                title={t('chat.threads.worktree')}
+                class="inline-flex shrink-0 text-status-info-fg"
+              >
+                <GitWorktree class="stroke-icon w-3 h-3" aria-hidden="true" />
+              </span>
+            </Show>
+            <span class="ura-fade-end">{branch()}</span>
+          </span>
+        )}
+      </Show>
+      <Show when={!props.branch}>
+        <span
+          class="ura-thread-row-meta ura-thread-row-preview"
+          data-empty={props.item.lastReply ? undefined : 'true'}
+        >
+          <span class="ura-fade-end">{props.item.lastReply ?? t('chat.threads.noReplyYet')}</span>
+        </span>
+      </Show>
+    </>
+  );
 
   return (
     // A list item holding two sibling buttons (open thread, ••• menu): an ARIA option may not
     // contain interactive content, so the row is a plain <li>, not role="option".
     <li
+      ref={(el) => {
+        rowEl = el;
+      }}
       data-flip-item
       data-sb-drag={props.draggable === false ? undefined : 'thread'}
       data-sb-id={props.item.threadId}
@@ -141,12 +196,24 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
       data-three-line={props.project ? 'true' : undefined}
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
+      data-renaming={props.renaming ? 'true' : undefined}
       data-done={props.done ? 'true' : undefined}
       data-open-secondary={props.secondaryOpen ? 'true' : undefined}
       class={cn('ura-thread-row', {
         'is-selected': props.selected,
         'is-open-secondary': Boolean(props.secondaryOpen && !props.selected),
       })}
+      onPointerEnter={(ev) => {
+        if (ev.pointerType !== 'touch') hoverStart(false);
+      }}
+      onPointerLeave={() => props.onHoverEnd?.()}
+      onFocusIn={(ev) => {
+        // A click focuses the row too, and must not bring the card up.
+        if ((ev.target as Element).matches(':focus-visible')) hoverStart(true);
+      }}
+      onFocusOut={(ev) => {
+        if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) props.onHoverEnd?.();
+      }}
       onContextMenu={(ev) => {
         if (props.renaming) return;
         ev.preventDefault();
@@ -159,6 +226,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           <button
             type="button"
             aria-current={props.selected ? 'true' : undefined}
+            aria-describedby={props.describedBy}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               props.onSessionPointerDown?.(props.item.threadId, event);
@@ -167,80 +235,39 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             class="ura-thread-row-main"
           >
             <span class="ura-thread-row-text">
-              <Show when={props.project}>
-                {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
-              </Show>
+              {projectLine()}
               <span
                 class={cn('ura-thread-row-title font-label', {
                   'text-fg-primary': props.selected,
                   'text-fg-secondary': !props.selected,
                 })}
               >
-                <span class="truncate">{props.title}</span>
+                <span class="ura-fade-end">{props.title}</span>
                 <Show when={props.item.automated}>
                   <span class="ura-thread-row-auto" title={t('automation.badgeTitle')}>
                     {t('automation.badge')}
                   </span>
                 </Show>
               </span>
-              <Show when={props.branch}>
-                {(branch) => (
-                  <span class="ura-thread-row-meta">
-                    <Show
-                      when={props.worktree}
-                      fallback={
-                        <GitBranch class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-                      }
-                    >
-                      <span
-                        role="img"
-                        aria-label={t('chat.threads.worktree')}
-                        title={t('chat.threads.worktree')}
-                        class="inline-flex shrink-0 text-status-info-fg"
-                      >
-                        <GitWorktree class="stroke-icon w-3 h-3" aria-hidden="true" />
-                      </span>
-                    </Show>
-                    <span class="truncate">{branch()}</span>
-                  </span>
-                )}
-              </Show>
-              {/* Every row has a line under its name: the branch, or else the last reply's start. */}
-              <Show when={!props.branch}>
-                <span
-                  class="ura-thread-row-meta ura-thread-row-preview"
-                  data-empty={props.item.lastReply ? undefined : 'true'}
-                >
-                  <span class="ura-thread-row-preview-text">
-                    {props.item.lastReply ?? t('chat.threads.noReplyYet')}
-                  </span>
-                </span>
-              </Show>
+              {secondLine()}
             </span>
           </button>
         }
       >
-        <div class="ura-thread-row-rename">
-          <input
-            type="text"
-            value={props.renameDraft}
-            aria-label={t('chat.threads.rename')}
-            ref={focusField}
-            onClick={(ev) => ev.stopPropagation()}
-            onInput={(ev) => props.onRenameDraftChange(ev.currentTarget.value)}
-            onBlur={() => props.onCommitRename()}
-            onKeyDown={(ev) => {
-              ev.stopPropagation();
-              if (ev.key === 'Enter') {
-                ev.preventDefault();
-                props.onCommitRename();
-              } else if (ev.key === 'Escape') {
-                ev.preventDefault();
-                props.onCancelRename();
-              }
-            }}
-            class={`${UNIVERSAL_BARE_INPUT_CLASS} w-full text-caption text-fg-primary font-label`}
-          />
+        <div class="ura-thread-row-main is-renaming">
+          <span class="ura-thread-row-text">
+            {projectLine()}
+            <span class="ura-thread-row-title font-label">
+              <SidebarRenameInput
+                label={t('chat.threads.rename')}
+                value={props.renameDraft}
+                onInput={props.onRenameDraftChange}
+                onCommit={props.onCommitRename}
+                onCancel={props.onCancelRename}
+              />
+            </span>
+            {secondLine()}
+          </span>
         </div>
       </Show>
       <div class="ura-thread-row-trail">
@@ -260,23 +287,9 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           </DisclosurePill>
         </Show>
         <span class="ura-thread-trail-slot">
-          <Show
-            when={isRunning()}
-            fallback={
-              <Show when={relativeAge().length > 0 && !showsSubagents()}>
-                <span class="ura-thread-age" aria-hidden="true">
-                  {relativeAge()}
-                </span>
-              </Show>
-            }
-          >
-            <span
-              class="ura-thread-running-indicator"
-              role="img"
-              aria-label={t('chat.threads.runningBadge')}
-              title={t('chat.threads.runningBadge')}
-            >
-              <span class="ura-thread-running-spinner" aria-hidden="true" />
+          <Show when={relativeAge().length > 0}>
+            <span class="ura-thread-age" aria-hidden="true">
+              {relativeAge()}
             </span>
           </Show>
           <Show when={props.item.archived}>
@@ -284,7 +297,6 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
               type="button"
               aria-label={t('chat.threads.unarchive')}
               title={t('chat.threads.unarchive')}
-              data-icon-size="14"
               data-sb-nodrag
               onClick={(ev) => {
                 ev.stopPropagation();
@@ -301,7 +313,6 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             aria-label={t('chat.threads.more')}
             aria-haspopup="menu"
             aria-expanded={props.menuOpen ? 'true' : 'false'}
-            data-icon-size="14"
             onClick={(ev) => {
               ev.stopPropagation();
               props.onToggleMenu();
@@ -325,6 +336,16 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             >
               {t('chat.threads.attachAsContext')}
             </ContextMenuItem>
+          </Show>
+          <Show when={props.onOpenBeside}>
+            <ContextMenuItem
+              icon={<Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onOpenBeside?.())}
+            >
+              {t('chat.threads.openInSplit')}
+            </ContextMenuItem>
+          </Show>
+          <Show when={props.onAttach || props.onOpenBeside}>
             <ContextMenuSeparator />
           </Show>
           <ContextMenuItem
@@ -415,6 +436,11 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           </Show>
         </ContextMenu>
       </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut to the row's own button, which the mark covers a corner of */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users reach the row's button directly */}
+      <span class="ura-thread-row-mark" onClick={() => props.onSelect()}>
+        <SessionStatusMark item={props.item} status={props.status} />
+      </span>
     </li>
   );
 }

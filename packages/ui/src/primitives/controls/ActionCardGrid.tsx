@@ -50,6 +50,8 @@ export interface ActionCardGridProps {
   readonly items: readonly ActionCardItem[];
   /** Left out when the cards are links; a card without `href` then opens nothing. */
   readonly onOpen?: (id: string) => void;
+  /** Optional external link handler for cards with `href` (e.g. Tauri `openExternal`). */
+  readonly onOpenHref?: (url: string) => void;
   /** Optional dashed-outline "+" card rendered as the first slot in the grid. */
   readonly leadingAction?: ActionCardLeadingAction;
   /** Shown in place of the grid when `items` is empty and no `leadingAction` is supplied. */
@@ -172,6 +174,11 @@ export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
           target="_blank"
           rel="noreferrer"
           aria-label={item.openLabel}
+          onClick={(event) => {
+            if (!props.onOpenHref) return;
+            event.preventDefault();
+            props.onOpenHref(href());
+          }}
         >
           {body(item)}
         </a>

@@ -1,10 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { appHotkeys } from '../../registries/appHotkeys';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
-import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
-import { createHotkey } from '../hotkeys';
 import { type MotionHandle, motionAnimate } from '../motion/animate';
 import {
   createDeferredAfterLayoutMotion,
@@ -13,53 +10,12 @@ import {
   liveSiblingCount,
 } from '../motion/presence';
 import { type PaneSpawnEntry, PaneTabBar, type PaneTabItem } from '../tabs/PaneTabBar';
+import type { PaneTabMenuActions, PaneTabMoveTarget } from '../tabs/PaneTabMenu';
+import { AUXILIARY_PANE_POLICY, type PaneSlotPolicy } from './pane-slot-policy';
+import { usePaneViewKeeper } from './pane-view-keeper';
 
 /** Maximum number of opened tabs kept mounted in memory per `<PaneContainer />` LRU cache. */
 export const PANE_KEEP_ALIVE_MAX = 4 as const;
-
-/** Structural role of a {@link PaneContainer} slot in the workspace. */
-export type PaneSlotRole = 'primary' | 'auxiliary' | 'bottom' | 'detached';
-
-/** Asymmetric slot policy governing tab-bar visibility, empty-state lifecycle, splitting, and detaching. */
-export interface PaneSlotPolicy {
-  readonly role: PaneSlotRole;
-  readonly hideTabBarWhenSingle: boolean;
-  readonly collapseWhenEmpty: boolean;
-  readonly canSplit: boolean;
-  readonly canDetach: boolean;
-}
-
-export const PRIMARY_PANE_POLICY: PaneSlotPolicy = {
-  role: 'primary',
-  hideTabBarWhenSingle: true,
-  collapseWhenEmpty: false,
-  canSplit: true,
-  canDetach: true,
-};
-
-export const AUXILIARY_PANE_POLICY: PaneSlotPolicy = {
-  role: 'auxiliary',
-  hideTabBarWhenSingle: false,
-  collapseWhenEmpty: true,
-  canSplit: true,
-  canDetach: true,
-};
-
-export const BOTTOM_PANE_POLICY: PaneSlotPolicy = {
-  role: 'bottom',
-  hideTabBarWhenSingle: false,
-  collapseWhenEmpty: true,
-  canSplit: false,
-  canDetach: false,
-};
-
-export const DETACHED_PANE_POLICY: PaneSlotPolicy = {
-  role: 'detached',
-  hideTabBarWhenSingle: false,
-  collapseWhenEmpty: true,
-  canSplit: false,
-  canDetach: false,
-};
 
 /** State of one tab inside a {@link PaneContainer}. */
 export interface PaneTabState {
@@ -90,13 +46,25 @@ export interface PaneColumnState {
 /** Backwards-compatible alias for {@link PaneColumnState}. */
 export type RightPaneColumnState = PaneColumnState;
 
+/** Pane-aware tab and pane actions a host passes down; each is offered only when its handler exists. */
+export interface PaneTabActions {
+  readonly moveTarget?: (paneId: string, tabId: string) => PaneTabMoveTarget | undefined;
+  /** Whether this tab can live in a window of its own; every tab can when left out. */
+  readonly canDetachTab?: (paneId: string, tabId: string) => boolean;
+  readonly onMoveTab?: (paneId: string, tabId: string) => void;
+  readonly onCloseAllTabs?: (paneId: string) => void;
+  readonly onCollapsePane?: (paneId: string) => void;
+}
+
 /** Props for {@link PaneContainer}. */
 export interface PaneContainerProps {
   readonly pane: PaneColumnState;
   readonly registry: PaneRegistry;
-  /** Asymmetric slot policy; defaults to `AUXILIARY_PANE_POLICY` modulated by `canSplitRight`. */
+  /** Asymmetric slot policy; defaults to `AUXILIARY_PANE_POLICY`. */
   readonly policy?: PaneSlotPolicy;
-  readonly canSplitRight?: boolean;
+  readonly tabActions?: PaneTabActions;
+  /** Folded away beside an open sibling: the column shrinks to nothing and its views stay mounted. */
+  readonly folded?: boolean;
   readonly flexGrow?: number;
   readonly contentInert?: boolean;
   /** Whole pane parked/hidden (e.g. a collapsed split host): hides content and passes `hidden()` to views. */
@@ -112,13 +80,9 @@ export interface PaneContainerProps {
   readonly hideSingleTabKind?: PaneKind;
   readonly hideTabBar?: boolean;
   readonly addLabel?: string;
-  readonly splitRightLabel?: string;
   readonly closeTabLabel?: string;
-  readonly moreLabel?: string;
-  readonly closePaneLabel?: string;
   readonly detachTabLabel?: string;
   readonly detachPaneLabel?: string;
-  readonly reattachLabel?: string;
   readonly emptyFallback?: JSX.Element;
   readonly resolveSpawnEntries?: (
     pane: PaneColumnState,
@@ -129,12 +93,11 @@ export interface PaneContainerProps {
   readonly trailing?: (pane: PaneColumnState, activeTab: PaneTabState | undefined) => JSX.Element;
   readonly onSelectTab: (paneId: string, tabId: string) => void;
   readonly onCloseTab: (paneId: string, tabId: string) => void;
-  readonly onClosePane?: (paneId: string) => void;
   readonly onSpawnTab: (paneId: string, kind: PaneKind) => void;
-  readonly onSplitRight?: (paneId: string) => void;
   readonly onDetachTab?: (paneId: string, tabId: string) => void;
   readonly onDetachPane?: (paneId: string) => void;
-  readonly onReattachWindow?: () => void;
+  /** Sends one tab of a detached window back to the main one. */
+  readonly onReattachTab?: (paneId: string, tabId: string) => void;
   readonly onFocusPane?: (paneId: string) => void;
   readonly onTabPointerDown?: (paneId: string, tabId: string, event: PointerEvent) => void;
 }
@@ -142,28 +105,24 @@ export interface PaneContainerProps {
 /**
  * @primitive PaneContainer
  * @invariants
- * - Unified native Solid 2.0 pane container hosting `<PaneTabBar />` and registry-resolved views inside `<ErrorBoundaryCard />`
+ * - Unified native Solid 2.0 pane container hosting `<PaneTabBar />` and registry-resolved views (kept by `createPaneViewKeeper`, each inside `<ErrorBoundaryCard />`)
  *   across all four workspace roles (`primary`, `auxiliary`, `bottom`, `detached`) governed by `PaneSlotPolicy`.
  * - Zero `features/*` imports; passes `pointer-events-none` during splitter drag so native WebView2 overlays do not capture pointers.
- * - `primary`: `hideTabBarWhenSingle: true` hides the 36px `<PaneTabBar />` when only 1 `'chat'` tab is open and reveals it when a 2nd or non-chat tab opens; `collapseWhenEmpty: false` keeps the primary column mounted even if emptied; horizontal `Split right` only.
- * - `bottom`: dedicated bottom utility tray (`canSplit: false`, `canDetach: false`, `collapseWhenEmpty: true`), renders active view's `headerActions` in `<PaneTabBar />` trailing slot and optional `floatingAccessory` above the top-right edge.
- * - `auxiliary`: strictly 1D horizontal column enforcing `MAX_RIGHT_PANES = 2` via `policy.canSplit` / `canSplitRight`, animates split column flex-basis with `flexPresence`, and publishes `concentric-panel` on framed cards.
- * - `detached`: `canSplit: false`, `canDetach: false`, `collapseWhenEmpty: true`, exposes explicit Re-attach action in `<PaneTabBar />`, and supports `Ctrl+W` active tab dismissal.
+ * - `primary`: `hideTabBarWhenSingle: true` hides the 36px `<PaneTabBar />` when only 1 `'chat'` tab is open and reveals it when a 2nd or non-chat tab opens; `collapseWhenEmpty: false` keeps the primary column mounted even if emptied.
+ * - `bottom`: dedicated bottom utility tray (`canDetach: false`, `collapseWhenEmpty: true`), renders active view's `headerActions` in `<PaneTabBar />` trailing slot and optional `floatingAccessory` above the top-right edge.
+ * - `auxiliary`: strictly 1D horizontal column (the host caps it at `MAX_RIGHT_PANES = 2`), animates split column flex-basis with `flexPresence`, and publishes `concentric-panel` on framed cards.
+ * - `detached`: `canDetach: false`, `collapseWhenEmpty: true`, its tab strip moves the window, and a tab's menu can send it back; its shortcuts belong to `DetachedPanes`.
  * - Gates heavy initial pane-body mounting behind post-slide settlement (`ura:layoutmotionend` + 1 rAF via `createDeferredAfterLayoutMotion`), cancelling pending hydration if closed mid-slide.
  * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting; the `hidden` prop parks the whole pane (failed/closed split host) the same way so native WebView2 views never clip or stay visible.
+ * - `folded` shrinks an auxiliary column to zero width and then parks it (`display: none`, `inert`, views `hidden`); unfolding grows the same mounted column back.
  * - Column classes come from one reactive `class` string (no `classList`), preserving `ura-right-pane-col` flex sizing on auxiliary columns across position changes.
  * @consumers `<RightSplitHost />`, `<BottomDrawerHost />`, `<WorkspaceShell />` primary slot, detached pane window shell, `AppShell.tsx`
  */
 export function PaneContainer(props: PaneContainerProps): JSX.Element {
   const deferred = createDeferredAfterLayoutMotion();
+  const views = usePaneViewKeeper();
 
-  const policy = createMemo<PaneSlotPolicy>(() => {
-    if (props.policy) return props.policy;
-    return {
-      ...AUXILIARY_PANE_POLICY,
-      canSplit: props.canSplitRight !== false,
-    };
-  });
+  const policy = createMemo<PaneSlotPolicy>(() => props.policy ?? AUXILIARY_PANE_POLICY);
 
   const activeTab = createMemo(() => {
     const tabs = props.pane.tabs;
@@ -211,16 +170,6 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
         });
       });
     },
-  );
-
-  // Detached windows support Mod+W to close the active tab via the canonical appHotkeys manifest.
-  createHotkey(
-    appHotkeys['detached.closeTab'],
-    () => {
-      const tabId = activeTab()?.id;
-      if (tabId) props.onCloseTab(props.pane.id, tabId);
-    },
-    () => ({ enabled: policy().role === 'detached' && Boolean(activeTab()?.id) }),
   );
 
   const tabItems = createMemo<readonly PaneTabItem[]>(() =>
@@ -274,9 +223,19 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     return true;
   };
 
-  const effectiveCanSplitRight = (): boolean => policy().canSplit && props.canSplitRight !== false;
-
   const effectiveCanDetach = (): boolean => policy().canDetach;
+
+  const tabMenu = createMemo<PaneTabMenuActions | undefined>(() => {
+    const actions = props.tabActions;
+    if (!actions) return undefined;
+    const paneId = props.pane.id;
+    return {
+      moveTarget: (tabId) => actions.moveTarget?.(paneId, tabId),
+      onMoveTab: (tabId) => actions.onMoveTab?.(paneId, tabId),
+      canDetachTab: (tabId) => actions.canDetachTab?.(paneId, tabId) ?? true,
+      onCloseAllTabs: actions.onCloseAllTabs && (() => actions.onCloseAllTabs?.(paneId)),
+    };
+  });
 
   const leadingSlot = (): JSX.Element | undefined => props.leading?.(props.pane, activeTab());
 
@@ -299,15 +258,16 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     );
   };
 
+  // A folded column leaves the layout only once its shrink has finished.
+  const [parked, setParked] = createSignal(false);
+  const viewsHidden = (): boolean => Boolean(props.hidden) || parked();
+
   const columnClass = (): string => {
     const role = policy().role;
     const overlay = Boolean(props.overlay);
     const fused = Boolean(props.fused);
     const classes = ['min-w-0 min-h-0 flex flex-col overflow-hidden'];
-    if (role === 'primary' || role === 'detached') {
-      classes.push('flex-1');
-      if (props.paneClass) classes.push(props.paneClass);
-    } else if (role === 'bottom') {
+    if (role === 'primary' || role === 'detached' || role === 'bottom') {
       classes.push('flex-1');
       if (props.paneClass) classes.push(props.paneClass);
     } else if (fused) {
@@ -321,6 +281,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     if (overlay && !fused) classes.push('absolute inset-0 z-20');
     if (role === 'auxiliary' && !overlay) classes.push('ura-right-pane-col');
     if (props.focused) classes.push('ura-pane-focused');
+    if (parked()) classes.push('hidden');
     return classes.join(' ');
   };
 
@@ -328,7 +289,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     skip: (el) =>
       policy().role !== 'auxiliary' ||
       Boolean(props.overlay) ||
-      liveSiblingCount(el, '[data-right-pane-id]') <=
+      liveSiblingCount(el, '[data-right-pane-id]:not([data-pane-folded])') <=
         (el.hasAttribute('data-motion-ghost') ? 0 : 1),
     // Enter is a flex-grow spring below (a new second column grows from 0); exit still uses the
     // presence ghost to collapse the closing column in step with the host.
@@ -351,7 +312,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       if (policy().role !== 'auxiliary' || props.overlay) return undefined;
       return {
         el: columnEl(),
-        target: props.flexGrow ?? props.pane.flexGrow ?? 1,
+        target: props.folded ? 0 : (props.flexGrow ?? props.pane.flexGrow ?? 1),
       };
     },
     (result) => {
@@ -366,10 +327,12 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       }
       const previous = previousColumnFlex;
       previousColumnFlex = target;
+      if (target > 0) setParked(false);
       const hasSibling = liveSiblingCount(el, '[data-right-pane-id]') > 1;
       if (previous === undefined && !hasSibling) {
         cancelColumnGrow();
         el.style.removeProperty('flex-grow');
+        setParked(target === 0);
         return;
       }
       if (previous !== undefined && Math.abs(previous - target) < 1e-4) return;
@@ -380,6 +343,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       ) {
         cancelColumnGrow();
         el.style.removeProperty('flex-grow');
+        setParked(target === 0);
         return;
       }
       const from = previous ?? 0;
@@ -394,6 +358,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
           settle: (node) => {
             if (columnGrowHandle === handle) columnGrowHandle = undefined;
             node.style.removeProperty('flex-grow');
+            if (target === 0) setParked(true);
           },
         },
       );
@@ -403,7 +368,9 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
 
   const containerStyle = (): JSX.CSSProperties | undefined => {
     if (policy().role !== 'auxiliary' || props.overlay) return undefined;
-    return { '--ura-pane-flex': String(props.flexGrow ?? props.pane.flexGrow ?? 1) };
+    return {
+      '--ura-pane-flex': String(props.folded ? 0 : (props.flexGrow ?? props.pane.flexGrow ?? 1)),
+    };
   };
 
   return (
@@ -417,6 +384,8 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
         data-pane-role={policy().role}
         data-pane-focused={props.focused ? 'true' : undefined}
         data-right-pane-id={policy().role === 'auxiliary' ? props.pane.id : undefined}
+        data-pane-folded={props.folded ? 'true' : undefined}
+        inert={props.folded}
         data-split-tab={activeTab()?.kind}
         aria-label={props.ariaLabel ?? 'Split pane'}
         role={props.overlay ? 'dialog' : undefined}
@@ -432,37 +401,26 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
             tabs={tabItems()}
             activeTabId={activeTab()?.id ?? null}
             spawnEntries={spawnEntries()}
-            canSplitRight={effectiveCanSplitRight()}
+            tabMenu={tabMenu()}
             canDetach={effectiveCanDetach()}
-            isDetached={policy().role === 'detached'}
             addLabel={props.addLabel}
-            splitRightLabel={props.splitRightLabel}
             closeTabLabel={props.closeTabLabel}
-            moreLabel={props.moreLabel}
-            closePaneLabel={props.closePaneLabel}
             detachTabLabel={props.detachTabLabel}
             detachPaneLabel={props.detachPaneLabel}
-            reattachLabel={props.reattachLabel}
             dataSplitHeader={props.dataSplitHeader ?? Boolean(props.paneClass)}
-            headerClass="bg-bg-subtle"
-            tauriDragRegion={policy().role === 'detached'}
+            windowDragRegion={policy().role === 'detached'}
             hideSingleTab={isHiddenSingleTab()}
             hideDivider={isHiddenSingleTab() && !leadingSlot()}
             leadingContent={leadingSlot()}
             trailing={trailingSlot()}
             onSelectTab={(tabId) => props.onSelectTab(props.pane.id, tabId)}
             onCloseTab={(tabId) => props.onCloseTab(props.pane.id, tabId)}
-            onClosePane={
-              policy().collapseWhenEmpty && props.onClosePane
-                ? () => props.onClosePane?.(props.pane.id)
+            onCollapsePane={
+              props.tabActions?.onCollapsePane && policy().role === 'auxiliary'
+                ? () => props.tabActions?.onCollapsePane?.(props.pane.id)
                 : undefined
             }
             onSpawn={(kind) => props.onSpawnTab(props.pane.id, kind)}
-            onSplitRight={
-              policy().role !== 'detached' && policy().role !== 'bottom' && props.onSplitRight
-                ? () => props.onSplitRight?.(props.pane.id)
-                : undefined
-            }
             onDetachTab={
               effectiveCanDetach() && props.onDetachTab
                 ? (tabId) => props.onDetachTab?.(props.pane.id, tabId)
@@ -473,10 +431,8 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
                 ? () => props.onDetachPane?.(props.pane.id)
                 : undefined
             }
-            onReattachWindow={
-              policy().role === 'detached' && props.onReattachWindow
-                ? () => props.onReattachWindow?.()
-                : undefined
+            onReattachTab={
+              props.onReattachTab && ((tabId) => props.onReattachTab?.(props.pane.id, tabId))
             }
             onTabPointerDown={
               props.onTabPointerDown
@@ -514,59 +470,30 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
               >
                 <For each={aliveTabIds()}>
                   {(aliveId) => {
-                    const tab = () => props.pane.tabs.find((item) => item.id === aliveId);
-                    const reg = () => {
-                      const item = tab();
-                      return item ? props.registry.get(item.kind) : undefined;
-                    };
-                    const isHidden = () => Boolean(props.hidden) || activeTab()?.id !== aliveId;
+                    const isHidden = () => viewsHidden() || activeTab()?.id !== aliveId;
+                    const view = views.mount(aliveId, {
+                      registry: props.registry,
+                      paneId: () => props.pane.id,
+                      tab: () => props.pane.tabs.find((item) => item.id === aliveId),
+                      hidden: isHidden,
+                      onClose: () => props.onCloseTab(props.pane.id, aliveId),
+                      onLeave: () => setAliveTabIds((ids) => ids.filter((id) => id !== aliveId)),
+                    });
                     return (
-                      <Show when={tab()}>
-                        {(resolvedTab) => (
-                          <div
-                            data-pane-keepalive-tab={aliveId}
-                            data-pane-tab-hidden={isHidden() ? 'true' : 'false'}
-                            class={cn(
-                              'flex-1 min-h-0 flex flex-col overflow-hidden',
-                              isHidden() && 'hidden',
-                            )}
-                            style={
-                              isHidden()
-                                ? { visibility: 'hidden', 'pointer-events': 'none' }
-                                : undefined
-                            }
-                          >
-                            <Show
-                              when={reg()}
-                              keyed
-                              fallback={
-                                <div
-                                  data-unknown-pane-kind={resolvedTab().kind}
-                                  class="p-4 text-caption text-fg-muted"
-                                >
-                                  Unregistered pane: {resolvedTab().kind}
-                                </div>
-                              }
-                            >
-                              {(resolvedReg) => {
-                                const ViewComponent = resolvedReg.component;
-                                return (
-                                  <ErrorBoundaryCard title={`${resolvedReg.label} crashed`}>
-                                    <ViewComponent
-                                      paneId={props.pane.id}
-                                      tabId={resolvedTab().id}
-                                      kind={resolvedTab().kind}
-                                      meta={resolvedTab().meta}
-                                      hidden={isHidden}
-                                      onClose={() => props.onCloseTab(props.pane.id, aliveId)}
-                                    />
-                                  </ErrorBoundaryCard>
-                                );
-                              }}
-                            </Show>
-                          </div>
+                      <div
+                        ref={(el) => el.append(view)}
+                        data-pane-keepalive-tab={aliveId}
+                        data-pane-tab-hidden={isHidden() ? 'true' : 'false'}
+                        class={cn(
+                          'flex-1 min-h-0 flex flex-col overflow-hidden',
+                          isHidden() && 'hidden',
                         )}
-                      </Show>
+                        style={
+                          isHidden()
+                            ? { visibility: 'hidden', 'pointer-events': 'none' }
+                            : undefined
+                        }
+                      />
                     );
                   }}
                 </For>

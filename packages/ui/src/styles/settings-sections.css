@@ -238,8 +238,8 @@
   width: 32px;
   height: 32px;
   border-radius: var(--ura-radius-row);
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: 1px solid var(--ura-edge-container);
   color: var(--ura-fg-secondary);
 }
 
@@ -485,7 +485,7 @@
   margin-inline: auto;
   padding-block: var(--ura-space-2_5);
   font-size: calc(var(--ura-chat-body-size, 13.5px) * 0.89);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   line-height: 1.45;
 }
 
@@ -503,15 +503,15 @@
   max-width: 88%;
   padding: var(--ura-space-1_5) var(--ura-space-2_5);
   border-radius: 10px;
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: 1px solid var(--ura-edge-container);
 }
 
 .ura-preview-inline-code {
   padding: 0 4px;
   border-radius: 4px;
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: 1px solid var(--ura-edge-container);
   font-family: var(--ura-font-code);
   font-size: 0.92em;
 }
@@ -520,9 +520,9 @@
   margin: 0;
   padding: var(--ura-space-2) var(--ura-space-2_5);
   overflow: hidden;
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-row);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
   font-size: 0.92em;
   line-height: 1.55;
@@ -547,9 +547,9 @@
   column-gap: var(--ura-space-3);
   margin: 0;
   padding: var(--ura-space-2) var(--ura-space-3);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
   font-size: var(--ura-type-caption);
 }
 

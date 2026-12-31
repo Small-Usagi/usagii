@@ -15,6 +15,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
+import { copyText } from '../../lib/own-window';
 import { isMarkdownFilePath } from '../../lib/syntax-theme';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Badge, Button, SegmentedControl } from '../../primitives';
@@ -115,12 +116,6 @@ function appCategoryIcon(category: ExternalAppCategory): () => JSX.Element {
     return () => <Terminal class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
   }
   return () => <Code class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
-}
-
-function copyTextToClipboard(text: string): void {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    void navigator.clipboard.writeText(text).catch(() => undefined);
-  }
 }
 
 function joinAbsolutePath(root: string, relPath: string): string {
@@ -795,11 +790,11 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     }
     if (itemId === 'copy-abs') {
       const root = props.session.activeWorktreePath() ?? '';
-      copyTextToClipboard(joinAbsolutePath(root, relPath));
+      copyText(joinAbsolutePath(root, relPath));
       return;
     }
     if (itemId === 'copy-rel') {
-      copyTextToClipboard(relPath);
+      copyText(relPath);
       return;
     }
     if (itemId === 'toggle-wrap') {
@@ -1246,7 +1241,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                   radius="row"
                   icon={<History class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                   onClick={() => {
-                    void props.session.loadBlame(file().relPath);
+                    void props.session.history.openBlame(file().relPath.replaceAll('\\', '/'));
                     props.onOpenHistory?.(file().relPath);
                   }}
                 />

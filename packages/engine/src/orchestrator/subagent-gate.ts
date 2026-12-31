@@ -1,5 +1,4 @@
 import {
-  type AutomationBridgeToolName,
   BROWSER_BRIDGE_TOOL_NAMES,
   type BrowserBridgeToolName,
   isSubagentProfileEnabled,
@@ -15,6 +14,7 @@ import {
   SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
   type SideChatBridgeToolName,
 } from './mcp-spawn-bridge';
+import type { TextBridgeToolName } from './text-tool-bridge';
 
 /** Dev-only force-on env var for the subagent spawn bridge (`USAGII_SUBAGENTS=1`). */
 export const SUBAGENTS_ENV_OVERRIDE_VAR = 'USAGII_SUBAGENTS';
@@ -89,7 +89,8 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
   readonly genUiTools?: readonly GenUiBridgeToolName[];
   /** Side-chat / subagent-pane tools wanted on the bridge this turn; empty = none. */
   readonly sideChatTools?: readonly SideChatBridgeToolName[];
-  readonly automationTools?: readonly AutomationBridgeToolName[];
+  /** Automation tools and the chat lookup. */
+  readonly textTools?: readonly TextBridgeToolName[];
   /** Browser tools wanted on the bridge this turn; empty = none. */
   readonly browserTools?: readonly BrowserBridgeToolName[];
   readonly pipeName: string | undefined;
@@ -107,14 +108,14 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
   const genUiTools = GENUI_BRIDGE_MCP_TOOL_NAMES.filter((name) => wantedGenUi.has(name));
   const wantedSideChat = new Set<string>(input.sideChatTools ?? []);
   const sideChatTools = SIDECHAT_BRIDGE_MCP_TOOL_NAMES.filter((name) => wantedSideChat.has(name));
-  const automationTools = input.automationTools ?? [];
+  const textTools = input.textTools ?? [];
   const wantedBrowser = new Set<string>(input.browserTools ?? []);
   const browserTools = BROWSER_BRIDGE_TOOL_NAMES.filter((name) => wantedBrowser.has(name));
   if (
     (!input.enabled &&
       genUiTools.length === 0 &&
       sideChatTools.length === 0 &&
-      automationTools.length === 0 &&
+      textTools.length === 0 &&
       browserTools.length === 0) ||
     !isTurnBridgeAvailable(input)
   ) {
@@ -125,7 +126,7 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
     ...(input.enabled ? (['spawn_subagent'] as const) : []),
     ...genUiTools,
     ...sideChatTools,
-    ...automationTools,
+    ...textTools,
     ...browserTools,
   ];
   const token = input.mintToken();

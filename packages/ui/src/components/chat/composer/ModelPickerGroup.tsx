@@ -9,9 +9,12 @@ import { ProviderMark } from './ProviderMark';
 export interface PickerModel {
   modelId: string;
   displayName: string;
+  /** Used where the provider's group isn't in view, when two of them offer the same models. */
+  fullName?: string;
   provider: string;
   providerId?: string;
-  needsKey?: boolean;
+  /** For the provider's mark, where it isn't `providerId`. */
+  iconId?: string;
   /** Token count, or an already-formatted label from the catalog ("1M", "200K"). */
   contextWindow?: number | string;
   tag?: string;
@@ -199,6 +202,8 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
             {(model, index) => {
               let arrow: HTMLButtonElement | undefined;
               const position = () => range().start + index();
+              // Favorites mixes providers, so a row there says itself which one it is.
+              const name = () => (props.favorite && model.fullName) || model.displayName;
               return (
                 <div
                   role="presentation"
@@ -213,7 +218,7 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                     data-flat-index={
                       props.flatStart !== undefined ? props.flatStart + position() : undefined
                     }
-                    aria-label={model.displayName}
+                    aria-label={name()}
                     aria-description={
                       [
                         model.contextWindow == null
@@ -222,7 +227,6 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                               count: compactContext(model.contextWindow),
                             }),
                         model.tag,
-                        model.needsKey ? t('chat.composer.model.keyHint') : '',
                       ]
                         .filter(Boolean)
                         .join(' · ') || undefined
@@ -233,17 +237,14 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                     onClick={() => props.onSelect(model)}
                     onKeyDown={props.onRowKey}
                   >
-                    <span class="ura-cmp-model-name" title={model.displayName}>
-                      {model.displayName}
+                    <span class="ura-cmp-model-name" title={name()}>
+                      {name()}
                     </span>
                     <Show when={model.contextWindow !== undefined}>
                       <span class="ura-cmp-mono">{compactContext(model.contextWindow ?? 0)}</span>
                     </Show>
                     <Show when={model.tag}>
                       <span class="ura-cmp-tag">{model.tag}</span>
-                    </Show>
-                    <Show when={model.needsKey}>
-                      <span class="ura-cmp-tag">{t('chat.composer.model.keyHint')}</span>
                     </Show>
                   </button>
                   <button
@@ -254,11 +255,12 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                       model.favorite
                         ? 'chat.composer.model.removeFavorite'
                         : 'chat.composer.model.addFavorite',
-                      { model: model.displayName },
+                      { model: name() },
                     )}
-                    onClick={() => {
+                    onClick={({ currentTarget }) => {
                       // Removing a star from Favorites may remove the focused row immediately.
-                      if (props.favorite) document.getElementById(`${id}-head`)?.focus();
+                      if (props.favorite)
+                        currentTarget.ownerDocument.getElementById(`${id}-head`)?.focus();
                       props.onFavorite(model);
                     }}
                   >
@@ -271,7 +273,7 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                       aria-haspopup="menu"
                       ref={arrow}
                       aria-expanded={arrow && props.levelsArrow === arrow ? 'true' : 'false'}
-                      aria-label={t('chat.composer.model.levels', { model: model.displayName })}
+                      aria-label={t('chat.composer.model.levels', { model: name() })}
                       onPointerEnter={(event) => {
                         if (event.pointerType !== 'touch')
                           props.onLevels?.(model, event.currentTarget, 'hover');

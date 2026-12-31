@@ -1,0 +1,414 @@
+/* <SegmentedControl look="pill"> and <SegmentedControl look="text">. */
+.ura-segmented-track[data-look] {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.ura-segmented-track[data-look] > .ura-segmented-indicator {
+  inset-inline-start: 0;
+  width: calc(100% / var(--ura-seg-count, 1));
+}
+
+/* Also in light mode, where a bar's chosen option is raised. */
+[data-mode] .ura-segmented-track[data-look="pill"] > .ura-segmented-indicator {
+  background: var(--ura-element-fill-selected);
+  box-shadow: none;
+}
+
+[data-mode] .ura-segmented-track[data-look="text"] > .ura-segmented-indicator {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ura-segmented-track[data-look="text"] > .ura-segmented-indicator::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 2px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+}
+
+.ura-segmented-track[data-look="text"] > .ura-segmented-btn:not(:hover, [aria-pressed="true"]) {
+  color: var(--ura-fg-muted);
+}
+
+@media (forced-colors: active) {
+  .ura-segmented-track[data-look] > .ura-segmented-btn[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* <PillChoice /> and <ChoiceNote />. */
+.ura-pill-choice {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: var(--ura-space-3);
+  container-type: inline-size;
+}
+
+.ura-pill-choice-group {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ura-pill-choice-group > .ura-headline-label {
+  line-height: 28px;
+}
+
+.ura-pill-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+}
+
+.ura-pill-choice-item {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  line-height: 28px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-pill-choice-item:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-pill-choice-item:active {
+  scale: 0.94;
+}
+
+/* The moving fill lights it, and its text turns dark as the fill arrives. */
+.ura-pill-choice-item:has(:checked) {
+  background: transparent;
+  color: var(--ura-accent-on-solid);
+  transition-delay: 0s, 80ms, 0s;
+}
+
+.ura-pill-choice-item:has(:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-pill-choice-fill {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  opacity: 0;
+  transition:
+    transform var(--ura-spring-popover-duration) var(--ura-spring-popover),
+    width var(--ura-spring-popover-duration) var(--ura-spring-popover);
+  pointer-events: none;
+}
+
+@container (max-width: 380px) {
+  .ura-pill-choice-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* <StepChoice />. */
+.ura-step-choice {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+}
+
+.ura-step-choice-fill {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-accent-subtle);
+  opacity: 0;
+  transition: transform var(--ura-spring-popover-duration) var(--ura-spring-popover);
+  pointer-events: none;
+}
+
+.ura-step-choice-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ura-space-2_5);
+  min-height: 34px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--ura-radius-row);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  line-height: 18px;
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-step-choice-item:is(:hover, :has(:checked)) {
+  color: var(--ura-fg-primary);
+}
+
+.ura-step-choice-item:has(:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+/* The line runs from the first dot to the last. */
+.ura-step-choice-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 17px;
+  width: 2px;
+  background: color-mix(in srgb, var(--ura-border-strong) 40%, transparent);
+}
+
+.ura-step-choice-item:nth-child(2)::before {
+  top: 50%;
+}
+
+.ura-step-choice-item:last-child::before {
+  bottom: 50%;
+}
+
+.ura-step-choice-dot {
+  position: relative;
+  justify-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+  box-shadow: 0 0 0 4px var(--ura-bg-subtle);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    scale var(--ura-spring-popover-duration) var(--ura-spring-popover);
+}
+
+.ura-step-choice-item:hover > .ura-step-choice-dot {
+  background: var(--ura-fg-secondary);
+}
+
+.ura-step-choice-item > :checked ~ .ura-step-choice-dot {
+  background: var(--ura-accent-solid);
+  scale: 1.2;
+}
+
+.ura-step-choice-hint {
+  color: var(--ura-fg-muted);
+  font-size: 11.5px;
+  font-weight: 450;
+}
+
+/* <TokenPicker />. */
+.ura-token-picker {
+  display: grid;
+  gap: var(--ura-space-2_5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--ura-font-ui);
+}
+
+.ura-token-picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--ura-fg-muted);
+  font-size: 11.5px;
+}
+
+.ura-token-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+}
+
+.ura-token {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    scale var(--ura-spring-popover-duration) var(--ura-spring-popover);
+}
+
+/* A typed name pops in. */
+@starting-style {
+  .ura-token {
+    opacity: 0;
+    scale: 0.8;
+  }
+}
+
+.ura-token:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-token[aria-pressed="true"] {
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-token:not(.is-field):active {
+  scale: 0.94;
+}
+
+.ura-token:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-token.is-add {
+  padding-left: 8px;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+}
+
+.ura-token.is-add:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-token.is-add svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ura-token.is-field {
+  width: 190px;
+  color: var(--ura-fg-primary);
+  cursor: text;
+}
+
+.ura-token.is-field::placeholder {
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+}
+
+/* Centred, so a one-line note has even space above and below it. */
+.ura-choice-note-body {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  min-height: 56px;
+  font-family: var(--ura-font-ui);
+  animation: ura-choice-note-in 320ms var(--ura-ease-expo-out);
+}
+
+.ura-choice-note-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+.ura-choice-note-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-choice-note-body strong {
+  display: block;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.ura-choice-note-body p {
+  margin: 2px 0 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 18px;
+}
+
+@keyframes ura-choice-note-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-pill-choice-item,
+  .ura-pill-choice-fill,
+  .ura-step-choice-item,
+  .ura-step-choice-fill,
+  .ura-step-choice-dot,
+  .ura-token {
+    transition: none;
+  }
+
+  .ura-choice-note-body {
+    animation: none;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
+  :is(
+    .ura-pill-choice-item,
+    .ura-pill-choice-fill,
+    .ura-step-choice-item,
+    .ura-step-choice-fill,
+    .ura-step-choice-dot,
+    .ura-token
+  ) {
+  transition: none;
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-choice-note-body {
+  animation: none;
+}
+
+@media (forced-colors: active) {
+  .ura-pill-choice-item:has(:checked),
+  .ura-step-choice-item:has(:checked),
+  .ura-token[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

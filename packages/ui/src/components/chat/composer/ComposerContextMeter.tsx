@@ -3,6 +3,8 @@ import { createSignal, createUniqueId } from 'solid-js';
 import type { ChatSession } from '../../../lib/chat-session';
 import { latestContextUsage } from '../../../lib/context-rows';
 import type { ContextSession } from '../../../lib/context-session';
+import { DEFAULT_CONTEXT_WINDOW, parseContextWindowLabel } from '../../../lib/context-window';
+import type { OrderedDraftState } from '../../../lib/ordered-draft';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerContextRing } from './ComposerContextRing';
 import {
@@ -15,25 +17,15 @@ import {
   xrayTotals,
 } from './ContextXRay';
 
-/** Last resort when neither a turn nor the selected model's catalog entry gives a window. */
-const DEFAULT_CONTEXT_WINDOW = 200_000;
-
-/** Catalog windows are labels such as "200K", "1M" or "65536"; anything else is unknown. */
-function parseContextWindowLabel(label: string | undefined): number | undefined {
-  const match = /^(\d+(?:\.\d+)?)\s*([km]?)$/i.exec((label ?? '').replace(/,/g, '').trim());
-  if (!match) return undefined;
-  const unit = { k: 1_000, m: 1_000_000 }[match[2]?.toLowerCase() ?? ''] ?? 1;
-  const count = Math.round(Number(match[1]) * unit);
-  return count > 0 ? count : undefined;
-}
-
 export interface ComposerContextMeterProps {
   readonly session: ChatSession;
   readonly contextSession?: ContextSession;
-  /** Characters typed in the draft so far, counted into Messages. */
-  readonly draftChars: () => number;
+  /** The message being typed, counted into Messages. */
+  readonly draft?: Pick<OrderedDraftState, 'parts'>;
+  /** Opens the Context Items pane; offered only when the engine can prune single items. */
+  readonly onOpenInspector?: (() => void) | undefined;
   /** The selected model's catalog window label (e.g. "1M"), used until a turn reports one. */
-  readonly modelContextWindow?: () => string | undefined;
+  readonly modelContextWindow?: () => string | number | undefined;
 }
 
 /** Rough tokens for text the engine hasn't counted yet (about four characters a token). */
@@ -59,7 +51,12 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
     DEFAULT_CONTEXT_WINDOW;
   const counts = (): ContextXRayCounts => {
     const recorded = usage();
-    const draft = roughTokens(props.draftChars());
+    const draft = roughTokens(
+      (props.draft?.parts ?? []).reduce(
+        (n, part) => n + (part.kind === 'text' ? part.text.length : 0),
+        0,
+      ),
+    );
     if (recorded) {
       return { ...recorded, messages: recorded.messages + draft };
     }
@@ -93,6 +90,11 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
     const threadId = props.session.activeThreadId();
     if (threadId) void props.contextSession?.compactThread(threadId);
   };
+  const canOpenInspector = () => props.onOpenInspector && props.contextSession?.items;
+  const openInspector = (): void => {
+    setOpen(false);
+    props.onOpenInspector?.();
+  };
   return (
     <>
       <ComposerContextRing
@@ -114,6 +116,7 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
         replayMode={replayMode()}
         onReplayModeChange={setReplayMode}
         {...(props.contextSession ? { onCompact: compact } : {})}
+        onOpenInspector={canOpenInspector() ? openInspector : undefined}
         canCompact={props.session.activeThreadId() !== null}
         compacting={Boolean(props.contextSession?.compacting())}
         estimated={usage()?.estimated ?? true}

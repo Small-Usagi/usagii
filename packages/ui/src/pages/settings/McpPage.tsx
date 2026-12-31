@@ -60,7 +60,7 @@ type RunsIn = McpServer['runsIn'];
 
 const glyphOf = (address: string) => (isWebAddress(address) ? Workflow : SquareTerminal);
 
-export function McpPage(props: { readonly openLink: (url: string) => void }): JSX.Element {
+export function McpPage(props: { readonly openLink: (url: string) => unknown }): JSX.Element {
   const t = usePrimitiveTranslate();
   const api = useMcpServers((url) => props.openLink(url));
   const [view, setView] = createSignal<View>('list');

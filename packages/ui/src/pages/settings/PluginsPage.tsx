@@ -11,10 +11,11 @@ import { AppCallError, useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
 import { Button, Input, Switch, usePrimitiveTranslate } from '../../primitives';
-import { DashedAddButton } from '../../primitives/controls';
+import { DashedAddButton, InlineAlert } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { FolderOpen, Globe, Power, Puzzle, Sparkles, SquareTerminal } from '../../primitives/icon';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
+import { SettingsError } from './shared/SettingsError';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 
@@ -277,23 +278,13 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
               </Button>
             </ListHead>
             <Show when={loadError()}>
-              {(code) => (
-                <p class="ura-set-error-text" role="status">
-                  {t(errorKey(code()))}
-                </p>
-              )}
+              <SettingsError message={t('plugins.error.list')} onRetry={reload} />
             </Show>
             <Show when={folderError()}>
-              <p class="ura-set-error-text" role="status">
-                {t('plugins.error.open_folder')}
-              </p>
+              <InlineAlert message={t('plugins.error.open_folder')} />
             </Show>
             <Show when={actionError()}>
-              {(code) => (
-                <p class="ura-set-error-text" role="status">
-                  {t(errorKey(code()))}
-                </p>
-              )}
+              {(code) => <InlineAlert message={t(errorKey(code()))} />}
             </Show>
             <Show when={!ready() && loadError() === null}>
               <ListSkeleton />
@@ -373,11 +364,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
             </section>
             <PluginContents plugin={plugin()} />
             <Show when={actionError()}>
-              {(code) => (
-                <p class="ura-set-error-text" role="status">
-                  {t(errorKey(code()))}
-                </p>
-              )}
+              {(code) => <InlineAlert message={t(errorKey(code()))} />}
             </Show>
             <ResetSection
               id="plugin"
@@ -508,13 +495,7 @@ function AddPlugin(props: {
           </Button>
         </PropertyRow>
       </PropertyGroup>
-      <Show when={props.error}>
-        {(code) => (
-          <p class="ura-set-error-text" role="status">
-            {t(code() as CatalogKey)}
-          </p>
-        )}
-      </Show>
+      <Show when={props.error}>{(code) => <InlineAlert message={t(code() as CatalogKey)} />}</Show>
       <Show when={props.found}>
         {(plugin) => (
           <div class="ura-set-plugin-found">

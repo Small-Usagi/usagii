@@ -32,10 +32,8 @@ import {
   SUBAGENT_BRIDGE_TOKEN_ENV,
   SUBAGENT_BRIDGE_TOOLS_ENV,
 } from '../src/orchestrator/mcp-spawn-bridge';
-import {
-  SubagentOrchestrator,
-  subagentModelCandidates,
-} from '../src/orchestrator/subagent-orchestrator';
+import { subagentModelCandidates } from '../src/orchestrator/subagent-endpoint';
+import { SubagentOrchestrator } from '../src/orchestrator/subagent-orchestrator';
 import { EnginePipeServer } from '../src/pipe-server';
 import {
   type DurableChatOptions,
@@ -696,10 +694,10 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 // `antigravity` is not certified in this registry; `claude-code` throws on start.
                 harnessId: 'agy',
                 fallbackModels: [
-                  { harnessId: 'claude-code', providerId: 'anthropic', modelId: 'sonnet' },
+                  { harnessId: 'claude-code', providerId: 'default', modelId: 'sonnet' },
                   {
                     harnessId: 'codex',
-                    providerId: 'openai',
+                    providerId: 'default',
                     modelId: 'gpt-5',
                     reasoningEffort: 'high',
                   },
@@ -745,8 +743,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 id: 'scout',
                 name: 'Scout',
                 harnessId: 'claude-code',
+                providerId: 'default',
                 modelId: 'sonnet',
-                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+                fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
               },
             ],
           },
@@ -794,7 +793,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 harnessId: 'opencode',
                 providerId: 'chatgpt-subscription',
                 modelId: 'openai/gpt-6-sol',
-                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+                fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
               },
             ],
           },
@@ -851,7 +850,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 id: 'scout-fail',
                 name: 'Scout Fail',
                 harnessId: 'claude-code',
-                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+                providerId: 'default',
+                modelId: 'sonnet',
+                fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
               },
             ],
           },
@@ -907,7 +908,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         id: 'scout-off',
         name: 'Scout Off',
         harnessId: 'claude-code',
-        fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+        providerId: 'default',
+        modelId: 'sonnet',
+        fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
       };
       const saveScout = (enabled: boolean) =>
         chat.handleCommand(
@@ -946,13 +949,31 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         fallbackModels: [
           { harnessId: 'inherit', providerId: 'anthropic', modelId: 'model-b' },
           { harnessId: 'direct-api', providerId: 'openai', modelId: 'model-c' },
-          { harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' },
+          { harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' },
         ],
       });
       expect(candidates.map((c) => `${c.harnessId}:${c.modelId}`)).toEqual([
         'inherit:model-a',
         'codex:gpt-5',
       ]);
+    });
+
+    test('subagentModelCandidates keeps the sign-in as a backup for the API of the same model', () => {
+      const explore = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'explore');
+      if (!explore) throw new Error('missing explore profile');
+      const codex = { harnessId: 'codex', modelId: 'gpt-5' };
+      const candidates = subagentModelCandidates({
+        ...explore,
+        ...codex,
+        providerId: 'openai',
+        fallbackModels: [
+          { ...codex, providerId: 'default' },
+          { ...codex, providerId: 'codex' },
+          { ...codex, providerId: 'chatgpt-subscription' },
+          { ...codex, providerId: 'openai' },
+        ],
+      });
+      expect(candidates.map((c) => c.providerId)).toEqual(['openai', 'default']);
     });
 
     test('onFileMutated sees ACP edit paths (basename labels) and a failing check fails the run', async () => {

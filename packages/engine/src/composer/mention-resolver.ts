@@ -37,6 +37,7 @@ import { TokenCounter } from '../context/tokenizer';
 import { defaultGitExec } from '../git/service';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import type { AggregatedSkill } from '../skills/skill-aggregator';
+import { cachedList } from './list-cache';
 
 export { threadRef, threadSlug };
 
@@ -755,13 +756,7 @@ export function createFileSource(input: {
   readonly listFiles?: (root: string) => Promise<readonly string[]>;
   readonly maxFileBytes?: number;
 }): ComposerContextSource {
-  let cache: { at: number; files: readonly string[] } | null = null;
-  const files = async (): Promise<readonly string[]> => {
-    if (cache && Date.now() - cache.at < 5_000) return cache.files;
-    const list = await (input.listFiles ?? listWorkspaceFiles)(input.root);
-    cache = { at: Date.now(), files: list };
-    return list;
-  };
+  const files = cachedList(() => (input.listFiles ?? listWorkspaceFiles)(input.root));
   return {
     prefix: '!',
     kind: 'file',
@@ -800,7 +795,7 @@ export function createFolderSource(input: {
   readonly root: string;
   readonly listFiles?: (root: string) => Promise<readonly string[]>;
 }): ComposerContextSource {
-  const folders = async (): Promise<string[]> => {
+  const folders = cachedList(async () => {
     const list = await (input.listFiles ?? listWorkspaceFiles)(input.root);
     const set = new Set<string>();
     for (const f of list) {
@@ -808,7 +803,7 @@ export function createFolderSource(input: {
       for (let i = 1; i < parts.length; i += 1) set.add(parts.slice(0, i).join('/'));
     }
     return [...set].sort();
-  };
+  });
   return {
     prefix: '!',
     kind: 'folder',

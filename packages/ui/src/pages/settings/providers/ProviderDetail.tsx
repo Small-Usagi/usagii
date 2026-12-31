@@ -2,48 +2,38 @@
 import type { JSX } from '@solidjs/web';
 import {
   type CustomProviderUpsert,
+  cloudHarness,
   type ProviderApiStyle,
   type ProviderRecord,
   planLockReason,
   providerBindingsOf,
 } from '@usagii/shared';
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  Match,
-  onCleanup,
-  Show,
-  Switch as Switcher,
-} from 'solid-js';
+import { createMemo, createSignal, Match, onCleanup, Show, Switch as Switcher } from 'solid-js';
 import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
-import { getHarnessCliCommands, wslCommand } from '../../../lib/harness-icon-catalog';
+import { wslCommand } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
-import { getProviderIcon } from '../../../lib/provider-icon-catalog';
+import { getRecordIcon } from '../../../lib/provider-icon-catalog';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { Button, Switch, usePrimitiveTranslate } from '../../../primitives';
+import { InlineAlert } from '../../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {
   Activity,
-  Check,
   Copy,
   Globe,
   ListTree,
   Lock,
   Pencil,
   Plug,
-  Plus,
   Trash2,
 } from '../../../primitives/icon';
-import { Collapse } from '../../../primitives/motion';
-import { SpinnerIcon } from '../../../primitives/shared-icons';
 import { SectionTabs } from '../../../primitives/tabs';
 import { endpointError } from '../../CustomEndpoints';
 import { ProviderLogo } from '../../ProvidersPanel';
 import { InstallStatus } from '../shared/InstallStatus';
 import { FieldRow, isName, ResetSection, rowIcon, SignedIn } from '../shared/SettingsRows';
+import { HarnessPicker } from './HarnessPicker';
 import { fallbackHarness, SavedFormat } from './ProviderForms';
 import { ModelSection } from './ProviderModels';
 import {
@@ -52,16 +42,17 @@ import {
   addressError,
   canDuplicate,
   customModelsPath,
-  type HarnessOption,
   harnessName,
   keyHarnesses,
   pathError,
   planAccessOf,
+  planCommands,
   planHarnesses,
   planOwner,
   planPicked,
   planSignedInAnywhere,
   planState,
+  planWay,
   rejected,
 } from './provider-data';
 
@@ -74,7 +65,7 @@ const CHECKS = 36;
 /** The vendor's mark in the same tile every other setting row uses. */
 function ProviderTile(props: { readonly record: ProviderRecord }): JSX.Element {
   return (
-    <Show when={getProviderIcon(props.record.providerId)} fallback={rowIcon(Plug)}>
+    <Show when={getRecordIcon(props.record)} fallback={rowIcon(Plug)}>
       <span class="ura-set-row-icon">
         <ProviderLogo record={props.record} compact />
       </span>
@@ -245,13 +236,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
               <KeyHarnesses {...props} run={run} />
             </Show>
           </PropertyGroup>
-          <Show when={error()}>
-            {(message) => (
-              <p class="ura-set-error-text" role="alert">
-                {message()}
-              </p>
-            )}
-          </Show>
+          <Show when={error()}>{(message) => <InlineAlert message={message()} />}</Show>
         </section>
 
         <ModelSection
@@ -313,7 +298,8 @@ function PlanRows(
   const name = () => harnessName(props.session, own());
   const state = createMemo(() => planState(props.session, props.plan));
   const install = () => props.installs.of(own());
-  const commands = () => getHarnessCliCommands(own(), Boolean(install()?.installed));
+  const commands = () => planCommands(props.plan, Boolean(install()?.installed));
+  const cloud = () => cloudHarness(props.plan.providerId) !== null;
   const options = createMemo(() => planHarnesses(props.session, props.plan));
   const picked = createMemo(() => planPicked(props.session, props.plan));
   const connecting = createMemo(() =>
@@ -414,7 +400,10 @@ function PlanRows(
     if (state() === 'signed_out') {
       return (
         <>
-          {t('providersPage.plan.signIn', { name: name() })} <SignInNote harnessId={own()} />
+          {t(cloud() ? 'providersPage.cloud.signIn' : 'providersPage.plan.signIn', {
+            name: name(),
+          })}{' '}
+          <SignInNote harnessId={own()} />
         </>
       );
     }
@@ -429,7 +418,7 @@ function PlanRows(
   /** Once signed in: what is pending or limited, otherwise what it gives. */
   const planLine = (): string => {
     if (planLockReason(props.plan.providerId) !== null) {
-      return t('providersPage.plan.onlyHarness', {
+      return t(cloud() ? 'providersPage.cloud.on' : 'providersPage.plan.onlyHarness', {
         provider: accountName(props.account.record),
         harness: name(),
       });
@@ -450,7 +439,7 @@ function PlanRows(
   return (
     <>
       <PropertyRow
-        label={t('providersPage.way.subscription')}
+        label={planWay(t, props.session, props.plan)}
         description={state() === 'not_installed' ? status() : <span role="status">{status()}</span>}
         settingId="providers.subscription"
         leading={
@@ -511,7 +500,9 @@ function PlanRows(
       </PropertyRow>
       <HarnessPicker
         open={
-          (state() === 'signed_in' || state() === 'unknown') && (props.added || props.plan.enabled)
+          !cloud() &&
+          (state() === 'signed_in' || state() === 'unknown') &&
+          (props.added || props.plan.enabled)
         }
         label={t('providers.plan.useIn')}
         options={options()}
@@ -731,88 +722,5 @@ function KeyHarnesses(props: ProviderDetailProps & { readonly run: Run }): JSX.E
       connecting={saving() ? [saving() as string] : []}
       onToggle={(id) => void toggle(id)}
     />
-  );
-}
-
-/* ---------- Harness picker ---------- */
-
-/** Buttons that say where a connection is used. It hangs under the row it belongs to. */
-function HarnessPicker(props: {
-  readonly open: boolean;
-  readonly label: string;
-  readonly options: readonly HarnessOption[];
-  readonly picked: readonly string[];
-  readonly connecting: readonly string[];
-  /** The only harness there is; shown, but nothing to choose. */
-  readonly locked?: boolean;
-  readonly onToggle: (id: string) => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const labelId = createUniqueId();
-  const picked = (id: string) => props.picked.includes(id);
-  const connecting = (id: string) => props.connecting.includes(id);
-  /** At least one harness has to stay; switching the provider off is how to use none. */
-  const last = (id: string) => picked(id) && props.picked.length === 1;
-  const mark = (id: string) => {
-    if (props.locked) return 'locked';
-    if (connecting(id)) return 'busy';
-    return picked(id) ? 'on' : 'off';
-  };
-  const content = (option: HarnessOption) => (
-    <>
-      <HarnessLogo harnessId={option.id} compact />
-      <span class="ura-harness-select-label">{option.name}</span>
-      <span class="ura-set-pick-mark" data-mark={mark(option.id)} aria-hidden="true">
-        <Show when={!props.locked} fallback={<Lock class="stroke-icon w-3.5 h-3.5" />}>
-          <span data-for="off">
-            <Plus class="stroke-icon w-3.5 h-3.5" />
-          </span>
-          <span data-for="on">
-            <Check class="stroke-icon w-3.5 h-3.5" />
-          </span>
-          <span data-for="busy">
-            <Show when={connecting(option.id)}>
-              <SpinnerIcon />
-            </Show>
-          </span>
-        </Show>
-      </span>
-    </>
-  );
-  return (
-    <Collapse open={props.open} lazy class="ura-set-picker">
-      <div class="ura-set-key-harnesses">
-        <p id={labelId} class="ura-set-key-harnesses-label">
-          {props.label}
-        </p>
-        <fieldset class="ura-set-key-harnesses-options" aria-labelledby={labelId}>
-          <For each={props.options} keyed={(option) => option.id}>
-            {(option) => (
-              <Show
-                when={!props.locked}
-                fallback={
-                  <span class="ura-harness-select-card" data-selected="true" data-locked="true">
-                    {content(option())}
-                  </span>
-                }
-              >
-                <button
-                  type="button"
-                  class="ura-harness-select-card"
-                  aria-pressed={picked(option().id) ? 'true' : 'false'}
-                  aria-busy={connecting(option().id) ? 'true' : undefined}
-                  aria-disabled={last(option().id) ? 'true' : undefined}
-                  data-tooltip={last(option().id) ? t('providersPage.harness.needsOne') : undefined}
-                  data-selected={picked(option().id) ? 'true' : undefined}
-                  onClick={() => props.onToggle(option().id)}
-                >
-                  {content(option())}
-                </button>
-              </Show>
-            )}
-          </For>
-        </fieldset>
-      </div>
-    </Collapse>
   );
 }

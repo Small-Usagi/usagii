@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
+import { copyText } from '../../lib/own-window';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
 import { Badge, Button } from '../../primitives';
-import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
+import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code/useShikiTokens';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -59,15 +60,10 @@ export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
   const highlighted = createMemo(() => new Set(props.highlightLines ?? []));
 
   const handleCopy = (): void => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(props.code).then(
-        () => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        },
-        () => undefined,
-      );
-    }
+    copyText(props.code, () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
   };
 
   return (

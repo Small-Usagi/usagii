@@ -10,6 +10,7 @@ import type { TitlesAndRecap } from './titles-and-recap';
 
 /** Sessions per request; the most the engine hands out at once. */
 const THREAD_PAGE_SIZE = 128;
+const SEARCH_PAUSE_MS = 120;
 
 /** Keeps the objects of unchanged rows, so the sidebar does not draw them again. */
 const mergeThreadItems = (
@@ -26,6 +27,12 @@ const mergeThreadItems = (
       old.pinned === item.pinned &&
       old.updatedAt === item.updatedAt &&
       old.activeTurnId === item.activeTurnId &&
+      old.reviewStatus === item.reviewStatus &&
+      old.outcomeAt === item.outcomeAt &&
+      old.attention?.kind === item.attention?.kind &&
+      old.attention?.title === item.attention?.title &&
+      old.attention?.detail === item.attention?.detail &&
+      old.attention?.count === item.attention?.count &&
       old.lastReply === item.lastReply
     ) {
       return old;
@@ -215,10 +222,12 @@ export function createThreadList(deps: {
     }
   };
 
-  const archiveThread = async (threadId: string, archived: boolean): Promise<void> => {
+  const archiveThread = async (threadId: string, archived: boolean): Promise<boolean> => {
+    let written = false;
     try {
       setErrorCode(null);
       await ipc.archiveThread(threadId, archived);
+      written = true;
       await refreshThreads();
       if (activeThreadId() === threadId) {
         await hydrateThread(threadId);
@@ -226,6 +235,7 @@ export function createThreadList(deps: {
     } catch (err) {
       captureError(err);
     }
+    return written;
   };
 
   const deleteThread = async (
@@ -264,16 +274,22 @@ export function createThreadList(deps: {
     }
   };
 
+  let searchesAsked = 0;
   const search = async (query: string): Promise<void> => {
+    searchesAsked += 1;
+    const asked = searchesAsked;
     setSearchQuery(query);
     if (!query.trim()) {
       setSearchHits([]);
       return;
     }
+    // Typing asks once it pauses, not for every letter.
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_PAUSE_MS));
+    if (life.disposed || asked !== searchesAsked) return;
     try {
       setErrorCode(null);
       const hits = await ipc.searchThreads(query, 20);
-      if (!life.disposed) {
+      if (!life.disposed && asked === searchesAsked) {
         setSearchHits(hits);
       }
     } catch (err) {

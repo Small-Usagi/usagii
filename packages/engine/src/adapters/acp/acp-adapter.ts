@@ -12,6 +12,7 @@ import {
   MAX_TOOL_SUMMARY_BYTES,
   normalizeSessionUpdate,
   sanitizeToolText,
+  stopReasonOf,
   toolTitle,
 } from '../../acp/normalize';
 import type { LaunchResolution } from '../../acp/registry';
@@ -31,6 +32,7 @@ import {
   type WorktreeBrokerOptions,
   type WritePreparation,
 } from '../../acp/worktree-broker';
+import { launchProgram } from '../../bridges/launch';
 import type { AcpMcpServerEntry } from '../../context/mcp-gate';
 import { formatAcpMcpServer } from '../../mcp/config-file';
 import { forwardToWsl } from '../../process/cli-env';
@@ -54,7 +56,18 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
-import { fsReadSchema, fsWriteSchema, termCreateSchema, termIdSchema } from './client-requests';
+import {
+  buildAcpInitializeParams,
+  buildOpenSessionExtras,
+  fsReadSchema,
+  fsWriteSchema,
+  getProtocolVersionMismatch,
+  shouldSpillTerminalOutput,
+  supportsImages,
+  supportsMcpHttp,
+  termCreateSchema,
+  termIdSchema,
+} from './client-requests';
 import {
   CURSOR_ASK_QUESTION_METHOD,
   formatCursorReply,
@@ -397,18 +410,6 @@ function supportsSessionTitle(initResult: unknown): boolean {
   return title === true || (typeof title === 'object' && title !== null);
 }
 
-function supportsImages(initResult: unknown): boolean {
-  if (typeof initResult !== 'object' || initResult === null) return false;
-  const caps = (initResult as Record<string, unknown>).agentCapabilities;
-  if (typeof caps !== 'object' || caps === null) return false;
-  const prompt = (caps as Record<string, unknown>).promptCapabilities;
-  return (
-    typeof prompt === 'object' &&
-    prompt !== null &&
-    (prompt as Record<string, unknown>).image === true
-  );
-}
-
 function supportsSystemPrompt(initResult: unknown): boolean {
   if (typeof initResult !== 'object' || initResult === null) return false;
   const caps = (initResult as Record<string, unknown>).agentCapabilities;
@@ -502,6 +503,7 @@ export class AcpAdapter implements AdapterContract {
   /** Whether the harness takes image blocks in a prompt (`promptCapabilities.image`). */
   private imagesSupported = false;
   private stopRequested = false;
+  promptSent = false;
   private settled = false;
   private signInBlocked = false;
   private readonly observedEffects: string[] = [];
@@ -720,6 +722,7 @@ export class AcpAdapter implements AdapterContract {
   start(turnInput: TurnInput, policy: TurnPolicy): AsyncIterable<AdapterEvent> {
     this.activeTurnId = turnInput.turnId;
     this.stopRequested = false;
+    this.promptSent = false;
     this.settled = false;
     this.turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
     this.announcedTools.clear();
@@ -744,13 +747,6 @@ export class AcpAdapter implements AdapterContract {
         }
 
         const promptParts: string[] = [];
-        // A failed warm resume replaces the warm-delta `handoffPrefix` with the lean fallback replay.
-        const replacedByResumeFallback = this.resumeFallbackPrefix !== null;
-        if (this.resumeFallbackPrefix) {
-          promptParts.push(this.resumeFallbackPrefix);
-          this.resumeFallbackPrefix = null;
-          this.handoffInjectedForSession = true;
-        }
         const canSkipPromptInstructions =
           this.systemPromptInjectedOnSession &&
           (this.options.systemPrompt === undefined ||
@@ -762,6 +758,13 @@ export class AcpAdapter implements AdapterContract {
           !this.sessionLoaded
         ) {
           promptParts.push(policy.instructions);
+        }
+        // A failed warm resume replaces the warm-delta `handoffPrefix` with the lean fallback replay.
+        const replacedByResumeFallback = this.resumeFallbackPrefix !== null;
+        if (this.resumeFallbackPrefix) {
+          promptParts.push(this.resumeFallbackPrefix);
+          this.resumeFallbackPrefix = null;
+          this.handoffInjectedForSession = true;
         }
         if (policy.handoffPrefix && !this.handoffInjectedForSession) {
           if (!replacedByResumeFallback) promptParts.push(policy.handoffPrefix);
@@ -822,6 +825,7 @@ export class AcpAdapter implements AdapterContract {
           this.options.requestTimeoutMs !== undefined
             ? { timeoutMs: null, idleTimeoutMs: this.options.requestTimeoutMs }
             : { timeoutMs: 15 * 60_000, idleTimeoutMs: 120_000 };
+        this.promptSent = true;
         let promptResult = await this.peer.request<unknown>(
           'session/prompt',
           {
@@ -841,10 +845,7 @@ export class AcpAdapter implements AdapterContract {
         const refusal = refusalError(promptResult);
         if (refusal) throw refusal;
         this.usageReport = extractUsageReport(promptResult);
-        let stopReason =
-          typeof promptResult === 'object' && promptResult !== null && 'stopReason' in promptResult
-            ? String((promptResult as { stopReason: unknown }).stopReason)
-            : 'end_turn';
+        let stopReason = stopReasonOf(promptResult);
 
         if (
           !this.stopRequested &&
@@ -891,12 +892,7 @@ export class AcpAdapter implements AdapterContract {
                   }
                 : recoveryUsage;
           }
-          stopReason =
-            typeof promptResult === 'object' &&
-            promptResult !== null &&
-            'stopReason' in promptResult
-              ? String((promptResult as { stopReason: unknown }).stopReason)
-              : 'end_turn';
+          stopReason = stopReasonOf(promptResult);
         }
 
         const outcome =
@@ -1156,17 +1152,20 @@ export class AcpAdapter implements AdapterContract {
       this.options.distro,
     );
     // A harness inside WSL has its account in the command `WslHarnesses` made.
-    if (!this.options.launch.wsl) addHarnessAccount(env, this.options.launch.manifest.harnessId);
+    if (!this.options.launch.wsl) {
+      addHarnessAccount(env, this.options.launch.manifest.harnessId, endpointNames);
+    }
     // After the project's own variables: none of them may switch the questions off.
     const approvalKeys = new Set(Object.keys(approvalEnv).map((k) => k.toUpperCase()));
     for (const name of Object.keys(env)) if (approvalKeys.has(name.toUpperCase())) delete env[name];
     Object.assign(env, approvalEnv);
 
     let proc: ChildProcess;
+    const [command, args] = launchProgram(this.options.launch, endpointNames);
     const spec = buildWorktreeSpawnSpec({
       worktreeRoot: this.options.worktreeRoot,
-      command: this.options.launch.binaryPath,
-      args: this.options.launch.args,
+      command,
+      args,
       distro: this.options.distro,
     });
     requireSeparateAccount(spec.kind === 'wsl', this.options.launch.wsl !== undefined);
@@ -1184,8 +1183,8 @@ export class AcpAdapter implements AdapterContract {
     if (this.options.processRunner) {
       const managed = this.options.processRunner.spawnManaged({
         worktreeRoot: this.options.worktreeRoot,
-        command: this.options.launch.binaryPath,
-        args: this.options.launch.args,
+        command,
+        args,
         env,
         distro: this.options.distro,
         label: `acp:${this.options.launch.manifest.harnessId}`,
@@ -1249,28 +1248,16 @@ export class AcpAdapter implements AdapterContract {
       },
     );
 
-    const initRes = await this.peer.request<unknown>('initialize', {
-      protocolVersion: ACP_PROTOCOL_VERSION,
-      clientCapabilities: {
-        fs: { readTextFile: true, writeTextFile: true },
-        terminal: true,
-        // Each elicitation mode must be listed explicitly (`{}` advertises nothing). Only `form`
-        // is handled; without it Claude Code disables AskUserQuestion and OpenCode cancels.
-        ...(this.options.onElicitation ? { elicitation: { form: {} } } : {}),
-      },
-      clientInfo: { name: 'usagii', version: '0.1.0' },
-    });
+    const initRes = await this.peer.request<unknown>(
+      'initialize',
+      buildAcpInitializeParams(ACP_PROTOCOL_VERSION, Boolean(this.options.onElicitation)),
+    );
 
-    if (
-      typeof initRes === 'object' &&
-      initRes !== null &&
-      'protocolVersion' in initRes &&
-      typeof (initRes as { protocolVersion?: unknown }).protocolVersion === 'number' &&
-      (initRes as { protocolVersion: number }).protocolVersion !== ACP_PROTOCOL_VERSION
-    ) {
+    const mismatch = getProtocolVersionMismatch(initRes, ACP_PROTOCOL_VERSION);
+    if (mismatch !== null) {
       throw new AcpRpcError(
         -32002,
-        `Unsupported ACP protocolVersion: ${String((initRes as { protocolVersion: number }).protocolVersion)} (expected ${ACP_PROTOCOL_VERSION})`,
+        `Unsupported ACP protocolVersion: ${String(mismatch)} (expected ${ACP_PROTOCOL_VERSION})`,
       );
     }
 
@@ -1283,16 +1270,19 @@ export class AcpAdapter implements AdapterContract {
     this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
     // ACP wants env/headers as a list of names and values, always present; strict harnesses refuse the session otherwise.
-    const mcpServers = (this.options.mcpServers ?? []).map(formatAcpMcpServer);
+    const allowHttpMcp = supportsMcpHttp(initRes);
+    const mcpServers = (this.options.mcpServers ?? [])
+      .filter((s) => s.type !== 'http' || allowHttpMcp)
+      .map(formatAcpMcpServer);
     const sendSystemPrompt = Boolean(systemPrompt && supportsSystemPrompt(initRes));
     const promptPatch =
       sendSystemPrompt && systemPrompt
         ? { systemPrompt: formatSystemPromptParam(systemPrompt) }
         : {};
-    const sessionExtras = {
-      ...promptPatch,
-      ...(this.options.sessionMeta ? { _meta: this.options.sessionMeta } : {}),
-    };
+    const { resumeExtras, sessionExtras } = buildOpenSessionExtras(
+      promptPatch,
+      this.options.sessionMeta,
+    );
 
     if (this.options.resumeSessionId && supportsSessionResume(initRes)) {
       this.loadingSession = true;
@@ -1301,12 +1291,12 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...sessionExtras,
+          ...resumeExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.openedConfig = resumed?.configOptions;
         this.sessionLoaded = true;
-        this.systemPromptInjectedOnSession = sendSystemPrompt;
+        this.systemPromptInjectedOnSession = false;
         return;
       } catch {
         this.sessionLoaded = false;
@@ -1322,12 +1312,12 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...sessionExtras,
+          ...resumeExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.openedConfig = loaded?.configOptions;
         this.sessionLoaded = true;
-        this.systemPromptInjectedOnSession = sendSystemPrompt;
+        this.systemPromptInjectedOnSession = false;
         return;
       } catch {
         this.sessionLoaded = false;
@@ -1740,7 +1730,10 @@ export class AcpAdapter implements AdapterContract {
         const parsed = termIdSchema.safeParse(params);
         if (!parsed.success) throw new AcpRpcError(-32602, 'Invalid terminal/output params');
         const res = this.broker.terminalOutput(parsed.data.terminalId);
-        if (this.options.spillToolOutput && res.output.length > 0) {
+        if (
+          shouldSpillTerminalOutput(Boolean(this.options.spillToolOutput), res) &&
+          this.options.spillToolOutput
+        ) {
           try {
             const spilled = await this.options.spillToolOutput({
               threadId: this.options.threadId,

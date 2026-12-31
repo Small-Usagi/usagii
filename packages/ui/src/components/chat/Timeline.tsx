@@ -14,7 +14,6 @@ import {
   Show,
   useContext,
 } from 'solid-js';
-import { AutomationProposals } from '../../features/automations/AutomationProposalCard';
 import { createCodeBlockRunAddon } from '../../features/chat/blocks/CodeBlockRun';
 import {
   type AutoVerifyReceiptPayload,
@@ -43,6 +42,8 @@ import {
 import { ProfileSessionContext } from '../../lib/profile-session';
 import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-prompt';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
+import { PillButton } from '../../primitives/controls/PillButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import type { CommitGraphItem } from '../../primitives/display';
 import {
@@ -52,22 +53,15 @@ import {
   Copy,
   Ellipsis,
   History,
-  Info,
   RefreshCw,
-  Settings,
   Split,
 } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
 import { LiveStatusPill } from '../../primitives/motion';
-import {
-  canAnimate,
-  createLayoutMotionGate,
-  isInstantMotion,
-} from '../../primitives/motion/animate';
+import { canAnimate } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
 import { GlassMenu } from '../../primitives/overlay/GlassMenu';
 import { usePrimitiveTranslate } from '../../primitives/shared';
-import { createVirtualizer } from '../../primitives/virtual';
 import {
   type InlineBlockRegistry,
   inlineBlockRegistry,
@@ -76,6 +70,7 @@ import { useChatDetail } from './chat-detail';
 import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
+import { TurnCards } from './TurnCards';
 import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { createTurnPacing } from './thinking/turn-pacing';
 import {
@@ -86,14 +81,18 @@ import {
   harnessSwitchBetween,
   ProfileSwitchDivider,
 } from './timeline/ContextDividers';
+import { formatCommitAge } from './timeline/commit-age';
 import { gitCommandWorktree } from './timeline/git-command-worktree';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { MockPreviewReceipts } from './timeline/MockPreviewReceipts';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
+import { createPrependAnchor } from './timeline/prepend-anchor';
 import { turnModelName } from './timeline/turn-model-name';
+import { createTurnNavigation } from './timeline/turn-navigation';
+import { createTurnVirtualizer } from './timeline/turn-virtualizer';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
-import { buildVirtualRowStyle, buildVirtualTrackStyle } from './timeline/virtual-styles';
+import { buildVirtualTrackStyle, VIRTUAL_ROW_STYLE } from './timeline/virtual-styles';
 
 export interface TimelineProps {
   readonly session: ChatSession;
@@ -104,7 +103,6 @@ export interface TimelineProps {
   readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
   /** The summary the side panel shows, to mark its Summary button. */
   readonly activeCompactionSummary?: CompactionSummaryTarget | null;
-  readonly onOpenSettings?: () => void;
   readonly inlineBlocks?: InlineBlockRegistry;
   readonly followStreaming?: boolean;
   readonly collapseLongUserMessages?: boolean;
@@ -128,39 +126,6 @@ export interface TimelineProps {
   readonly onOpenTerminal?: () => void;
   /** Shown after the last turn and scrolls with it; brings its own space above. */
   readonly tail?: JSX.Element;
-}
-
-const VIRTUAL_VIEWPORT_FALLBACK_WIDTH = 800;
-const VIRTUAL_VIEWPORT_FALLBACK_HEIGHT = 900;
-const VIRTUAL_ESTIMATED_TURN_HEIGHT = 220;
-const VIRTUAL_OVERSCAN = 6;
-const VIRTUAL_ROW_GAP = 24;
-
-/**
- * Virtualizer scroll-element rect observer that skips forced layout reads during drawer/split slides
- * and flushes once in a single rAF after `ura:layoutmotionend`.
- */
-export function observeTimelineElementRect(
-  element: HTMLElement,
-  cb: (rect: { width: number; height: number }) => void,
-): () => void {
-  const report = (): void => {
-    const width = element.clientWidth;
-    const height = element.clientHeight;
-    cb({
-      width: width > 0 ? width : VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
-      height: height > 0 ? height : VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
-    });
-  };
-  report();
-  if (typeof ResizeObserver !== 'function') return () => {};
-  const gate = createLayoutMotionGate(report);
-  const observer = new ResizeObserver(() => gate.request());
-  observer.observe(element);
-  return () => {
-    observer.disconnect();
-    gate.dispose();
-  };
 }
 
 export function Timeline(props: TimelineProps): JSX.Element {
@@ -196,7 +161,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const copyFeedback = createCopyFeedback();
   const [expandedUserTurns, setExpandedUserTurns] = createSignal<Record<string, boolean>>({});
   const [liveStatusAnnouncement, setLiveStatusAnnouncement] = createSignal('');
-
   const shouldFollowStreaming = (): boolean => props.followStreaming !== false;
   const shouldCollapseUser = (): boolean => props.collapseLongUserMessages !== false;
   const isStickyUserHeader = (): boolean => Boolean(props.stickyUserHeader);
@@ -288,6 +252,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
     null,
     { key: 'turnId' },
   );
+  // Rows find their turn by id: a row of the chat that just closed must not draw the new one's turn.
+  const turnsById = createMemo(() => new Map(rendered.turns.map((turn) => [turn.turnId, turn])));
   const toolTurnIds = createMemo(
     () =>
       new Set(
@@ -299,30 +265,20 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const [throughput, setThroughput] = createSignal<number>();
   let sample: { turnId: string; length: number; at: number } | undefined;
 
-  const virtualizer = createVirtualizer<HTMLElement, HTMLElement>({
-    get count() {
-      return rendered.turns.length;
-    },
-    getScrollElement: () => scrollEl ?? null,
-    estimateSize: () => VIRTUAL_ESTIMATED_TURN_HEIGHT,
-    gap: VIRTUAL_ROW_GAP,
-    overscan: VIRTUAL_OVERSCAN,
-    initialRect: {
-      width: VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
-      height: VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
-    },
-    getItemKey: (index) => rendered.turns[index]?.turnId ?? index,
-    measureElement: (element) => {
-      const measured = element.getBoundingClientRect().height;
-      return measured > 0 ? measured : VIRTUAL_ESTIMATED_TURN_HEIGHT;
-    },
-    observeElementRect: (instance, cb) => {
-      const element = instance.scrollElement;
-      if (!element) return;
-      return observeTimelineElementRect(element, cb);
-    },
+  const virtualizer = createTurnVirtualizer({
+    turns: () => rendered.turns,
+    threadId: () => props.session.activeThread()?.threadId ?? null,
+    feed: () => scrollEl,
+    followsEnd: shouldFollowStreaming,
   });
 
+  const turnNav = createTurnNavigation(virtualizer, () => scrollEl, props);
+  createPrependAnchor(
+    virtualizer,
+    () => scrollEl,
+    () => rendered.turns,
+    () => wasAtTail && shouldFollowStreaming(),
+  );
   let cancelSmoothScroll: (() => void) | undefined;
   const rowResizeObserver =
     typeof ResizeObserver === 'function'
@@ -413,6 +369,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
   const handleScroll = (): void => {
     if (!scrollEl) return;
+    turnNav.update();
     const distanceFromBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
     wasAtTail = distanceFromBottom <= 24;
     if (wasAtTail && showJumpToNew()) {
@@ -507,18 +464,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
     );
   };
 
-  const formatCommitAge = (dateIso: string): string => {
-    const ms = Date.parse(dateIso);
-    if (!Number.isFinite(ms)) return '';
-    const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-    if (s < 60) return 'now';
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h`;
-    return `${Math.floor(h / 24)}d`;
-  };
-
   const inlineGitGraphItems = createMemo((): readonly CommitGraphItem[] =>
     (props.workspaceSession?.commits() ?? []).slice(0, 7).map((c) => ({
       id: c.oid,
@@ -530,10 +475,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
       refs: c.refs,
     })),
   );
-
-  const handleCopyError = (turnId: string, message: string): void => {
-    copyFeedback.copy(`error:${turnId}`, message);
-  };
 
   const handleCopy = (turn: HydratedTurn, text: string): void => {
     copyFeedback.copy(`reply:${turn.turnId}`, text);
@@ -577,13 +518,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
               </div>
             }
           >
-            <div
-              data-virtualized-timeline="true"
-              style={buildVirtualTrackStyle(virtualizer.getTotalSize())}
-            >
+            <div data-virtualized-timeline="true" style={buildVirtualTrackStyle(virtualizer)}>
               <For each={virtualizer.getVirtualItems()}>
                 {(virtualRow) => {
-                  const turn = () => rendered.turns[virtualRow.index];
+                  const turn = () => turnsById().get(String(virtualRow.key));
                   return (
                     <Show when={turn()} keyed>
                       {(currentTurn) => {
@@ -675,7 +613,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                         return (
                           <div
                             data-index={virtualRow.index}
-                            style={buildVirtualRowStyle(virtualRow.start)}
+                            style={VIRTUAL_ROW_STYLE}
                             ref={(el) => {
                               rowEl = el;
                               queueMicrotask(() => {
@@ -960,11 +898,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   baseUrl={props.mockPreviewBaseUrl ?? null}
                                   onOpen={props.onOpenMockPreview}
                                 />
-                                <AutomationProposals
+                                <TurnCards
                                   threadId={props.session.activeThreadId()}
                                   turnId={currentTurn.turnId}
+                                  turns={rendered.turns}
                                 />
-
                                 <Show
                                   when={
                                     currentTurn.errorMessage ||
@@ -973,99 +911,25 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                       !replyText().trim())
                                   }
                                 >
-                                  {(() => {
-                                    const errorText = () =>
+                                  <InlineAlert
+                                    message={
                                       currentTurn.errorMessage ??
-                                      'This turn stopped before finishing — your API key or harness session may have expired. Check Settings → Providers or retry.';
-                                    const isCopied = () =>
-                                      copyFeedback.copiedKey() === `error:${currentTurn.turnId}`;
-                                    return (
-                                      <div class="ura-chat-turn-error" role="alert">
-                                        <div class="ura-chat-turn-error-header">
-                                          <div class="ura-chat-turn-error-title-group">
-                                            <span
-                                              class="ura-chat-turn-error-icon"
-                                              aria-hidden="true"
-                                            >
-                                              <Info class="w-4 h-4 stroke-icon" />
-                                            </span>
-                                            <span class="ura-chat-turn-error-title">
-                                              {currentTurn.status === 'stopped'
-                                                ? t('chat.timeline.error.stopped')
-                                                : t('chat.timeline.error.request')}
-                                            </span>
-                                          </div>
-                                          <button
-                                            type="button"
-                                            class="ura-chat-turn-error-copy"
-                                            aria-label={t('chat.timeline.error.copy')}
-                                            onClick={() => {
-                                              handleCopyError(currentTurn.turnId, errorText());
-                                            }}
-                                          >
-                                            <Show
-                                              when={isCopied()}
-                                              fallback={
-                                                <Copy
-                                                  class="w-3 h-3 stroke-icon shrink-0"
-                                                  aria-hidden="true"
-                                                />
-                                              }
-                                            >
-                                              <Check
-                                                class="w-3 h-3 stroke-icon shrink-0"
-                                                aria-hidden="true"
-                                              />
-                                            </Show>
-                                            <span>
-                                              {isCopied()
-                                                ? t('chat.timeline.copied')
-                                                : t('genui.copy')}
-                                            </span>
-                                          </button>
-                                        </div>
-                                        <p class="ura-chat-turn-error-message">{errorText()}</p>
-                                        <Show
-                                          when={
-                                            currentTurn.status === 'stopped' || props.onOpenSettings
-                                          }
+                                      'This turn stopped before finishing — your API key or harness session may have expired. Check Settings → Providers or retry.'
+                                    }
+                                    action={
+                                      currentTurn.status === 'stopped' ? (
+                                        <PillButton
+                                          size="xs"
+                                          variant="ghost"
+                                          onClick={() => {
+                                            void props.session.retryTurn(currentTurn.turnId);
+                                          }}
                                         >
-                                          <div class="ura-chat-turn-error-actions">
-                                            <Show when={props.onOpenSettings}>
-                                              {(openSettings) => (
-                                                <button
-                                                  type="button"
-                                                  class="ura-chat-turn-error-action"
-                                                  onClick={() => openSettings()()}
-                                                >
-                                                  <Settings
-                                                    class="ura-chat-action-icon shrink-0"
-                                                    aria-hidden="true"
-                                                  />
-                                                  <span>{t('chat.timeline.error.settings')}</span>
-                                                </button>
-                                              )}
-                                            </Show>
-                                            <Show when={currentTurn.status === 'stopped'}>
-                                              <button
-                                                type="button"
-                                                class="ura-chat-turn-error-retry"
-                                                onClick={() => {
-                                                  void props.session.retryTurn(currentTurn.turnId);
-                                                }}
-                                              >
-                                                <RefreshCw
-                                                  class="ura-chat-action-icon shrink-0"
-                                                  aria-hidden="true"
-                                                />
-                                                <span>{t('chat.timeline.retry')}</span>
-                                              </button>
-                                            </Show>
-                                          </div>
-                                        </Show>
-                                      </div>
-                                    );
-                                  })()}
+                                          {t('chat.timeline.error.retry')}
+                                        </PillButton>
+                                      ) : undefined
+                                    }
+                                  />
                                 </Show>
 
                                 <footer class="ura-chat-footer">
@@ -1370,12 +1234,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
       <Show when={showPromptNavigator() && rendered.turns.length > 1}>
         <PromptNavigator
           turns={rendered.turns}
-          onJumpToIndex={(index) =>
-            virtualizer.scrollToIndex(index, {
-              align: 'start',
-              behavior: isInstantMotion() ? 'auto' : 'smooth',
-            })
-          }
+          is12HourTime={is12HourTime()}
+          currentIndex={turnNav.current()}
+          onJumpToIndex={turnNav.jumpTo}
         />
       </Show>
 

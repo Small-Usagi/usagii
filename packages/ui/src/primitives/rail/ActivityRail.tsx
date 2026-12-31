@@ -34,6 +34,7 @@ export interface ActivityRailProps {
  * @invariants
  * - Fixed `56px` (`w-rail`) outer vertical icon rail framing the recessed `--ura-bg-surface` shell.
  * - Renders `topSlot` (workspace emblem), primary icons from `DrawerRegistry` (plus optional `extraItems` sorted by `order`), and `bottomSlot` (quota rings / profile / settings).
+ * - A drawer's `badge` shows its count on the button; `0` shows none.
  * - Delegates per-item button chrome to internal `ActivityRailItem`; registry and slot content stay caller-owned.
  * @consumers `<WorkspaceShell />`, `DrawerRegistry`, `AppShell.tsx`
  */
@@ -51,6 +52,7 @@ export function ActivityRail(props: ActivityRailProps): JSX.Element {
         icon: entry.icon,
         onClick: () => props.onSelectDrawer(entry.id),
         onPreload: entry.onPreload,
+        badge: entry.badge,
       }));
 
     const actionEntries = (props.extraItems ?? []).map((entry) => ({

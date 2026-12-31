@@ -93,25 +93,24 @@ describe('Design System & Primitive Enforcement', () => {
     expect(src).not.toContain('ura-chat-retry-pill');
   });
 
-  test('ThreadSidebar keeps a calm top header: Search, Explorer Settings, collapse (and archived back), with the actions under it', () => {
+  test('ThreadSidebar keeps a calm top header: Search, Session settings, collapse (and archived back), with the actions under it', () => {
     const src = readRepoFile('packages/ui/src/components/chat/ThreadSidebar.tsx');
     const headerStart = src.indexOf('class="ura-sidebar-header');
     const actionsStart = src.indexOf('class="ura-sidebar-actions', headerStart);
     const listStart = src.indexOf('overflow-y-auto', actionsStart);
     expect(headerStart).toBeGreaterThan(-1);
     expect(actionsStart).toBeGreaterThan(headerStart);
-    // The titlebar row stays clear for the sidebar toggle; Search, Explorer Settings and collapse
+    // The titlebar row stays clear for the sidebar toggle; Search, Session settings and collapse
     // sit at its right, and the archived pane adds a back button before its title.
     const headerBlock = src.slice(headerStart, actionsStart);
     expect((headerBlock.match(/<button\b|<Button\b/g) ?? []).length).toBe(0);
-    expect((headerBlock.match(/<ChromeIconButton\b/g) ?? []).length).toBe(3);
+    expect((headerBlock.match(/<ChromeIconButton\b/g) ?? []).length).toBe(2);
     expect((headerBlock.match(/<SidebarSearch\b/g) ?? []).length).toBe(1);
-    expect(headerBlock).toContain('chat.threads.explorerSettings');
-    expect(headerBlock).toContain('chat.threads.sortBy');
+    expect((headerBlock.match(/<SidebarSettingsMenu\b/g) ?? []).length).toBe(1);
     expect(headerBlock).toContain('chat.threads.collapsePane');
     expect(headerBlock).toContain('chat.threads.archivedBack');
     expect(headerBlock.indexOf('<SidebarSearch')).toBeLessThan(
-      headerBlock.indexOf('chat.threads.explorerSettings'),
+      headerBlock.indexOf('<SidebarSettingsMenu'),
     );
     // Under the header: one full-width New session button, then the tool row with the
     // Active | Done switch and New project / New group as toolbar icons.

@@ -18,7 +18,9 @@ import {
   searchArtifact,
 } from '../tools/artifact-spiller';
 import { type RecallThreadHistoryResult, recallThreadHistory } from '../tools/recall-history';
+import { type ContextExclusionStore, createContextExclusionStore } from './context-exclusion-store';
 import { createEphemeralArtifactStore } from './ephemeral-artifact-store';
+import { visibleTurnSql } from './visible-turns';
 
 export interface TurnTokenUsageRecord {
   readonly turnId: string;
@@ -49,7 +51,7 @@ export interface CacheGetResult {
   readonly tokensSaved: number;
 }
 
-export interface ContextStore {
+export interface ContextStore extends ContextExclusionStore {
   listContextPins(input: { readonly threadId: string }): ContextPin[];
   saveContextPin(input: ContextPin): void;
   saveSemanticSnapshot(input: SemanticSnapshot): void;
@@ -127,6 +129,7 @@ export interface ContextStore {
   }): RecallThreadHistoryResult;
   spillToolOutput(input: {
     readonly threadId: string;
+    readonly turnId?: string;
     readonly toolName: string;
     readonly rawText: string;
     readonly exitCode?: number | null;
@@ -149,9 +152,11 @@ export interface ContextStore {
     readonly ttlMs?: number;
     readonly optimize?: boolean;
   }): number;
+  countEphemeralArtifacts(input: { readonly threadId: string }): number;
   cleanupEphemeralArtifactsOnCompaction(input: {
     readonly threadId: string;
     readonly ttlMs?: number;
+    readonly beforeCreatedAt?: number;
   }): { readonly purgedThread: number; readonly purgedExpired: number };
 }
 
@@ -202,6 +207,7 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
   };
 
   return {
+    ...createContextExclusionStore(db, nowFn),
     listContextPins({ threadId }) {
       if (hasPinKindColumn()) {
         return db
@@ -466,6 +472,8 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
     },
 
     getLatestCompactionCheckpoint(input) {
+      // A summary up to a rewound turn holds what the rewind took out of the conversation.
+      const visible = visibleTurnSql(db, 'up_to_turn_id');
       const withEventId = hasUpToEventIdColumn();
       const row = db
         .query<
@@ -482,17 +490,12 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
           },
           [string]
         >(
-          withEventId
-            ? `SELECT id, thread_id, up_to_turn_id, up_to_event_id, summary_md, token_count, source_tokens, model_used, created_at
-               FROM compaction_checkpoints
-               WHERE thread_id = ?1
-               ORDER BY created_at DESC, id DESC
-               LIMIT 1`
-            : `SELECT id, thread_id, up_to_turn_id, summary_md, token_count, source_tokens, model_used, created_at
-               FROM compaction_checkpoints
-               WHERE thread_id = ?1
-               ORDER BY created_at DESC, id DESC
-               LIMIT 1`,
+          `SELECT id, thread_id, up_to_turn_id, ${withEventId ? 'up_to_event_id, ' : ''}summary_md,
+                  token_count, source_tokens, model_used, created_at
+             FROM compaction_checkpoints
+            WHERE thread_id = ?1 AND ${visible}
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1`,
         )
         .get(input.threadId);
       if (!row) return null;
@@ -629,6 +632,7 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
       const result = maybeSpillToolOutput({
         store,
         threadId: input.threadId,
+        turnId: input.turnId,
         toolName: input.toolName,
         rawText: input.rawText,
         exitCode: input.exitCode,
@@ -644,23 +648,17 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
     },
 
     searchArtifact(input) {
-      return searchArtifact({
-        db,
-        artifactId: input.artifactId,
-        query: input.query,
-        threadId: input.threadId,
-        maxTokens: input.maxTokens,
-      });
+      return searchArtifact({ db, ...input });
     },
-
     purgeEphemeralArtifacts(input) {
       return createEphemeralArtifactStore(db, nowFn).purgeByThread(input);
     },
-
     purgeExpiredEphemeralArtifacts(input) {
       return createEphemeralArtifactStore(db, nowFn).purgeExpired(input);
     },
-
+    countEphemeralArtifacts({ threadId }) {
+      return createEphemeralArtifactStore(db, nowFn).countForThread(threadId);
+    },
     cleanupEphemeralArtifactsOnCompaction(input) {
       return createEphemeralArtifactStore(db, nowFn).cleanupOnCompaction(input);
     },

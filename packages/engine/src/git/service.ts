@@ -1,13 +1,17 @@
 import { spawn } from 'node:child_process';
-import type {
-  GitBlameLine,
-  GitCommitEntry,
-  GitDiffFile,
-  GitStatusEntry,
-  GitWorktreeInfo,
-} from '@usagii/shared';
+import type { GitDiffFile, GitStatusEntry, GitWorktreeInfo } from '@usagii/shared';
 import { buildSafeChildEnv, terminateProcessTree } from '../acp/transport/process-tree';
-import { parseUnifiedDiff } from './diff-parser';
+import { parseUnifiedDiff, unquoteGitPath } from './diff-parser';
+import {
+  type GitBlameData,
+  type GitCommitDetail,
+  type GitHistoryRun,
+  type GitLogPage,
+  readGitBlame,
+  readGitCommit,
+  readGitLog,
+} from './history';
+import { readIndexState } from './index-version';
 import { resolveGit, toProcessArgv } from './which-git';
 
 export interface GitAheadBehind {
@@ -250,41 +254,6 @@ function spawnCappedProcess(
   });
 }
 
-/** Unquotes a git C-style quoted path (`"a/sp ace\"q"`); returns plain paths unchanged. */
-function unquoteGitPath(raw: string): string {
-  if (!raw.startsWith('"') || !raw.endsWith('"') || raw.length < 2) return raw;
-  const body = raw.slice(1, -1);
-  const bytes: number[] = [];
-  for (let i = 0; i < body.length; i += 1) {
-    const ch = body[i] as string;
-    if (ch !== '\\') {
-      bytes.push(...Buffer.from(ch, 'utf8'));
-      continue;
-    }
-    const next = body[i + 1] ?? '';
-    const octal = /^[0-7]{3}/.exec(body.slice(i + 1));
-    if (octal) {
-      bytes.push(Number.parseInt(octal[0], 8));
-      i += 3;
-      continue;
-    }
-    const map: Record<string, number> = {
-      n: 10,
-      t: 9,
-      r: 13,
-      '"': 34,
-      '\\': 92,
-      a: 7,
-      b: 8,
-      f: 12,
-      v: 11,
-    };
-    bytes.push(map[next] ?? next.charCodeAt(0));
-    i += 1;
-  }
-  return Buffer.from(bytes).toString('utf8');
-}
-
 const SAFE_PATCH_MODES = new Set(['100644', '100755']);
 
 /**
@@ -361,10 +330,6 @@ export function patchTouchesOnly(patch: string, filePath: string): boolean {
     }
   }
   return sawPlusHeader;
-}
-
-function sha256Hex(text: string): string {
-  return new Bun.CryptoHasher('sha256').update(text).digest('hex');
 }
 
 /** Case-folds Windows/UNC paths (case-insensitive) while keeping POSIX paths case-sensitive. */
@@ -508,47 +473,6 @@ function parseWorktreeList(raw: string): GitWorktreeInfo[] {
   return out;
 }
 
-function parsePorcelainBlame(raw: string): GitBlameLine[] {
-  const normalized = raw.replace(/\r\n/g, '\n');
-  if (!normalized.trim()) return [];
-  const rows = normalized.split('\n');
-  const out: GitBlameLine[] = [];
-  const authors = new Map<string, string>();
-  const summaries = new Map<string, string>();
-
-  let currentOid = '';
-  let currentLine = 0;
-
-  for (let i = 0; i < rows.length; i += 1) {
-    const line = rows[i] ?? '';
-    if (!line) continue;
-    if (line.startsWith('\t')) {
-      if (currentOid && currentLine > 0) {
-        out.push({
-          lineNumber: currentLine,
-          oid: currentOid,
-          author: authors.get(currentOid) ?? 'unknown',
-          summary: summaries.get(currentOid) ?? '',
-          text: line.slice(1),
-        });
-      }
-      continue;
-    }
-    const hdr = /^([0-9a-f]{40})\s+\d+\s+(\d+)/.exec(line);
-    if (hdr) {
-      currentOid = hdr[1] ?? '';
-      currentLine = Number.parseInt(hdr[2] ?? '0', 10);
-      continue;
-    }
-    if (line.startsWith('author ') && currentOid) {
-      authors.set(currentOid, line.slice('author '.length).trim());
-    } else if (line.startsWith('summary ') && currentOid) {
-      summaries.set(currentOid, line.slice('summary '.length).trim());
-    }
-  }
-  return out;
-}
-
 /** Parses `git diff --name-status -z` into a map from newPath to `GitDiffFile['status']`. */
 function parseNameStatusMap(stdout: string): Map<string, GitDiffFile['status']> {
   const map = new Map<string, GitDiffFile['status']>();
@@ -688,7 +612,10 @@ export class GitService {
     } catch {
       throw new GitServiceError('invalid_worktree');
     }
-    const res = await this.execGit([...baseArgv, ...subArgs], {
+    // `status` and `diff` like to save a refreshed index, and its lock would fail a stage running beside them.
+    const reads = subArgs[0] === 'status' || subArgs[0] === 'diff';
+    const gitArgs = reads ? ['--no-optional-locks', ...subArgs] : subArgs;
+    const res = await this.execGit([...baseArgv, ...gitArgs], {
       stdin: options.stdin,
       maxOutputBytes: DEFAULT_GIT_MAX_OUTPUT_BYTES,
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
@@ -701,13 +628,7 @@ export class GitService {
   }
 
   async computeIndexVersion(repoPath: string, distro?: string): Promise<string> {
-    const [statusRes, cachedRes, headRes] = await Promise.all([
-      this.runGit(repoPath, ['status', '--porcelain=v2', '--branch', '-z'], { distro }),
-      this.runGit(repoPath, ['diff', '--cached', '--raw', '-z'], { distro, allowNonZero: true }),
-      this.runGit(repoPath, ['rev-parse', '--verify', 'HEAD'], { distro, allowNonZero: true }),
-    ]);
-    const headMarker = headRes.exitCode === 0 ? headRes.stdout.trim() : 'UNBORN';
-    return sha256Hex(`${headMarker}\u0000${statusRes.stdout}\u0000${cachedRes.stdout}`);
+    return (await readIndexState(this.historyRun({ repoPath, distro }))).indexVersion;
   }
 
   async getStatus(
@@ -728,15 +649,14 @@ export class GitService {
     } catch {
       throw new GitServiceError('invalid_worktree');
     }
-    const [statusRes, worktreeRes, indexVersion] = await Promise.all([
-      this.runGit(repoPath, ['status', '--porcelain=v2', '--branch', '-z'], { distro }),
+    const [{ status, indexVersion }, worktreeRes] = await Promise.all([
+      readIndexState(this.historyRun({ repoPath, distro })),
       this.runGit(repoPath, ['worktree', 'list', '--porcelain', '-z'], {
         distro,
         allowNonZero: true,
       }),
-      this.computeIndexVersion(repoPath, distro),
     ]);
-    const parsed = parseStatusOutput(statusRes.stdout);
+    const parsed = parseStatusOutput(status);
     const worktrees = worktreeRes.exitCode === 0 ? parseWorktreeList(worktreeRes.stdout) : [];
     return {
       repoPath,
@@ -1103,88 +1023,43 @@ export class GitService {
     });
   }
 
+  private historyRun(input: {
+    readonly repoPath: string;
+    readonly distro?: string;
+  }): GitHistoryRun {
+    return (args, options) =>
+      this.runGit(input.repoPath, args, { distro: input.distro, ...options });
+  }
+
+  /** One page of history; see `history.ts` for the readers behind these three methods. */
   async getLog(input: {
     readonly repoPath: string;
     readonly limit?: number;
+    readonly skip?: number;
+    readonly rev?: string;
     readonly filePath?: string;
     readonly distro?: string;
-  }): Promise<GitCommitEntry[]> {
-    const limit = Math.min(200, Math.max(1, input.limit ?? 50));
-    const args = [
-      'log',
-      '--topo-order',
-      'HEAD',
-      '-n',
-      String(limit),
-      '--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1f%P%x1f%D%x1e',
-      '--',
-    ];
-    if (input.filePath) {
-      args.push(input.filePath);
-    }
-    const res = await this.runGit(input.repoPath, args, {
-      distro: input.distro,
-      allowNonZero: true,
-    });
-    if (res.exitCode !== 0 || !res.stdout.trim()) {
-      return [];
-    }
-    const commits: GitCommitEntry[] = [];
-    for (const rawRecord of res.stdout.split('\u001e')) {
-      const record = rawRecord.trim();
-      if (!record) continue;
-      const [
-        oid = '',
-        shortOid = '',
-        author = '',
-        dateIso = '',
-        subject = '',
-        rawParents = '',
-        rawRefs = '',
-      ] = record.split('\u001f');
-      if (oid.length >= 4) {
-        const parents = rawParents
-          .trim()
-          .split(/\s+/)
-          .filter((p) => p.length >= 4)
-          .slice(0, 16);
-        const refs = rawRefs
-          .split(',')
-          .map((r) =>
-            r
-              .trim()
-              .replace(/^HEAD\s*->\s*/, '')
-              .replace(/^tag:\s*/, ''),
-          )
-          .filter((r) => r.length > 0 && r !== 'HEAD' && !r.endsWith('/HEAD'))
-          .slice(0, 16);
-        commits.push({
-          oid,
-          shortOid: shortOid || oid.slice(0, 7),
-          author: author.slice(0, 128),
-          dateIso: dateIso.slice(0, 64),
-          subject: subject.slice(0, 512),
-          ...(parents.length > 0 ? { parents } : {}),
-          ...(refs.length > 0 ? { refs } : {}),
-        });
-      }
-    }
-    return commits;
+  }): Promise<GitLogPage> {
+    return readGitLog(this.historyRun(input), input);
   }
 
   async getBlame(input: {
     readonly repoPath: string;
     readonly filePath: string;
+    readonly rev?: string;
     readonly distro?: string;
-  }): Promise<GitBlameLine[]> {
-    const res = await this.runGit(
-      input.repoPath,
-      ['blame', '--line-porcelain', '--', input.filePath],
-      {
-        distro: input.distro,
-      },
-    );
-    return parsePorcelainBlame(res.stdout);
+  }): Promise<GitBlameData> {
+    return readGitBlame(this.historyRun(input), input);
+  }
+
+  async getCommit(input: {
+    readonly repoPath: string;
+    readonly oid: string;
+    readonly filePath?: string;
+    readonly oldFilePath?: string;
+    readonly distro?: string;
+  }): Promise<GitCommitDetail> {
+    return readGitCommit(this.historyRun(input), input);
   }
 
   /**

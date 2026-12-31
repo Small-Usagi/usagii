@@ -21,35 +21,26 @@
   background: var(--ura-safety-error-fg);
 }
 
-/* Project card: status strip, next step and timeline */
+/* Project card: branch line and timeline */
 .ura-git-card-body {
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-2);
 }
 
+/* The branch and, right after it, its ahead/behind counts. */
 .ura-git-strip {
+  grid-column: 2 / -1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--ura-space-2);
-  min-height: 24px;
+  min-width: 0;
 }
 
-.ura-git-strip-icon {
-  width: 13px;
-  height: 13px;
-  color: var(--ura-fg-muted);
-}
-
-/* The ahead/behind counts sit in a column as wide as the header's Git actions button (sm, 28px) and are
-   centred in it, so the arrow and number line up under that icon by their visual middle, not their left edge. */
 .ura-git-sync {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 28px;
   gap: 6px;
   font-size: 11px;
   line-height: 1;
@@ -94,12 +85,15 @@
   color: var(--ura-safety-error-fg);
 }
 
+/* Rows reach past the card's text edge, so their hover fill has room and the first lane sits under the
+   branch icon. */
 .ura-git-timeline {
+  --ura-commit-surface: var(--ura-bg-subtle);
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1);
-  padding-block-start: var(--ura-space-2);
-  border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  margin-inline: -6px;
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .ura-git-tl-commit {
@@ -133,30 +127,26 @@
 }
 
 .ura-git-tl-more {
-  align-self: flex-start;
-  padding: 2px 0;
+  min-height: 30px;
+  padding: 0 6px 0 calc(var(--ura-commit-gutter, 22px) + 3px);
   border: 0;
+  border-radius: var(--ura-radius-row);
   background: transparent;
-  font-size: 11.5px;
+  font-size: var(--ura-type-caption);
+  text-align: start;
   color: var(--ura-fg-muted);
   cursor: pointer;
   transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-git-tl-more:hover {
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-primary);
 }
 
 .ura-git-tl-more:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
   outline-offset: var(--ura-focus-ring-offset);
-}
-
-/* The git card's graph sits flat inside the Project card: no card chrome of its own. */
-.ura-git-timeline > .ura-cg-card[data-variant="inline"] {
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
 }
 
 /* Warm Usagi CommitGraph Primitive */
@@ -279,11 +269,6 @@
   block-size: 48px;
   padding-inline: var(--ura-cg-gutter, 34px) var(--ura-space-2);
   border-radius: var(--ura-radius-control);
-}
-
-/* One-line inline rows (the Inspector git card's Compact view): matches INLINE_ONE_LINE_ROW_HEIGHT. */
-.ura-cg-card[data-variant="inline"][data-one-line="true"] .ura-cg-row {
-  block-size: 32px;
 }
 
 .ura-cg-inline-content {

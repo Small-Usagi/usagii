@@ -201,12 +201,9 @@ fn open_folder(args: &Value) -> Result<Value, String> {
 /// Visible programs with an open window, one entry per executable, for computer use app rules.
 #[cfg(windows)]
 fn list_open_windows() -> Vec<Value> {
-    let mut apps = std::collections::BTreeMap::new();
-    for window in crate::computer::open_windows() {
-        apps.entry(window.app).or_insert(window.name);
-    }
-    apps.into_iter()
-        .map(|(id, name)| json!({ "id": id, "name": name }))
+    crate::computer::open_programs()
+        .into_iter()
+        .map(|(id, name, path)| json!({ "id": id, "name": name, "path": path }))
         .collect()
 }
 
@@ -215,12 +212,8 @@ fn list_open_windows() -> Vec<Value> {
     Vec::new()
 }
 
-/// Opens an https link in the user's browser. Only http(s) URLs are accepted.
-fn open_url(args: &Value) -> Result<Value, String> {
-    let url = args
-        .get("url")
-        .and_then(Value::as_str)
-        .ok_or_else(|| "invalid_args".to_string())?;
+/// Opens an http(s) URL in the user's default browser without mangling OAuth query strings.
+pub(crate) fn shell_open_url(url: &str) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("invalid_url".to_string());
     }
@@ -251,13 +244,34 @@ fn open_url(args: &Value) -> Result<Value, String> {
         if result as isize <= 32 {
             return Err("open_failed".to_string());
         }
-        Ok(json!({}))
+        Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = url;
-        Err("unsupported".to_string())
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "open_failed".to_string())
     }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "open_failed".to_string())
+    }
+}
+
+/// Opens an https link in the user's browser. Only http(s) URLs are accepted.
+fn open_url(args: &Value) -> Result<Value, String> {
+    let url = args
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "invalid_args".to_string())?;
+    shell_open_url(url)?;
+    Ok(json!({}))
 }
 
 #[cfg(test)]

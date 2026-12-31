@@ -6,6 +6,7 @@ import {
   endpointModelSchema,
   type HarnessManifest,
   type HarnessRosterEntry,
+  MAX_LIST_MODELS,
   type Message,
   type ModelRouteRecord,
   OPENROUTER_MODELS_ENDPOINT,
@@ -28,6 +29,8 @@ import type { LocalCache } from '../cache/local-cache';
 import { DbError } from '../db/errors';
 import type { StoredHarnessCertificationRow } from '../db/provider-store';
 import type { SqliteWorkerClient } from '../db/worker-client';
+import { ADAPTER_MODE_BY_HARNESS } from './adapter-modes';
+import type { BackupLists } from './backup-lists';
 import {
   buildDiscoveryHeaders,
   type DiscoveryFetchFn,
@@ -43,7 +46,10 @@ import {
   validateEndpointUrl,
 } from './endpoint';
 import { OPENROUTER_PROVIDER_ID, type ProviderKeyStore } from './key-store';
+import { listAddresses } from './list-addresses';
+import { ModelLists } from './model-lists';
 import { PlanAccessService } from './plan-access';
+import { ProviderServiceError } from './service-error';
 
 export type ProviderInboundMessage = Extract<
   Message,
@@ -84,63 +90,6 @@ export const PROVIDER_INBOUND_TYPES = new Set<string>([
   'provider.test',
   'harness.probe',
 ]);
-
-export class ProviderServiceError extends Error {
-  readonly code: string;
-
-  constructor(code: string, message = code) {
-    super(message);
-    this.name = 'ProviderServiceError';
-    this.code = code;
-  }
-}
-
-const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry['adapterMode']>> = {
-  'gemini-cli': 'acp',
-  opencode: 'acp',
-  'claude-code': 'acp',
-  codex: 'acp',
-  pi: 'acp',
-  'oh-my-pi': 'acp',
-  hermes: 'acp',
-  antigravity: 'acp',
-  'command-code': 'acp',
-  'cursor-agent': 'acp',
-  'copilot-cli': 'acp',
-  'grok-build': 'acp',
-  'kimi-code': 'acp',
-  'qwen-code': 'acp',
-  goose: 'acp',
-  aider: 'acp',
-  'codebuddy-code': 'acp',
-  'factory-droid': 'acp',
-  'mistral-vibe': 'acp',
-  kilo: 'acp',
-  cline: 'acp',
-  'kiro-cli': 'acp',
-  amp: 'acp',
-  qoder: 'acp',
-  devin: 'acp',
-  auggie: 'acp',
-  junie: 'acp',
-  blackbox: 'acp',
-  'deepseek-harness': 'acp',
-  'mimo-code': 'acp',
-  perch: 'acp',
-  fx: 'acp',
-  'muse-code': 'acp',
-  autohand: 'acp',
-  'crow-cli': 'acp',
-  'glm-acp-agent': 'acp',
-  'minimax-code': 'acp',
-  'gitlab-duo': 'acp',
-  bob: 'acp',
-  deepagents: 'acp',
-  poolside: 'acp',
-  vtcode: 'acp',
-  stakpak: 'acp',
-  jouzu: 'acp',
-};
 
 export interface ProviderTestFetchResponse {
   readonly ok: boolean;
@@ -255,8 +204,9 @@ export class ProviderRegistryService {
   private readonly probeOptions?: ProbeHarnessesOptions;
   private readonly binaryPaths = new Map<string, string | null>();
   private readonly now: () => number;
-  private readonly localCache?: LocalCache;
   private readonly planAccess: PlanAccessService;
+  /** Shared with the background refresh, so both keep to the same rules. */
+  readonly lists: ModelLists;
   private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
   private readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
 
@@ -275,6 +225,7 @@ export class ProviderRegistryService {
     /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
     readonly planAccess?: PlanAccessService;
     readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
+    readonly backup?: BackupLists;
     readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
   }) {
     this.worker = options.worker;
@@ -287,7 +238,12 @@ export class ProviderRegistryService {
       (options.keyStore ? (id: string) => options.keyStore?.get(id) : undefined);
     this.probeOptions = options.probeOptions;
     this.now = options.now ?? Date.now;
-    this.localCache = options.localCache;
+    this.lists = new ModelLists({
+      ...options,
+      providers: () => this.listProviders(),
+      getCredential: this.getCredential,
+      now: this.now,
+    });
     this.harnessModels = options.harnessModels;
     this.wslHarnesses = options.wslHarnesses;
     this.planAccess = options.planAccess ?? new PlanAccessService({ registry: options.registry });
@@ -495,29 +451,31 @@ export class ProviderRegistryService {
       const key = this.keyStore?.get(id);
       if (target.accessMode === 'api_key' && !key) return testFailure(id, 'key_required', null);
 
-      const url = new URL(target.modelsEndpoint, target.baseUrl).toString();
       const headers = buildDiscoveryHeaders(target, key);
       const started = this.now();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
+      const init = {
+        method: 'GET',
+        headers,
+        redirect: 'error',
+        signal: controller.signal,
+      } as const;
+      const ask = async (
+        url: string,
+      ): Promise<{ readonly ok: boolean; readonly status: number }> => {
+        if (this.fetchFn) return this.fetchFn(url, init);
+        const r = await fetch(url, init);
+        void r.body?.cancel().catch(() => undefined);
+        return r;
+      };
       try {
-        const res = this.fetchFn
-          ? await this.fetchFn(url, {
-              method: 'GET',
-              headers,
-              redirect: 'error',
-              signal: controller.signal,
-            })
-          : await (async () => {
-              const r = await fetch(url, {
-                method: 'GET',
-                headers,
-                redirect: 'error',
-                signal: controller.signal,
-              });
-              void r.body?.cancel().catch(() => undefined);
-              return { ok: r.ok, status: r.status };
-            })();
+        const [first, ...others] = listAddresses(target);
+        let res = await ask(first);
+        for (const url of others) {
+          if (res.status !== 404) break;
+          res = await ask(url);
+        }
         const latencyMs = Math.max(0, this.now() - started);
         if (res.ok) {
           return { providerId: id, ok: true, errorCode: null, message: null, latencyMs };
@@ -774,7 +732,7 @@ export class ProviderRegistryService {
             seen.add(m.modelId);
             models.push(parsed.data);
           }
-          if (models.length >= 256) break;
+          if (models.length >= MAX_LIST_MODELS) break;
         }
         return {
           v: PROTOCOL_VERSION,
@@ -846,57 +804,13 @@ export class ProviderRegistryService {
         };
       }
 
-      case 'provider.models.fetch': {
-        const [providers, existingModels] = await Promise.all([
-          this.listProviders(),
-          this.worker.providerOp<ModelRouteRecord[]>('listModels'),
-        ]);
-        const target = providers.find((p) => p.providerId === msg.payload.providerId);
-        if (!target) {
-          throw new ProviderServiceError('unknown_provider');
-        }
-        const cacheKey = `models:${target.providerId}:${target.baseUrl}:${target.modelsEndpoint}`;
-        const computeFetch = () =>
-          fetchProviderModels(target, {
-            fetchFn: this.fetchFn,
-            getCredential: this.getCredential,
-            existingModels,
-            now: this.now,
-          });
-        const outcome = this.localCache
-          ? (
-              await this.localCache.getOrCompute({
-                key: cacheKey,
-                namespace: 'models_catalog',
-                ttlMs: 15 * 60 * 1000,
-                estimateTokensSaved: (res) => (res.diff.ok ? res.models.length * 18 : 0),
-                // A rejected key or a stopped server must be asked again, not remembered.
-                shouldCache: (res) => res.diff.ok,
-                compute: computeFetch,
-              })
-            ).value
-          : await computeFetch();
-        const applied = await this.worker.providerOp<{
-          readonly diff: typeof outcome.diff;
-          readonly models: ModelRouteRecord[];
-        }>('applyDiscoveredModels', {
-          providerId: target.providerId,
-          models: outcome.models,
-          diff: outcome.diff,
-          updateConfigModels:
-            target.kind === 'custom' || target.providerId === OPENROUTER_PROVIDER_ID,
-          upsertRouteModels: target.kind !== 'custom',
-        });
+      case 'provider.models.fetch':
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'provider.models.fetch.result',
-          payload: {
-            diff: applied.diff,
-            models: applied.models,
-          },
+          payload: await this.lists.fetch(msg.payload.providerId),
         };
-      }
 
       case 'provider.model.update': {
         const updated = await this.worker.providerOp<ModelRouteRecord | null>('updateModelFlags', {

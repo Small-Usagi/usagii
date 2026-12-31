@@ -5,7 +5,6 @@
 import type { JSX } from '@solidjs/web';
 import { endpointModelSchema, type ModelModality } from '@usagii/shared';
 import {
-  createEffect,
   createMemo,
   createSignal,
   createStore,
@@ -17,10 +16,10 @@ import {
 import type { CatalogKey } from '../../../i18n/types';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { Button, Input, Switch, usePrimitiveTranslate } from '../../../primitives';
+import { InlineAlert } from '../../../primitives/controls/InlineAlert';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
   Brain,
-  DownloadTray,
   FileText,
   Image as ImageIcon,
   Pencil,
@@ -34,6 +33,7 @@ import {
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { endpointError, ReasoningChipInput } from '../../CustomEndpoints';
 import { type RowGlyph, SearchField } from '../shared/SettingsRows';
+import { FindModels, listError } from './FindModels';
 import {
   type Account,
   type AccountModel,
@@ -120,6 +120,7 @@ export function ModelSection(props: {
     setError(endpointError(t, props.session.errorCode()));
     return false;
   };
+  const failure = () => error() ?? listError(t, props.session, props.account.id);
   const save = (entry: AccountModel): Promise<boolean> =>
     run(
       props.session.addProviderModel({ providerId: props.account.id, ...toEndpointModel(entry) }),
@@ -170,13 +171,7 @@ export function ModelSection(props: {
         </Show>
       </div>
       <Show when={known()}>
-        <Show when={error()}>
-          {(message) => (
-            <p class="ura-set-error-text" role="alert">
-              {message()}
-            </p>
-          )}
-        </Show>
+        <Show when={failure()}>{(message) => <InlineAlert message={message()} />}</Show>
         <div class="ura-models-stack">
           <Show when={editable()}>
             <div class="ura-add-model-morph" data-open={adding() ? 'true' : undefined}>
@@ -247,55 +242,6 @@ export function ModelSection(props: {
         </div>
       </Show>
     </section>
-  );
-}
-
-/** Asks the provider for its list again and says what came of it, right beside the button. */
-function FindModels(props: {
-  readonly session: ProviderSession;
-  readonly providerId: string;
-  readonly onFailed: (code: string | undefined) => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const [looking, setLooking] = createSignal(false);
-  const [result, setResult] = createSignal('');
-  createEffect(result, (text) => {
-    if (!text) return;
-    const timer = setTimeout(() => setResult(''), 4000);
-    return () => clearTimeout(timer);
-  });
-  const find = async (): Promise<void> => {
-    if (looking()) return;
-    setLooking(true);
-    setResult('');
-    props.onFailed(undefined);
-    const diff = await props.session.fetchModels(props.providerId);
-    setLooking(false);
-    if (!diff?.ok) {
-      props.onFailed(diff?.errorCode ?? props.session.errorCode() ?? 'failed');
-      return;
-    }
-    setResult(
-      diff.added.length > 0
-        ? t('providersPage.models.found', { count: diff.added.length })
-        : t('providersPage.models.upToDate'),
-    );
-  };
-  return (
-    <>
-      <span class="ura-set-models-result" role="status" data-shown={result() ? 'true' : undefined}>
-        {result()}
-      </span>
-      <Button
-        variant="secondary"
-        loading={looking()}
-        loadingLabel={t('providersPage.models.finding')}
-        leadingIcon={<DownloadTray class="stroke-icon w-4 h-4" aria-hidden="true" />}
-        onClick={() => void find()}
-      >
-        {t('providersPage.models.find')}
-      </Button>
-    </>
   );
 }
 

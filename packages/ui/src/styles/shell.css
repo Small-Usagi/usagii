@@ -21,14 +21,220 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
-  height: var(--ura-control-height);
-  padding-inline: var(--ura-space-4) var(--ura-space-2);
+  min-height: var(--ura-control-height);
+  padding: var(--ura-space-2) var(--ura-space-4);
   background: linear-gradient(
     to bottom,
-    var(--ura-bg-canvas) 45%,
-    color-mix(in srgb, var(--ura-bg-canvas) 78%, transparent) 78%,
+    var(--ura-bg-canvas) 65%,
+    color-mix(in srgb, var(--ura-bg-canvas) 82%, transparent) 85%,
     transparent 100%
   );
+}
+
+.ura-chat-title-bar {
+  display: flex;
+  align-items: center;
+  min-height: var(--ura-control-height);
+  padding: var(--ura-space-1) var(--ura-space-4);
+  flex-shrink: 0;
+  background-color: var(--ura-bg-canvas);
+}
+
+/* The chat fades out under its title bar once it is scrolled. */
+[data-no-floating-header="true"] .ura-scrollbar-frame:has(> .ura-chat-feed)::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: var(--ura-space-6);
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--ura-bg-canvas), transparent);
+  transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+[data-no-floating-header="true"]
+  .ura-scrollbar-frame[data-at-top="true"]:has(> .ura-chat-feed)::before {
+  opacity: 0;
+}
+
+.ura-session-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.ura-session-heading-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.ura-session-heading-title-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The field's fill reaches past the text on its left, except beside a status icon. */
+.ura-session-heading .ura-title-input {
+  margin-inline-end: 0;
+}
+
+.ura-session-heading-status + .ura-title-input-wrap > .ura-title-input {
+  margin-inline-start: 0;
+}
+
+.ura-session-heading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+.ura-session-heading-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ura-session-heading-status-icon.is-archived {
+  color: var(--ura-fg-muted);
+}
+
+.ura-session-heading-status-icon.is-done {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-session-heading-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-quiet-action-fg);
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ura-ease-expo-out),
+    color 140ms var(--ura-ease-expo-out);
+}
+
+.ura-session-heading-more-btn:hover,
+.ura-session-heading-more-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-session-heading-more-btn:focus-visible {
+  outline: var(--ura-focus-ring-width, 2px) solid var(--ura-safety-focus-ring);
+  outline-offset: 1px;
+}
+
+.ura-session-heading-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  line-height: 1.25;
+}
+
+.ura-session-heading-project {
+  color: var(--ura-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.ura-session-heading-slash {
+  color: var(--ura-fg-muted);
+  opacity: 0.7;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.ura-session-heading-branch-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.ura-session-heading-branch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  max-width: 100%;
+  min-width: 0;
+  height: 18px;
+  padding: 0 var(--ura-space-1_5);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ura-ease-expo-out),
+    color 140ms var(--ura-ease-expo-out);
+}
+
+.ura-session-heading-branch-btn:hover,
+.ura-session-heading-branch-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-session-heading-branch-btn:focus-visible {
+  outline: var(--ura-focus-ring-width, 2px) solid var(--ura-safety-focus-ring);
+  outline-offset: 1px;
+}
+
+.ura-session-heading-branch-chevron {
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration, 220ms)
+    var(--ura-spring-snappy, var(--ura-ease-spring-soft));
+}
+
+.ura-session-heading-branch-btn[aria-expanded="true"] .ura-session-heading-branch-chevron {
+  transform: rotate(180deg);
+}
+
+.ura-session-heading-branch-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: 22px;
+  padding: 0 var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  border: var(--ura-hairline) solid var(--ura-accent-solid);
+  background-color: var(--ura-bg-elevated);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  max-width: 200px;
+}
+
+.ura-session-heading-trailing {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .ura-inspector-pane {
@@ -176,4 +382,31 @@
 .ura-inspector-reveal {
   width: max(0px, calc(var(--ura-inspector-width) - var(--ura-right-pane-reveal)));
   overflow: visible;
+}
+
+.ura-secondary-drawer-detail {
+  width: min(
+    calc(var(--ura-secondary-drawer-detail-width-px, 540) * 1px),
+    max(320px, calc(100vw - var(--ura-sidebar-width, 264px) - var(--ura-detail-reserve, 360px)))
+  );
+}
+
+/* Beside a docked split the wing also leaves room for its columns: the rail, 380px of chat and 260px
+   for each right pane (the minimums in column-weights.ts). */
+:has(> [data-right-split-host][data-pane-count="1"]) .ura-secondary-drawer-detail {
+  --ura-detail-reserve: 704px;
+}
+
+:has(> [data-right-split-host][data-pane-count="2"]) .ura-secondary-drawer-detail {
+  --ura-detail-reserve: 964px;
+}
+
+/* With a wing out, the canvas reserves the live width of everything left of the chat, so the chat and
+   the split share what is left. The chat itself adds nothing to that width. */
+[data-workspace-canvas]:has([data-secondary-drawer-detail="true"]) {
+  --ura-canvas-basis: max-content;
+}
+
+[data-workspace-canvas]:has([data-secondary-drawer-detail="true"]) > main {
+  contain: inline-size;
 }

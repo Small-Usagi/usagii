@@ -1,4 +1,5 @@
 import { subscriptionProviderForHarness } from '@usagii/shared';
+import { ModelListRefresher } from '../providers/model-refresh';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 
 /** Model providers and harnesses. */
@@ -16,6 +17,12 @@ export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHand
       });
   };
   ctx.harnessModels.onChange = (harnessId) => router.emit('harnesses.modelsChanged', { harnessId });
+  const refresher = new ModelListRefresher({
+    lists: ctx.providers.lists,
+    facts: ctx.modelFacts,
+    onChange: () => router.emit('providers.modelsChanged', {}),
+  });
+  ctx.keyStore.onSet = (providerId) => refresher.keyArrived(providerId);
   router.handle('harnesses.installs', () => ({ installs: installer.list() }));
   router.handle('harnesses.install', ({ harnessId }) => {
     installer.install(harnessId);
@@ -29,5 +36,10 @@ export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHand
     await installer.uninstall(harnessId);
     return {};
   });
-  return { dispose: () => installer.dispose() };
+  return {
+    dispose: () => {
+      refresher.dispose();
+      return installer.dispose();
+    },
+  };
 }

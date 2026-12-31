@@ -1,13 +1,9 @@
 import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
+import { GATEWAY_MODELS } from './gateway-models';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
-import {
-  GATEWAY_MODELS,
-  GATEWAY_PROVIDERS,
-  KIMI_AND_QWEN_PROVIDERS,
-  PROVIDER_SEARCH_ALIASES,
-} from './provider-catalog';
+import { CATALOG_PROVIDERS, MAX_LIST_MODELS, MAX_MODEL_ROUTES } from './provider-catalog';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 
@@ -128,7 +124,7 @@ export const providerRecordSchema = z.strictObject({
   /** Multi-harness bindings (deduped). When omitted or empty, `[useWith]` is the canonical list. */
   useWiths: providerRecordUseWithsSchema.optional(),
   /** Editable models for custom endpoints and OpenRouter. */
-  models: z.array(endpointModelSchema).max(256).default([]),
+  models: z.array(endpointModelSchema).max(MAX_LIST_MODELS).default([]),
   /** Derived and read-only: true when the engine holds a key for this provider in memory. */
   hasKey: z.boolean().default(false),
   /** Optional prompt-cache governance policy (TTL, cache_control, sticky routing, cache sensitivity). */
@@ -189,9 +185,9 @@ export const fetchModelsDiffSchema = z.strictObject({
   fetchedAt: z.int().nonnegative(),
   ok: z.boolean(),
   errorCode: safeStr(64).nullable(),
-  added: z.array(safeStr(128)).max(512),
-  changed: z.array(safeStr(128)).max(512),
-  retired: z.array(safeStr(128)).max(512),
+  added: z.array(safeStr(128)).max(MAX_LIST_MODELS),
+  changed: z.array(safeStr(128)).max(MAX_LIST_MODELS),
+  retired: z.array(safeStr(128)).max(MAX_LIST_MODELS),
   preservedWorkingList: z.boolean(),
 });
 export type FetchModelsDiff = z.infer<typeof fetchModelsDiffSchema>;
@@ -241,7 +237,7 @@ export const customProviderUpsertSchema = z.strictObject({
   useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
   baseUrl: z.string().url().max(256),
   /** May be empty: a server that needs a key can only list its models once the key is saved. */
-  models: z.array(endpointModelSchema).max(256),
+  models: z.array(endpointModelSchema).max(MAX_LIST_MODELS),
   modelsEndpoint: safeStr(128).optional(),
   compatibility: z.enum(['openai-compatible', 'anthropic-compatible']).optional(),
   accessMode: z.enum(['api_key', 'local']).optional(),
@@ -308,7 +304,7 @@ export type ProviderModelsProbe = z.infer<typeof providerModelsProbeSchema>;
 export const providerModelsProbeResultSchema = z.strictObject({
   ok: z.boolean(),
   errorCode: safeStr(64).nullable(),
-  models: z.array(endpointModelSchema).max(256),
+  models: z.array(endpointModelSchema).max(MAX_LIST_MODELS),
 });
 export type ProviderModelsProbeResult = z.infer<typeof providerModelsProbeResultSchema>;
 
@@ -346,21 +342,6 @@ export function makeModelRouteId(harnessId: string, providerId: string, modelId:
  */
 export const DUAL_AUTH_PROVIDER_IDS: ReadonlySet<string> = new Set(['opencode-go']);
 
-/** Providers whose API has no model list: the models that ship with Usagii stay. */
-export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
-  'gitlab',
-  'bob',
-  'stakpak',
-  'deploy',
-]);
-
-/** Providers with no known address that says whether a key works; the first message shows it. */
-export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
-  'bob',
-  'stakpak',
-  'deploy',
-]);
-
 /** Returns true when a provider supports both OAuth CLI auth and direct API key auth. */
 export function isDualAuthProvider(providerId: string): boolean {
   return DUAL_AUTH_PROVIDER_IDS.has(providerId);
@@ -393,10 +374,8 @@ export function unifiedApiPeerId(oauthProviderId: string): string | null {
 }
 
 /**
- * @primitive POPULAR_PROVIDER_IDS & matchesProviderSearch
- * @invariants
- * - Ordered list of the 7 popular provider presets displayed first in the Add Provider catalog.
- * - Hidden search aliases improve discoverability without rendering extra text in the UI.
+ * @primitive POPULAR_PROVIDER_IDS
+ * @invariants Ordered list of the 7 popular provider presets displayed first in the Add Provider catalog.
  * @consumers ProvidersPanel
  */
 export const POPULAR_PROVIDER_IDS: readonly string[] = Object.freeze([
@@ -408,25 +387,6 @@ export const POPULAR_PROVIDER_IDS: readonly string[] = Object.freeze([
   'opencode-go',
   'openrouter',
 ]);
-
-export { PROVIDER_SEARCH_ALIASES };
-
-/** Matches a provider against a user search query using displayName, providerId, and hidden aliases. */
-export function matchesProviderSearch(
-  provider: Pick<ProviderRecord, 'providerId' | 'displayName'>,
-  rawQuery: string,
-): boolean {
-  const q = rawQuery.trim().toLowerCase();
-  if (q.length === 0) return true;
-  if (
-    provider.displayName.toLowerCase().includes(q) ||
-    provider.providerId.toLowerCase().includes(q)
-  ) {
-    return true;
-  }
-  const aliases = PROVIDER_SEARCH_ALIASES[provider.providerId];
-  return aliases ? aliases.some((alias) => alias.includes(q)) : false;
-}
 
 const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
   providerRecordSchema.parse({
@@ -885,37 +845,7 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     useWiths: ['autohand'],
     updatedAt: 0,
   }),
-  ...[...KIMI_AND_QWEN_PROVIDERS, ...GATEWAY_PROVIDERS].map((provider) =>
-    providerRecordSchema.parse(provider),
-  ),
-  providerRecordSchema.parse({
-    providerId: 'bedrock',
-    displayName: 'Amazon Bedrock',
-    kind: 'builtin',
-    compatibility: 'cloud-iam',
-    baseUrl: 'https://bedrock-runtime.us-east-1.amazonaws.com',
-    modelsEndpoint: '/foundation-models',
-    accessMode: 'cloud_iam_unavailable',
-    accountAlias: 'AWS IAM deployment',
-    enabled: false,
-    available: false,
-    unavailableReason: 'auth_outside_policy',
-    updatedAt: 0,
-  }),
-  providerRecordSchema.parse({
-    providerId: 'vertex',
-    displayName: 'Google Vertex AI',
-    kind: 'builtin',
-    compatibility: 'cloud-iam',
-    baseUrl: 'https://us-central1-aiplatform.googleapis.com',
-    modelsEndpoint: '/v1/publishers/google/models',
-    accessMode: 'cloud_iam_unavailable',
-    accountAlias: 'GCP IAM deployment',
-    enabled: false,
-    available: false,
-    unavailableReason: 'auth_outside_policy',
-    updatedAt: 0,
-  }),
+  ...CATALOG_PROVIDERS.map((provider) => providerRecordSchema.parse(provider)),
 ];
 
 export const BUILTIN_PROVIDERS: readonly ProviderRecord[] = RAW_BUILTIN_PROVIDERS.map((provider) =>
@@ -1017,8 +947,8 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
   envelope(
     'provider.roster',
     z.strictObject({
-      providers: z.array(providerRecordSchema).max(128),
-      models: z.array(modelRouteRecordSchema).max(2048),
+      providers: z.array(providerRecordSchema).max(1024),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
       harnesses: z.array(harnessRosterEntrySchema).max(64),
     }),
   ),
@@ -1051,7 +981,7 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
     'provider.models.fetch.result',
     z.strictObject({
       diff: fetchModelsDiffSchema,
-      models: z.array(modelRouteRecordSchema).max(2048),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
     }),
   ),
   envelope('provider.models.probe', providerModelsProbeSchema),
@@ -1061,7 +991,7 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
     'provider.model.add.result',
     z.strictObject({
       provider: providerRecordSchema,
-      models: z.array(modelRouteRecordSchema).max(2048),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
     }),
   ),
   envelope('provider.model.remove', providerModelRemoveSchema),
@@ -1069,7 +999,7 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
     'provider.model.remove.result',
     z.strictObject({
       provider: providerRecordSchema,
-      models: z.array(modelRouteRecordSchema).max(2048),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
     }),
   ),
   envelope(

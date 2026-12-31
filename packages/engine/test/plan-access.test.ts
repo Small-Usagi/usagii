@@ -6,6 +6,7 @@ import {
   planAccessSchema,
 } from '@usagii/shared';
 import type { CliCommandResult } from '../src/acp/probe';
+import { probeInstalledHarnesses } from '../src/acp/probe';
 import { HarnessRegistry } from '../src/acp/registry';
 import {
   PlanAccessService,
@@ -43,6 +44,18 @@ describe('sign-in status parsers', () => {
     expect(state('not json')).toBe('unknown');
     expect(state({ openai: true })).toBe('unknown');
     expect(state(openCodeList(connection('oauth')), 1)).toBe('unknown');
+  });
+
+  test('OpenCode: a cloud provider counts with any saved connection', () => {
+    const cloud = { ...OPENAI, anyConnection: true as const };
+    const state = (list: unknown) => parseOpenCodeSignIn(ok(list), cloud);
+    expect(state(openCodeList(connection('key')))).toBe('signed_in');
+    expect(state(openCodeList(connection('external')))).toBe('signed_in');
+    expect(state(openCodeList({ type: 'env', name: 'AZURE_API_KEY' }))).toBe('signed_out');
+    expect(state(openCodeList(connection('key', { status: { status: 'needs_auth' } })))).toBe(
+      'signed_out',
+    );
+    expect(state([])).toBe('signed_out');
   });
 
   test('Pi: a saved API key is not the plan', () => {
@@ -119,6 +132,24 @@ describe('PlanAccessService', () => {
     return ok(openCodeList(connection('oauth')));
   };
 
+  test('asks OpenCode once for all of its providers', async () => {
+    const { service, calls, read } = setup((args) =>
+      args[0] === 'models'
+        ? ok('azure/my-gpt\nopenai/gpt-6-sol\n')
+        : ok([{ id: 'azure', name: 'Azure', connections: [connection('key')] }]),
+    );
+    await read('opencode', ['codex']);
+    expect(calls.filter((call) => call.startsWith('auth list'))).toHaveLength(1);
+    expect(await service.isSignedIn('azure', 'opencode')).toBe(true);
+    expect(await service.isSignedIn('databricks', 'opencode')).toBe(false);
+    const access = await service.list(
+      BUILTIN_PROVIDERS.map((p) => (p.providerId === 'azure' ? { ...p, enabled: true } : p)),
+    );
+    expect(access.find((plan) => plan.providerId === 'azure')?.harnesses[0]?.models).toEqual([
+      { modelId: 'azure/my-gpt', displayName: 'my-gpt' },
+    ]);
+  });
+
   test('keeps one state per plan and harness pair', async () => {
     const { service } = setup((args) =>
       args[1] === 'check' ? ok({ status: 'not_ready', provider: 'openai' }, 1) : signedIn(args),
@@ -186,6 +217,29 @@ describe('PlanAccessService', () => {
     expect((await read('opencode', ['codex'])).signIn).toBe('signed_in');
     loggedIn = false;
     expect((await read('opencode', ['codex'], { refresh: true })).signIn).toBe('signed_out');
+  });
+
+  test("a harness's own plan follows its status command, and OpenCode's proves none", async () => {
+    const registry = new HarnessRegistry();
+    const installed = ['kiro-cli', 'opencode', 'devin'];
+    const probe = (kiro: 'authenticated' | 'unknown') =>
+      probeInstalledHarnesses(registry, {
+        resolveBinary: (_candidate, id) => (installed.includes(id) ? `C:\\bin\\${id}.exe` : null),
+        runVersion: async () => '99.0.0',
+        checkAuth: async (id) =>
+          id === 'kiro-cli' ? kiro : id === 'opencode' ? 'authenticated' : 'unknown',
+      });
+    const service = new PlanAccessService({ registry, runCli: async () => null });
+    const state = async (providerId: string) => {
+      const list = await service.list(BUILTIN_PROVIDERS, { refresh: true });
+      return list.find((plan) => plan.providerId === providerId)?.harnesses[0]?.signIn;
+    };
+    await probe('authenticated');
+    expect(await state('kiro')).toBe('signed_in');
+    expect(await state('opencode-go')).toBe('unknown');
+    expect(await state('devin')).toBe('unknown');
+    await probe('unknown');
+    expect(await state('kiro')).toBe('unknown');
   });
 
   test('an abandoned sign-in times out', async () => {

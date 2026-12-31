@@ -27,7 +27,10 @@ function rosterEntry(
     manifest: {
       harnessId: id,
       displayName: name,
-      executableCandidates: { win32: id === 'fx' ? [] : [`${id}.exe`], wsl: [id] },
+      executableCandidates: {
+        win32: id === 'fx' ? [] : [`${id}.exe`],
+        wsl: id === 'aider' ? [] : [id],
+      },
       acpArgs: ['--acp'],
       certification: {
         state,
@@ -43,6 +46,7 @@ function rosterEntry(
       vendorDocsUrl: `https://example.com/${id}`,
       capabilities: { modelSelection: true, enforceableReadOnly: true },
       models: [],
+      ...(id === 'aider' ? { requiresVendorLogin: true, customEndpoint: {} } : {}),
     },
     binaryPath: state !== 'not_installed' ? `C:\\bin\\${id}.exe` : null,
   } as unknown as HarnessRosterEntry;
@@ -169,14 +173,11 @@ describe('HarnessesPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
     await settle();
     expect(page.view.container.textContent).toContain('Codex');
-    // The card opens the website; only its button installs.
-    const website = page.view.getByRole('link', { name: 'Codex website' });
-    expect(website.getAttribute('href')).toBe('https://example.com/codex');
-    fireEvent.click(website);
-    expect(page.engine.calls).toEqual([]);
-    const card = website.closest('li');
+    expect(page.view.container.textContent).toContain('example.com');
     const install = page.view.getByRole('button', { name: 'Install Codex' });
-    expect(website.contains(install)).toBe(false);
+    const card = install.closest('li');
+    // Only the Install button starts an engine install; clicking the card opens details.
+    expect(page.engine.calls).toEqual([]);
     fireEvent.click(install);
     await settle();
     expect(page.engine.calls).toEqual(['install:codex']);
@@ -203,7 +204,7 @@ describe('HarnessesPage', () => {
     expect(page.view.getByRole('button', { name: 'Install Codex' }).textContent).toBe('Try again');
     expect(card?.querySelector('[data-error="true"]')).toBeTruthy();
     // Still the same card, so focus and motion survive the install.
-    expect(page.view.getByRole('link', { name: 'Codex website' }).closest('li')).toBe(card);
+    expect(page.view.getByRole('button', { name: 'Install Codex' }).closest('li')).toBe(card);
     expect(page.changes()).toBe(0);
 
     page.engine.emit('codex', { installed: { version: '2.0.0', bytes: 524_000_000 } });
@@ -229,7 +230,7 @@ describe('HarnessesPage', () => {
     expect(text).toContain('Installed, version 0.0.21');
     expect(text).not.toContain('My agent');
     expect(page.view.queryByRole('button', { name: 'Install fx' })).toBeNull();
-    // Usagii can't use Aider, so it doesn't offer it.
+    // Usagii can't use Aider there, so it doesn't offer it.
     expect(page.view.queryByRole('button', { name: 'Install Aider' })).toBeNull();
     fireEvent.click(page.view.getByRole('button', { name: 'Install Hermes' }));
     fireEvent.click(page.view.getByRole('button', { name: 'Install Codex' }));
@@ -238,7 +239,7 @@ describe('HarnessesPage', () => {
     expect(page.view.container.textContent).toContain('You have a project in Ubuntu.');
     fireEvent.click(page.view.getByRole('button', { name: 'Sign in to fx' }));
     expect(page.commands).toEqual([
-      `"\${SHELL:-/bin/sh}" -lic 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'`,
+      `"\${SHELL:-/bin/sh}" -lic 'curl -fsSL https://hermesagent.com/install.sh | bash'`,
       `"\${SHELL:-/bin/sh}" -lic 'npm install -g @agentclientprotocol/codex-acp @openai/codex'`,
       `"\${SHELL:-/bin/sh}" -lic 'fx login'`,
     ]);
@@ -323,6 +324,74 @@ describe('HarnessesPage', () => {
     });
   });
 
+  test("Step Code: Set up runs StepFun's installer, and never claims a sign-in it can't see", async () => {
+    const open = async (certification: object) => {
+      const page = mount([], true, false, [
+        rosterEntry('step-code', 'Step Code', 'not_installed', certification),
+      ]);
+      await settle();
+      fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+      await settle();
+      return page;
+    };
+    const page = await open({});
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up Step Code' }));
+    await settle();
+    const text = page.view.container.textContent;
+    expect(text).toContain('Its Windows version is a beta.');
+    expect(text).not.toContain('MB');
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Step Code' }));
+    expect(page.commands[0]).toContain(
+      "irm 'https://static-openapi.stepfun.com/stepcode/install.ps1' | iex;",
+    );
+    expect(page.commands[0]).toEndWith('; step login"');
+  });
+
+  test('Typo: its page says what Freepi may do with a chat, before it is installed', async () => {
+    const page = mount([], true, false, [rosterEntry('typo', 'Typo', 'not_installed', {})]);
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    fireEvent.click(page.view.getByText('Typo'));
+    await settle();
+    expect(page.view.container.textContent).toContain('It may also train on them and sell them');
+  });
+
+  test("Hermes: Set up runs Hermes's installer, which opens its own setup", async () => {
+    const page = mount([], true, false, [
+      rosterEntry('hermes', 'Nous Hermes Agent', 'not_installed', {}),
+    ]);
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up Nous Hermes Agent' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('then opens its setup.');
+    expect(page.view.container.textContent).not.toContain('beta');
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Nous Hermes Agent' }));
+    expect(page.commands).toEqual([
+      `powershell -NoProfile -Command "iex (irm 'https://hermesagent.com/install.ps1')"`,
+    ]);
+  });
+
+  test('Aider: Set up uses uv when there is one, and asks for a key instead of a sign-in', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up Aider' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('Aider has no account of its own.');
+    expect(page.view.queryByRole('button', { name: 'Sign in to Aider' })).toBeNull();
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Aider' }));
+    expect(page.commands[0]).toStartWith(
+      'powershell -NoProfile -ExecutionPolicy ByPass -Command "',
+    );
+    expect(page.commands[0]).toEndWith(
+      `if (Get-Command uv -ErrorAction SilentlyContinue) { uv tool install --force --python python3.12 --with pip aider-chat@latest } else { irm 'https://aider.chat/install.ps1' | iex }"`,
+    );
+  });
+
   test('keeps Sign in for a harness that also takes keys, and leaves it out for one that needs a key', async () => {
     const signedOut = (id: string, name: string) => {
       const entry = rosterEntry(id, name, 'broken', { blocker: 'auth_required' });
@@ -364,13 +433,16 @@ describe('HarnessesPage', () => {
   });
 
   test('offers only what works in Usagii, and replaces a broken copy', async () => {
-    const page = mount();
+    const page = mount([], true, false, [
+      rosterEntry('cursor-agent', 'Cursor', 'not_installed'),
+      rosterEntry('unknown', 'Unknown', 'not_installed'),
+    ]);
     await settle();
     fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
     await settle();
-    expect(page.view.queryByRole('button', { name: 'Install Hermes' })).toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Install Cursor' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't install this one");
-    expect(page.view.queryByRole('button', { name: 'Install Aider' })).toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Install Unknown' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't use this one yet.");
     fireEvent.click(page.view.getByRole('button', { name: 'Install Goose' }));
     expect(page.engine.calls).toEqual(['install:goose']);

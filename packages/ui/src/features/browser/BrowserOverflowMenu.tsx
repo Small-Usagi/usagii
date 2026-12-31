@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, createUniqueId, For, flush, Show } from 'solid-js';
+import { createSignal, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import type { BrowserOverlayIpc } from '../../lib/engine-ipc/browser-overlay';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
 import { UnstyledButton, type UnstyledButtonProps } from '../../primitives/controls/UnstyledButton';
 import { createFormatForDisplay, useOptionalAppHotkeys } from '../../primitives/hotkeys';
@@ -17,17 +18,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from '../../primitives/icon';
-import {
-  registerPopoverOverlayElement,
-  setPopoverOverlayActive,
-} from '../../primitives/modal/modal-overlay-bridge';
-import { createPopoverBloom, PopoverPortal } from '../../primitives/overlay/PopoverPortal';
-import {
-  clampFloatingPopover,
-  POPOVER_SECTION_LABEL_CLASS,
-  POPOVER_SURFACE_CLASS,
-} from '../../primitives/shared';
+import { PositionedMenuPortal } from '../../primitives/overlay/PositionedMenuPortal';
+import { POPOVER_SECTION_LABEL_CLASS } from '../../primitives/shared';
 import { appHotkeys } from '../../registries/appHotkeys';
+import {
+  type BrowserOverflowDeviceMenu,
+  buildTier1OverflowEntries,
+  createBrowserOverflowController,
+} from './browser-overflow-items';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 
@@ -50,23 +48,18 @@ export interface BrowserOverflowLabels {
   readonly openExternal: string;
 }
 
-/** Secondary browser controls for the active tab and shared preview profile. */
+/** Secondary browser controls routed across the 3-tier adaptive overlay architecture. */
 export function BrowserOverflowMenu(props: {
   readonly session: PreviewTabSession;
   readonly labels: BrowserOverflowLabels;
   readonly narrow: boolean;
+  readonly surfaceId?: string;
+  readonly overlayIpc?: BrowserOverlayIpc;
+  readonly onBeforeOpen?: () => void;
   readonly onOpenFind: () => void;
-  readonly device?: {
-    readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
-    readonly value: string;
-    readonly canRotate?: boolean;
-    readonly onSelect: (id: string) => void;
-    readonly onRotate: () => void;
-  };
+  readonly device?: BrowserOverflowDeviceMenu;
 }): JSX.Element {
   const menuId = createUniqueId();
-  const [isOpen, setOpen] = createSignal(false);
-  const bloom = createPopoverBloom(isOpen);
   const [activeItem, setActiveItem] = createSignal<HTMLButtonElement>();
   const [menuEl, setMenuEl] = createSignal<HTMLDivElement>();
   let rootEl: HTMLDivElement | undefined;
@@ -79,18 +72,94 @@ export function BrowserOverflowMenu(props: {
       ) ?? [],
     );
 
-  function closeMenu(restoreFocus: boolean): void {
-    setOpen(false);
-    setActiveItem(undefined);
-    if (restoreFocus) triggerEl?.focus();
+  const effectiveHotkeys = useOptionalAppHotkeys();
+  const formatForDisplay = createFormatForDisplay();
+  const manifestShortcut = (id: 'browser.find' | 'browser.hardReload'): string | undefined => {
+    const entry = effectiveHotkeys()?.[id] ?? appHotkeys[id];
+    return entry && entry.hotkey !== null ? formatForDisplay(entry.hotkey) : undefined;
+  };
+
+  function setZoom(delta?: number): void {
+    const tab = props.session.activeTab();
+    if (!tab) return;
+    const zoom = delta === undefined ? 1 : Math.min(2, Math.max(0.5, tab.zoom + delta));
+    void props.session.setZoom(tab.tabId, zoom);
   }
 
-  function openMenu(focusTarget: 'none' | 'first' | 'last'): void {
-    flush(() => setOpen(true));
-    const target = items().at(focusTarget === 'last' ? -1 : 0);
-    setActiveItem(target);
-    if (focusTarget !== 'none') target?.focus();
+  function openExternal(): void {
+    const tab = props.session.activeTab();
+    if (tab) void props.session.openExternal(tab.url);
   }
+
+  function runActionById(itemId: string): void {
+    switch (itemId) {
+      case 'openExternal':
+        openExternal();
+        return;
+      case 'devtools': {
+        const tabId = props.session.activeTabId();
+        if (tabId) void props.session.openDevtools(tabId);
+        return;
+      }
+      case 'zoomIn':
+        setZoom(0.1);
+        return;
+      case 'zoomOut':
+        setZoom(-0.1);
+        return;
+      case 'zoomReset':
+        setZoom();
+        return;
+      case 'hardReload': {
+        const tabId = props.session.activeTabId();
+        if (tabId) void props.session.hardReload(tabId);
+        return;
+      }
+      case 'find':
+        props.onOpenFind();
+        return;
+      case 'clearData':
+        void props.session.clearData();
+        return;
+      case 'device:rotate':
+        props.device?.onRotate();
+        return;
+      default:
+        if (itemId.startsWith('device:')) {
+          props.device?.onSelect(itemId.slice('device:'.length));
+        }
+    }
+  }
+
+  const ctrl = createBrowserOverflowController({
+    session: () => props.session,
+    surfaceId: () => props.surfaceId,
+    overlayIpc: () => props.overlayIpc,
+    labels: () => props.labels,
+    device: () => props.device,
+    onBeforeOpen: () => props.onBeforeOpen,
+    buildTier1Entries: () =>
+      buildTier1OverflowEntries({
+        labels: props.labels,
+        narrow: props.narrow,
+        device: props.device,
+        shortcuts: {
+          openExternal: formatForDisplay('Mod+Enter'),
+          devtools: formatForDisplay('F12'),
+          zoomIn: formatForDisplay('Mod+='),
+          zoomOut: formatForDisplay('Mod+-'),
+          zoomReset: formatForDisplay('Mod+0'),
+          hardReload: manifestShortcut('browser.hardReload'),
+          find: manifestShortcut('browser.find'),
+        },
+      }),
+    runActionById,
+    getTriggerEl: () => triggerEl,
+    getRootEl: () => rootEl,
+    getMenuEl: () => menuEl(),
+    getItems: items,
+    setActiveItem,
+  });
 
   function handleTriggerKeyDown(event: KeyboardEvent): void {
     switch (event.key) {
@@ -98,24 +167,24 @@ export function BrowserOverflowMenu(props: {
       case 'Enter':
       case ' ':
         event.preventDefault();
-        openMenu('first');
+        ctrl.openMenu('first');
         break;
       case 'ArrowUp':
         event.preventDefault();
-        openMenu('last');
+        ctrl.openMenu('last');
         break;
       case 'Escape':
-        if (isOpen()) {
+        if (ctrl.isOpen()) {
           event.preventDefault();
           event.stopPropagation();
-          closeMenu(true);
+          ctrl.closeMenu(true);
         }
         break;
     }
   }
 
   function handleMenuKeyDown(event: KeyboardEvent): void {
-    if (!isOpen()) return;
+    if (!ctrl.isSolidMenuOpen()) return;
     const buttons = items();
     const current = activeItem();
     const index = current ? buttons.indexOf(current) : -1;
@@ -136,72 +205,13 @@ export function BrowserOverflowMenu(props: {
       case 'Escape':
         event.preventDefault();
         event.stopPropagation();
-        closeMenu(true);
+        ctrl.closeMenu(true);
         return;
       default:
         return;
     }
     event.preventDefault();
     target?.focus();
-  }
-
-  createEffect(
-    () => [bloom.present(), menuEl()] as const,
-    ([present, el]) => {
-      if (!present) {
-        if (el && !el.isConnected) setMenuEl(undefined);
-        return undefined;
-      }
-      if (!el) return undefined;
-      setPopoverOverlayActive(true);
-      const unregister = registerPopoverOverlayElement(el);
-      return () => {
-        unregister();
-        setPopoverOverlayActive(false);
-      };
-    },
-  );
-
-  createEffect(isOpen, (open) => {
-    if (!open) return undefined;
-    const handlePointerDown = (event: PointerEvent): void => {
-      if (
-        event.target instanceof Node &&
-        (rootEl?.contains(event.target) || menuEl()?.contains(event.target))
-      ) {
-        return;
-      }
-      closeMenu(false);
-    };
-    const handleWindowBlur = (): void => {
-      closeMenu(false);
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('blur', handleWindowBlur);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('blur', handleWindowBlur);
-    };
-  });
-
-  function setZoom(delta?: number): void {
-    const tab = props.session.activeTab();
-    if (!tab) return;
-    const zoom = delta === undefined ? 1 : Math.min(2, Math.max(0.5, tab.zoom + delta));
-    void props.session.setZoom(tab.tabId, zoom);
-  }
-
-  const effectiveHotkeys = useOptionalAppHotkeys();
-  const formatForDisplay = createFormatForDisplay();
-  /** The effective (user-overridden) manifest binding, platform-formatted; unbound: no hint. */
-  const manifestShortcut = (id: 'browser.find' | 'browser.hardReload'): string | undefined => {
-    const entry = effectiveHotkeys()?.[id] ?? appHotkeys[id];
-    return entry && entry.hotkey !== null ? formatForDisplay(entry.hotkey) : undefined;
-  };
-
-  function openExternal(): void {
-    const tab = props.session.activeTab();
-    if (tab) void props.session.openExternal(tab.url);
   }
 
   function Item(item: {
@@ -216,8 +226,8 @@ export function BrowserOverflowMenu(props: {
     let button: HTMLButtonElement | undefined;
 
     function select(): void {
-      if (!isOpen()) return;
-      closeMenu(true);
+      if (!ctrl.isSolidMenuOpen()) return;
+      ctrl.closeMenu(true);
       item.onSelect();
     }
 
@@ -244,7 +254,6 @@ export function BrowserOverflowMenu(props: {
       },
       'aria-label': item.label,
       disabled: item.disabled,
-      // `UnstyledButton` owns `class` (its recipe); state classes go through its `classList` prop.
       get classList() {
         return {
           'text-fg-primary': !item.danger,
@@ -254,11 +263,11 @@ export function BrowserOverflowMenu(props: {
         };
       },
       onFocus: (event) => {
-        if (isOpen()) setActiveItem(event.currentTarget);
+        if (ctrl.isSolidMenuOpen()) setActiveItem(event.currentTarget);
       },
       onClick: select,
       onKeyDown: (event) => {
-        if (isOpen() && (event.key === 'Enter' || event.key === ' ')) {
+        if (ctrl.isSolidMenuOpen() && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
           select();
         }
@@ -318,117 +327,100 @@ export function BrowserOverflowMenu(props: {
         aria-label={props.labels.menu}
         title={props.labels.menu}
         aria-haspopup="menu"
-        aria-expanded={isOpen() ? 'true' : 'false'}
-        aria-controls={isOpen() ? menuId : undefined}
+        aria-expanded={ctrl.isOpen() ? 'true' : 'false'}
+        aria-controls={ctrl.isSolidMenuOpen() ? menuId : undefined}
         variant="toolbar-menu-trigger"
-        onClick={() => (isOpen() ? closeMenu(false) : openMenu('none'))}
+        onPointerDown={ctrl.pressTrigger}
+        onClick={ctrl.clickTrigger}
         onKeyDown={handleTriggerKeyDown}
       >
         <Ellipsis aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
       </UnstyledButton>
-      <PopoverPortal
-        open={isOpen()}
-        bloom={bloom}
+      <PositionedMenuPortal
+        open={ctrl.isSolidMenuOpen()}
+        rect={ctrl.solidRect()}
         anchorEl={() => triggerEl}
-        panelEl={menuEl}
-        placement="down"
-        align="end"
+        maxHeightPx={ctrl.solidMaxHeight()}
+        id={menuId}
+        ariaLabel={props.labels.menu}
+        panelRef={(el) => setMenuEl(el)}
+        onKeyDown={handleMenuKeyDown}
       >
-        <div
-          ref={(el) => {
-            setMenuEl(el);
-            clampFloatingPopover(el);
-          }}
-          id={menuId}
-          role="menu"
-          data-placement="down"
-          data-align="end"
-          aria-label={props.labels.menu}
-          class={`ura-popover-portal-surface min-w-sidebar whitespace-nowrap ${POPOVER_SURFACE_CLASS}`}
-          onKeyDown={handleMenuKeyDown}
-        >
-          <Item
-            label={props.labels.openExternal}
-            shortcut={formatForDisplay('Mod+Enter')}
-            icon={<ExternalLink aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={openExternal}
-          />
-          <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
-          <Item
-            label={props.labels.devtools}
-            shortcut={formatForDisplay('F12')}
-            icon={<Code aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={() => {
-              const tabId = props.session.activeTabId();
-              if (tabId) void props.session.openDevtools(tabId);
-            }}
-          />
-          <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
-          <Item
-            label={props.labels.zoomIn}
-            shortcut={formatForDisplay('Mod+=')}
-            icon={<ZoomIn aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={() => setZoom(0.1)}
-          />
-          <Item
-            label={props.labels.zoomOut}
-            shortcut={formatForDisplay('Mod+-')}
-            icon={<ZoomOut aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={() => setZoom(-0.1)}
-          />
-          <Item
-            label={props.labels.zoomReset}
-            shortcut={formatForDisplay('Mod+0')}
-            icon={<Maximize2 aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={() => setZoom()}
-          />
-          <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
-          <Item
-            label={props.labels.hardReload}
-            shortcut={manifestShortcut('browser.hardReload')}
-            icon={<RefreshCw aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={() => {
-              const tabId = props.session.activeTabId();
-              if (tabId) void props.session.hardReload(tabId);
-            }}
-          />
-          <Item
-            label={props.labels.find}
-            shortcut={manifestShortcut('browser.find')}
-            icon={<Search aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={() => props.onOpenFind()}
-          />
-          <Item
-            label={props.labels.clearData}
-            danger
-            icon={<Trash aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-            onSelect={() => void props.session.clearData()}
-          />
-          <Show when={props.narrow ? props.device : undefined}>
-            {(device) => (
-              <fieldset class="m-0 flex min-w-0 flex-col gap-0 border-0 p-0 pb-1 ura-divider-b">
-                <legend class={POPOVER_SECTION_LABEL_CLASS}>{props.labels.device}</legend>
-                <For each={device().options}>
-                  {(option) => (
-                    <Item
-                      label={option.label}
-                      icon={<Smartphone aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-                      checked={device().value === option.id}
-                      onSelect={() => device().onSelect(option.id)}
-                    />
-                  )}
-                </For>
-                <Item
-                  label={props.labels.deviceRotate}
-                  disabled={device().canRotate === false}
-                  icon={<RotateCcw aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
-                  onSelect={() => device().onRotate()}
-                />
-              </fieldset>
-            )}
-          </Show>
-        </div>
-      </PopoverPortal>
+        <Item
+          label={props.labels.openExternal}
+          shortcut={formatForDisplay('Mod+Enter')}
+          icon={<ExternalLink aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={openExternal}
+        />
+        <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
+        <Item
+          label={props.labels.devtools}
+          shortcut={formatForDisplay('F12')}
+          icon={<Code aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={() => runActionById('devtools')}
+        />
+        <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
+        <Item
+          label={props.labels.zoomIn}
+          shortcut={formatForDisplay('Mod+=')}
+          icon={<ZoomIn aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={() => setZoom(0.1)}
+        />
+        <Item
+          label={props.labels.zoomOut}
+          shortcut={formatForDisplay('Mod+-')}
+          icon={<ZoomOut aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={() => setZoom(-0.1)}
+        />
+        <Item
+          label={props.labels.zoomReset}
+          shortcut={formatForDisplay('Mod+0')}
+          icon={<Maximize2 aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={() => setZoom()}
+        />
+        <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
+        <Item
+          label={props.labels.hardReload}
+          shortcut={manifestShortcut('browser.hardReload')}
+          icon={<RefreshCw aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={() => runActionById('hardReload')}
+        />
+        <Item
+          label={props.labels.find}
+          shortcut={manifestShortcut('browser.find')}
+          icon={<Search aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={() => props.onOpenFind()}
+        />
+        <Item
+          label={props.labels.clearData}
+          danger
+          icon={<Trash aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+          onSelect={() => runActionById('clearData')}
+        />
+        <Show when={props.narrow ? props.device : undefined}>
+          {(device) => (
+            <fieldset class="m-0 flex min-w-0 flex-col gap-0 border-0 p-0 pb-1 ura-divider-b">
+              <legend class={POPOVER_SECTION_LABEL_CLASS}>{props.labels.device}</legend>
+              <For each={device().options}>
+                {(option) => (
+                  <Item
+                    label={option.label}
+                    icon={<Smartphone aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+                    checked={device().value === option.id}
+                    onSelect={() => device().onSelect(option.id)}
+                  />
+                )}
+              </For>
+              <Item
+                label={props.labels.deviceRotate}
+                disabled={device().canRotate === false}
+                icon={<RotateCcw aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
+                onSelect={() => device().onRotate()}
+              />
+            </fieldset>
+          )}
+        </Show>
+      </PositionedMenuPortal>
     </div>
   );
 }

@@ -191,118 +191,6 @@
 }
 
 /* ===================================================================== */
-/* <HoldToConfirmButton /> primitive (primitives/controls)               */
-/* Zero layout shift via grid sizers + dual-layer clip-path fill sweep   */
-/* ===================================================================== */
-.ura-hold-btn {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  height: var(--ura-space-8);
-  padding: 0 16px 0 12px;
-  border-radius: var(--ura-radius-pill);
-  border: 1px solid transparent;
-  background: var(--ura-hold-bg);
-  color: var(--ura-hold-fg);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  touch-action: none;
-  overflow: hidden;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-hold-btn[data-variant="destructive"] {
-  --ura-hold-bg: var(--ura-safety-error-bg);
-  --ura-hold-hover-bg: color-mix(
-    in srgb,
-    var(--ura-safety-error-solid) 18%,
-    var(--ura-safety-error-bg)
-  );
-  --ura-hold-fg: var(--ura-safety-error-fg);
-  --ura-hold-fill: var(--ura-safety-error-solid);
-  --ura-hold-fill-fg: var(--ura-safety-error-on-solid);
-}
-
-.ura-hold-btn[data-variant="secondary"] {
-  --ura-hold-bg: var(--ura-bg-elevated);
-  --ura-hold-hover-bg: var(--ura-element-fill-hover);
-  --ura-hold-fg: var(--ura-fg-primary);
-  --ura-hold-fill: var(--ura-accent-solid);
-  --ura-hold-fill-fg: var(--ura-accent-on-solid);
-  box-shadow: var(--ura-elevation-floating);
-}
-
-.ura-hold-btn:hover:not(:disabled) {
-  background: var(--ura-hold-hover-bg);
-}
-
-.ura-hold-btn[data-holding="true"] {
-  transform: translate3d(0, 0, 0) scale(0.95);
-  transition: transform 90ms var(--ura-ease-snap-in);
-}
-
-.ura-hold-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.ura-hold-btn:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
-}
-
-.ura-hold-sizer {
-  grid-area: 1 / 1;
-  visibility: hidden;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: var(--ura-label-weight);
-}
-
-.ura-hold-layer {
-  grid-area: 1 / 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-weight: var(--ura-label-weight);
-  pointer-events: none;
-}
-
-.ura-hold-fill-layer {
-  position: absolute;
-  inset: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 16px 0 12px;
-  background: var(--ura-hold-fill);
-  color: var(--ura-hold-fill-fg);
-  font-weight: var(--ura-label-weight);
-  pointer-events: none;
-  clip-path: inset(0 calc(100% - var(--ura-hold-progress, 0) * 100%) 0 0);
-}
-
-.ura-hold-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-/* ===================================================================== */
 /* Settings › Subagents — Role tints, Fallbacks, Tool Policies & Hooks   */
 /* ===================================================================== */
 .ura-role-tint[data-role-color="honey"] {
@@ -406,7 +294,7 @@
   height: 20px;
   padding: 0 var(--ura-space-2);
   border-radius: var(--ura-radius-pill);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
   font-size: 11px;
@@ -418,8 +306,8 @@
   height: var(--ura-control-height);
   padding: 0 var(--ura-space-3) 0 var(--ura-space-2);
   border-radius: var(--ura-radius-control);
-  border: 1px solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-body);
@@ -436,7 +324,7 @@
 
 .ura-subagent-appearance-field-btn:hover:not(:disabled) {
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-border-strong);
+  border-color: var(--ura-edge-container);
 }
 
 .ura-subagent-appearance-field-btn:active:not(:disabled) {
@@ -603,7 +491,7 @@
 .ura-subagent-swatch-row {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   justify-items: center;
 }
@@ -670,9 +558,9 @@
   align-items: stretch;
   width: 100%;
   height: var(--ura-control-height);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   overflow: hidden;
 }
 
@@ -855,7 +743,7 @@
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
   font-size: 11px;
@@ -870,15 +758,14 @@
   height: 20px;
   padding: 0 7px;
   border-radius: 6px;
-  border: 1px solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
   font-size: 11.5px;
   color: var(--ura-fg-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-hold-btn,
   .ura-dashed-add,
   .ura-dashed-add-icon,
   .ura-dashed-add-chip,

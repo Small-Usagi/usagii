@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import {
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+  SUBAGENT_INHERIT_HARNESS_ID,
   type SubagentOrchestrationSettings,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
@@ -94,7 +95,7 @@ function mount(repo?: RepoRoles) {
       </PrimitiveI18nProvider>
     </HarnessModelsContext>
   ));
-  return { view, calls, settings };
+  return { view, calls, settings, patch: store.updateProfile };
 }
 
 describe('SubagentsPage', () => {
@@ -230,6 +231,21 @@ describe('SubagentsPage', () => {
     }
   });
 
+  test('a chosen model goes back to the chat’s model with its x', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /Explore/ }));
+    await settle();
+    const harness = () =>
+      page.settings().profiles.find((profile) => profile.id === 'explore')?.harnessId;
+    expect(page.view.queryByRole('button', { name: 'Same as chat' })).toBeNull();
+    page.patch('explore', { harnessId: 'claude-code', modelId: 'default', providerId: 'default' });
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Same as chat' }));
+    await settle();
+    expect(harness()).toBe(SUBAGENT_INHERIT_HARNESS_ID);
+  });
+
   test('reorders and removes backup models', async () => {
     const page = mount();
     await settle();
@@ -238,7 +254,7 @@ describe('SubagentsPage', () => {
     const backups = () =>
       page.settings().profiles.find((profile) => profile.id === 'explore')?.fallbackModels ?? [];
     const start = backups().length;
-    fireEvent.click(page.view.getByRole('button', { name: 'Add' }));
+    fireEvent.click(page.view.getByRole('button', { name: /^Add backup model/ }));
     await settle();
     expect(backups()).toHaveLength(start + 1);
     const added = backups()[start];

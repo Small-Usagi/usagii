@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import type { CustomProviderUpsert, EndpointModel, ProviderRecord } from '@usagii/shared';
+import type {
+  CustomProviderUpsert,
+  EndpointModel,
+  FetchModelsDiff,
+  ProviderRecord,
+} from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { createI18n } from '../src/i18n/catalog';
 import type { ProviderSession } from '../src/lib/provider-session';
@@ -40,8 +45,13 @@ const OPENAI = record({
   hasKey: false,
 });
 
-function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonly unknown[] = []) {
+function mount(
+  initial: readonly ProviderRecord[] = [RECORD],
+  harnesses: readonly unknown[] = [],
+  plans: readonly unknown[] = [],
+) {
   const [providers, setProviders] = createSignal<ProviderRecord[]>([...initial]);
+  const [diffs, setDiffs] = createSignal<Readonly<Record<string, FetchModelsDiff>>>({});
   const calls: [string, ...unknown[]][] = [];
   const patch = (id: string, change: Partial<ProviderRecord>): ProviderRecord => {
     setProviders((prev) => prev.map((p) => (p.providerId === id ? { ...p, ...change } : p)));
@@ -51,9 +61,10 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
     providers,
     models: () => [],
     harnesses: () => harnesses,
-    planAccess: () => [],
+    planAccess: () => plans,
     busy: () => false,
     errorCode: () => null,
+    lastDiff: (id: string) => diffs()[id],
     testResults: () => ({}),
     testingProviderId: () => null,
     bindingTargets: () => [
@@ -97,7 +108,21 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
       const old = providers().find((p) => p.providerId === id)?.models ?? [];
       return patch(id, { models: old.filter((m) => m.modelId !== modelId) });
     },
-    fetchModels: async () => null,
+    fetchModels: async (providerId: string) => {
+      const diff = {
+        providerId,
+        fetchedAt: 1,
+        // models.dev can stand in for this one.
+        ok: providerId === 'groq',
+        errorCode: 'empty_list',
+        added: [],
+        changed: [],
+        retired: [],
+        preservedWorkingList: true,
+      };
+      setDiffs((prev) => ({ ...prev, [providerId]: diff }));
+      return diff;
+    },
     startPlanSignIn: async () => undefined,
     probeHarnesses: async () => undefined,
     refreshPlanAccess: async () => undefined,
@@ -135,7 +160,11 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
         value="providers"
         onChange={() => {}}
       >
-        <ProvidersPage session={session} installs={engine.installs} />
+        <ProvidersPage
+          session={session}
+          installs={engine.installs}
+          onRunCommand={(command) => calls.push(['run', command])}
+        />
       </IndexTabsHost>
     </PrimitiveI18nProvider>
   ));
@@ -288,6 +317,133 @@ describe('ProvidersPage', () => {
       expect(page.text().includes('Connect first to see its models.')).toBe(!listed);
       page.view.unmount();
     }
+  });
+
+  test('a list of models that fails says so', async () => {
+    const page = mount([RECORD]);
+    await settle();
+    await page.click('button', /^OpenRouter/);
+    expect(page.text()).not.toContain("didn't send a list of its models");
+    await page.click('button', 'Find models');
+    expect(page.text()).toContain("didn't send a list of its models");
+    page.view.unmount();
+
+    const other = mount([record({ providerId: 'groq', displayName: 'Groq' })]);
+    await settle();
+    await other.click('button', /^Groq/);
+    await other.click('button', 'Find models');
+    expect(other.text()).toContain("didn't send a list of its models");
+    expect(other.text()).not.toContain('Up to date');
+  });
+
+  test('a provider to add comes up under its other names', async () => {
+    const page = mount([OPENAI, record({ providerId: 'groq', displayName: 'Groq' })]);
+    await settle();
+    await page.click('button', 'Add provider');
+    for (const name of ['Chat GPT', '챗GPT']) {
+      await page.type('Search providers', name);
+      expect(page.view.getByRole('button', { name: /^OpenAI/ })).toBeTruthy();
+      expect(page.view.queryByRole('button', { name: /^Groq/ })).toBeNull();
+    }
+  });
+
+  test('More lists the local providers too, with a filter for them', async () => {
+    const local = record({
+      providerId: 'ollama',
+      displayName: 'Ollama',
+      accessMode: 'local',
+      hasKey: false,
+    });
+    const groq = record({ providerId: 'groq', displayName: 'Groq', hasKey: false });
+    const page = mount([OPENAI, groq, local]);
+    await settle();
+    await page.click('button', 'Add provider');
+    expect(page.text()).toContain('On this computer');
+    await page.click('button', 'More');
+    expect(page.view.getByRole('button', { name: /^Ollama/ })).toBeTruthy();
+    expect(page.view.getByRole('button', { name: /^Groq/ })).toBeTruthy();
+    expect(page.view.queryByRole('button', { name: /^OpenAI/ })).toBeNull();
+    await page.click('button', 'Local');
+    expect(page.view.getByRole('button', { name: /^Ollama/ })).toBeTruthy();
+    expect(page.view.queryByRole('button', { name: /^Groq/ })).toBeNull();
+  });
+
+  test('an account of a harness signs in and out through that harness', async () => {
+    const devin = record({
+      providerId: 'devin',
+      displayName: 'Devin',
+      accessMode: 'subscription',
+      hasKey: false,
+      useWith: 'devin',
+      useWiths: ['devin'],
+    });
+    const harness = {
+      manifest: {
+        harnessId: 'devin',
+        displayName: 'Devin',
+        models: [],
+        certification: { state: 'available', blocker: null },
+      },
+      binaryPath: 'devin.exe',
+    };
+    window.localStorage.setItem('usagii.providers.added.v1', '["devin"]');
+    const page = mount([devin], [harness]);
+    await settle();
+    await page.click('button', /^Devin/);
+    await page.click('button', 'Sign in');
+    expect(page.calls.at(-1)).toEqual(['run', 'devin auth login']);
+  });
+
+  test('a cloud provider connects through OpenCode, which is told which one', async () => {
+    const opencode = {
+      manifest: {
+        harnessId: 'opencode',
+        displayName: 'OpenCode',
+        models: [{ modelId: 'own/model', displayName: 'OpenCode own model' }],
+        certification: { state: 'available', blocker: null },
+      },
+      binaryPath: 'opencode.exe',
+    };
+    const bedrock = record({
+      providerId: 'bedrock',
+      displayName: 'Amazon Bedrock',
+      accessMode: 'subscription',
+      enabled: false,
+      hasKey: false,
+    });
+    const plan = (signIn: string) => ({
+      providerId: 'bedrock',
+      locked: 'single_harness',
+      harnesses: [
+        {
+          harnessId: 'opencode',
+          relation: 'partner',
+          chosen: true,
+          installed: true,
+          signIn,
+          models:
+            signIn === 'signed_in' ? [{ modelId: 'amazon-bedrock/nova', displayName: 'nova' }] : [],
+        },
+      ],
+    });
+    window.localStorage.setItem('usagii.providers.added.v1', '["bedrock"]');
+    const out = mount([bedrock], [opencode], [plan('signed_out')]);
+    await settle();
+    await out.click('button', /^Amazon Bedrock/);
+    expect(out.text()).toContain('Through OpenCode');
+    expect(out.text()).not.toContain('Subscription');
+    await out.click('button', 'Sign in');
+    expect(out.calls.at(-1)).toEqual(['run', 'opencode auth login amazon-bedrock']);
+    out.view.unmount();
+
+    const signedIn = mount([bedrock], [opencode], [plan('signed_in')]);
+    await settle();
+    await signedIn.click('button', /^Amazon Bedrock/);
+    expect(signedIn.text()).toContain('nova');
+    expect(signedIn.text()).not.toContain('OpenCode own model');
+    expect(signedIn.text()).not.toContain('Use your plan in');
+    await signedIn.click('button', 'Sign out');
+    expect(signedIn.calls.at(-1)).toEqual(['run', 'opencode auth logout amazon-bedrock']);
   });
 
   test('a custom endpoint is checked and can be added without naming its models', async () => {

@@ -145,14 +145,24 @@ export function sliceLineRange(text: string, range: ReadLineRange): string {
  * One key per file: slashes and `.`/`..` normalized; case folded only for Windows and UNC paths
  * (`canonicalWorktreeKey`), since two POSIX or WSL files may differ only by case.
  */
+function normalizeWslDrivePath(filePath: string): string {
+  const mnt = /^\/mnt\/([A-Za-z])(\/.*)?$/.exec(filePath);
+  if (!mnt) return filePath;
+  return `${mnt[1]?.toLowerCase()}:${mnt[2] ?? '/'}`;
+}
+
 function canonicalReadPath(filePath: string, worktreeRoot: string | undefined): string {
-  const slashed = filePath.replaceAll('\\', '/');
+  const slashed = normalizeWslDrivePath(filePath.replaceAll('\\', '/'));
   const absolute = slashed.startsWith('/') || /^[A-Za-z]:\//.test(slashed);
   if (absolute || worktreeRoot === undefined) {
     return absolute ? canonicalWorktreeKey(slashed) : posix.normalize(slashed);
   }
   const relative = posix.normalize(slashed);
-  return canonicalWorktreeKey(`${worktreeRoot.replace(/[\\/]+$/, '')}/${relative}`);
+  const normalizedRoot = normalizeWslDrivePath(worktreeRoot.replaceAll('\\', '/')).replace(
+    /\/+$/,
+    '',
+  );
+  return canonicalWorktreeKey(`${normalizedRoot}/${relative}`);
 }
 
 /**
@@ -164,6 +174,7 @@ function canonicalReadPath(filePath: string, worktreeRoot: string | undefined): 
  *   commit after it. `bindContext` also invalidates when the agent session changed or did not resume.
  * - A baseline means "the model received this text". `stageRead` records nothing until `commit()`;
  *   callers commit only after delivery. `read` stages and commits in one step.
+ * - `onContextItemPruned` drops only the baselines of the files a pruned item held.
  * - Coverage: an unchanged `full` baseline satisfies a full read and any range. A ranged baseline
  *   satisfies only the identical range, never a full read or another range.
  * - Files are masked (`maskFileText`) before slicing, hashing, diffing or storing.
@@ -270,6 +281,19 @@ export class SessionReadHashTracker {
       this.threads.delete(threadId);
     } else {
       this.threads.set(threadId, this.newThread(state.stats));
+    }
+  }
+
+  /**
+   * The user pruned `eventId` from the conversation: files whose text it held (absolute
+   * `affectedPaths`) are no longer in context, so their next read is delivered in full again.
+   */
+  onContextItemPruned(threadId: string, _eventId: string, affectedPaths: readonly string[]): void {
+    const state = this.threads.get(threadId);
+    if (!state) return;
+    const gone = new Set(affectedPaths.map((path) => canonicalReadPath(path, undefined)));
+    for (const [key, entry] of [...state.entries]) {
+      if (gone.has(key.slice(0, key.indexOf('\0')))) this.drop(state, entry);
     }
   }
 

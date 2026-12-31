@@ -1,6 +1,8 @@
 import { expect, jest, mock, test } from 'bun:test';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import type { HarnessSummary, ProviderRecord } from '@usagii/shared';
+import { Window as HappyWindow } from 'happy-dom';
+import { flush } from 'solid-js';
 import { Composer } from '../src/components/chat/Composer';
 import { ModelEffortCapsule } from '../src/components/chat/composer/ModelEffortCapsule';
 import {
@@ -13,6 +15,7 @@ import { createChatSession } from '../src/lib/chat-session';
 import { createLocalStorageComposerPort } from '../src/lib/composer-preferences';
 import { createEngineIpc } from '../src/lib/engine-ipc';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { DetachedWindowHost } from '../src/primitives';
 import { readStyles } from './helpers/read-styles';
 
 function picker(overrides: Partial<ModelPickerProps> = {}) {
@@ -1089,4 +1092,43 @@ test('collapsing and expanding a group above a windowed group recomputes its win
   } finally {
     layout.restore();
   }
+});
+
+test('in a separate window, a click elsewhere closes the filter menu', async () => {
+  const other = new HappyWindow() as unknown as Window;
+  const ui = render(() => (
+    <DetachedWindowHost
+      window={other}
+      title="Side chat"
+      onReady={() => {}}
+      onLost={() => {}}
+      onStartDrag={() => {}}
+      onToggleMaximize={() => {}}
+    >
+      <ModelPicker
+        harnesses={[{ id: 'codex', name: 'Codex', icon: <span /> }]}
+        activeHarnessId="codex"
+        onSelectTab={() => {}}
+        models={[
+          { modelId: 'one', displayName: 'First', provider: 'Alpha' },
+          { modelId: 'two', displayName: 'Second', provider: 'Beta' },
+        ]}
+        onSelectModel={() => {}}
+        onToggleFavorite={() => {}}
+        onAddProvider={() => {}}
+        open
+        onClose={() => {}}
+      />
+    </DetachedWindowHost>
+  ));
+  flush();
+  const body = within(other.document.body);
+  const filter = body.getByRole('button', { name: 'Filter by provider' });
+  filter.click();
+  flush();
+  expect(filter.getAttribute('aria-expanded')).toBe('true');
+  body.getByRole('searchbox').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  flush();
+  expect(filter.getAttribute('aria-expanded')).toBe('false');
+  ui.unmount();
 });

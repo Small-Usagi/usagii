@@ -37,7 +37,9 @@ import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { ContextSession } from '../../lib/context-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
+import { resetProject, withoutLook } from '../../lib/project-look';
 import type { ProjectSettingsStore } from '../../lib/project-settings';
+import { createPickedProject } from '../../lib/project-settings-request';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button, SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../../primitives';
@@ -47,7 +49,6 @@ import {
   Bell,
   Bot,
   Clock,
-  Cpu,
   CursorPointer,
   Layers,
   LayoutGrid,
@@ -69,12 +70,15 @@ import {
 import { SectionTabs } from '../../primitives/tabs';
 import { agentAbout } from './AgentsPage';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';
+import { ProjectLook } from './project/ProjectLook';
+import { ProjectModelRow } from './project/ProjectModelRow';
 import { RulesSection, VariableRows } from './project/ProjectRepo';
 import { AgentMenuField } from './shared/AgentMenuField';
 import { HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type ContextField, ContextRows, contextValueLabel } from './shared/ContextRows';
-import { HarnessModelField, harnessModelLabel, useHarnessModels } from './shared/HarnessModelField';
+import { useHarnessModels } from './shared/HarnessModelField';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
+import { SettingsError } from './shared/SettingsError';
 import { FieldRow, ResetSection, type RowGlyph, rowIcon } from './shared/SettingsRows';
 
 const MS_PER_MINUTE = 60_000;
@@ -157,14 +161,10 @@ function NoProject(props: Pick<ProjectPageProps, 'workspace' | 'pickDirectory'>)
 /** Settings › Project. */
 export function ProjectPage(props: ProjectPageProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [picked, setPicked] = createSignal<string | null>(null);
+  const [picked, setPicked] = createPickedProject();
   const project = createMemo(() => {
-    const all = props.projects();
-    return (
-      all.find((item) => item.projectId === picked()) ??
-      all.find((item) => item.projectId === props.activeProjectId()) ??
-      all[0]
-    );
+    const byId = (id: string | null) => props.projects().find((item) => item.projectId === id);
+    return byId(picked()) ?? byId(props.activeProjectId()) ?? props.projects()[0];
   });
   const rootPath = createMemo(() => project()?.rootPath);
   return (
@@ -428,7 +428,7 @@ function ProjectSettings(
 
   /** Everything here that differs from the app. A role, skill or plugin deleted in the app no longer counts. */
   const changed = createMemo(() => {
-    const { roles: ownRoles, agents: ownAgents, ...fields } = own();
+    const { roles: ownRoles, agents: ownAgents, ...fields } = withoutLook(own());
     return (
       Object.values(fields).filter((value) => value !== null).length +
       roles().filter((role) => ownRoles[role.id] !== undefined).length +
@@ -440,11 +440,8 @@ function ProjectSettings(
       pluginList.count(plugins().map((plugin) => plugin.id))
     );
   });
-  const followAll = (): void => {
-    for (const list of [setting, browser, computer, skillSwitches, pluginSwitches, mcpSwitches]) {
-      void list.reset({ project: root });
-    }
-  };
+  const followAll = (): void =>
+    resetProject(root, setting, [browser, computer, skillSwitches, pluginSwitches, mcpSwitches]);
 
   /** Integrations first, then the user's own servers; the first list shown is where the Tools tab leads. */
   const serverSections = createMemo(() => {
@@ -494,11 +491,10 @@ function ProjectSettings(
   return (
     <div class="ura-set-sections ura-set-sections-single">
       <Show when={setting.error()}>
-        <p class="ura-set-error-text" role="status">
-          {t(setting.ready() ? 'settingsShared.saveFailed' : 'settingsShared.loadFailed')}
-        </p>
+        <SettingsError loaded={setting.ready()} />
       </Show>
 
+      <ProjectLook root={root} />
       <Section id="sessions" title={t('projectPage.tab.sessions')}>
         <PropertyRow
           label={t('chat.composer.mode.label')}
@@ -516,22 +512,13 @@ function ProjectSettings(
             onChange={(agent) => save({ agent })}
           />
         </PropertyRow>
-        <PropertyRow
-          label={t('projectPage.model.label')}
-          description={t('projectPage.model.info')}
-          settingId="project.model"
-          leading={rowIcon(Cpu)}
-        >
-          {backTo('model', t('projectPage.model.label'), () => {
-            const model = props.newSession().model;
-            return (model && harnessModelLabel(models, model)) ?? t('projectPage.model.lastUsed');
-          })}
-          <HarnessModelField
-            value={own().model ?? props.newSession().model}
-            disabled={!setting.ready()}
-            onChange={(model) => save({ model })}
-          />
-        </PropertyRow>
+        <ProjectModelRow
+          own={own().model}
+          app={props.newSession().model}
+          disabled={!setting.ready()}
+          onChange={(model) => save({ model })}
+          onFollow={() => follow('model')}
+        />
         <PropertyRow
           label={t('projectPage.permission.label')}
           description={t('projectPage.permission.info')}
@@ -802,9 +789,7 @@ function ProjectSettings(
 
       <Section id="checks" title={t('projectPage.tab.checks')}>
         <Show when={checks.loadFailed() || checkFailed()}>
-          <p class="ura-set-error-text" role="status">
-            {t(checks.loadFailed() ? 'settingsShared.loadFailed' : 'settingsShared.saveFailed')}
-          </p>
+          <SettingsError loaded={!checks.loadFailed()} />
         </Show>
         {/* Keyed on the stored command: the field keeps what it was mounted with. */}
         <Show when={checks.hydrated() && `:${check().command}`} keyed>

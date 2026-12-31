@@ -139,58 +139,34 @@
 }
 
 /* Project Card Header */
+/* The icon beside two lines: the project's name with the buttons, and its branch over the full width. */
 .ura-ctx-project-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  padding-bottom: 10px;
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  column-gap: 10px;
+  row-gap: 2px;
 }
 
-.ura-ctx-project-identity {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-}
-
-.ura-ctx-folder-badge {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  /* Borderless: a tint of the card's own background, a step lighter (darker in light mode). */
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-accent-fg);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.ura-ctx-folder-icon {
-  width: 13px;
-  height: 13px;
+.ura-ctx-project-header > [data-project-icon] {
+  grid-row: span 2;
 }
 
 .ura-ctx-project-name {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 18px;
   letter-spacing: -0.01em;
   color: var(--ura-fg-primary);
-  flex: 0 1 auto;
-  min-width: 48px;
 }
 
+/* No taller than the name, and the last icon ends where the card's text does. */
 .ura-ctx-project-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
+  margin-block: -5px;
+  margin-inline-end: -7px;
 }
 
 .ura-ctx-action-icon {
@@ -207,14 +183,14 @@
   border: 0;
   background: transparent;
   font-size: 12px;
-  font-weight: 500;
-  color: var(--ura-fg-primary);
+  line-height: 18px;
+  color: var(--ura-fg-muted);
   cursor: pointer;
   transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-ctx-branch-btn:hover {
-  color: var(--ura-accent-fg);
+.ura-ctx-branch-btn:is(:hover, [aria-expanded="true"]) {
+  color: var(--ura-fg-primary);
 }
 
 .ura-ctx-branch-btn:focus-visible {
@@ -223,9 +199,8 @@
 }
 
 .ura-ctx-caret {
-  font-size: 10px;
-  line-height: 1;
-  color: var(--ura-fg-muted);
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
 }
 
@@ -519,38 +494,6 @@
   padding: 6px;
 }
 
-.ura-git-branch-popover {
-  width: 276px;
-  padding: 6px;
-}
-
-.ura-git-pop-search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 9px;
-  margin: 2px 2px 6px;
-  border-radius: 8px;
-  background: var(--ura-bg-canvas);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-}
-
-.ura-git-pop-search:focus-within {
-  border-color: var(--ura-accent-solid);
-}
-
-.ura-git-pop-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ura-fg-primary);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  outline: none;
-}
-
 .ura-git-pop-section {
   padding: 6px 8px 3px;
   font-size: 10.5px;
@@ -736,16 +679,16 @@
 
 /* ── Collapsible File Diff Card (code-snippet themed) ── */
 .ura-git-diff-card {
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-floating);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-bg-card);
   overflow: hidden;
   flex-shrink: 0;
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-git-diff-card[data-open="true"] {
-  border-color: color-mix(in srgb, var(--ura-border-strong) 60%, transparent);
+  border-color: var(--ura-edge-container);
 }
 
 .ura-git-diff-head {
@@ -1099,7 +1042,7 @@
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--ura-element-fill-rest);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
   font-size: 10.5px;

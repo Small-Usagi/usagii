@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
-import { CATALOGS, createI18n } from '../src/i18n/catalog';
+import { createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { SegmentedControl, type SegmentOption } from '../src/primitives/controls/SegmentedControl';
 import { List } from '../src/primitives/display/List';
@@ -9,6 +9,7 @@ import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { type TabItem, Tabs } from '../src/primitives/tabs/Tabs';
 import { createVirtualizer } from '../src/primitives/virtual';
 import { VirtualList } from '../src/primitives/virtual/VirtualList';
+import { CATALOGS } from './helpers/catalogs';
 
 interface SampleRow {
   readonly id: string;
@@ -555,6 +556,27 @@ describe('SegmentedControl primitive', () => {
     expect(density()).toBe('dense');
     fireEvent.click(at(buttons, 2));
     expect(density()).toBe('spacious');
+  });
+
+  test('a lighter look keeps the options and their state', () => {
+    const [look, setLook] = createSignal<'track' | 'pill' | 'text'>('track');
+    const { container, getByRole } = render(() => (
+      <SegmentedControl
+        ariaLabel="List density"
+        look={look()}
+        options={densityOptions}
+        value="dense"
+        onChange={() => {}}
+      />
+    ));
+    const track = container.querySelector('.ura-segmented-track');
+    expect(track?.hasAttribute('data-look')).toBe(false);
+    for (const next of ['pill', 'text'] as const) {
+      setLook(next);
+      flush();
+      expect(track?.getAttribute('data-look')).toBe(next);
+      expect(getByRole('button', { name: 'Dense' }).getAttribute('aria-pressed')).toBe('true');
+    }
   });
 
   test('renders disabled, loading, error, and unmatched-value states', () => {

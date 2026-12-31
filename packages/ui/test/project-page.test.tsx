@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import {
   type AutoVerifyConfig,
   BUILTIN_AGENTS,
@@ -56,9 +56,10 @@ function mount(
     readonly projects?: boolean;
     readonly rulesFail?: boolean;
     readonly missing?: readonly string[];
+    readonly own?: Record<string, Record<string, unknown>>;
   } = {},
 ) {
-  const [own, setOwn] = createSignal<Record<string, Record<string, unknown>>>({});
+  const [own, setOwn] = createSignal<Record<string, Record<string, unknown>>>(options.own ?? {});
   const settings = {
     setting: (key: string) => ({
       value: (project?: string) => ({
@@ -200,6 +201,32 @@ describe('ProjectPage', () => {
     await settle();
     expect(page.own()[`project@${TWO}`]).toEqual({});
     expect(page.row('reset').textContent).toContain('follows all your app settings');
+  });
+
+  test('following the app again keeps the icon and color of the project', async () => {
+    const look = { color: 'violet', icon: 'rocket' };
+    const page = mount({ own: { [`project@${TWO}`]: { ...look, sendMode: 'queue' } } });
+    await settle();
+    expect(page.row('reset').textContent).toContain('(1)');
+    // Held down until it confirms.
+    fireEvent.pointerDown(page.row('reset').querySelector('button') as Element, {
+      button: 0,
+      pointerId: 1,
+    });
+    await waitFor(() => expect(page.own()[`project@${TWO}`]).toEqual(look), { timeout: 3000 });
+  });
+
+  test('the model is one row that names the app model and goes back to it', async () => {
+    const model = { harnessId: 'codex', modelId: 'gpt-5.6', effort: null };
+    const page = mount({ own: { [`project@${TWO}`]: { model } } });
+    await settle();
+    expect(page.row('model').classList.contains('ura-pick-row')).toBe(true);
+    expect(page.row('model').textContent).toContain('App: ');
+    const reset = { name: /^Use the app setting: .*[Mm]odel/ };
+    fireEvent.click(page.view.getByRole('button', reset));
+    await settle();
+    expect(page.own()[`project@${TWO}`]).toEqual({});
+    expect(page.view.queryByRole('button', reset)).toBeNull();
   });
 
   test('switches and context choices are saved for this project only', async () => {

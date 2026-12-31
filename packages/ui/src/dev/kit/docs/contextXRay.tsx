@@ -46,6 +46,7 @@ function ContextXRayDemo() {
     onCompact: compact,
     canCompact: counts().messages > 4_000,
     compacting: compacting(),
+    onOpenInspector: () => undefined,
     estimated: true,
   });
   const panel =
@@ -146,6 +147,11 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
         description: 'Optional. The same compaction as /compact; with canCompact and compacting.',
       },
       {
+        name: 'onOpenInspector',
+        type: '() => void',
+        description: 'Optional. View Items, which opens the Context Items pane.',
+      },
+      {
         name: 'ComposerContextRing onClick / bare',
         type: '() => void / boolean',
         description: 'The ring is the button that opens the card; bare draws it inside the card.',
@@ -153,7 +159,7 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
       {
         name: 'estimated',
         type: 'boolean',
-        description: 'Optional. Shows the Estimated tag while counts are local.',
+        description: 'Optional. Says Estimated beside the percentage while counts are local.',
       },
     ],
     playground: () => <ContextXRayDemo />,

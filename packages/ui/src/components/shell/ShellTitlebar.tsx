@@ -1,7 +1,7 @@
 /**
  * Main shell titlebar chrome view.
  *
- * Wraps `<ShellTitleBar />` with the brand logo, sidebar toggle, `<DevServerPill />`,
+ * Wraps `<ShellTitleBar />` with the brand logo, sidebar toggle, `<DevServerButton />`,
  * `<InspectorTitlebarButton />`, terminal/inspector/split-pane toolbar toggles, and `<WindowControls />`.
  *
  * @consumers `AppShell.tsx`
@@ -9,15 +9,14 @@
 import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { DevServerPill } from '../../features/devserver/DevServerPill';
-import type { DevServerStore } from '../../features/devserver/useDevServerStore';
+import { DevServerButton } from '../../features/devserver/DevServerButton';
 import { InspectorTitlebarButton, useInspectorNarrow } from '../../features/inspector';
 import { UpdateTitlebarButton } from '../../features/updates/UpdateTitlebarButton';
 import type { createI18n } from '../../i18n/catalog';
 import type { createChatSession } from '../../lib/chat-session';
 import type { createWorkspaceSession } from '../../lib/workspace-session';
 import { AppLogo, ChromeIconButton, ShellTitleBar, WindowControls } from '../../primitives';
-import { ListTree, PanelLeft, PanelRight, Terminal } from '../../primitives/icon';
+import { License, PanelLeft, PanelRight, Terminal } from '../../primitives/icon';
 import type { UsagiiHotkeyId } from '../../registries/appHotkeys';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 
@@ -32,10 +31,9 @@ export interface ShellTitlebarProps {
   readonly rightPanesVisible: boolean;
   readonly onToggleSidePanes: () => void;
   readonly shortcutLabelFor: (id: UsagiiHotkeyId) => string | undefined;
-  readonly devServerStore: DevServerStore;
   readonly chatSession: ReturnType<typeof createChatSession>;
   readonly workspaceSession: ReturnType<typeof createWorkspaceSession>;
-  readonly onOpenGit: () => void;
+  readonly onOpenPane: (pane: 'git' | 'git-history') => void;
   readonly subagentRuns: readonly SubagentRunState[];
   readonly subagentProfiles: readonly SubagentProfile[];
   readonly activeSubagentSideChatId: string | null;
@@ -67,7 +65,7 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
       }
       trailing={
         <div class="flex items-center gap-1 shrink-0">
-          <DevServerPill store={props.devServerStore} />
+          <DevServerButton />
           <UpdateTitlebarButton onOpen={() => props.onOpenUpdates()} />
           <ChromeIconButton
             variant="toolbar"
@@ -91,7 +89,8 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
               <InspectorTitlebarButton
                 session={props.chatSession}
                 workspaceSession={props.workspaceSession}
-                onOpenGit={() => props.onOpenGit()}
+                onOpenGit={() => props.onOpenPane('git')}
+                onOpenHistory={() => props.onOpenPane('git-history')}
                 subagentRuns={props.subagentRuns}
                 subagentProfiles={props.subagentProfiles}
                 activeSubagentSideChatId={props.activeSubagentSideChatId}
@@ -112,7 +111,7 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
               )}
               onClick={() => props.onToggleInspector()}
               icon={() => (
-                <ListTree class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+                <License class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
               )}
             />
           </Show>

@@ -34,7 +34,6 @@ export function AppearanceToggle(props: {
         ariaLabel={props.label}
         checked={props.fields.settings()[props.name]}
         disabled={!props.fields.ready()}
-        error={props.fields.errorFor(props.name)}
         onChange={(on) => props.fields.save(props.name, on)}
       />
     </PropertyRow>

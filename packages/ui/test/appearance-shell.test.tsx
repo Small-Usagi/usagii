@@ -38,6 +38,7 @@ import {
   QUERY_REDUCED_TRANSPARENCY,
 } from '../src/theme/media-queries';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
+import { CATALOGS } from './helpers/catalogs';
 import { flushMacrotasks } from './helpers/timing';
 
 // happy-dom only: real Windows settings and the NSIS installer are covered by S4.19 and the P4 manual matrix.
@@ -240,6 +241,7 @@ const roots: HTMLElement[] = [];
 
 beforeEach(() => {
   window.localStorage.removeItem('usagii.layout.v1');
+  window.localStorage.removeItem('usagii.locale.v1');
 });
 
 afterEach(() => {
@@ -311,7 +313,8 @@ async function mountShell(
   } = {},
 ): Promise<Mounted> {
   const { AppShell } = await loadShell();
-  const server = options.server ?? createServer(makeState());
+  const server =
+    options.server ?? createServer(makeState(options.locale ? { locale: options.locale } : {}));
   const port = createFakeMediaPort();
   const themeRoot = document.createElement('div');
   document.body.appendChild(themeRoot);
@@ -565,10 +568,10 @@ describe('AppShell views', () => {
     expect(sessionSearch()?.closest('[aria-hidden="true"]')).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
-    expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+    expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
     expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
     expect(view.queryByRole('button', { name: 'Parallel' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Preview' })).toBeNull();
@@ -588,12 +591,12 @@ describe('AppShell views', () => {
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
     expect(view.getByLabelText('Message composer')).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
-    expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+    expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
 
     expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
@@ -628,7 +631,7 @@ describe('AppShell views', () => {
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
 
     expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
@@ -636,10 +639,10 @@ describe('AppShell views', () => {
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Automations' }))).toBe(true);
     fireEvent.click(await view.findByRole('button', { name: 'New automation' }));
-    expect(await view.findByRole('heading', { name: 'Where and who' })).toBeTruthy();
+    expect(await view.findByRole('tab', { name: 'When' })).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Discard' }));
     await flush();
-    expect(view.queryByRole('heading', { name: 'Where and who' })).toBeNull();
+    expect(view.queryByRole('tab', { name: 'When' })).toBeNull();
 
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
@@ -1207,7 +1210,8 @@ describe('AppShell settings hub integration', () => {
 
       const host = settingsHub();
       const navName = textOf(host, '.ura-index-nav-toggle-name');
-      expect(navName).toBe(translate(locale, 'settings.navToggle'));
+      expect(navName).toBe(CATALOGS[locale]['settings.navToggle']);
+      expect(navName).not.toBe(CATALOGS.en['settings.navToggle']);
       expect(navName).not.toMatch(/[?�]/);
       expect(textOf(settingsDialog(), '[data-modal-header="true"]')).toContain(
         translate(locale, 'shell.view.settings'),
@@ -1279,7 +1283,7 @@ describe('entrypoint', () => {
     expect(source).toContain('createEngineIpc(');
     expect(source).toContain('createTauriPreviewIpc(');
     expect(source).toContain('createFilePicker(');
-    expect(source).toContain('resolveLocale(navigator.language)');
+    expect(source).toContain('startLocale()');
     expect(source).not.toContain('startThemeController(');
 
     expect(source).toContain("import './styles/index.css'");

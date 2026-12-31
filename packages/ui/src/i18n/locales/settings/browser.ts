@@ -21,6 +21,7 @@ export const browserText = {
     'browserPage.agentPasswords.label': 'Password requests',
     'browserPage.agentPasswords.info':
       'Agents can ask for one. You type it in a Windows prompt, and they never see it.',
+    'browserPage.barDevices.label': 'Devices in the browser bar',
     'browserPage.agentResize.label': 'Screen size changes',
     'browserPage.agentResize.info':
       'Agents can switch a tab to a phone, tablet or desktop size to test it.',
@@ -65,6 +66,7 @@ export const browserText = {
     'browserPage.agentPasswords.label': 'パスワードのリクエスト',
     'browserPage.agentPasswords.info':
       'エージェントがパスワードを求められます。Windows のプロンプトで入力し、エージェントには見えません。',
+    'browserPage.barDevices.label': 'ブラウザバーのデバイス',
     'browserPage.agentResize.label': '画面サイズの変更',
     'browserPage.agentResize.info':
       'エージェントがタブをスマートフォン・タブレット・デスクトップのサイズに切り替えて試せます。',
@@ -107,6 +109,7 @@ export const browserText = {
     'browserPage.agentPasswords.label': '密码请求',
     'browserPage.agentPasswords.info':
       '智能体可以请求密码。你在 Windows 提示框中输入，它们永远看不到。',
+    'browserPage.barDevices.label': '浏览器栏中的设备',
     'browserPage.agentResize.label': '更改屏幕尺寸',
     'browserPage.agentResize.info': '智能体可以把标签页切换到手机、平板或桌面尺寸来测试。',
     'browserPage.background.name': '后台浏览器',
@@ -145,6 +148,7 @@ export const browserText = {
     'browserPage.agentPasswords.label': '密碼請求',
     'browserPage.agentPasswords.info':
       '代理程式可以請求密碼。你在 Windows 提示字元中輸入，它們永遠看不到。',
+    'browserPage.barDevices.label': '瀏覽器列中的裝置',
     'browserPage.agentResize.label': '變更螢幕尺寸',
     'browserPage.agentResize.info': '代理程式可以把分頁切換到手機、平板或桌面尺寸來測試。',
     'browserPage.background.name': '背景瀏覽器',

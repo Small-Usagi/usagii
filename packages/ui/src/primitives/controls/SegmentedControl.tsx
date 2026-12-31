@@ -26,6 +26,11 @@ export interface SegmentedControlProps<T extends string = string> {
   readonly options: readonly SegmentOption<T>[];
   readonly value: T;
   readonly variant?: SegmentedControlVariant;
+  /**
+   * How much it stands out, for controls below each other: `track` (default) is a filled bar, `pill` fills only the
+   * chosen option, `text` marks it with a short line.
+   */
+  readonly look?: 'track' | 'pill' | 'text';
   readonly compact?: boolean;
   readonly disabled?: boolean;
   readonly loading?: boolean;
@@ -36,7 +41,7 @@ export interface SegmentedControlProps<T extends string = string> {
 }
 
 const TRACK_CLASS =
-  'ura-segmented-track relative inline-grid m-0 w-fit max-w-full min-w-0 rounded-pill bg-element-fill-rest border border-solid border-border-subtle p-1';
+  'ura-segmented-track relative inline-grid m-0 w-fit max-w-full min-w-0 rounded-pill bg-element-fill-rest border border-solid border-edge-container p-1';
 
 const SEGMENT_CLASS =
   'ura-segmented-btn relative z-10 inline-flex items-center justify-center rounded-pill border-0 bg-transparent hover:text-fg-primary aria-pressed:text-fg-primary px-control-padding-inline font-ui font-label text-body text-fg-secondary cursor-pointer transition-colors duration-fast ease-motion motion-reduce:transition-none disabled:cursor-not-allowed disabled:text-fg-disabled focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -83,7 +88,8 @@ function findEdgeEnabled(
  * - Equal-width grid pill track (`rounded-pill`) with a smooth spring-gliding active pill indicator (`260ms --ura-ease-spring-soft`), zero harsh border outlines around selected items.
  * - Preserves roving tabIndex and ArrowRight/ArrowLeft/Home/End keyboard navigation, with compact sizing for dense toolbars.
  * - An option's optional `icon` renders before its label inside `.ura-segmented-icon` (14px, `aria-hidden`, `--ura-space-1_5` gap), so the label stays the accessible name.
- * @consumers `AppearancePanel`, `DeviceEmulationBar`, `ThreadSidebar` (Active / Done, with `Pulse` / `CircleCheck` icons)
+ * - `look` only changes the paint, not the size or keyboard use; `pill` and `text` drop the bar (`choice-fields.css`).
+ * @consumers `AutomationTrigger` (`pill`, `text`), `AppearancePanel`, `DeviceEmulationBar`, `ThreadSidebar` (Active / Done, with `Pulse` / `CircleCheck` icons)
  */
 export function SegmentedControl<T extends string = string>(
   props: SegmentedControlProps<T>,
@@ -140,6 +146,7 @@ export function SegmentedControl<T extends string = string>(
         aria-busy={props.loading ? 'true' : undefined}
         aria-disabled={props.disabled ? 'true' : undefined}
         data-variant={props.variant ?? 'neutral'}
+        data-look={props.look === 'track' ? undefined : props.look}
         style={{
           '--ura-seg-count': String(Math.max(1, props.options.length)),
           '--ura-seg-index': String(Math.max(0, selectedIndex())),

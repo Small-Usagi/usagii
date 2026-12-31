@@ -31,9 +31,9 @@ import type { SqliteWorkerClient } from '../src/db/worker-client';
 import {
   CheckpointManager,
   type CheckpointManagerEvent,
-  checkpointRefName,
-  isMutatingCommand,
+  checkpointChainRef,
 } from '../src/git/checkpoint-manager';
+import { isMutatingCommand } from '../src/git/command-classifier';
 import {
   applyLineEnding,
   preferredLineEnding,
@@ -175,7 +175,9 @@ describe('isMutatingCommand', () => {
       'echo hi > a.txt',
       'git checkout -- .',
       'find . -delete',
+      'find . -fls out.txt',
       'ls && rm -rf x',
+      'ls\nrm -rf x',
       'cat a | tee b',
       'node script.js',
     ]) {
@@ -206,14 +208,14 @@ describe('CheckpointManager (real git)', () => {
     expect(events.filter((e) => e.kind === 'checkpoint_created')).toHaveLength(1);
     expect(userGitState(repo)).toEqual(before);
 
-    const ref = checkpointRefName(THREAD, TURN_1);
+    const ref = checkpointChainRef(THREAD) as string;
     expect(ref.startsWith(`${CHECKPOINT_REF_PREFIX}/`)).toBe(true);
     const pinned = git(repo, 'rev-parse', ref).trim();
     expect(pinned).toBe(first?.treeOid as string);
-    // The stash commit holds the dirty tracked content; untracked files ride in blobs.
+    // One tree holds the dirty tracked content and the untracked files.
     expect(git(repo, 'show', `${pinned}:a.txt`)).toBe('a\nDIRTY\nc\n');
-    const blobs = store.listBlobs({ checkpointId: first?.checkpointId as string });
-    expect(blobs.map((b) => [b.relPath, b.source])).toEqual([['notes.md', 'untracked']]);
+    expect(git(repo, 'show', `${pinned}:notes.md`)).toBe('untracked\n');
+    expect(store.listBlobs({ checkpointId: first?.checkpointId as string })).toEqual([]);
   });
 
   test('full-turn rewind restores tracked, untracked and ignored files and deletes created files', async () => {
@@ -277,7 +279,7 @@ describe('CheckpointManager (real git)', () => {
     expect((await manager.rewindToTurn(THREAD, TURN_2)).rewound).toBe(false);
   });
 
-  test('a clean tree pins HEAD and rewinds a later edit', async () => {
+  test('a clean tree is captured as it is at HEAD and rewinds a later edit', async () => {
     const repo = makeRepo();
     const { manager } = setup();
     const cp = await manager.ensureCheckpoint({
@@ -285,7 +287,9 @@ describe('CheckpointManager (real git)', () => {
       turnId: TURN_1,
       worktreeRoot: repo,
     });
-    expect(cp?.treeOid).toBe(git(repo, 'rev-parse', 'HEAD').trim());
+    expect(git(repo, 'rev-parse', `${cp?.treeOid}^{tree}`)).toBe(
+      git(repo, 'rev-parse', 'HEAD^{tree}'),
+    );
     writeFileSync(join(repo, 'a.txt'), 'changed\n');
     await manager.rewindToTurn(THREAD, TURN_1);
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('a\nb\nc\n');
@@ -788,7 +792,7 @@ describe('PR #6 review hardening regressions', () => {
     expect(readFileSync(join(repo, 'mix.ts'), 'utf8')).toContain('const sibling = 42;');
   });
 
-  test('captureOnce falls back to blobs instead of pinning HEAD when git stash create fails', async () => {
+  test('captureOnce falls back to blobs instead of pinning HEAD when the snapshot fails', async () => {
     const repo = makeRepo();
     writeFileSync(join(repo, 'a.txt'), '<<<<<<< conflict\n');
     const db = new Database(':memory:', { strict: true });
@@ -799,8 +803,8 @@ describe('PR #6 review hardening regressions', () => {
       store: asAsyncCheckpointStore(store),
       resolveRoute: nativeRoute,
       execGit: async (argv, opts) => {
-        if (argv.includes('stash') && argv.includes('create')) {
-          return { exitCode: 128, stdout: '', stderr: 'unmerged files' };
+        if (argv.includes('write-tree')) {
+          return { exitCode: 128, stdout: '', stderr: 'invalid object' };
         }
         return nativeExec(argv, opts);
       },
@@ -850,7 +854,7 @@ describe('PR #6 review hardening regressions', () => {
     writeFileSync(join(repo, 'collision'), 'tracked-v1\n');
     git(repo, 'add', 'collision');
     git(repo, 'commit', '-qm', 'add collision file');
-    // Force incomplete untracked capture via maxUntrackedFiles: 0.
+    // No untracked file fits: every one is recorded as skipped.
     writeFileSync(join(repo, 'pre-untracked.txt'), 'hi\n');
     const db = new Database(':memory:', { strict: true });
     db.run('PRAGMA foreign_keys = ON');
@@ -860,7 +864,7 @@ describe('PR #6 review hardening regressions', () => {
       store: asAsyncCheckpointStore(store),
       execGit: nativeExec,
       resolveRoute: nativeRoute,
-      maxUntrackedFiles: 0,
+      limits: { maxFiles: 0 },
       log: () => {},
     });
 
@@ -869,7 +873,9 @@ describe('PR #6 review hardening regressions', () => {
       turnId: TURN_1,
       worktreeRoot: repo,
     });
-    expect(cp?.untrackedComplete).toBe(false);
+    expect(store.getCheckpointSkippedPaths({ checkpointId: cp?.checkpointId ?? '' })).toEqual([
+      { path: 'pre-untracked.txt', reason: 'file_limit' },
+    ]);
 
     // Replace tracked file `collision` with an untracked directory containing user data.
     rmSync(join(repo, 'collision'));
@@ -1417,7 +1423,7 @@ describe('PR #6 round 2/3 — checkpoint-manager', () => {
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('edited\n');
   });
 
-  test('#5 Git paths with a literal backslash: preserved on POSIX, capture incomplete on Windows', async () => {
+  test('#5 Git paths with a literal backslash: preserved on POSIX, recorded as skipped on Windows', async () => {
     const repo = makeRepo();
     const store = freshStore();
     if (process.platform === 'win32') {
@@ -1439,7 +1445,13 @@ describe('PR #6 round 2/3 — checkpoint-manager', () => {
         worktreeRoot: repo,
       });
       expect(cp?.kind).toBe('git');
-      expect(cp?.untrackedComplete).toBe(false);
+      // Not storable here, but known: a rewind leaves it alone and can still remove new files.
+      expect(store.getCheckpointSkippedPaths({ checkpointId: cp?.checkpointId ?? '' })).toEqual([
+        { path: 'dir\\name.txt', reason: 'unrepresentable_path' },
+      ]);
+      expect(git(repo, 'ls-tree', '-r', '--name-only', cp?.treeOid ?? '')).not.toContain(
+        'name.txt',
+      );
       expect(store.listBlobs({ checkpointId: cp?.checkpointId ?? '' })).toEqual([]);
     } else {
       writeFileSync(join(repo, 'dir\\name.txt'), 'literal\n');

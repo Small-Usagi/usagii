@@ -4,7 +4,7 @@
  */
 
 import type { ContextMessage } from '../adapters/contract';
-import { detectAutoPin } from '../db/event-metadata';
+import { resolveRowPin } from '../db/event-metadata';
 
 export const DEFAULT_HANDOFF_BUDGET_BYTES = 16_000;
 const MIN_HANDOFF_BUDGET_BYTES = 1_024;
@@ -22,6 +22,9 @@ export interface HandoffReplayItem {
 }
 
 export interface HandoffSourceRow {
+  /** Permanent text id, the key of a context exclusion. */
+  readonly eventId?: string;
+  readonly createdAt?: number;
   readonly seq: string;
   readonly turnId: string | null;
   readonly kind: string;
@@ -78,21 +81,6 @@ export function clampHandoffBudget(raw?: number): number {
     return DEFAULT_HANDOFF_BUDGET_BYTES;
   }
   return Math.max(MIN_HANDOFF_BUDGET_BYTES, Math.min(MAX_HANDOFF_BUDGET_BYTES, Math.floor(raw)));
-}
-
-function resolveRowPin(
-  row: HandoffSourceRow,
-  payload: Record<string, unknown>,
-): { readonly isPinned: boolean; readonly pinKind: string | null } {
-  if (row.isPinned === true) {
-    return { isPinned: true, pinKind: row.pinKind ?? 'plan' };
-  }
-  const detected = detectAutoPin({
-    kind: row.kind,
-    presetId: row.presetId,
-    payload,
-  });
-  return { isPinned: detected.isPinned === 1, pinKind: detected.pinKind };
 }
 
 /** Extracts verbatim replay items from SQLite journal rows in canonical `seq` order. */
@@ -1008,6 +996,7 @@ const HYDRATED_STRATEGIES = new Set<string>([
 export interface HydratedHandoffPacket {
   readonly renderedReplay: string;
   readonly contextMessages: readonly ContextMessage[];
+  readonly sourceProviderId?: string | null;
   readonly targetProviderId?: string | null;
   readonly strategy?: HydratedHandoffStrategy;
   readonly warmSessionId?: string;
@@ -1015,7 +1004,7 @@ export interface HydratedHandoffPacket {
 
 /**
  * @primitive hydrateStoredHandoffPacket
- * @invariants Hydrates replay prefix, context messages, and warm-session metadata (`strategy`, `warmSessionId`) deterministically from stored SQLite packet JSON without re-querying journal rows; malformed packets yield an empty replay rather than throwing.
+ * @invariants Hydrates replay prefix, context messages, and warm-session metadata (`strategy`, `warmSessionId`, `sourceProviderId`, `targetProviderId`) deterministically from stored SQLite packet JSON without re-querying journal rows; malformed packets yield an empty replay rather than throwing.
  * @consumers DurableChatService (ACP launch resume decision and prompt injection), packages/engine/test/handoff-hydrate-warm.test.ts
  */
 export function hydrateStoredHandoffPacket(packetJson: string): HydratedHandoffPacket {
@@ -1025,12 +1014,11 @@ export function hydrateStoredHandoffPacket(packetJson: string): HydratedHandoffP
   } catch {
     return { renderedReplay: '', contextMessages: [] };
   }
-  if (!parsed || typeof parsed !== 'object') {
-    return { renderedReplay: '', contextMessages: [] };
-  }
+  if (!parsed || typeof parsed !== 'object') return { renderedReplay: '', contextMessages: [] };
   const record = parsed as {
     renderedReplay?: unknown;
     contextMessages?: unknown;
+    sourceProviderId?: unknown;
     targetProviderId?: unknown;
     strategy?: unknown;
     warmSessionId?: unknown;
@@ -1055,21 +1043,20 @@ export function hydrateStoredHandoffPacket(packetJson: string): HydratedHandoffP
       }
     }
   }
+  const isOptId = (v: unknown): v is string | null => typeof v === 'string' || v === null;
   const strategy =
     typeof record.strategy === 'string' && HYDRATED_STRATEGIES.has(record.strategy)
       ? (record.strategy as HydratedHandoffStrategy)
       : undefined;
   const warmSessionId =
-    typeof record.warmSessionId === 'string' && record.warmSessionId.trim().length > 0
+    typeof record.warmSessionId === 'string' && record.warmSessionId.trim()
       ? record.warmSessionId
       : undefined;
-
   return {
     renderedReplay,
     contextMessages,
-    ...(typeof record.targetProviderId === 'string' || record.targetProviderId === null
-      ? { targetProviderId: record.targetProviderId }
-      : {}),
+    ...(isOptId(record.sourceProviderId) ? { sourceProviderId: record.sourceProviderId } : {}),
+    ...(isOptId(record.targetProviderId) ? { targetProviderId: record.targetProviderId } : {}),
     ...(strategy ? { strategy } : {}),
     ...(warmSessionId ? { warmSessionId } : {}),
   };

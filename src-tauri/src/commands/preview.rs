@@ -2,10 +2,12 @@
 
 use tauri::Manager;
 
+use crate::commands::engine::wait_for_open_profile;
 use crate::commands::require_main_window;
 use crate::preview_ipc::{build_preview_status_dto, PreviewBrokerStatusDto};
 use crate::preview_runtime::{evaluate_runtime_isolation, PreviewRuntimeState};
-use crate::{open_profile, preview, preview_broker, user, webview2_bridge};
+use crate::supervisor::Supervisor;
+use crate::{open_profile, preview, preview_broker, preview_stack, user, webview2_bridge};
 
 fn apply_preview_bounds(
     preview_wv: &tauri::Webview,
@@ -105,7 +107,7 @@ pub(crate) async fn preview_open(
         if let Some(ref next_bounds) = bounds {
             let _ = apply_preview_bounds(&preview_wv, next_bounds);
         }
-        let _ = preview_wv.show();
+        let _ = preview_stack::show(&preview_wv);
         let sid = user::current_user_sid().map_err(|_| "unauthorized_peer".to_string())?;
         let session_id = preview_broker::current_process_session_id()
             .map_err(|_| "unauthorized_peer".to_string())?;
@@ -183,7 +185,7 @@ pub(crate) async fn preview_navigate(
     if let Some(ref next_bounds) = bounds {
         let _ = apply_preview_bounds(&preview_wv, next_bounds);
     }
-    let _ = preview_wv.show();
+    let _ = preview_stack::show(&preview_wv);
 
     #[cfg(windows)]
     {
@@ -249,7 +251,7 @@ pub(crate) async fn preview_set_visibility(
     require_main_window(&webview)?;
     if let Some(preview_wv) = app.get_webview(preview::PREVIEW_WINDOW_LABEL) {
         if visible {
-            preview_wv.show().map_err(|err| format!("{err}"))?;
+            preview_stack::show(&preview_wv).map_err(|err| format!("{err}"))?;
         } else {
             preview_wv.hide().map_err(|err| format!("{err}"))?;
         }
@@ -257,7 +259,8 @@ pub(crate) async fn preview_set_visibility(
     Ok(())
 }
 
-/// Transfers explicit keyboard focus between the trusted shell and the `"preview"` child webview (R13).
+/// Transfers explicit keyboard focus between the trusted shell and the `"preview"` child webview or a
+/// browser tab's view (R13).
 #[tauri::command]
 pub(crate) async fn preview_focus(
     app: tauri::AppHandle,
@@ -269,6 +272,7 @@ pub(crate) async fn preview_focus(
     let focus_label = match resolved_target.as_str() {
         "preview" => preview::PREVIEW_WINDOW_LABEL,
         "main" => "main",
+        tab if crate::preview_tabs::is_preview_tab_label(tab) => tab,
         _ => return Err("forbidden_target".to_string()),
     };
     if let Some(target_wv) = app.get_webview(focus_label) {
@@ -282,8 +286,12 @@ pub(crate) async fn preview_focus(
 pub(crate) async fn preview_broker_status(
     app: tauri::AppHandle,
     webview: tauri::Webview,
+    supervisor: tauri::State<'_, Supervisor>,
 ) -> Result<PreviewBrokerStatusDto, String> {
     require_main_window(&webview)?;
+    // The browser's folder belongs to the open profile, and the shell asks before the engine has named it. It asks
+    // only once, so failing here would leave the browser blocked until a reload.
+    wait_for_open_profile(&supervisor).await?;
     let state = app.try_state::<PreviewRuntimeState>();
     let attach_nonce = state
         .as_ref()

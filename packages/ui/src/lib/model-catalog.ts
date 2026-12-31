@@ -10,18 +10,24 @@ import {
   type ProviderRecord,
   providerBindingsOf,
   subscriptionProviderForHarness,
+  unifiedApiPeerId,
 } from '@usagii/shared';
 import type { ComposerTarget, HarnessPickerPreferences } from './composer-preferences';
+import { providerIconId } from './provider-icon-catalog';
 
 export interface CatalogModel extends HarnessModel {
   readonly favorite: boolean;
   /** When present, use ProviderSession.toggleFavorite rather than local favorites. */
   readonly routeId?: string;
   readonly reasoningEffort: ModelCapabilityState;
+  /** Context window in tokens, where the registry knows it and there is no `contextWindow` label. */
+  readonly windowSize?: number;
   /** Set on rows that belong to a custom endpoint; send it with the turn (D7). */
   readonly providerId?: string;
-  /** True when this endpoint row cannot be used until a key is set (Settings ? Providers). */
-  readonly needsKey?: boolean;
+  /** For the provider's mark, where it isn't `providerId` (`providerIconId`). */
+  readonly iconId?: string;
+  /** "GPT-5.6 (API)": set beside a sign-in with the same vendor, for where the row's group isn't shown. */
+  readonly fullName?: string;
 }
 
 export interface HarnessTab extends ComposerTarget {
@@ -83,15 +89,29 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
                 : 'unsupported',
           }),
         );
+    const plans = planModels(options.planAccess, providers, harnessId ?? '', favorite);
+    const signInVendors = new Set(builtIn.map((model) => model.provider));
+    const signInPlans = plans.map((model) => model.providerId);
+    if (subProviderId && !subscriptionDisabled) signInPlans.push(subProviderId);
+    const apiPeers = new Set(signInPlans.map((plan) => plan && unifiedApiPeerId(plan)));
     return [
       ...builtIn,
-      ...planModels(options.planAccess, providers, harnessId ?? '', favorite),
-      ...endpointModels(providers, models, harnessId ?? '', favorite),
+      ...plans,
+      ...endpointModels(providers, models, harnessId ?? '', favorite).map((model) =>
+        apiPeers.has(model.providerId) || signInVendors.has(model.provider) ? asApi(model) : model,
+      ),
     ];
   }
   // No direct/no-harness route: models require a real harness.
   return [];
 }
+
+/** Tells an API's rows from the rows of a sign-in with the same vendor. */
+const asApi = (model: CatalogModel): CatalogModel => ({
+  ...model,
+  provider: `${model.provider} (API)`,
+  fullName: `${model.displayName} (API)`,
+});
 
 /** The plans as they are where a chat runs: on Windows, or in the WSL distro of its project. */
 export function planAccessIn(
@@ -168,17 +188,14 @@ function endpointModels(
       !providerBindingsOf(provider).includes(useWith)
     )
       continue;
-    const isBuiltinNonRouter = provider.kind === 'builtin' && provider.providerId !== 'openrouter';
-    const needsKey = !provider.hasKey && provider.accessMode !== 'local';
-    if (
-      isBuiltinNonRouter &&
-      provider.accessMode === 'api_key' &&
-      needsKey &&
-      provider.models.length === 0
-    ) {
-      continue;
-    }
+    // Its models come with its key.
+    if (!provider.hasKey && provider.accessMode !== 'local') continue;
     const isRouter = provider.kind === 'builtin' && provider.providerId === 'openrouter';
+    const routes = new Map(
+      models
+        ?.filter((route) => route.providerId === provider.providerId && !route.retired)
+        .map((route) => [route.modelId, route]),
+    );
     const seenIds = new Set<string>();
     const dedupeKey = (id: string) => (isRouter ? id.toLowerCase() : id);
     for (const model of provider.models) {
@@ -186,10 +203,7 @@ function endpointModels(
       const route = isRouter
         ? (openRouterRoutes.get((routerSlug ?? model.modelId).toLowerCase()) ??
           openRouterRoutes.get(model.modelId.toLowerCase()))
-        : models?.find(
-            (r) =>
-              r.providerId === provider.providerId && r.modelId === model.modelId && !r.retired,
-          );
+        : routes.get(model.modelId);
       seenIds.add(dedupeKey(model.modelId));
       // An OpenRouter model stored as `vendor/model` matches its catalog route by slug (case-insensitively).
       if (routerSlug) seenIds.add(routerSlug.toLowerCase());
@@ -200,7 +214,9 @@ function endpointModels(
         displayName: model.displayName ?? model.modelId,
         provider: provider.displayName,
         providerId: provider.providerId,
-        needsKey,
+        iconId: providerIconId(provider),
+        // A copied endpoint has no routes yet, only its models.
+        windowSize: route?.contextWindow ?? model.contextWindow ?? undefined,
         favorite: favorite(model.modelId),
         reasoningEffort:
           route?.capabilities.reasoningEffort === 'unsupported' ? 'unsupported' : 'supported',
@@ -208,24 +224,17 @@ function endpointModels(
     }
     // Every catalog route Settings lists as enabled (not hidden, not retired) is pickable, OpenRouter
     // included: its fetched catalog lives in routes, not in `provider.models`.
-    if ((isBuiltinNonRouter || isRouter) && (provider.hasKey || provider.accessMode === 'local')) {
-      for (const route of models ?? []) {
+    if (provider.kind === 'builtin') {
+      for (const route of routes.values()) {
         const routeKey = dedupeKey(route.modelId);
-        if (
-          route.providerId !== provider.providerId ||
-          route.retired ||
-          route.hidden ||
-          seenIds.has(routeKey)
-        ) {
-          continue;
-        }
+        if (route.hidden || seenIds.has(routeKey)) continue;
         seenIds.add(routeKey);
         rows.push({
           modelId: route.modelId,
           displayName: route.displayName,
           provider: provider.displayName,
           providerId: provider.providerId,
-          needsKey,
+          windowSize: route.contextWindow ?? undefined,
           favorite: route.favorite || favorite(route.modelId),
           routeId: route.routeId,
           reasoningEffort:
@@ -260,6 +269,9 @@ export function missingKey(input: {
     return null;
   return { providerId: provider.providerId, label: provider.displayName };
 }
+
+/** Stands for "whatever the harness runs by default" in a catalog; never sent as a model id. */
+export const HARNESS_DEFAULT_MODEL = '__harness-default__';
 
 /**
  * Picker catalog for one tab: the tab's models, plus a leading "harness default" row when the tab

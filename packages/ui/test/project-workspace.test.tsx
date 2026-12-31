@@ -301,7 +301,10 @@ test('a blame reply from a checkout that was let go of is dropped', async () => 
       return {
         repoPath,
         filePath,
-        lines: [{ lineNumber: 1, oid: 'a'.repeat(40), author: 'dev', summary: '', text: repoPath }],
+        commits: [{ oid: 'a'.repeat(40), author: 'dev', dateIso: '', summary: '' }],
+        spans: [{ commit: 0, lines: 1 }],
+        lines: [repoPath],
+        truncated: false,
       };
     },
     async removeProject(projectId) {
@@ -310,15 +313,16 @@ test('a blame reply from a checkout that was let go of is dropped', async () => 
     },
   });
   await workspace.load();
-  const staleBlame = workspace.loadBlame('a.ts');
+  const staleBlame = workspace.history.openBlame('a.ts');
   expect(await workspace.removeProject?.('plain')).toBe(true);
   release();
   await staleBlame;
-  expect(workspace.blameFile()).toBeNull();
-  expect(workspace.blameLines()).toEqual([]);
+  expect(workspace.history.file()).toBeNull();
+  expect(workspace.history.blame('a.ts', null)).toBeUndefined();
   // A blame asked for in the checkout that is open now still shows.
-  await workspace.loadBlame('b.ts');
-  expect(workspace.blameFile()).toBe('b.ts');
+  await workspace.history.openBlame('b.ts');
+  expect(workspace.history.file()).toBe('b.ts');
+  expect(workspace.history.blame('b.ts', null)?.value?.lines).toEqual([secondProject.rootPath]);
   workspace.dispose();
 });
 

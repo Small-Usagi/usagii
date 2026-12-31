@@ -12,14 +12,19 @@ import {
   highlightCodeToLineHtml,
   renderSafeMarkdown,
 } from '../../lib/markdown';
+import { ensurePierreThemeRegistered } from '../../lib/pierre-theme';
 import {
-  ensurePierreThemeRegistered,
   MAX_SYNTAX_LINE_LENGTH,
   normalizeSyntaxLanguage,
   plainTextToTokenLines,
   type SyntaxThemeSpec,
   type SyntaxTokenLine,
 } from '../../lib/syntax-theme';
+
+// `@pierre/diffs` refuses to load grammars and themes when it finds itself in a worker, because its
+// own workers get them from the main thread. This worker loads them itself, so say it is not one of
+// those; without this every highlight request failed here and all code fell back to plain text.
+(globalThis as { __DIFFS_WORKER__?: boolean }).__DIFFS_WORKER__ = false;
 
 export type RenderWorkerTask =
   | {
@@ -172,7 +177,11 @@ export async function tokenizeCodeWithShiki(
     if (!warmedShikiPairs.has(warmKey)) {
       warmedShikiPairs.add(warmKey);
       try {
-        highlighter.codeToTokens('x', { lang: canonicalLang, theme: theme.shikiThemeName });
+        highlighter.codeToTokens('x', {
+          lang: canonicalLang,
+          theme: theme.shikiThemeName,
+          tokenizeTimeLimit: 0,
+        });
       } catch {
         // Warm-up is best effort; the real call below reports genuine failures.
       }
@@ -181,6 +190,9 @@ export async function tokenizeCodeWithShiki(
       lang: canonicalLang,
       theme: theme.shikiThemeName,
       tokenizeMaxLineLength: maxLineLength,
+      // By default Shiki gives up on a line after 500 ms. Compiling a grammar on a slow machine takes
+      // longer, and the line would stay uncolored in the cache. Line length is bounded above.
+      tokenizeTimeLimit: 0,
     });
     shikiTokenRuns += 1;
     const lines: SyntaxTokenLine[] = result.tokens.map((line) =>

@@ -343,6 +343,131 @@ describe('side-thread store', () => {
     expect(deleted).toEqual([]);
   });
 
+  test('adopting the thread it shows reads it again, after a failed load too, and stops nothing', async () => {
+    const { ipc, state } = createFakeIpc();
+    let down = true;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (...args) => {
+          if (down) throw Object.assign(new Error('down'), { code: 'timeout' });
+          return ipc.openThread(...args);
+        },
+      },
+      { pollIntervalMs: 5 },
+    );
+    try {
+      expect(await store.adoptThread?.(TID)).toBeNull();
+      expect(store.errorCode()).toBe('timeout');
+      down = false;
+      state.rows = [row(1, 'turn.started', TURN, { prompt: 'from Main' })];
+      expect(await store.adoptThread?.(TID)).toBe(TID);
+      expect(store.errorCode()).toBeNull();
+      expect(store.turns().map((turn) => turn.prompt)).toEqual(['from Main']);
+      await store.adoptThread?.(TID);
+      expect(state.stopped).toEqual([]);
+      expect(store.busy()).toBe(true);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('a slow read that ends after a newer one does not hide the turn that started', async () => {
+    const { ipc, state } = createFakeIpc();
+    const slow = Promise.withResolvers<void>();
+    let reads = 0;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (...args) => {
+          reads += 1;
+          const first = reads === 1;
+          const snap = await ipc.openThread(...args);
+          if (first) await slow.promise;
+          return snap;
+        },
+      },
+      { pollIntervalMs: 1000 },
+    );
+    try {
+      const older = store.adoptThread?.(TID);
+      await Promise.resolve();
+      await Promise.resolve();
+      state.rows = [row(1, 'turn.started', TURN, { prompt: 'from Main' })];
+      await store.adoptThread?.(TID);
+      expect(store.busy()).toBe(true);
+      slow.resolve();
+      await older;
+      expect(store.turns().map((turn) => turn.prompt)).toEqual(['from Main']);
+      expect(store.busy()).toBe(true);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('an older read of the same thread overwrites neither the title nor the state of a newer one', async () => {
+    const { ipc, state } = createFakeIpc();
+    state.rows = [row(1, 'turn.started', TURN, { prompt: 'from Main' })];
+    const older = Promise.withResolvers<void>();
+    const parts = Promise.withResolvers<void>();
+    let reads = 0;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (...args) => {
+          reads += 1;
+          const read = reads;
+          const snap = await ipc.openThread(...args);
+          if (read === 1) await older.promise;
+          return { ...snap, title: read === 1 ? 'Old name' : 'New name' };
+        },
+        getMessageParts: async () => {
+          await parts.promise;
+          return [];
+        },
+      },
+      { pollIntervalMs: 1000 },
+    );
+    try {
+      const first = store.adoptThread?.(TID);
+      const second = store.adoptThread?.(TID);
+      await wait(5);
+      older.resolve();
+      await wait(5);
+      parts.resolve();
+      await Promise.all([first, second]);
+      expect(store.title()).toBe('New name');
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('an older read that fails after a newer one worked shows no error', async () => {
+    const { ipc } = createFakeIpc();
+    const older = Promise.withResolvers<void>();
+    let reads = 0;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (...args) => {
+          reads += 1;
+          if (reads === 1) await older.promise;
+          return ipc.openThread(...args);
+        },
+      },
+      { pollIntervalMs: 1000 },
+    );
+    try {
+      const first = store.adoptThread?.(TID);
+      expect(await store.adoptThread?.(TID)).toBe(TID);
+      older.reject(Object.assign(new Error('late'), { code: 'timeout' }));
+      expect(await first).toBeNull();
+      expect(store.errorCode()).toBeNull();
+    } finally {
+      store.dispose();
+    }
+  });
+
   test('reset stops an open turn before clearing', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5 });

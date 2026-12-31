@@ -12,8 +12,8 @@
 
 /*
  * Fill-only tab strips: no hairline is drawn on a tab, under the bar or along the foot curves. The bar
- * sits on its own surface tone and the active tab takes the fill of the body below it
- * (--ura-tab-active-bg), so only fills meet and nothing has to line up with another line.
+ * sits on its own recessed tone (--ura-tab-strip-bg) and the active tab takes the fill below it
+ * (--ura-tab-active-bg, shared by the browser toolbar under it), so only fills meet and nothing has to line up with another line.
  *
  * Concentric bottom-flush pane/browser tabs inside rounded-app (24px) cards:
  * R_inner = 24px - 1px border = 23px; top/left inset g = 4px (--ura-space-1);
@@ -21,16 +21,12 @@
  */
 .ura-pane-tab-bar {
   height: 36px;
+  background: var(--ura-tab-strip-bg);
 }
 
 .ura-pane-tab-bar.ura-divider-b {
   border-bottom: 0;
   box-shadow: none;
-}
-
-[data-bottom-drawer-host="true"],
-.ura-browser-tab-strip {
-  --ura-tab-active-bg: var(--ura-bg-surface);
 }
 
 .ura-pane-bar-btn {
@@ -57,6 +53,7 @@
 .ura-browser-toolbar {
   height: 36px;
   padding-block: 0;
+  background: var(--ura-tab-active-bg, var(--ura-bg-surface));
 }
 
 .ura-browser-toolbar-btn {
@@ -153,7 +150,9 @@
   display: flex;
   align-items: flex-end;
   height: 36px;
-  padding: 0 6px 0 0;
+  /* Room for the last active tab's foot: without it the foot counts as overflow and the strip fades its end. */
+  padding: 0 10px 0 0;
+  margin-right: -4px;
   gap: 2px;
   overflow-y: hidden;
 }
@@ -266,7 +265,7 @@
   height: 40px;
   margin-bottom: 4px;
   border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   color: var(--ura-fg-muted);
   display: inline-flex;

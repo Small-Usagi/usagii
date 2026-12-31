@@ -1,0 +1,486 @@
+/* ResizableStage: drag handles beside the page, each with a short pill that is always visible. */
+.ura-stage-handle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ura-border-strong);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.ura-stage-handle[data-stage-handle="y"] {
+  cursor: row-resize;
+}
+
+.ura-stage-handle[data-stage-handle="both"] {
+  cursor: nwse-resize;
+}
+
+.ura-stage-handle::before {
+  content: "";
+  width: 4px;
+  height: min(40px, 60%);
+  border-radius: var(--ura-radius-pill);
+  background: currentColor;
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stage-handle[data-stage-handle="y"]::before {
+  width: min(40px, 60%);
+  height: 4px;
+}
+
+.ura-stage-handle[data-stage-handle="both"]::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 0 0 3px 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  background: transparent;
+}
+
+.ura-stage-handle:is(:hover, :focus-visible, [data-dragging="true"]) {
+  color: var(--ura-accent-solid);
+}
+
+.ura-stage-handle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--ura-radius-control);
+}
+
+/* NumberStepper: optional leading reset, then a pill - [value unit] + track. */
+.ura-stepper-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+/* Nothing to reset: leave the space, drop the ghost icon. */
+.ura-stepper-wrap > .ura-prop-reset-btn {
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-wrap > .ura-prop-reset-btn:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ura-stepper-track {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--ura-edge-container);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-motion-ease),
+    box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-track:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
+  box-shadow: 0 0 0 2px var(--ura-accent-subtle);
+}
+
+.ura-stepper-track[data-error="true"] {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-btn:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-stepper-btn svg {
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-stepper-btn:active:not(:disabled) svg {
+  transform: translate3d(0, 0, 0) scale(0.875);
+  transition: transform 80ms var(--ura-ease-snap-in);
+}
+
+.ura-stepper-btn:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-stepper-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-stepper-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* Wide enough for "100 %", so the buttons stay put as digits come and go. */
+.ura-stepper-value-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 56px;
+  height: 28px;
+  overflow: hidden;
+  cursor: text;
+}
+
+.ura-stepper-number {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Room at the sides for a number that gains or loses a digit as it turns. */
+.ura-stepper-number > .ura-wheel {
+  inset: 0 -0.7em;
+  white-space: nowrap;
+}
+
+/* The wheel draws the number; the field shows its own only while someone types. */
+.ura-stepper-value {
+  box-sizing: content-box;
+  width: calc(var(--ura-stepper-chars, 3) * 1ch);
+  max-width: 12ch;
+  height: 100%;
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  text-align: center;
+  font: inherit;
+  font-variant-numeric: inherit;
+  color: transparent;
+  caret-color: var(--ura-accent-solid);
+}
+
+.ura-stepper-number:not([data-typing]) > .ura-stepper-value::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.ura-stepper-number[data-typing] > .ura-stepper-value {
+  color: inherit;
+}
+
+.ura-stepper-number[data-typing] > .ura-wheel {
+  visibility: hidden;
+}
+
+.ura-stepper-value:disabled {
+  cursor: not-allowed;
+}
+
+.ura-stepper-value:disabled + .ura-wheel {
+  color: var(--ura-fg-disabled);
+}
+
+.ura-stepper-unit {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A bare headline. The negative margin puts the digits, not their hover fill, on the label's edge. */
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-track {
+  height: auto;
+  margin-inline-start: -6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap {
+  /* Room for two digits, so 5 and 10 leave the arrows in place. */
+  min-width: calc(42px * 1.42);
+  height: 56px;
+  justify-content: flex-start;
+  padding: 0 4px;
+  border-radius: var(--ura-radius-control);
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap:focus-within {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-number {
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-indent: 0.04em;
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value {
+  width: calc(var(--ura-stepper-chars, 3) * (1ch + 0.04em) + 0.04em);
+  padding: 0;
+  letter-spacing: inherit;
+  text-indent: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-stepper-btn svg,
+  .ura-stepper-btn:active:not(:disabled) svg,
+  .ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* <ExpandingChoiceBar />. */
+.ura-choice-bar {
+  container-type: inline-size;
+  font-family: var(--ura-font-ui);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ura-choice-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-1) var(--ura-space-2);
+  min-block-size: 28px;
+}
+
+.ura-choice-bar-track {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: 28px;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ura-choice-bar-group {
+  display: flex;
+  flex: none;
+  border-radius: var(--ura-radius-pill);
+  transition: background-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-choice-bar-group[data-open="true"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-choice-bar-fold {
+  display: grid;
+  grid-template-columns: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-columns var(--ura-motion-spring-duration) var(--ura-ease-expo-out),
+    visibility 0s var(--ura-motion-spring-duration);
+}
+
+.ura-choice-bar-group[data-open="true"] > .ura-choice-bar-fold {
+  grid-template-columns: 1fr;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.ura-choice-bar-options {
+  display: flex;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.ura-choice-bar-option,
+.ura-choice-bar-icon,
+.ura-choice-bar-pin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 24px;
+  padding: 0 var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-choice-bar-icon,
+.ura-choice-bar-pin {
+  color: var(--ura-fg-muted);
+}
+
+.ura-choice-bar button:hover,
+.ura-choice-bar-icon[aria-expanded="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-choice-bar-option[aria-pressed="true"],
+.ura-choice-bar-chip[data-chosen="true"] {
+  background: var(--ura-accent-subtle);
+}
+
+.ura-choice-bar .ura-choice-bar-option[aria-pressed="true"],
+.ura-choice-bar .ura-choice-bar-pin[aria-pressed="true"] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-choice-bar button:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(-1 * var(--ura-focus-ring-width));
+}
+
+.ura-choice-bar button:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-choice-bar-arrow {
+  inline-size: 14px;
+  block-size: 14px;
+  transition: rotate var(--ura-motion-spring-duration) var(--ura-ease-expo-out);
+}
+
+.ura-choice-bar-icon[aria-expanded="true"] > .ura-choice-bar-arrow {
+  rotate: 180deg;
+}
+
+.ura-choice-bar-short {
+  display: none;
+}
+
+.ura-choice-bar-list {
+  display: grid;
+  gap: var(--ura-space-2);
+  padding-block: var(--ura-space-2) var(--ura-space-1);
+}
+
+.ura-choice-bar-section {
+  display: flex;
+  gap: var(--ura-space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ura-choice-bar-heading {
+  flex: 0 0 84px;
+  padding-inline-start: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  line-height: 28px;
+}
+
+.ura-choice-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
+}
+
+.ura-choice-bar-chip {
+  display: flex;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-choice-bar-chip > button {
+  min-block-size: 28px;
+}
+
+.ura-choice-bar-chip > .ura-choice-bar-option {
+  padding-inline: var(--ura-space-3) var(--ura-space-0_5, 2px);
+  background: transparent;
+}
+
+.ura-choice-bar-pin svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.ura-choice-bar-pin[aria-pressed="true"] svg path {
+  fill: currentColor;
+}
+
+@container (max-width: 760px) {
+  .ura-choice-bar-row .ura-choice-bar-long {
+    display: none;
+  }
+
+  .ura-choice-bar-row .ura-choice-bar-short {
+    display: inline;
+  }
+}
+
+@container (max-width: 520px) {
+  .ura-choice-bar-section {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .ura-choice-bar-heading {
+    flex-basis: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-stage-handle::before,
+  .ura-choice-bar-group,
+  .ura-choice-bar-fold,
+  .ura-choice-bar-option,
+  .ura-choice-bar-icon,
+  .ura-choice-bar-pin,
+  .ura-choice-bar-arrow {
+    transition: none;
+  }
+}

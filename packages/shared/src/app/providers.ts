@@ -53,6 +53,8 @@ export const PROVIDERS_EVENTS = {
   'harnesses.installChanged': harnessInstallSchema,
   /** The harness reported other models than before; read the harnesses again. */
   'harnesses.modelsChanged': z.strictObject({ harnessId }),
+  /** A provider lists other models than before; read the providers again. */
+  'providers.modelsChanged': z.strictObject({}),
   /** The harnesses inside a WSL distro were checked; read the harnesses again. */
   'harnesses.wslChanged': z.strictObject({}),
 } as const satisfies AppEventMap;

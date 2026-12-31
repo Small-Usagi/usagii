@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
-import type { GithubExtra, GithubItem, GithubKind } from '@usagii/shared';
+import type { GithubBranchPr, GithubExtra, GithubItem, GithubKind } from '@usagii/shared';
 import type { GhRunner } from '../mcp/github-cli';
+import { findBranchPrs } from './github-branch-prs';
 
 const LIST_LIMIT = 30;
 const SEARCH_LIMIT = 20;
@@ -303,6 +304,13 @@ export class GithubItems {
     }>(LIST_QUERY, { owner, name });
     if (!repository) throw new GithubError('not_found');
     return this.rows([...list(repository.pullRequests), ...list(repository.issues)], branch);
+  }
+
+  /** The newest pull requests made from `branch` in this clone, whatever their state. */
+  async forBranch(repo: string, branch: string, remotes: string): Promise<GithubBranchPr[]> {
+    const found = await findBranchPrs((...ask) => this.graphql(...ask), repo, branch, remotes);
+    if (!found) throw new GithubError('not_found');
+    return found;
   }
 
   async search(repo: string, words: string, branch: string | null): Promise<GithubItem[]> {

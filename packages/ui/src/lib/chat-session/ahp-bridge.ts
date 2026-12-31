@@ -71,11 +71,11 @@ export function subscribeAhp(deps: {
     let turnChanged = false;
     let gatesChanged = false;
     let checklistChanged = false;
-    let otherThreadTurn = false;
+    let otherThreadChanged = false;
     for (const envelope of envelopes) {
       const kind = envelope.payload.kind;
       if (envelope.threadId !== active) {
-        if (kind === 'turn.status') otherThreadTurn = true;
+        if (kind === 'turn.status' || kind === 'gate.status') otherThreadChanged = true;
         continue;
       }
       if (kind === 'turn.status') turnChanged = true;
@@ -92,7 +92,7 @@ export function subscribeAhp(deps: {
         }
         if (checklistChanged) await refreshChecklist();
       }
-      if (turnChanged || otherThreadTurn) await refreshThreads();
+      if (turnChanged || gatesChanged || otherThreadChanged) await refreshThreads();
     } catch (err) {
       captureError(err);
     }

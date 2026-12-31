@@ -18,6 +18,7 @@ import {
 } from '../icon';
 import { MarkdownStream } from '../markdown/MarkdownStream';
 import { createPrimitiveId, PrimitiveErrorNote, usePrimitiveTranslate } from '../shared';
+import { InsertMenu, type MarkdownVariable } from './InsertMenu';
 import {
   continueList,
   formatMarkdown,
@@ -27,21 +28,14 @@ import {
   type TextEdit,
 } from './markdown-text';
 
-/** A word in the text that is replaced when it is used, such as `$ARGUMENTS`. */
-export interface MarkdownVariable {
-  readonly token: string;
-  /** What stands there in the preview. */
-  readonly label: string;
-  /** Tooltip of its toolbar button. */
-  readonly hint: string;
-}
-
 /** What an addon can see and do in the text. */
 export interface MarkdownEditorApi {
   /** The text and caret as last typed; empty while something is selected. */
   readonly typing: () => { readonly text: string; readonly caret: number };
   /** Replaces a range and puts the caret behind it; Ctrl+Z takes it back. */
   readonly replace: (from: number, to: number, text: string) => void;
+  /** Inserts text at the caret (or over the selection) and puts the caret behind it; Ctrl+Z takes it back. */
+  readonly insert: (text: string) => void;
   /** Stands at the letter `anchorAt` names, for a menu to open at. */
   readonly anchor: () => HTMLElement | undefined;
 }
@@ -72,6 +66,8 @@ export interface MarkdownEditorProps {
   readonly value: string;
   readonly placeholder?: string;
   readonly variables?: readonly MarkdownVariable[];
+  /** `quiet`: no box of its own, the text first, the tools below it and `variables` in one Insert menu. */
+  readonly look?: 'boxed' | 'quiet';
   /** Read once. Not used when `readOnly`. */
   readonly addon?: (editor: MarkdownEditorApi) => MarkdownAddon;
   readonly disabled?: boolean;
@@ -93,6 +89,8 @@ interface Tool {
   readonly format: MarkdownFormat;
   readonly label: CatalogKey;
   readonly icon: typeof Code;
+  /** Leaves a narrow `quiet` bar first; typing it still works. */
+  readonly extra?: boolean;
 }
 
 const TOOLS: readonly (readonly Tool[])[] = [
@@ -104,12 +102,12 @@ const TOOLS: readonly (readonly Tool[])[] = [
   [
     { format: 'bullets', label: 'mdEditor.bullets', icon: ListTree },
     { format: 'numbers', label: 'mdEditor.numbers', icon: ListNumber },
-    { format: 'checklist', label: 'mdEditor.checklist', icon: ListChecks },
+    { format: 'checklist', label: 'mdEditor.checklist', icon: ListChecks, extra: true },
     { format: 'quote', label: 'mdEditor.quote', icon: MessageSquareQuote },
   ],
   [
     { format: 'code', label: 'mdEditor.code', icon: Code },
-    { format: 'link', label: 'mdEditor.link', icon: Link },
+    { format: 'link', label: 'mdEditor.link', icon: Link, extra: true },
   ],
 ];
 
@@ -131,9 +129,9 @@ const SHORTCUTS: Readonly<Record<string, MarkdownFormat>> = {
  * - `addon` adds suggestions while typing. It gets keys first, and its menu opens at a mark in a hidden copy of the text.
  * - The preview is `<MarkdownStream />`, which cleans unsafe HTML. `readOnly` opens on it.
  * - `maxLength` also holds for toolbar edits: one that would go past it is not made.
- * - Text and preview scroll together inside one box; the toolbar stays above it.
+ * - Text and preview scroll together inside one box; the toolbar stays above it, or below it when `quiet`.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers Settings → Skills, Commands, Agents, Subagents and Project (AGENTS.md)
+ * @consumers Settings → Skills, Commands, Agents, Subagents and Project (AGENTS.md); `AutomationPrompt` (`quiet`)
  */
 export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -151,6 +149,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
       apply({ from, to, text, start: caret, end: caret });
     },
     anchor: () => anchor,
+    insert: (text) => insert(text),
   });
   const anchorAt = () => (view() === 'write' ? addon?.anchorAt?.() : undefined);
   const tokens = createMemo(() => [
@@ -245,7 +244,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) return;
     const buttons = [...event.currentTarget.querySelectorAll('button')];
-    const at = buttons.findIndex((button) => button === event.target);
+    const at = buttons.indexOf(event.target as HTMLButtonElement);
     if (at < 0) return;
     event.preventDefault();
     buttons[(at + step + buttons.length) % buttons.length]?.focus();
@@ -254,94 +253,108 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
   /** Pressing a button must not take the selection away from the text. */
   const keepFocus = (event: MouseEvent): void => event.preventDefault();
 
-  return (
-    <div class="ura-md-editor-wrap">
-      <div class="ura-md-editor" data-invalid={props.error ? 'true' : undefined}>
-        <div class="ura-md-bar">
-          <Show when={!props.readOnly}>
-            <div
-              class="ura-md-tools"
-              role="toolbar"
-              aria-label={t('mdEditor.toolbar')}
-              onKeyDown={onToolbarKey}
-            >
-              <For each={TOOLS}>
-                {(group) => (
-                  <div class="ura-md-tool-group">
-                    <For each={group}>
-                      {(tool) => (
-                        <IconButton
-                          ariaLabel={t(tool.label)}
-                          dataTooltip={t(tool.label)}
-                          radius="row"
-                          size="md"
-                          disabled={off()}
-                          icon={<tool.icon class="stroke-icon w-4 h-4" aria-hidden="true" />}
-                          onMouseDown={keepFocus}
-                          onClick={() => run(tool.format)}
-                        />
-                      )}
-                    </For>
-                  </div>
+  const quiet = () => props.look === 'quiet';
+  const bar = (): JSX.Element => (
+    <div class="ura-md-bar">
+      <Show when={quiet() && !props.readOnly && props.variables?.length}>
+        <InsertMenu variables={props.variables ?? []} disabled={off()} onInsert={insert} />
+      </Show>
+      <Show when={!props.readOnly}>
+        <div
+          class="ura-md-tools"
+          role="toolbar"
+          aria-label={t('mdEditor.toolbar')}
+          onKeyDown={onToolbarKey}
+        >
+          <For each={TOOLS}>
+            {(group) => (
+              <div class="ura-md-tool-group">
+                <For each={group}>
+                  {(tool) => (
+                    <IconButton
+                      class={cn(tool.extra && 'ura-md-tool-extra')}
+                      ariaLabel={t(tool.label)}
+                      dataTooltip={t(tool.label)}
+                      radius="row"
+                      size="md"
+                      disabled={off()}
+                      icon={<tool.icon class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                      onMouseDown={keepFocus}
+                      onClick={() => run(tool.format)}
+                    />
+                  )}
+                </For>
+              </div>
+            )}
+          </For>
+          <Show when={!quiet() && (props.variables?.length ?? 0) > 0}>
+            <div class="ura-md-tool-group">
+              <For each={props.variables}>
+                {(variable) => (
+                  <button
+                    type="button"
+                    class="ura-md-variable-btn"
+                    data-tooltip={variable.hint}
+                    disabled={off()}
+                    onMouseDown={keepFocus}
+                    onClick={() => insert(variable.token)}
+                  >
+                    {variable.token}
+                  </button>
                 )}
               </For>
-              <Show when={(props.variables?.length ?? 0) > 0}>
-                <div class="ura-md-tool-group">
-                  <For each={props.variables}>
-                    {(variable) => (
-                      <button
-                        type="button"
-                        class="ura-md-variable-btn"
-                        data-tooltip={variable.hint}
-                        disabled={off()}
-                        onMouseDown={keepFocus}
-                        onClick={() => insert(variable.token)}
-                      >
-                        {variable.token}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <Show when={(addon?.buttons?.length ?? 0) > 0}>
-                <div class="ura-md-tool-group">
-                  <For each={addon?.buttons}>
-                    {(button) => (
-                      <span data-tooltip={button.hint}>
-                        <button
-                          type="button"
-                          class="ura-md-variable-btn"
-                          data-tag="true"
-                          aria-label={button.hint}
-                          disabled={off() || button.disabled === true}
-                          onMouseDown={keepFocus}
-                          onClick={() => insertSign(button.token)}
-                        >
-                          {button.token}
-                        </button>
-                      </span>
-                    )}
-                  </For>
-                </div>
-              </Show>
             </div>
           </Show>
-          <div class="ura-md-view">
-            <SegmentedControl
-              compact
-              ariaLabel={t('mdEditor.view')}
-              value={view()}
-              options={[
-                {
-                  value: 'write',
-                  label: props.readOnly ? t('mdEditor.source') : t('mdEditor.write'),
-                },
-                { value: 'preview', label: t('mdEditor.preview') },
-              ]}
-              onChange={setChosen}
-            />
-          </div>
+          <Show when={(addon?.buttons?.length ?? 0) > 0}>
+            <div class="ura-md-tool-group">
+              <For each={addon?.buttons}>
+                {(button) => (
+                  <span data-tooltip={button.hint}>
+                    <button
+                      type="button"
+                      class="ura-md-variable-btn"
+                      data-tag="true"
+                      aria-label={button.hint}
+                      disabled={off() || button.disabled === true}
+                      onMouseDown={keepFocus}
+                      onClick={() => insertSign(button.token)}
+                    >
+                      {button.token}
+                    </button>
+                  </span>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
+      </Show>
+      <div class="ura-md-view">
+        <SegmentedControl
+          compact
+          look={quiet() ? 'pill' : undefined}
+          ariaLabel={t('mdEditor.view')}
+          value={view()}
+          options={[
+            {
+              value: 'write',
+              label: props.readOnly ? t('mdEditor.source') : t('mdEditor.write'),
+            },
+            { value: 'preview', label: t('mdEditor.preview') },
+          ]}
+          onChange={setChosen}
+        />
+      </div>
+    </div>
+  );
+
+  return (
+    <div class="ura-md-editor-wrap">
+      <div
+        class="ura-md-editor"
+        data-look={props.look}
+        data-invalid={props.error ? 'true' : undefined}
+      >
+        <Show when={!quiet()}>{bar()}</Show>
         <div class="ura-md-body scrollbar-ura">
           <div class="ura-md-write" hidden={view() === 'preview'}>
             <Show when={colored()}>
@@ -407,6 +420,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
             </div>
           </Show>
         </div>
+        <Show when={quiet()}>{bar()}</Show>
       </div>
       {addon?.view?.()}
       <Show when={props.helperText || showCount()}>

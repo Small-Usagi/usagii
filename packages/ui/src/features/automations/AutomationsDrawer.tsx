@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { AutomationRunView, AutomationView } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { cn } from '../../lib/cn';
 import {
   EmptyState,
   IconButton,
@@ -11,6 +12,7 @@ import {
   usePrimitiveTranslate,
 } from '../../primitives';
 import {
+  AiScheduling,
   CancelCircle,
   CircleCheck,
   Clock,
@@ -18,8 +20,6 @@ import {
   Pause,
   Play,
   Plus,
-  SecurityWarning,
-  Workflow,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { spawnToast } from '../../primitives/shared';
@@ -129,31 +129,17 @@ function RuleStatus(props: { readonly view: AutomationView }): JSX.Element {
       ? t('automation.notRun')
       : relativeText(props.view.lastRunAt);
   };
-  // The next run where one is planned, else how the last one went.
-  const planned = (): boolean =>
-    props.view.enabled && !store.pausedBy() && props.view.nextRunAt !== null;
-  const shownRun = (): AutomationRunView | undefined =>
-    props.view.enabled && !store.pausedBy() && !planned() ? last() : undefined;
+  const failed = (): boolean =>
+    props.view.enabled &&
+    !store.pausedBy() &&
+    props.view.nextRunAt === null &&
+    last()?.status === 'failed';
   return (
-    <Show
-      when={missing()}
-      fallback={
-        <span class="ura-auto-line">
-          <Show when={planned()}>
-            <Clock class="stroke-icon ura-auto-glyph" aria-hidden="true" />
-          </Show>
-          <Show when={shownRun()}>{(run) => <RunIcon status={run().status} />}</Show>
-          {text()}
-        </span>
-      }
+    <span
+      class={cn(missing() && 'ura-auto-warning', !missing() && failed() && 'ura-auto-failed-run')}
     >
-      {(warning) => (
-        <span class="ura-auto-line ura-auto-warning">
-          <SecurityWarning class="stroke-icon ura-auto-glyph" aria-hidden="true" />
-          {warning()}
-        </span>
-      )}
-    </Show>
+      {missing() ?? text()}
+    </span>
   );
 }
 
@@ -167,6 +153,12 @@ function RuleRow(props: {
   const { store } = useAutomations();
   const report = useReport();
   const regionId = (): string => `automation-runs-${props.view.id}`;
+  // An automation without a name of its own is called by what starts it, so that isn't said twice.
+  const about = (short: boolean): string => {
+    const starts = triggerText(t, props.view.trigger);
+    const where = whereText(t, props.view, props.view.resolved, { short });
+    return props.view.name === starts ? where : `${starts} · ${where}`;
+  };
 
   return (
     <li
@@ -175,6 +167,16 @@ function RuleRow(props: {
       data-off={props.view.enabled ? undefined : 'true'}
     >
       <div class="ura-auto-rule-top">
+        <span class="ura-auto-tile">
+          <KindIcon kind={props.view.trigger.kind} />
+          <IconButton
+            size="md"
+            ariaLabel={t('automation.runNowNamed', { name: props.view.name })}
+            title={t('automation.runNow')}
+            icon={<Play class="stroke-icon w-4 h-4" aria-hidden="true" />}
+            onClick={props.onRun}
+          />
+        </span>
         <UnstyledButton
           variant="summary-row"
           aria-expanded={props.open ? 'true' : 'false'}
@@ -182,24 +184,11 @@ function RuleRow(props: {
           onClick={props.onSelect}
         >
           <span class="ura-auto-name">{props.view.name}</span>
-          <span class="ura-auto-line">
-            <KindIcon kind={props.view.trigger.kind} />
-            <span class="truncate">{triggerText(t, props.view.trigger)}</span>
+          <span class="ura-auto-line" title={about(false)}>
+            <RuleStatus view={props.view} />
+            {` · ${about(true)}`}
           </span>
-          <span class="ura-auto-line" title={whereText(t, props.view, props.view.resolved)}>
-            <span class="truncate">
-              {whereText(t, props.view, props.view.resolved, { short: true })}
-            </span>
-          </span>
-          <RuleStatus view={props.view} />
         </UnstyledButton>
-        <IconButton
-          size="sm"
-          ariaLabel={t('automation.runNowNamed', { name: props.view.name })}
-          title={t('automation.runNow')}
-          icon={<Play class="stroke-icon w-4 h-4" aria-hidden="true" />}
-          onClick={props.onRun}
-        />
         <Switch
           ariaLabel={props.view.name}
           checked={props.view.enabled}
@@ -255,13 +244,15 @@ export function AutomationsHeaderActions(): JSX.Element {
  * @invariants
  * - Lists every automation with what starts it, where it works and what happens next. A click opens it in the builder
  *   and folds its last runs open.
+ * - A row is an icon and two lines: the name, then the next or last run, what starts it and where. The icon turns into
+ *   Run on hover or focus.
  * - A rule that lost its project, session or agent says so in place of its next run.
  * - Runs load when a row is opened, then follow `automations.run` events.
  * @consumers `shellAutomations.tsx` (the `automation` drawer)
  */
 export function AutomationsDrawer(): JSX.Element {
   const t = usePrimitiveTranslate();
-  const { store, currentProject, showBuilder } = useAutomations();
+  const { store, currentProject, showBuilder, closeBuilder } = useAutomations();
   const report = useReport();
   const [openId, setOpenId] = createSignal<string | null>(null);
   const paused = createMemo(() => store.pausedBy());
@@ -276,8 +267,14 @@ export function AutomationsDrawer(): JSX.Element {
     if (!store.runsOf(id)) void store.loadRuns(id);
   };
   const select = (view: AutomationView): void => {
-    if (openId() === view.id && store.editor()?.id === view.id) setOpenId(null);
-    else openRuns(view.id);
+    const editor = store.editor();
+    if (editor?.id === view.id && editor.proposalId === null) {
+      setOpenId(null);
+      store.closeEditor();
+      closeBuilder();
+      return;
+    }
+    openRuns(view.id);
     store.openRule(view);
     showBuilder();
   };
@@ -314,7 +311,7 @@ export function AutomationsDrawer(): JSX.Element {
       <Show when={store.loaded() && store.list().length === 0}>
         <EmptyState
           compact
-          icon={<Workflow class="stroke-icon w-5 h-5" aria-hidden="true" />}
+          icon={<AiScheduling class="stroke-icon w-5 h-5" aria-hidden="true" />}
           title={t('automation.empty.title')}
           description={t('automation.empty.text')}
           action={

@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 330] = [
+pub const MESSAGE_TYPES: [&str; 354] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -106,6 +106,8 @@ pub const MESSAGE_TYPES: [&str; 330] = [
     "git.log.result",
     "git.blame",
     "git.blame.result",
+    "git.show",
+    "git.show.result",
     "git.branches",
     "git.branches.result",
     "git.branch.action",
@@ -204,6 +206,17 @@ pub const MESSAGE_TYPES: [&str; 330] = [
     "context.switch.preflight.result",
     "context.compact.run",
     "context.compact.result",
+    "context.items.list",
+    "context.items.list.result",
+    "context.item.preview",
+    "context.item.preview.result",
+    "context.item.exclude",
+    "context.item.restore",
+    "context.exclusion.result",
+    "context.reseed",
+    "context.reseed.result",
+    "context.recall.call",
+    "context.recall.result",
     "tools.optional.probe",
     "tools.optional.install",
     "tools.optional.state",
@@ -217,6 +230,8 @@ pub const MESSAGE_TYPES: [&str; 330] = [
     "mock_preview.server.ready",
     "turn.rewind",
     "turn.rewind.result",
+    "turn.rewind.undo",
+    "turn.rewind.undo.result",
     "turn.rewind.symbol",
     "turn.rewind.symbol.result",
     "queue.list",
@@ -340,6 +355,15 @@ pub const MESSAGE_TYPES: [&str; 330] = [
     "browser.annotation.set",
     "browser.annotation.state",
     "browser.annotation.created",
+    "browser.menu.open",
+    "browser.menu.close",
+    "browser.menu.ack",
+    "browser.menu.event",
+    "browser.page.probe",
+    "browser.page.state",
+    "browser.overlay.park",
+    "browser.overlay.ack",
+    "browser.overlay.frame",
     "app.call",
     "app.result",
     "app.event",
@@ -432,12 +456,13 @@ pub fn parse_envelope(raw: &str) -> Result<Envelope, ProtocolError> {
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
 /// pipe directly and never goes through this Rust shell. `browser.host.tab` carries a per-tab broker
 /// nonce and is sent only by the shell itself (`Supervisor::request_host_frame`).
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 6] = [
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 7] = [
     "subagent.spawn",
     "genui.bridge.call",
     "sidechat.bridge.call",
     "browser.bridge.call",
     "automations.bridge.call",
+    "context.recall.call",
     "browser.host.tab",
 ];
 
@@ -552,13 +577,14 @@ mod tests {
     }
     #[test]
     fn webview_cannot_send_engine_only_requests() {
-        assert_eq!(MESSAGE_TYPES.len(), 330);
+        assert_eq!(MESSAGE_TYPES.len(), 354);
         for kind in [
             "subagent.spawn",
             "genui.bridge.call",
             "sidechat.bridge.call",
             "browser.bridge.call",
             "automations.bridge.call",
+            "context.recall.call",
             "browser.host.tab",
         ] {
             assert!(is_webview_forbidden_request(kind), "{kind}");

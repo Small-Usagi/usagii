@@ -46,12 +46,6 @@ const SIZE_CLASS: Readonly<Record<StandardButtonSize, string>> = {
   lg: 'ura-chrome-btn-lg rounded-control',
 };
 
-const ICON_SIZE_BY_CHROME_SIZE: Readonly<Record<StandardButtonSize, string>> = {
-  sm: '14',
-  md: '16',
-  lg: '18',
-};
-
 const VARIANT_CLASS: Readonly<Record<ChromeIconButtonVariant, string>> = {
   rail: 'p-0 shrink-0 leading-none font-label ura-icon-pressable',
   nav: 'font-label',
@@ -81,7 +75,6 @@ export function ChromeIconButton(props: ChromeIconButtonProps): JSX.Element {
       data-chrome-variant={props.variant}
       data-quiet-pressed={props.quietPressed ? 'true' : undefined}
       data-press-mode={pressMode()}
-      data-icon-size={ICON_SIZE_BY_CHROME_SIZE[resolvedSize()]}
       data-ripple={!props.disabled ? 'true' : undefined}
       data-rail-item={props.railItemId}
       data-shortcut={props.shortcut}

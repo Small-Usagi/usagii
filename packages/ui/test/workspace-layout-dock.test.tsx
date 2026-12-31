@@ -167,30 +167,15 @@ test('layout overrides use global fallbacks and evict the least recently used en
   expect(entries['50']).toBeDefined();
 });
 
-test('Git round-trips between docks with the same panel session', async () => {
-  const view = mountShell({ workspaceIpc: workspaceIpc() });
-  const click = (name: string) => fireEvent.click(view.getByRole('button', { name }));
-  const promote = () => click('Open in split view');
-  const dock = () => click('Dock to left sidebar');
-
-  // Git is off the rail: open it from the right-pane launcher, then dock it left and back.
-  click('Open Split Pane');
-  fireEvent.click(view.getByRole('button', { name: /^Changes — / }));
+test('a Git panel saved in the left sidebar moves to the split pane, which has no way back', async () => {
+  const view = mountShell({
+    workspaceIpc: workspaceIpc(),
+    layoutStorage: createMemoryLayoutStorage({ version: 1, leftPanel: 'git' }),
+  });
+  fireEvent.click(await view.findByRole('button', { name: 'Open in split view' }));
+  expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
   await view.findByRole('button', { name: 'More options' });
-  selectProject(view, 'b');
-  await waitFor(
-    () => {
-      expect(readSelectedProject(view)).toContain('b (windows)');
-    },
-    { timeout: 5000 },
-  );
-  expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
-  dock();
-  expect(view.queryByRole('complementary', { name: 'Split workspace' })).toBeNull();
-  expect(readSelectedProject(view)).toContain('b (windows)');
-  promote();
-  expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
-  expect(readSelectedProject(view)).toContain('b (windows)');
+  expect(view.queryByRole('button', { name: 'Dock to left sidebar' })).toBeNull();
 });
 
 test('the narrow sheet covers all preview tabs without changing the stored ratio or closing tabs', async () => {
@@ -240,7 +225,7 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
     await expectVisibility(uncovered);
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
     expect(view.getByRole('separator', { name: 'Resize split pane' })).toBeTruthy();
     // Dragging the divider keeps the browser on screen: it follows the pane instead of hiding until release.
     const divider = view.getByRole('separator', { name: 'Resize split pane' });
@@ -268,7 +253,7 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     // Clicking Close Split Pane hides the browser pane cleanly without closing its tabs.
     fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await expectVisibility(hidden);
-    expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+    expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
     expect(closed).toEqual([]);
   } finally {
     resize(originalWidth);

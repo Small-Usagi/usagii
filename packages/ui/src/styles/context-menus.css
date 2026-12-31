@@ -17,6 +17,11 @@
 }
 
 /* ContextMenu `footer`: the rows scroll in the body, the footer stays pinned under them. */
+/* A long fixed menu shows all its rows where the window has room, instead of scrolling at 360px. */
+.ura-context-menu.is-tall {
+  max-height: none;
+}
+
 .ura-context-menu.ura-context-menu-has-footer {
   overflow: hidden;
 }
@@ -106,14 +111,14 @@
 
 .ura-context-menu-description {
   color: var(--ura-fg-muted);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
 }
 
 .ura-context-menu-hint {
   flex-shrink: 0;
   color: var(--ura-fg-muted);
   font-size: calc(var(--ura-type-caption) - 1px);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   letter-spacing: 0.02em;
 }
 
@@ -135,6 +140,17 @@
   color: var(--ura-fg-muted);
   font-size: calc(var(--ura-type-caption) - 1px);
   font-weight: var(--ura-label-weight);
+}
+
+/* A thin icon in a role color. In light mode the text colors all look brown or black at that size,
+   so it takes the brighter dot color instead, brought to one lightness that keeps 4.5:1 on the panes. */
+.ura-role-ink {
+  color: var(--ura-role-fg, var(--ura-fg-muted));
+}
+
+[data-mode="light"] .ura-role-ink[data-role-color] {
+  --ura-icon-stroke: 2;
+  color: oklch(from var(--ura-role-dot) 0.52 c h);
 }
 
 .ura-context-menu-sep {
@@ -176,4 +192,63 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* <CommandPopover />: search on top, footer at the bottom, only the list between them scrolls. */
+[data-popover-surface="true"].ura-command-popover.rounded-floating:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  display: flex;
+  width: 300px;
+  --ura-r-pad: 0px;
+  padding: 0px;
+  overflow: hidden;
+}
+
+.ura-command-popover .ura-command-root {
+  gap: 0;
+  min-height: 0;
+}
+
+.ura-command-popover .ura-command-input-wrap {
+  flex: none;
+  height: 42px;
+  border: 0;
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.ura-command-popover .ura-command-input-wrap:focus-within {
+  border-color: var(--ura-border-subtle);
+  box-shadow: none;
+}
+
+.ura-command-popover .ura-command-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 320px;
+  padding: var(--ura-space-1_5);
+}
+
+.ura-command-popover .ura-command-group + .ura-command-group {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.ura-command-popover .ura-command-item {
+  font-size: 13px;
+}
+
+.ura-command-popover-footer {
+  flex: none;
+  padding: var(--ura-space-1_5);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-command-popover-footer .ura-action-row {
+  min-height: 32px;
+  padding-inline: var(--ura-space-2_5);
+  color: var(--ura-fg-secondary);
+  font-size: 13px;
 }

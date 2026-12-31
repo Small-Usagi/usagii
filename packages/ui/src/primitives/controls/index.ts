@@ -76,6 +76,7 @@ export {
 } from './DetentSlider';
 export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
+export { ExpandingChoiceBar } from './ExpandingChoiceBar';
 export { ExpandingSearch, type ExpandingSearchProps } from './ExpandingSearch';
 export { FilePickButton, type FilePickButtonProps } from './FilePickButton';
 export { FloatingScrollbar } from './FloatingScrollbar';
@@ -86,6 +87,7 @@ export {
   FileDropHint,
   type FileDropTargetOptions,
 } from './file-drop';
+export { HeadlineField } from './HeadlineField';
 export {
   HoldToConfirmButton,
   type HoldToConfirmButtonProps,
@@ -108,7 +110,10 @@ export {
   Pagination,
   type PaginationProps,
 } from './Pagination';
+export { PickRow } from './PickRow';
 export { PillButton, type PillButtonProps, type PillButtonVariant } from './PillButton';
+export { PillChoice } from './PillChoice';
+export { QuickPicks } from './QuickPicks';
 export {
   RadioRowList,
   type RadioRowListProps,
@@ -126,10 +131,13 @@ export {
   type SplitMenuButtonProps,
   type SplitMenuItem,
 } from './SplitMenuButton';
+export { StackedChoice } from './StackedChoice';
+export { StepChoice } from './StepChoice';
 export { SubpageBackButton, type SubpageBackButtonProps } from './SubpageBackButton';
 export { TagChipInput, type TagChipInputProps } from './TagChipInput';
 export { Textarea, type TextareaProps } from './Textarea';
 export { TimeField } from './TimeField';
 export { ToggleGrid } from './ToggleGrid';
+export { TokenPicker } from './TokenPicker';
 export { UnstyledButton, type UnstyledButtonProps } from './UnstyledButton';
 export { UnstyledInput, type UnstyledInputProps } from './UnstyledInput';

@@ -18,6 +18,7 @@ export const loadTerminalChrome = () => import('../../features/terminal/Terminal
 export const loadBrowserPreviewPanel = () => import('../../pages/BrowserPreviewPanel');
 export const loadBrowserTabStrip = () => import('../../features/browser/BrowserTabStrip');
 export const loadGitWorkspace = () => import('../../pages/GitWorkspace');
+export const loadGitHistoryPane = () => import('../../features/git-history');
 export const loadSideChatPane = () => import('../chat/SideChatPane');
 export const loadSubagentSideChatPane = () =>
   import('../../features/subagents/SubagentSideChatPane');
@@ -46,6 +47,9 @@ export const LazyBrowserTabStrip = lazy(() =>
 );
 export const LazyGitWorkspace = lazy(() =>
   loadGitWorkspace().then((m) => ({ default: m.GitWorkspace })),
+);
+export const LazyGitHistoryPane = lazy(() =>
+  loadGitHistoryPane().then((m) => ({ default: m.GitHistoryPane })),
 );
 export const LazySideChatPane = lazy(() =>
   loadSideChatPane().then((m) => ({ default: m.SideChatPane })),
@@ -78,6 +82,7 @@ export function preloadHeavyPaneModules(): void {
   void loadBrowserPreviewPanel();
   void loadBrowserTabStrip();
   void loadGitWorkspace();
+  void loadGitHistoryPane();
   void loadSideChatPane();
   void loadSubagentSideChatPane();
   void loadSettingsScope();

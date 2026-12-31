@@ -5,7 +5,10 @@ import type {
   SendQueueMode,
   ThreadFilter,
 } from '@usagii/shared';
+import { type BrowserOverlayIpc, createBrowserOverlayIpc } from './browser-overlay';
 import { type PushFrameBus, subscribeReplaySafe } from './push-bus';
+import { createRewindIpc, type RewindIpc } from './rewind';
+import { createThreadOpenIpc, type ThreadOpenIpc } from './thread-open';
 import {
   AppearanceIpcError,
   ENGINE_STATUS_EVENT,
@@ -14,20 +17,13 @@ import {
   type PayloadOf,
 } from './transport';
 
-export interface ChatSessionIpc {
+export interface ChatSessionIpc extends BrowserOverlayIpc, RewindIpc, ThreadOpenIpc {
   /** `side` opens an ephemeral side-chat thread (out of the list and search) beside `parentThreadId`. */
   createThread(
     title: string,
     options?: { readonly side?: { readonly parentThreadId: string | null } },
   ): Promise<PayloadOf<'thread.accepted'>>;
   listThreads(cursor?: string | null, limit?: number): Promise<PayloadOf<'thread.list.result'>>;
-  /** `peek` reads rows only: it never resumes the thread's queued follow-ups. */
-  openThread(
-    threadId: string,
-    afterSeq?: string | null,
-    limit?: number,
-    peek?: boolean,
-  ): Promise<PayloadOf<'thread.snapshot'>>;
   sendTurn(input: {
     readonly threadId: string;
     readonly prompt: string;
@@ -130,12 +126,6 @@ export interface ChatSessionIpc {
     listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
   ): () => void;
   getMockPreviewServer?(): Promise<PayloadOf<'mock_preview.server.ready'>>;
-  rewindTurn?(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>>;
-  rewindSymbol?(
-    input: PayloadOf<'turn.rewind.symbol'>,
-  ): Promise<PayloadOf<'turn.rewind.symbol.result'>>;
-  /** Turn ids with captured pre-edit files (the only turns a rewind can restore). */
-  listCheckpoints?(threadId: string): Promise<PayloadOf<'checkpoint.list.result'>>;
   listQueue?(threadId: string): Promise<PayloadOf<'queue.items'>>;
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
@@ -207,19 +197,6 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
       limit = 64,
     ): Promise<PayloadOf<'thread.list.result'>> {
       return request('thread.list', { cursor, limit }, 'thread.list.result');
-    },
-
-    openThread(
-      threadId: string,
-      afterSeq: string | null = null,
-      limit = 16,
-      peek = false,
-    ): Promise<PayloadOf<'thread.snapshot'>> {
-      return request(
-        'thread.open',
-        peek ? { threadId, afterSeq, limit, peek: true } : { threadId, afterSeq, limit },
-        'thread.snapshot',
-      );
     },
 
     sendTurn(input): Promise<PayloadOf<'thread.accepted'>> {
@@ -456,19 +433,8 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
       return request('mock_preview.server.get', {}, 'mock_preview.server.ready');
     },
 
-    rewindTurn(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>> {
-      return request('turn.rewind', input, 'turn.rewind.result');
-    },
-
-    rewindSymbol(
-      input: PayloadOf<'turn.rewind.symbol'>,
-    ): Promise<PayloadOf<'turn.rewind.symbol.result'>> {
-      return request('turn.rewind.symbol', input, 'turn.rewind.symbol.result');
-    },
-
-    listCheckpoints(threadId: string): Promise<PayloadOf<'checkpoint.list.result'>> {
-      return request('checkpoint.list', { threadId }, 'checkpoint.list.result');
-    },
+    ...createRewindIpc(transport),
+    ...createThreadOpenIpc(transport),
 
     listQueue(threadId: string): Promise<PayloadOf<'queue.items'>> {
       return request('queue.list', { threadId }, 'queue.items');
@@ -562,22 +528,6 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
         listener(msg.payload);
       });
     },
-
-    setBrowserAnnotation(
-      input: PayloadOf<'browser.annotation.set'>,
-    ): Promise<PayloadOf<'browser.annotation.state'>> {
-      return request('browser.annotation.set', input, 'browser.annotation.state');
-    },
-
-    subscribeBrowserAnnotations(listener): () => void {
-      return subscribeReplaySafe(
-        pushBus,
-        ['browser.annotation.state', 'browser.annotation.created'],
-        (msg) => {
-          if (msg.type === 'browser.annotation.state') listener.onState(msg.payload);
-          else if (msg.type === 'browser.annotation.created') listener.onCreated(msg.payload);
-        },
-      );
-    },
+    ...createBrowserOverlayIpc(transport, pushBus),
   };
 }

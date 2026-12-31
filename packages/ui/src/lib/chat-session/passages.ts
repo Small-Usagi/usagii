@@ -24,13 +24,15 @@ export function createPassages(deps: {
   readonly threads: ThreadList;
 }) {
   const { ipc } = deps;
-  const { activeThreadId, captureError } = deps.state;
+  const { activeThread, activeThreadId, captureError } = deps.state;
   const { updateCurrentDraft } = deps.drafts;
   const { turnSelection } = deps.composer;
-  const { hydrateThread } = deps.hydration;
+  const { hydrateThread, whenWhole } = deps.hydration;
   const { createAndOpenThread, refreshThreads } = deps.threads;
   const [notes, setNotes] = createSyncedSignal<readonly SavedNote[]>([]);
   const [highlightedAnchor, setHighlightedAnchor] = createSyncedSignal<PassageAnchor | null>(null);
+  /** The message the chat should scroll to; a new object for each jump. */
+  const [turnJump, setTurnJump] = createSyncedSignal<{ readonly turnId: string } | null>(null);
   const [thumbsUp, setThumbsUp] = createSyncedSignal<Readonly<Record<string, boolean>>>({});
   const [sideChat, setSideChat] = createSyncedSignal<SideChatState>({
     open: false,
@@ -61,6 +63,21 @@ export function createPassages(deps: {
 
   const jumpToNote = async (note: SavedNote): Promise<void> => {
     setHighlightedAnchor(note.anchor);
+  };
+
+  let jumpRequest = 0;
+  const jumpToTurn = (turnId: string): void => {
+    jumpRequest += 1;
+    if (activeThread()?.turns.some((turn) => turn.turnId === turnId)) {
+      setTurnJump({ turnId });
+      return;
+    }
+    // The turn may be on a page of the thread that is still being read.
+    const request = jumpRequest;
+    const threadId = activeThreadId();
+    void whenWhole().then(() => {
+      if (request === jumpRequest && activeThreadId() === threadId) setTurnJump({ turnId });
+    });
   };
 
   const openSideChat = (anchor: PassageAnchor): void => {
@@ -135,12 +152,14 @@ export function createPassages(deps: {
   return {
     notes,
     highlightedAnchor,
+    turnJump,
     thumbsUp,
     sideChat,
     commentOnPassage,
     addPassageToNotes,
     togglePassageThumbsUp,
     jumpToNote,
+    jumpToTurn,
     openSideChat,
     hideSideChat,
     discardSideChat,

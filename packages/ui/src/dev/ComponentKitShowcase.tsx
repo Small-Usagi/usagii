@@ -20,6 +20,8 @@ import { buttonDocs } from './kit/docs/buttons';
 import { chatDocs } from './kit/docs/chat';
 import { chatSurfaceDocs } from './kit/docs/chatSurfaces';
 import { composerTriggerDocs } from './kit/docs/composerTriggers';
+import { computerControlDocs } from './kit/docs/computerControl';
+import { contextInspectorDocs } from './kit/docs/contextInspector';
 import { contextXRayDocs } from './kit/docs/contextXRay';
 import { displayDocs } from './kit/docs/display';
 import { explorerDocs } from './kit/docs/explorer';
@@ -27,10 +29,12 @@ import { formDocs } from './kit/docs/forms';
 import { foundationDocs } from './kit/docs/foundations';
 import { genuiDocs } from './kit/docs/genui';
 import { gitChangesDocs } from './kit/docs/gitChanges';
+import { gitHistoryDocs } from './kit/docs/gitHistory';
 import { inspectorDocs } from './kit/docs/inspector';
 import { layoutDocs } from './kit/docs/layout';
 import { motionAndBlockDocs } from './kit/docs/motionAndBlocks';
 import { overlayDocs } from './kit/docs/overlays';
+import { rewindDocs } from './kit/docs/rewind';
 import { sessionsDocs } from './kit/docs/sessions';
 import { sideChatDocs } from './kit/docs/sideChat';
 import { usageDocs } from './kit/docs/usage';
@@ -46,6 +50,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = sortKitPages(
     ...layoutDocs,
     ...explorerDocs,
     ...gitChangesDocs,
+    ...gitHistoryDocs,
     ...inspectorDocs,
     ...buttonDocs,
     ...formDocs,
@@ -56,9 +61,12 @@ const ALL_DOCS: readonly ComponentDocEntry[] = sortKitPages(
     ...chatDocs,
     ...chatSurfaceDocs,
     ...contextXRayDocs,
+    ...contextInspectorDocs,
+    ...rewindDocs,
     ...sideChatDocs,
     ...composerTriggerDocs,
     ...sessionsDocs,
+    ...computerControlDocs,
     ...motionAndBlockDocs,
     ...genuiDocs,
     ...auditDocs,

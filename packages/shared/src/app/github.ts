@@ -15,6 +15,9 @@ export const GITHUB_EXTRAS = ['changes', 'comments', 'checks'] as const;
 export const githubExtraSchema = z.enum(GITHUB_EXTRAS);
 export type GithubExtra = z.infer<typeof githubExtraSchema>;
 
+/** Pull requests one branch shows. */
+export const GITHUB_BRANCH_PR_MAX = 5;
+
 /** Rows one search shows. */
 export const GITHUB_ITEM_MAX = 100;
 
@@ -48,6 +51,16 @@ export const githubItemSchema = z.strictObject({
 });
 export type GithubItem = z.infer<typeof githubItemSchema>;
 
+/** A pull request made from one branch, open or not. */
+export const githubBranchPrSchema = githubItemSchema.pick({
+  repo: true,
+  number: true,
+  title: true,
+  state: true,
+  draft: true,
+});
+export type GithubBranchPr = z.infer<typeof githubBranchPrSchema>;
+
 /** Why there is no answer: `gh` is missing, nobody is signed in, or GitHub can't be reached. */
 const problem = ['no_program', 'signed_out', 'unreachable'] as const;
 
@@ -59,6 +72,14 @@ export const GITHUB_METHODS = {
    */
   'github.find': appMethod(
     z.strictObject({ id: requestId, chat: chatPlaceSchema, query: z.string().max(1024) }),
+    z.strictObject({}),
+  ),
+  /**
+   * The newest pull requests made from `branch`, merged and closed ones too. Answers at once; they arrive as
+   * `github.branchPrs`. A branch everyone shares (`main`, `dev`…) has none.
+   */
+  'github.branchPrs': appMethod(
+    z.strictObject({ id: requestId, chat: chatPlaceSchema, branch: z.string().min(1).max(255) }),
     z.strictObject({}),
   ),
   /** Loads one item as text for an agent. Answers at once; the text arrives as `github.read`. */
@@ -84,6 +105,11 @@ export const GITHUB_EVENTS = {
     /** The chat's repository; `null` when its project is not on GitHub. */
     repo: repo.nullable(),
     items: z.array(githubItemSchema).max(GITHUB_ITEM_MAX),
+  }),
+  'github.branchPrs': z.strictObject({
+    id: requestId,
+    outcome: z.enum(['ok', 'no_repo', ...problem]),
+    items: z.array(githubBranchPrSchema).max(GITHUB_BRANCH_PR_MAX),
   }),
   'github.read': z.strictObject({
     id: requestId,

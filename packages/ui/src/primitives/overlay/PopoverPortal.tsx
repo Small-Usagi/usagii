@@ -10,6 +10,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
+import { ownerWindowOf, windowMoves } from '../../lib/own-window';
 import {
   animateOriginBloom,
   animateOriginDropdown,
@@ -27,6 +28,7 @@ import {
   onNativeSurfaceMoved,
   rectOverlapsNativeSurface,
 } from './OverlayBoundsRegistry';
+import { resolvePortalMount } from './portal-mount';
 
 /**
  * Retained open/exit state shared by a bloom consumer and its {@link PopoverPortal}.
@@ -256,28 +258,6 @@ function setBloomExiting(panel: HTMLElement, exiting: boolean): void {
 const VIEWPORT_MARGIN_PX = 8;
 const DEFAULT_OFFSET_PX = 8;
 
-function resolvePortalMount(
-  explicitMount: Node | undefined,
-  originEl: HTMLElement | undefined,
-): Node | undefined {
-  if (explicitMount) return explicitMount;
-  if (typeof document === 'undefined') return undefined;
-  if (originEl?.isConnected) {
-    const modalHost = originEl.closest('[data-modal-host="true"]');
-    if (modalHost) {
-      return modalHost;
-    }
-    let cursor: HTMLElement | null = originEl;
-    while (cursor?.parentElement && cursor.parentElement !== document.body) {
-      cursor = cursor.parentElement;
-    }
-    if (cursor && cursor.parentElement === document.body && cursor.id !== 'root') {
-      return cursor;
-    }
-  }
-  return document.body;
-}
-
 /**
  * Syncs floating viewport position (`fixed`) for an open portaled surface without altering
  * parent scroll heights, then notifies `OverlayBoundsRegistry` on a post-position rAF.
@@ -297,16 +277,15 @@ function syncAnchoredPopoverPosition(
   // A dropdown unroll animates the panel's own size: measuring it mid-way would move the panel
   // after its shrinking box. The unroll keeps the spot it started from and lets go when it settles.
   if (panel.getAttribute(DROPDOWN_UNROLLING_ATTR) === 'true') return;
-  if (typeof window === 'undefined' || !anchor || !anchor.isConnected || !panel.isConnected) {
-    return;
-  }
+  if (!anchor?.isConnected || !panel.isConnected) return;
+  const { innerWidth, innerHeight } = ownerWindowOf(anchor);
   const anchorRect = anchor.getBoundingClientRect();
   if (anchorRect.width <= 0 && anchorRect.height <= 0) {
     return;
   }
 
   panel.style.maxHeight = '';
-  const viewportMaxW = Math.max(120, Math.floor(window.innerWidth - VIEWPORT_MARGIN_PX * 2));
+  const viewportMaxW = Math.max(120, Math.floor(innerWidth - VIEWPORT_MARGIN_PX * 2));
   const effectiveMaxW =
     opts.maxWidthPx !== undefined
       ? // An explicit cap is honoured as given (a tooltip may ask for 96px); only the viewport bounds it.
@@ -329,7 +308,7 @@ function syncAnchoredPopoverPosition(
   const edgeLeft = boundary ? boundary.left : anchorRect.left;
   const edgeRight = boundary ? boundary.right : anchorRect.right;
   const sideSpaceLeft = edgeLeft - opts.offsetPx - VIEWPORT_MARGIN_PX;
-  const sideSpaceRight = window.innerWidth - VIEWPORT_MARGIN_PX - (edgeRight + opts.offsetPx);
+  const sideSpaceRight = innerWidth - VIEWPORT_MARGIN_PX - (edgeRight + opts.offsetPx);
   // A side panel that fits on neither side drops below the anchor (or above, when below is cramped).
   const sideFits = boundary
     ? opts.placement === 'left'
@@ -344,7 +323,7 @@ function syncAnchoredPopoverPosition(
       : opts.placement === 'left'
         ? panelW <= spaceLeft || spaceLeft >= spaceRight
         : !(panelW <= spaceRight || spaceRight >= spaceLeft);
-    const availableH = Math.max(120, Math.floor(window.innerHeight - VIEWPORT_MARGIN_PX * 2));
+    const availableH = Math.max(120, Math.floor(innerHeight - VIEWPORT_MARGIN_PX * 2));
     if (panelH > availableH) {
       panel.style.maxHeight = `${availableH}px`;
     }
@@ -353,17 +332,14 @@ function syncAnchoredPopoverPosition(
     const top = Math.max(
       VIEWPORT_MARGIN_PX,
       Math.min(
-        Math.max(VIEWPORT_MARGIN_PX, window.innerHeight - VIEWPORT_MARGIN_PX - clampedH),
+        Math.max(VIEWPORT_MARGIN_PX, innerHeight - VIEWPORT_MARGIN_PX - clampedH),
         anchorCenterY - clampedH / 2,
       ),
     );
     const rawLeft = placeOnLeft ? edgeLeft - opts.offsetPx - panelW : edgeRight + opts.offsetPx;
     const left = Math.max(
       VIEWPORT_MARGIN_PX,
-      Math.min(
-        Math.max(VIEWPORT_MARGIN_PX, window.innerWidth - VIEWPORT_MARGIN_PX - panelW),
-        rawLeft,
-      ),
+      Math.min(Math.max(VIEWPORT_MARGIN_PX, innerWidth - VIEWPORT_MARGIN_PX - panelW), rawLeft),
     );
     panel.style.left = `${Math.round(left)}px`;
     panel.style.top = `${Math.round(top)}px`;
@@ -380,7 +356,7 @@ function syncAnchoredPopoverPosition(
   }
   panel.removeAttribute('data-flipped');
 
-  const spaceBelow = window.innerHeight - VIEWPORT_MARGIN_PX - (anchorRect.bottom + opts.offsetPx);
+  const spaceBelow = innerHeight - VIEWPORT_MARGIN_PX - (anchorRect.bottom + opts.offsetPx);
   const spaceAbove = anchorRect.top - opts.offsetPx - VIEWPORT_MARGIN_PX;
 
   let effectivePlacement: 'down' | 'up' = opts.placement === 'up' ? 'up' : 'down';
@@ -405,7 +381,7 @@ function syncAnchoredPopoverPosition(
       : anchorRect.top - opts.offsetPx - clampedH;
   top = Math.max(
     VIEWPORT_MARGIN_PX,
-    Math.min(Math.max(VIEWPORT_MARGIN_PX, window.innerHeight - VIEWPORT_MARGIN_PX - clampedH), top),
+    Math.min(Math.max(VIEWPORT_MARGIN_PX, innerHeight - VIEWPORT_MARGIN_PX - clampedH), top),
   );
 
   let left =
@@ -416,7 +392,7 @@ function syncAnchoredPopoverPosition(
         : anchorRect.left;
   left = Math.max(
     VIEWPORT_MARGIN_PX,
-    Math.min(Math.max(VIEWPORT_MARGIN_PX, window.innerWidth - VIEWPORT_MARGIN_PX - panelW), left),
+    Math.min(Math.max(VIEWPORT_MARGIN_PX, innerWidth - VIEWPORT_MARGIN_PX - panelW), left),
   );
 
   panel.style.left = `${Math.round(left)}px`;
@@ -450,6 +426,7 @@ function syncAnchoredPopoverPosition(
  * - Opt-in `glide`: while the surface stays shown, a new anchor (or a size change that moves it) slides the panel
  *   from its drawn spot with a `soft` spring on the CSS `translate`, which composes with the bloom's `transform`;
  *   the first placement, scrolling and window resizes never glide, and reduced/instant motion snaps.
+ * - An open surface follows its anchor when a pane moves to another window: it mounts again in that document.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas; grace-handles `0x0` HappyDOM test environments.
  * @consumers `<GlassPopover />`, `<GlassMenu />`, `<Menu />`, `<Select />`, `<BrowserOverflowMenu />`, `<BrowserToolbar />`, `<ComposerPopover />` (`ModelPicker`, `EffortPopover`, `IconPillMenu`); `placement="left"`: `<SubagentInspectorCard />` step tooltips via `<GlassPopover />`
  */
@@ -492,6 +469,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
   const mountNode = (): Element | ShadowRoot | undefined => {
     if (!shown()) return undefined;
     if (props.mount) return props.mount;
+    windowMoves();
     const liveOrigin = props.anchorEl?.() ?? markerEl;
     if (liveOrigin?.isConnected) {
       return resolvePortalMount(undefined, liveOrigin) as Element | ShadowRoot;
@@ -578,9 +556,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
       const ro =
         typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => updateNow(glide)) : null;
       ro?.observe(panel);
-      if (anchor) {
-        ro?.observe(anchor);
-      }
+      if (anchor) ro?.observe(anchor);
 
       const onViewportChange = (): void => updateNow(false);
       const onScroll = (ev: Event): void => {
@@ -591,20 +567,21 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
         updateNow(false);
       };
 
-      window.addEventListener('resize', onViewportChange);
+      const view = ownerWindowOf(anchor ?? panel);
+      view.addEventListener('resize', onViewportChange);
       // A surface kept open across a window blur (`<GlassPopover dismissOnWindowBlur={false} />`)
       // re-measures its anchor and re-reports its bounds to the native-view bridge on return.
-      window.addEventListener('focus', onViewportChange);
-      document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      view.addEventListener('focus', onViewportChange);
+      view.document.addEventListener('scroll', onScroll, { capture: true, passive: true });
 
       return () => {
         if (rafId !== undefined && typeof cancelAnimationFrame === 'function') {
           cancelAnimationFrame(rafId);
         }
         ro?.disconnect();
-        window.removeEventListener('resize', onViewportChange);
-        window.removeEventListener('focus', onViewportChange);
-        document.removeEventListener('scroll', onScroll, { capture: true });
+        view.removeEventListener('resize', onViewportChange);
+        view.removeEventListener('focus', onViewportChange);
+        view.document.removeEventListener('scroll', onScroll, { capture: true });
       };
     },
   );

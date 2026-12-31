@@ -1,12 +1,13 @@
 import { z } from 'zod';
+import { BLACKBOX_MANIFEST } from './blackbox-manifest';
 import { HARNESS_KEY_RECIPES } from './harness-key-recipes';
-import { JOUZU_MANIFEST } from './jouzu-manifest';
 import {
   harnessCliArgsSchema,
   harnessModelSchema,
   harnessSessionConfigSchema,
   MAX_HARNESS_MODELS,
 } from './model-controls';
+import { VENDOR_MANIFESTS } from './vendor-manifests';
 
 const HARNESS_ID_RE = /^[a-z0-9][a-z0-9._-]{0,47}$/;
 const CUSTOM_HARNESS_ID_RE = /^custom:[a-z0-9][a-z0-9._-]{0,47}$/;
@@ -229,7 +230,8 @@ export const harnessManifestSchema = z.strictObject({
   executableCandidates: z.strictObject({
     /** Empty for a harness without a Windows build; it then runs only in projects inside WSL. */
     win32: z.array(z.string().min(1).max(256)).max(8),
-    wsl: z.array(z.string().min(1).max(256)).min(1).max(8),
+    /** Empty for one that runs only on Windows itself. */
+    wsl: z.array(z.string().min(1).max(256)).max(8),
   }),
   /**
    * Args that start the ACP (or vendor dialect) server. May be empty for dedicated ACP adapter
@@ -317,53 +319,6 @@ export type ApprovalDecision = z.infer<typeof approvalDecisionSchema>;
 
 export const usageProvenanceSchema = z.enum(['reported', 'estimated', 'unavailable']);
 export type UsageProvenance = z.infer<typeof usageProvenanceSchema>;
-
-export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
-  'gemini-cli',
-  'opencode',
-  'claude-code',
-  'codex',
-  'cursor-agent',
-  'goose',
-  'hermes',
-  'pi',
-  // Google Antigravity (`agy acp`): first-class OfficialBinaryRoute; the probe certifies it from
-  // the installed binary's version. Its login stays with the vendor CLI (no OAuth file reads).
-  'antigravity',
-  'copilot-cli',
-  'codebuddy-code',
-  'cline',
-  'oh-my-pi',
-  'grok-build',
-  'kimi-code',
-  'qwen-code',
-  'factory-droid',
-  'mistral-vibe',
-  'kilo',
-  'kiro-cli',
-  'amp',
-  'qoder',
-  'devin',
-  'auggie',
-  'deepseek-harness',
-  'mimo-code',
-  'perch',
-  'command-code',
-  'junie',
-  'fx',
-  'muse-code',
-  'autohand',
-  'crow-cli',
-  'glm-acp-agent',
-  'minimax-code',
-  'gitlab-duo',
-  'bob',
-  'deepagents',
-  'poolside',
-  'vtcode',
-  'stakpak',
-  'jouzu',
-]);
 
 const GLM_RECIPE: EndpointRecipe = {
   env: { Z_AI_API_KEY: '{apiKey}', ACP_GLM_BASE_URL: '{apiUrl}', ACP_GLM_MODEL: '{model}' },
@@ -457,7 +412,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       wsl: ['opencode'],
     },
     acpArgs: ['acp'],
-    envAllowlist: [],
+    envAllowlist: ['DATABRICKS_HOST', 'AWS_REGION'],
     authOwner: 'officialBinary',
     capabilities: {
       observableTurnEnd: true,
@@ -735,7 +690,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     // 0.23.0 made ACP work again (stablyai/orca).
     minimumVersion: '0.23.0',
     executableCandidates: {
-      win32: ['hermes.exe', 'hermes'],
+      win32: ['hermes.exe', 'hermes.cmd', 'hermes'],
       wsl: ['hermes'],
     },
     acpArgs: ['acp'],
@@ -836,6 +791,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'default', sessionMode: true },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['command-code'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1080,32 +1036,37 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     harnessId: 'aider',
     displayName: 'Aider',
     vendorDocsUrl: 'https://aider.chat/docs',
-    productIdentity: 'Aider Official CLI (ACP stdio)',
+    productIdentity: 'Aider Official CLI (through Usagii)',
     minimumVersion: '0.80.0',
     executableCandidates: {
       win32: ['aider.exe', 'aider'],
-      wsl: ['aider'],
+      wsl: [],
     },
-    acpArgs: ['--acp'],
+    // Usagii's engine speaks ACP for it (`packages/engine/src/bridges`).
+    acpArgs: [],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    // It has no sign-in: a chat runs on a provider's key.
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: false,
       enforceableReadOnly: false,
       modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
+      sessionLoad: true,
       images: false,
-      usage: true,
+      usage: false,
       nativeApprovals: false,
+      mcpTools: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    customEndpoint: HARNESS_KEY_RECIPES.aider,
   }),
   // ACP registry roster additions (launch commands from https://agentclientprotocol.com/registry
   // and each vendor's docs, 2026-12-06). All start route_undocumented with conservative capability
@@ -1195,6 +1156,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       model: 'model',
       readOnly: { configId: 'mode', value: 'normal', normalValue: 'normal' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['factory-droid'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1396,6 +1358,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       capabilityTestDate: null,
     },
     sessionConfig: { model: 'model' },
+    customEndpoint: HARNESS_KEY_RECIPES.amp,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1430,6 +1393,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    customEndpoint: HARNESS_KEY_RECIPES.qoder,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1563,40 +1527,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     sessionConfig: { model: 'model' },
     customEndpoint: HARNESS_KEY_RECIPES.junie,
   }),
-  harnessManifestSchema.parse({
-    manifestVersion: 1,
-    harnessId: 'blackbox',
-    displayName: 'Blackbox CLI',
-    vendorDocsUrl: 'https://docs.blackbox.ai/features/blackbox-cli/acp-integration',
-    productIdentity: 'BLACKBOX AI Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
-    executableCandidates: {
-      // TODO(verify): Windows executable name from the PowerShell installer (`blackbox.exe` assumed).
-      win32: ['blackbox.exe', 'blackbox.cmd', 'blackbox'],
-      wsl: ['blackbox'],
-    },
-    acpArgs: ['--experimental-acp'],
-    envAllowlist: [],
-    authOwner: 'officialBinary',
-    capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
-      systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
-      usage: false,
-      nativeApprovals: false,
-      // TODO(verify): Blackbox session mcpServers support and its MCP tool timeout.
-    },
-    certification: {
-      state: 'unavailable',
-      blocker: 'route_undocumented',
-      verifiedVersion: null,
-      capabilityTestDate: null,
-    },
-  }),
+  harnessManifestSchema.parse(BLACKBOX_MANIFEST),
   harnessManifestSchema.parse({
     manifestVersion: 1,
     harnessId: 'deepseek-harness',
@@ -2050,19 +1981,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
-    // GitLab checks the token itself; Duo picks the model.
-    customEndpoint: {
-      styles: [],
-      providers: {
-        gitlab: {
-          env: {
-            GITLAB_TOKEN: '{apiKey}',
-            GITLAB_BASE_URL: '{baseUrl}',
-            GITLAB_URL: '{baseUrl}',
-          },
-        },
-      },
-    },
+    customEndpoint: HARNESS_KEY_RECIPES['gitlab-duo'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -2292,5 +2211,5 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
     },
   }),
-  harnessManifestSchema.parse(JOUZU_MANIFEST),
+  ...VENDOR_MANIFESTS.map((manifest) => harnessManifestSchema.parse(manifest)),
 ];

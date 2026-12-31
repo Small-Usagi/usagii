@@ -10,8 +10,10 @@ import {
   Add01Icon,
   AddCircleIcon,
   AiBrain03Icon,
+  AiChat02Icon,
   AiContentGenerator01Icon,
   AiProgrammingIcon,
+  AiSchedulingIcon,
   AiSecurity01Icon,
   ALargeSmallIcon,
   AlertCircleIcon,
@@ -81,7 +83,6 @@ import {
   FitToScreenIcon,
   FlashIcon,
   Folder01Icon,
-  Folder02Icon,
   FolderAddIcon,
   FolderOpenIcon,
   FolderRemoveIcon,
@@ -111,7 +112,6 @@ import {
   LaptopProgrammingIcon,
   Layers01Icon,
   LayoutTwoColumnIcon,
-  LayoutTwoRowIcon,
   Leaf01Icon,
   LeftToRightListBulletIcon,
   LeftToRightListNumberIcon,
@@ -130,6 +130,7 @@ import {
   Minimize01Icon,
   MinusSignIcon,
   Moon02Icon,
+  MoreHorizontalCircle02Icon,
   MoreHorizontalIcon,
   Mortarboard01Icon,
   MusicNote01Icon,
@@ -173,6 +174,7 @@ import {
   SquareUnlock01Icon,
   StarIcon,
   Sun01Icon,
+  Tablet01Icon,
   Target01Icon,
   TestTube01Icon,
   TextBoldIcon,
@@ -199,24 +201,16 @@ import {
   ZoomOutAreaIcon,
   ZshIcon,
 } from '@hugeicons/core-free-icons';
-import type { JSX } from '@solidjs/web';
-import { Icon, type IconOpticalOffset, type IconProps, type IconSvgElement } from './Icon';
+import { makeIcon } from './make-icon';
 
-export type SemanticIconProps = Omit<IconProps, 'icon'>;
-
-function makeIcon(
-  svg: IconSvgElement,
-  defaultOpticalOffset?: IconOpticalOffset,
-): (props: SemanticIconProps) => JSX.Element {
-  return (props: SemanticIconProps) => (
-    <Icon icon={svg} opticalOffset={props.opticalOffset ?? defaultOpticalOffset} {...props} />
-  );
-}
+export type { SemanticIconProps } from './make-icon';
 
 export const Activity = makeIcon(Activity01Icon);
 /** @primitive Archive @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Archive), `SidebarFooter` and the archive drawer (archived sessions). */
 export const Archive = makeIcon(ArchiveIcon);
-/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project). */
+/** @primitive AiChat @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `WorkspaceSection`, `SessionHoverCard`, `SidebarFooter` and `DraftTargetBar` (General: sessions with no project). */
+export const AiChat = makeIcon(AiChat02Icon);
+/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `InspectorContent` (the project card). */
 export const Archive2 = makeIcon(Archive02Icon);
 /** @primitive ArchiveRestore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (restore an archived session). */
 export const ArchiveRestore = makeIcon(ArchiveRestoreIcon);
@@ -287,6 +281,8 @@ export const CornerDownLeft = makeIcon(ArrowMoveDownLeftIcon);
 export const Cpu = makeIcon(CpuIcon);
 export const Download = makeIcon(Download01Icon);
 export const Ellipsis = makeIcon(MoreHorizontalIcon);
+/** @primitive EllipsisCircle @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `Composer` (the folded permission and preset menu). */
+export const EllipsisCircle = makeIcon(MoreHorizontalCircle02Icon);
 export const Eraser = makeIcon(Eraser01Icon);
 export const ExternalLink = makeIcon(LinkSquare01Icon);
 export const File = makeIcon(File01Icon);
@@ -358,7 +354,7 @@ export const ComputerTerminal = makeIcon(ComputerTerminal01Icon);
 export const Moon = makeIcon(Moon02Icon);
 export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);
-/** @primitive PanelLeft @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (sidebar toggle), `RightSplitHost` (dock left). */
+/** @primitive PanelLeft @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (sidebar toggle). */
 export const PanelLeft = makeIcon(PanelLeftIcon);
 /** @primitive PanelLeftOpen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (collapse the sessions pane). */
 export const PanelLeftOpen = makeIcon(PanelLeftOpenIcon);
@@ -382,7 +378,6 @@ export const RefreshCw = makeIcon(RefreshCwIcon);
 export const RotateCcw = makeIcon(Undo02Icon);
 export const RotateCw = makeIcon(RefreshIcon);
 export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
-export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
 /** @primitive Settings05 @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider settings footer button). */
@@ -409,6 +404,7 @@ export const Square = makeIcon(SquareIcon);
 export const SquarePen = makeIcon(Edit02Icon);
 export const SquareTerminal = makeIcon(CommandLineIcon);
 export const Star = makeIcon(StarIcon);
+export const Tablet = makeIcon(Tablet01Icon);
 export const Sun = makeIcon(Sun01Icon);
 export const Target = makeIcon(Target01Icon);
 /** @primitive Terminal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` top shell and terminal pane. */
@@ -422,7 +418,7 @@ export const ClockFading = makeIcon(ClockFadingIcon);
 /** @primitive ListSetting @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Display mode button). */
 export const ListSetting = makeIcon(ListSettingIcon);
 /** @primitive ProjectFolder @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectFolderBlock` (a folder of sessions inside a project). */
-export const ProjectFolder = makeIcon(Folder02Icon);
+export const ProjectFolder = makeIcon(FolderOpenIcon);
 /** @primitive UnfoldMore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `SidebarFooter` (segmented project picker). */
 export const UnfoldMore = makeIcon(UnfoldMoreIcon);
 export const Type = makeIcon(TextFontIcon);
@@ -430,6 +426,7 @@ export const Type = makeIcon(TextFontIcon);
 export const TextWrap = makeIcon(TextWrapIcon);
 export const Video = makeIcon(Video01Icon);
 export const Volume2 = makeIcon(VolumeHighIcon);
+export const AiScheduling = makeIcon(AiSchedulingIcon);
 export const Workflow = makeIcon(WorkflowSquare01Icon);
 export const Wrench = makeIcon(Wrench01Icon);
 export const X = makeIcon(Cancel01Icon);

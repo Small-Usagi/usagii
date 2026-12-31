@@ -220,7 +220,7 @@ const KIT_COMMITS_FEATURE: readonly GitCommitEntry[] = [
 type KitGitState = 'feature' | 'ready' | 'clean';
 
 /**
- * Only the parts of a workspace session the Inspector reads. The branch picker switches between the
+ * Only the parts of a workspace session the Session Overview reads. The branch picker switches between the
  * main checkout on dev and a worktree on a feature branch; opening a file fills in its hunks.
  */
 function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession {
@@ -643,7 +643,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits), and the Subagents card. Background shell commands live in the session header instead (BackgroundTasksPill). The docked column and the titlebar popover both render it.',
     guidelines: {
       doUse: [
-        'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
+        'Render it in the Session Overview column or its titlebar popover, at the column width.',
         'Pass the workspace session of the active project, so the Project card shows its branch and changes.',
         'Pass subagentRuns and subagentProfiles from the chat session, so each run gets its own card.',
       ],
@@ -736,14 +736,14 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'workspace',
     status: 'canonical',
     summary:
-      'The Project card at the top of the side box: a Git tree button and a Git actions menu in its header, a status strip with the branch picker and where the branch stands against its upstream, and a timeline whose top row opens the uncommitted changes in the Git pane, then the latest commits with their id and age on the right.',
+      'The Project card at the top of the side box: the project under its own icon and color, a Git tree button and a Git actions menu, the branch picker with where the branch stands against its upstream, and a timeline whose top row opens the uncommitted changes in the Git pane, then the latest commits, each of which opens History on that commit.',
     guidelines: {
       doUse: [
         'Use it as the first card of the side box, through InspectorContent.',
-        'Let the branch picker switch worktrees; the branch shows once, in the status strip.',
+        'Let the branch picker switch worktrees; the branch shows once, under the project name.',
         'Put git actions in the header menu: Commit changes while files are changed, Create PR on a clean branch, then push, pull, fetch, stash and the Git pane.',
         'Keep the timeline to the latest few commits; View history opens the full list.',
-        'Let the Git tree button pick how the timeline shows: Detailed (two lines, with branch tag and short id), Compact (subject and age only) or Hide. The choice is kept on this device.',
+        'Let the Git tree button pick how the timeline shows: Detailed (two lines, with author, short id and a branch icon), Compact (subject and age only) or Hide. The choice is kept on this device.',
       ],
       avoid: [
         'Showing it with no active project; it falls back to a plain Project heading and no branch.',
@@ -894,7 +894,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         'Put it in the session header’s trailing slot, so it stays in view whichever pane is open.',
-        'Use it for shell commands left running, such as a dev server, a test watcher or a long build. Subagents keep their Inspector card.',
+        'Use it for shell commands left running, such as a dev server, a test watcher or a long build. Subagents keep their Session Overview card.',
         'Open a failed command onto its output, since the error is what the reader comes for.',
       ],
       avoid: [

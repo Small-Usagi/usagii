@@ -5,34 +5,29 @@
  * every docked pane (`chat`, `browser`, `preview`, `terminal`, `side-chat`, `subagent-chat`,
  * `git`, `git-history`, `file-explorer`, `context-inspector`, `compaction-summary`, `new-tab`),
  * and the bottom utility tray (`terminal`) over shared primitive registries.
- *
  * @consumers `AppShell.tsx`
  */
 import type { JSX } from '@solidjs/web';
-import { createMemo, Loading, onCleanup, Show } from 'solid-js';
+import { createMemo, Loading, onCleanup, Show, untrack } from 'solid-js';
 import { ChatBackgroundTasks } from '../../features/background';
-import { InspectorContent } from '../../features/inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import type { ShellIpcInput } from '../../lib/noop-ipc';
 import { insertTextAt, updateDiffComment } from '../../lib/ordered-draft';
-import { MAIN_PANE_UNSUPPORTED_KINDS, parseLauncherUrl } from '../../lib/workspace-panes';
+import { paneAcceptsKind, parseLauncherUrl } from '../../lib/workspace-panes';
 import { ChatWorkspace } from '../../pages/ChatWorkspace';
 import { isModalOverlayActive, PaneLauncher } from '../../primitives';
 import {
-  Archive,
   Bot,
   Columns2,
-  Comment,
   FolderTree,
   GitBranch,
   Globe,
   History,
   ListCollapse,
   MessageSquare,
-  PanelRight,
   SquareTerminal,
 } from '../../primitives/icon';
 import { spawnToast } from '../../primitives/shared';
@@ -43,13 +38,14 @@ import {
   type RightPaneKind,
 } from '../../registries';
 import { DraftTargetBar } from '../chat/composer/DraftTargetBar';
-import { ThreadSidebar } from '../chat/ThreadSidebar';
 import { CompactionSummaryDoc } from '../chat/timeline/ContextDividers';
+import { contextItemsPane } from './contextItemsPane';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {
   LazyBrowserPreviewPanel,
   LazyFileExplorerPane,
+  LazyGitHistoryPane,
   LazyGitWorkspace,
   LazySideChatPane,
   LazySubagentSideChatPane,
@@ -58,6 +54,7 @@ import {
   LazyTerminalView,
   loadFileExplorerPane,
 } from './lazyShellViews';
+import { sessionDrawers } from './sessionDrawers';
 
 export interface RegisterShellPanesArgs {
   readonly ipc: ShellIpcInput;
@@ -79,9 +76,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     inlineShell,
     workspaceIpc,
     workspaceSession,
-    importSession,
     openImport,
-    parallelSession,
     composerModels,
     contextSession,
     previewIpc,
@@ -91,7 +86,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     terminalSessions,
     terminalT,
     subagentSettings,
-    profileSession,
     subagentSession,
     previewSessionForPane,
     previewHistory,
@@ -103,107 +97,52 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     confirmRevertFile,
     confirmRewind,
     checkpointTurnIds,
+    rewindTurn,
+    rewindUndo,
+    undoRewind,
     activeSessionTitle,
-    creatingProjectThread,
-    handleCreateProjectThread,
-    threadDelete,
     handleDeleteThread,
-    handleRemoveProject,
-    handleShareProject,
     mockPreviewController,
     activeSubagentRuns,
     handleAbortSubagent,
-    handleRetrySubagent,
-    shortcutLabelFor,
   } = sessions;
 
   const {
     layout,
-    envKind,
-    setEnvKind,
     compactionSummaryView,
     openCompactionSummary,
     visibleCompactionSummaryTarget,
     rightPaneRevealing,
     visibleRightPanes,
-    secondaryOpenSessionIds,
     sideChatLifecycle,
     narrowWindow,
     splitExpanded,
-    openDrawer,
     openSplitPane,
     openFileInRightSplit,
     openTerminalAndEnsureSession,
     handleReplaceNewTab,
     activeSubagentSideChatId,
     openSubagentSideChat,
-    sidebarSubagents,
     openMockPreviewInRightSplit,
-    showMainChat,
-    handleSidebarSessionClick,
-    workspaceDrag,
   } = shellLayout;
 
+  const gitChangesView = (): JSX.Element => (
+    <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
+      <LazyGitWorkspace
+        session={workspaceSession}
+        confirmRevertFile={confirmRevertFile}
+        onAskDiffReference={(ref, commentId) => {
+          chatSession.updateCurrentDraft((prev) =>
+            commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
+          );
+        }}
+        onOpenFilePreview={openFileInRightSplit}
+      />
+    </Loading>
+  );
+
   const shellDrawerRegistry = createDrawerRegistry([
-    {
-      id: 'threads',
-      label: i18n.t('shell.view.chat'),
-      order: 1,
-      hideHeader: true,
-      icon: () => <Comment class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => (
-        <ThreadSidebar
-          session={chatSession}
-          workspaceSession={workspaceSession}
-          parallelSession={parallelSession}
-          onCreateProjectThread={handleCreateProjectThread}
-          creatingProjectThread={creatingProjectThread()}
-          onDeleteThread={handleDeleteThread}
-          hiddenThreadIds={threadDelete.hiddenThreadIds()}
-          onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
-          projectSharing={profileSession.projectSharing}
-          onShareProject={handleShareProject}
-          pickDirectory={args.pickDirectory}
-          onImportAgents={openImport}
-          importedProjects={importSession.homes()}
-          onOpenGit={() => layout.openSplit('git')}
-          envKind={envKind()}
-          onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-          onToggleArchive={() => openDrawer('archive')}
-          onSelectSession={handleSidebarSessionClick}
-          onSessionStarted={() => showMainChat()}
-          onSessionPointerDown={(sessionId, event) =>
-            workspaceDrag.startPointerDrag({ type: 'session', sessionId }, event)
-          }
-          secondaryOpenSessionIds={secondaryOpenSessionIds}
-          subagents={sidebarSubagents}
-          newSessionShortcut={shortcutLabelFor('thread.new')}
-        />
-      ),
-    },
-    {
-      id: 'archive',
-      label: i18n.t('chat.threads.archivedPane'),
-      order: 1.5,
-      hideHeader: true,
-      hideFromRail: true,
-      icon: () => <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => (
-        <ThreadSidebar
-          mode="archive"
-          importedProjects={importSession.homes()}
-          session={chatSession}
-          onDeleteThread={handleDeleteThread}
-          hiddenThreadIds={threadDelete.hiddenThreadIds()}
-          workspaceSession={workspaceSession}
-          parallelSession={parallelSession}
-          pickDirectory={args.pickDirectory}
-          envKind={envKind()}
-          onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-          onToggleArchive={() => openDrawer('threads')}
-        />
-      ),
-    },
+    ...sessionDrawers(args),
     {
       id: 'explorer',
       label: i18n.t('git.tabs.explorer'),
@@ -231,29 +170,13 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       // persisted `leftPanel: 'git'` layout still renders instead of "Unregistered drawer".
       hideFromRail: true,
       icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => (
-        <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-          <LazyGitWorkspace
-            section="changes"
-            session={workspaceSession}
-            confirmRevertFile={confirmRevertFile}
-            onAskDiffReference={(ref, commentId) => {
-              chatSession.updateCurrentDraft((prev) =>
-                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
-              );
-            }}
-            onOpenFilePreview={openFileInRightSplit}
-            onOpenHistory={() => openSplitPane('git-history')}
-          />
-        </Loading>
-      ),
+      component: gitChangesView,
     },
   ]);
 
   // The open project draft's branch plan for the Inspector; null when it runs as the folder is now.
   const draftNote = createMemo((): string | null => {
-    if (chatSession.activeThreadId() !== null) return null;
-    if ((chatSession.newSessionProjectId?.() ?? null) === null) return null;
+    if (chatSession.activeThreadId() !== null || !chatSession.newSessionProjectId?.()) return null;
     const branch = draftTarget.branch() ?? workspaceSession.gitStatus()?.branch ?? null;
     if (draftTarget.mode() === 'worktree') {
       return branch
@@ -270,17 +193,18 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         session={chatSession}
         contextSession={contextSession}
         workspaceSession={workspaceSession}
+        chatHome={chatProject.home()}
         pickFile={args.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        onDeleteThread={handleDeleteThread}
         headerTrailing={
           <ChatBackgroundTasks threadId={chatSession.activeThread()?.threadId ?? null} />
         }
         clipboardError={sessions.clipboardError}
         recap={sessions.sessionRecap}
-        inspectorOpen={
-          layout.inspectorOpen() && (visibleRightPanes().length === 0 || rightPaneRevealing())
-        }
+        inspectorOpen={layout.inspectorOpen()}
+        rightPane={{ open: visibleRightPanes().length > 0, moving: rightPaneRevealing() }}
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
         }
@@ -288,9 +212,13 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         onSendMidStream={chatSession.sendMidStream}
         onPromoteQueuedToSteer={chatSession.promoteQueued}
         onCancelQueued={chatSession.cancelQueued}
-        onRewindTurn={(turnId, threadId) => chatSession.rewindTurn(turnId, undefined, threadId)}
+        onRewindTurn={rewindTurn}
         confirmRewind={confirmRewind}
         checkpointTurnIds={checkpointTurnIds()}
+        rewindUndo={rewindUndo()}
+        onUndoRewind={undoRewind}
+        onOpenContextInspector={() => openSplitPane('context-inspector')}
+        onOpenHistory={() => openSplitPane('git-history')}
         followStreaming={appearanceSession.state().settings.followStreaming}
         collapseLongUserMessages={appearanceSession.state().settings.collapseLongUserMessages}
         stickyUserHeader={appearanceSession.state().settings.stickyUserHeader}
@@ -308,7 +236,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         activeSubagentSideChatId={activeSubagentSideChatId()}
         onOpenSubagentSideChat={openSubagentSideChat}
         onAbortSubagent={handleAbortSubagent}
-        onRetrySubagent={handleRetrySubagent}
+        onRetrySubagent={sessions.handleRetrySubagent}
         mockPreviewBaseUrl={mockPreviewController.baseUrl()}
         mockPreviewReceiptsForTurn={(turnId) => {
           const tid = chatSession.activeThreadId();
@@ -334,23 +262,23 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
   /**
    * One Side chat tab: its own side thread, plus the passage it quotes when "By the way…" opened it.
    * The store is read once per mount, so a retained exit-animating pane never re-creates a store for a
-   * closed tab id (a moved tab remounts under its new id and finds the transferred store).
+   * closed tab id. The id itself is read live: a tab moved to another window gets a new one.
    */
-  const renderSideChatTab = (tabId: string): JSX.Element => {
-    const store = sideChatLifecycle.getSideChatStore(tabId);
+  const renderSideChatTab = (pane: { readonly tabId: string }): JSX.Element => {
+    const store = sideChatLifecycle.getSideChatStore(untrack(() => pane.tabId));
     return (
       <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
         <LazySideChatPane
           store={store}
-          anchor={sideChatLifecycle.sideChatAnchor(tabId)}
+          anchor={sideChatLifecycle.sideChatAnchor(pane.tabId)}
           session={chatSession}
           workspaceSession={workspaceSession}
           pickFile={args.pickFile}
           models={composerModels}
           selection={sideChatLifecycle.sideThreadSelection}
-          onPromote={() => void sideChatLifecycle.promoteSideChatThread(tabId)}
-          onClear={() => sideChatLifecycle.clearSideChatThread(tabId)}
-          onRemoveQuote={() => sideChatLifecycle.removeSideChatQuote(tabId)}
+          onPromote={() => void sideChatLifecycle.promoteSideChatThread(pane.tabId)}
+          onClear={() => sideChatLifecycle.clearSideChatThread(pane.tabId)}
+          onRemoveQuote={() => sideChatLifecycle.removeSideChatQuote(pane.tabId)}
         />
       </Loading>
     );
@@ -366,7 +294,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       allowMultiple: true,
       heavy: false,
       component: (paneProps) => (
-        <Show when={paneProps.paneId === 'main'} fallback={renderSideChatTab(paneProps.tabId)}>
+        <Show when={paneProps.paneId === 'main'} fallback={renderSideChatTab(paneProps)}>
           {renderMainChatWorkspace()}
         </Show>
       ),
@@ -394,11 +322,11 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
                 history: previewHistory,
                 control: browserControl,
                 annotator: browserAnnotator,
+                overlayIpc: 'openBrowserMenu' in args.ipc ? args.ipc : undefined,
                 get findOpen() {
                   return previewFindOpen();
                 },
-                // Hosted in a PaneTabBar-backed pane: its bar (or the bar's leading slot for a lone
-                // browser tab) shows the browser tabs, so the view never draws a second strip.
+                // Hosted in a PaneTabBar-backed pane, so the view never draws a second tab strip.
                 hideTabStrip: true,
                 hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),
@@ -434,11 +362,11 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
                 history: previewHistory,
                 control: browserControl,
                 annotator: browserAnnotator,
+                overlayIpc: 'openBrowserMenu' in args.ipc ? args.ipc : undefined,
                 get findOpen() {
                   return previewFindOpen();
                 },
-                // Hosted in a PaneTabBar-backed pane: its bar (or the bar's leading slot for a lone
-                // browser tab) shows the browser tabs, so the view never draws a second strip.
+                // Hosted in a PaneTabBar-backed pane, so the view never draws a second tab strip.
                 hideTabStrip: true,
                 hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),
@@ -495,7 +423,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       },
       icon: () => <MessageSquare class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: true,
-      component: (paneProps) => renderSideChatTab(paneProps.tabId),
+      component: (paneProps) => renderSideChatTab(paneProps),
     },
     {
       kind: 'subagent-chat',
@@ -520,7 +448,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               void chatSession.respondToApproval(requestId, decision);
             }}
             onAbort={handleAbortSubagent}
-            onRetry={handleRetrySubagent}
+            onRetry={sessions.handleRetrySubagent}
           />
         </Loading>
       ),
@@ -530,22 +458,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       label: i18n.t('git.tabs.changes'),
       icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
-      component: () => (
-        <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-          <LazyGitWorkspace
-            section="changes"
-            session={workspaceSession}
-            confirmRevertFile={confirmRevertFile}
-            onAskDiffReference={(ref, commentId) => {
-              chatSession.updateCurrentDraft((prev) =>
-                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
-              );
-            }}
-            onOpenFilePreview={openFileInRightSplit}
-            onOpenHistory={() => openSplitPane('git-history')}
-          />
-        </Loading>
-      ),
+      component: gitChangesView,
     },
     {
       kind: 'git-history',
@@ -554,9 +467,14 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       allowMultiple: false,
       component: () => (
         <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-          <LazyGitWorkspace
-            section="history"
+          <LazyGitHistoryPane
             session={workspaceSession}
+            searchFiles={(query) =>
+              sessions.instructionTags.searchFiles(
+                query,
+                workspaceSession.activeWorktreePath() ?? undefined,
+              )
+            }
             onOpenChanges={() => openSplitPane('git')}
           />
         </Loading>
@@ -587,28 +505,13 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         </Loading>
       ),
     },
-    {
-      kind: 'context-inspector',
-      label: i18n.t('chat.inspector.heading'),
-      icon: () => <PanelRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: false,
-      component: () => (
-        <div class="h-full overflow-y-auto scrollbar-ura p-3">
-          <InspectorContent
-            session={chatSession}
-            workspaceSession={workspaceSession}
-            onOpenGit={() => openSplitPane('git')}
-            onOpenHistory={() => openSplitPane('git-history')}
-            subagentRuns={activeSubagentRuns()}
-            subagentProfiles={subagentSettings.settings().profiles}
-            activeSubagentSideChatId={activeSubagentSideChatId()}
-            onOpenSubagentSideChat={openSubagentSideChat}
-            onAbortSubagent={handleAbortSubagent}
-            onRetrySubagent={handleRetrySubagent}
-          />
-        </div>
-      ),
-    },
+    contextItemsPane({
+      label: i18n.t('context.inspector.title'),
+      chatSession,
+      contextSession,
+      models: composerModels,
+      layout: shellLayout,
+    }),
     {
       kind: 'compaction-summary',
       get label() {
@@ -629,7 +532,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       icon: () => <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: true,
       component: (paneProps) => {
-        const isMain = () => paneProps.paneId === 'main';
         const open = (kind: RightPaneKind, url?: string): void =>
           handleReplaceNewTab(paneProps.paneId, paneProps.tabId, kind, {
             url,
@@ -680,16 +582,16 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               onSelect: () => open('git-history'),
             },
           ];
-          return isMain()
-            ? all.filter((entry) => !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.id as 'preview'))
-            : all;
+          return all.filter((entry) =>
+            paneAcceptsKind(paneProps.paneId, entry.id as RightPaneKind),
+          );
         };
         return (
           <PaneLauncher
             title={i18n.t('shell.split.newTabTitle')}
             items={items()}
             resolveQueryAction={
-              isMain()
+              !paneAcceptsKind(paneProps.paneId, 'preview')
                 ? undefined
                 : (query) => {
                     const url = parseLauncherUrl(query);

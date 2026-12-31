@@ -41,12 +41,10 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
         || kind == "dev_server_detected"
         || kind == "dev_server_ready"
         || kind == "dev_server_stopped"
-        || kind == "browser.control.state"
-        || kind == "browser.credential.request"
-        || kind == "browser.credential.receipt"
-        || kind == "browser.annotation.state"
-        || kind == "browser.annotation.created"
-        || kind == "app.event"
+        || matches!(
+            kind,
+            "browser.control.state" | "browser.credential.request" | "browser.credential.receipt" | "browser.annotation.state" | "browser.annotation.created" | "browser.menu.event" | "browser.overlay.frame" | "app.event"
+        )
 }
 
 /// True when a frame read while waiting on `outstanding_id` is an unsolicited push rather than
@@ -632,7 +630,7 @@ impl Supervisor {
 
     /// [`Self::request_host_frame`] over a connection of its own. A webview request may be waiting for this
     /// very answer while it holds the shared connection, so sharing it would deadlock. Pushes read here are
-    /// dropped: the other connections deliver them.
+    /// dropped: the other connections deliver them. An error for an unreadable frame has another id.
     pub(crate) async fn request_side_frame(
         &self,
         raw_json: &str,
@@ -647,7 +645,7 @@ impl Supervisor {
             .await
             .map_err(SupervisorError::Pipe)?;
         while let Some((line, env)) = client.read_line().await.map_err(SupervisorError::Pipe)? {
-            if env.id == request_id {
+            if env.id == request_id || env.kind == "error" {
                 return Ok(line);
             }
         }

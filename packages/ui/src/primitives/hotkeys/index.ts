@@ -10,7 +10,7 @@
  * - IME composition safety (`isComposing`, `keyCode === 229`, `key === 'Process'`) is enforced
  *   by the underlying `@tanstack/hotkeys` normalizer and `ignoreInputs: 'auto'` defaults.
  * @consumers `packages/ui/src/registries/appHotkeys.ts`, `<ModalHost />`, `AppShell.tsx`,
- *   `DetachedPaneShell.tsx`, `<CommandPalette />`, `<KeybindingsSettingsPanel />`,
+ *   `DetachedPanes.tsx`, `<CommandPalette />`, `<KeybindingsSettingsPanel />`,
  *   `features/terminal/screen.ts`, `lib/browser-shortcuts.ts`, `<BrowserOverflowMenu />`,
  *   `<ModelEffortCapsule />`, `<AppShellHotkeys />`
  */
@@ -118,6 +118,9 @@ export function matchesAppHotkey(
   }
   return false;
 }
+
+/** A shortcut as shown (`Ctrl+Shift+F`) to its key caps; a trailing `+` is the plus key itself. */
+export const splitKeys = (shown: string): string[] => shown.split(/\+(?!$)/);
 
 /**
  * Safe variant of `useAppHotkeys()` for components that may also be mounted standalone

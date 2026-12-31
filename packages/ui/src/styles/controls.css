@@ -1,11 +1,6 @@
 .ura-emulation-bar {
   container-type: inline-size;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ura-space-2);
   min-inline-size: 0;
-  min-block-size: 36px;
   padding: var(--ura-space-1) var(--ura-space-2);
 }
 
@@ -112,15 +107,14 @@
 }
 
 .ura-btn[data-variant="secondary"] > .ura-btn-visual {
-  border-color: var(--ura-border-subtle);
-  background-color: transparent;
+  border-color: var(--ura-edge-container);
+  background-color: var(--ura-element-fill-rest);
 }
 
 .ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
     [data-loading="true"]
   ):hover
   > .ura-btn-visual {
-  border-color: var(--ura-border-strong);
   background-color: var(--ura-element-fill-hover);
 }
 
@@ -241,56 +235,6 @@
   backface-visibility: hidden;
 }
 
-/* Icon-only buttons also grow their icon on hover. */
-[data-press-mode="glyph"] {
-  --ura-glyph-hover-scale: 1.0625;
-}
-
-[data-press-mode="glyph"][data-icon-size="12"] {
-  --ura-glyph-hover-scale: 1.0833;
-}
-
-[data-press-mode="glyph"][data-icon-size="14"] {
-  --ura-glyph-hover-scale: 1.0714;
-}
-
-[data-press-mode="glyph"][data-icon-size="16"] {
-  --ura-glyph-hover-scale: 1.0625;
-}
-
-[data-press-mode="glyph"][data-icon-size="18"] {
-  --ura-glyph-hover-scale: 1.0556;
-}
-
-[data-press-mode="glyph"][data-icon-size="20"] {
-  --ura-glyph-hover-scale: 1.05;
-}
-
-[data-press-mode="glyph"][data-icon-size="24"] {
-  --ura-glyph-hover-scale: 1.0417;
-}
-
-[data-press-mode="glyph"] .ura-icon-glyph {
-  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  [data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
-      [data-loading="true"]
-    ):hover
-    .ura-icon-glyph {
-    transform: translate3d(0, 0, 0) scale(var(--ura-glyph-hover-scale));
-  }
-}
-
-[data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
-    [data-loading="true"]
-  ):active
-  .ura-icon-glyph {
-  transform: translate3d(0, 0, 0) scale(1);
-  transition: transform 90ms var(--ura-ease-snap-in);
-}
-
 .ura-btn-icon-only {
   display: inline-grid;
   place-items: center;
@@ -391,7 +335,7 @@
   min-height: 28px;
   gap: var(--ura-space-1);
   padding: 0 10px;
-  border-color: var(--ura-border-subtle);
+  border-color: var(--ura-edge-container);
   font-size: var(--ura-type-caption);
   line-height: 1;
 }
@@ -619,10 +563,6 @@
   margin-inline-start: auto;
 }
 
-.ura-emulation-scheme-icon {
-  display: none;
-}
-
 [data-webview2-surface],
 [data-right-pane-id][data-split-tab="preview"] {
   transition: none;
@@ -637,34 +577,6 @@
   transition: none;
 }
 
-.ura-webview2-surface-cutout {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.ura-webview2-surface-cutout[data-cutout-clipped="true"] {
-  inset: auto;
-  transition:
-    transform var(--ura-motion-spring-duration) var(--ura-ease-spring-soft),
-    opacity var(--ura-motion-base) var(--ura-ease-spring-soft);
-  animation: uraWebviewCutoutBloom var(--ura-motion-spring-duration) var(--ura-ease-spring-soft)
-    backwards;
-}
-
-@keyframes uraWebviewCutoutBloom {
-  0% {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 .ura-webview2-surface-canvas {
   position: absolute;
   inset: 0;
@@ -673,10 +585,6 @@
   z-index: 0;
   background-color: var(--ura-bg-canvas);
   pointer-events: none;
-}
-
-.ura-webview2-surface-canvas[data-inset="true"] {
-  inset: auto;
 }
 
 .ura-popover-portal-layer {
@@ -703,48 +611,18 @@
 }
 
 @container (max-width: 560px) {
-  .ura-emulation-bar {
-    gap: var(--ura-space-1_5);
+  .ura-emulation-scale {
+    display: none;
   }
 
   .ura-segmented-compact > button {
     padding-inline: var(--ura-space-1);
   }
-
-  .ura-emulation-scheme-icon {
-    display: block;
-  }
-
-  .ura-emulation-scheme-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 @container (max-width: 440px) {
-  .ura-emulation-bar {
-    gap: var(--ura-space-1);
-  }
-
-  .ura-emulation-preset {
-    min-inline-size: 0;
-    max-inline-size: 112px;
-  }
-
   .ura-emulation-size {
     padding-inline: var(--ura-space-1_5);
-  }
-
-  .ura-emulation-dimension {
-    width: 3.6ch;
-  }
-
-  .ura-emulation-scale {
-    display: none;
   }
 }
 

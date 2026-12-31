@@ -3,7 +3,6 @@ import { delimiter, dirname, join } from 'node:path';
 import type { ProjectRecord } from '@usagii/shared';
 import { DEFAULT_PROFILE_ID } from '@usagii/shared';
 import { checkHarnessesAtStart } from './acp/custom-harnesses';
-import { HarnessModels } from './acp/harness-models';
 import { rememberAcpAnswers } from './acp/probe';
 import { HarnessRegistry } from './acp/registry';
 import { WslHarnesses } from './acp/wsl-harnesses';
@@ -21,10 +20,11 @@ import { EngineSecretStore } from './app/secrets';
 import { AppSettingsService } from './app/settings';
 import { SettingsTools } from './app/settings-tools';
 import { DiskBlobStore } from './blobs/disk-store';
+import { runAiderBridge } from './bridges/aider';
 import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
 import { parseEngineArgs } from './cli-args';
-import { ComputerUseService } from './computer-use/service';
+import { createComputerUse } from './computer-use/create';
 import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
@@ -50,7 +50,7 @@ import { useHarnessAccounts } from './profiles/harness-accounts';
 import { ProfileCatalog } from './profiles/profile-catalog';
 import { SharedSettings } from './profiles/shared-settings';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
-import { ModelFacts } from './providers/model-facts';
+import { createModelSources } from './providers/model-sources';
 import { PlanAccessService } from './providers/plan-access';
 import { ProviderRegistryService } from './providers/service';
 import { PtyTerminalManager } from './pty/manager';
@@ -77,14 +77,9 @@ async function main(): Promise<void> {
     console.log(ENGINE_VERSION);
     return;
   }
-  if (args.mcpSpawnBridge) {
-    await runMcpSpawnBridge();
-    return;
-  }
-  if (args.mcpRelay) {
-    await runMcpRelay();
-    return;
-  }
+  if (args.mcpSpawnBridge) return runMcpSpawnBridge();
+  if (args.mcpRelay) return runMcpRelay();
+  if (args.aiderAcp) return runAiderBridge({ command: args.aiderAcp });
 
   const pipeName = args.pipeName ?? readEnvWithLegacy('USAGII_PIPE_NAME');
   if (!pipeName) {
@@ -204,14 +199,13 @@ async function main(): Promise<void> {
     rememberAcpAnswers(join(profiles.sharedDir, 'harness-checks.json'));
     // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
     registry.waitFor(checkHarnessesAtStart(registry, worker));
-    const harnessModels = new HarnessModels({
+    const keyStore = new ProviderKeyStore();
+    const { harnessModels, modelFacts, backup } = createModelSources({
       registry,
-      // Per profile: which models a harness offers depends on the account.
-      file: join(dirname(path), 'harness-models.json'),
-      cwd: join(dirname(path), 'harness-models'),
-      facts: new ModelFacts({ file: join(profiles.sharedDir, 'model-facts.json') }),
+      keyStore,
+      sharedDir: profiles.sharedDir,
+      dbPath: path,
     });
-    void registry.checked().then(() => harnessModels.refresh());
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
     const processRunner = new ProcessRunner({
@@ -223,7 +217,6 @@ async function main(): Promise<void> {
       console.error(`usagii-engine: reaped ${orphansReaped} orphaned harness process(es)`);
     }
 
-    const keyStore = new ProviderKeyStore();
     const localCache = new LocalCache({ backend: createWorkerCacheBackend(worker) });
     // One instance: Settings and the launch gate must agree on who is signed in.
     const planAccess = new PlanAccessService({ registry });
@@ -252,12 +245,7 @@ async function main(): Promise<void> {
     wslHarnesses.onChange = () => appRouter.emit('harnesses.wslChanged', {});
     const mcpRelay = new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`);
     const host = new HostBridge(appRouter);
-    const computerUse = new ComputerUseService({
-      settings: async (root) =>
-        appSettings.get('computer', root ? await projectOverrides.owner(root) : null),
-      host: (kind, args, options) => host.request(kind, args, options),
-      relay: mcpRelay,
-    });
+    const computer = createComputerUse({ appSettings, projectOverrides, host, worker, mcpRelay });
     const mcp = new McpService({
       worker,
       settings: appSettings,
@@ -324,8 +312,8 @@ async function main(): Promise<void> {
       acpBaseEnv: process.env,
       worker,
       blobStore,
-      // Unfinished legacy rewind roots outlive a restart, so admission still sees them.
       legacyRewindRootsPath: join(dirname(path), 'legacy-rewind-roots.json'),
+      snapshotFolder: join(dirname(path), 'snapshots'),
       endpointFolder: join(dirname(path), 'harness-settings'),
       principalId,
       profileId,
@@ -336,7 +324,7 @@ async function main(): Promise<void> {
       localCache,
       projectOverrides,
       mcp,
-      computerUse,
+      ...computer,
       settingsTools,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
@@ -360,6 +348,7 @@ async function main(): Promise<void> {
       localCache,
       planAccess,
       harnessModels,
+      backup,
       wslHarnesses,
     });
     const context = new ContextService({ worker, localCache, chatDelegate: chat });
@@ -471,6 +460,7 @@ async function main(): Promise<void> {
       registry,
       harnessInstaller,
       harnessModels,
+      modelFacts,
       keyStore,
       processRunner,
       browserAgent,

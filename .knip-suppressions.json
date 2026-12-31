@@ -379,11 +379,6 @@
         "pctFromPointer": {}
       }
     },
-    "packages/ui/src/components/shell/registerShellPanes.tsx": {
-      "types": {
-        "ShellPaneRegistries": {}
-      }
-    },
     "packages/ui/src/features/chat/ChatInlineBlocks.tsx": {
       "exports": {
         "INLINE_SCRIPT_BLOCK_KIND": {},
@@ -498,7 +493,6 @@
       },
       "types": {
         "InspectorContentProps": {},
-        "InspectorProps": {},
         "InspectorTitlebarButtonProps": {},
         "ProjectChangesAccordionProps": {},
         "ProjectDetailsCardProps": {},
@@ -776,7 +770,6 @@
         "createHotkeyScopesState": {},
         "detectPlatform": {},
         "findHotkeyConflicts": {},
-        "formatForAria": {},
         "isCustomHotkey": {},
         "resolveAppHotkey": {},
         "useDefaultHotkeysOptions": {},
@@ -792,7 +785,6 @@
         "CreateHotkeyCommonOptions": {},
         "CreateHotkeyDefinition": {},
         "CreateHotkeyOptions": {},
-        "Hotkey": {},
         "HotkeyChord": {},
         "HotkeyMeta": {},
         "HotkeyScopeProps": {},
@@ -810,7 +802,6 @@
       "exports": {
         "Maximize": {},
         "Minimize": {},
-        "Rows2": {},
         "Target": {}
       }
     },
@@ -1064,10 +1055,8 @@
         "SplitterProps": {},
         "WorkspaceDragController": {},
         "WorkspaceDragOverlayProps": {},
-        "WorkspaceDragPayload": {},
         "WorkspaceDragState": {},
         "WorkspaceDropRect": {},
-        "WorkspaceDropTarget": {},
         "WorkspaceDropZone": {}
       }
     },
@@ -1107,16 +1096,13 @@
         "createCanvasFramePresenter": {}
       },
       "types": {
-        "BackdropRect": {},
         "BrowserControlPillLabels": {},
         "BrowserControlPillProps": {},
         "CanvasFramePresenter": {},
         "EdgeAlignedPhysicalBounds": {},
-        "InnerBackdropStyle": {},
         "WebView2SurfaceFrameTone": {},
         "WebView2SurfaceMode": {},
-        "WebView2SurfaceProps": {},
-        "WebViewPopoverBackdropProps": {}
+        "WebView2SurfaceProps": {}
       }
     },
     "packages/ui/src/primitives/worker/index.ts": {
@@ -1176,7 +1162,6 @@
         "BottomPaneRegistry": {},
         "DrawerComponentProps": {},
         "DrawerId": {},
-        "DrawerRegistration": {},
         "HotkeyScopeId": {},
         "InlineBlockComponentProps": {},
         "InlineBlockKind": {},
@@ -1195,11 +1180,9 @@
         "ModalSize": {},
         "PaneComponentProps": {},
         "PaneRegistration": {},
-        "PaneRegistry": {},
         "RightPaneComponentProps": {},
         "RightPaneRegistration": {},
         "SettingsRegistry": {},
-        "SettingsSearchEntry": {},
         "SettingsSearchHit": {},
         "SettingsSectionRegistration": {},
         "SettingsSectionTint": {},

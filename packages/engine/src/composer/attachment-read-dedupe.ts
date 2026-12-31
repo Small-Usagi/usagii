@@ -1,7 +1,7 @@
 import { decodeComposerRefArg, parseUserTurnEnvelope } from '@usagii/shared';
 import type { SessionReadHashTracker, StagedRead } from '../tools/read-hashes';
 
-const FILE_REF_PREFIX = '!file:';
+export const FILE_REF_PREFIX = '!file:';
 /** Markers the resolver, the file source and `fitEnvelopeToBytes` leave on cut content. */
 const CUT_CONTENT_RE =
   /\n\[… (?:\d+ bytes omitted|truncated|trimmed to fit the prompt limit)\]\s*$/;

@@ -9,7 +9,6 @@ import type {
   PermissionLevel,
   QueuedFollowUpItem,
   ReasoningEffort,
-  RewindScope,
   SearchHitItem,
   SendQueueMode,
   SwitchReplayMode,
@@ -149,7 +148,8 @@ export interface ChatSession extends ChatReadModel {
    * not take stays stored on this device and is sent again at the next start.
    */
   readonly renameThread?: (threadId: string, title: string) => Promise<void>;
-  readonly archiveThread: (threadId: string, archived: boolean) => Promise<void>;
+  /** True once the engine has saved it, also when the list could not be read again after. */
+  readonly archiveThread: (threadId: string, archived: boolean) => Promise<boolean>;
   /**
    * Deletes a session for good (the engine hides it from every list). Resolves false when it could
    * not be deleted, for example while a turn runs (`thread_busy`). Optional for test doubles.
@@ -211,9 +211,11 @@ export interface ChatSession extends ChatReadModel {
    */
   readonly rewindTurn: (
     turnId: string,
-    scope?: RewindScope,
+    options?: Pick<PayloadOf<'turn.rewind'>, 'scope' | 'restorePromptToComposer'>,
     threadId?: string,
   ) => Promise<PayloadOf<'turn.rewind.result'> | null>;
+  /** Takes the thread's newest rewind back. Optional for test doubles. */
+  readonly undoRewind?: (threadId: string) => Promise<PayloadOf<'turn.rewind.undo.result'> | null>;
   readonly listQueue: (threadId?: string) => Promise<readonly QueuedFollowUpItem[]>;
   /**
    * Resolves false when the item was already gone (dispatched/cancelled) or the call failed.
@@ -238,6 +240,8 @@ export interface ChatSession extends ChatReadModel {
   readonly addPassageToNotes: (anchor: PassageAnchor) => void;
   readonly togglePassageThumbsUp: (messageId: string) => void;
   readonly jumpToNote: (note: SavedNote) => Promise<void>;
+  /** Scrolls the open chat to one of its messages. */
+  readonly jumpToTurn: (turnId: string) => void;
   /**
    * Lazily fetches the full output behind a tool step's `outputRef` (text blob). Resolves
    * `undefined` when the engine/IPC cannot serve it; callers keep showing `summary`.

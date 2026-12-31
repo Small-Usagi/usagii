@@ -16,6 +16,7 @@ const ANSWER_TIMEOUT_MS = 70_000;
 
 export type GithubFound = AppEventData<'github.found'>;
 export type GithubRead = AppEventData<'github.read'>;
+type GithubBranchPrs = AppEventData<'github.branchPrs'>;
 /** A chip for the draft, with the item's text already in it. */
 export type GithubMention = Omit<MentionDraftPart, 'id' | 'kind'>;
 
@@ -47,22 +48,26 @@ export const closeGithubAttach = (): void => {
 /**
  * @primitive createGithubClient
  * @invariants
- * - Turns the engine's answers by event (`github.found`, `github.read`) into promises, matched by id.
+ * - Turns the engine's answers by event (`github.found`, `github.branchPrs`, `github.read`) into promises, matched by id.
  * - Never rejects: no engine and no answer in time are the outcome `unreachable`.
  * - `dispose` drops what is still open; those promises never settle.
- * @consumers `<GithubAttachWindow />`, `<GithubChipMenu />`
+ * @consumers `<GithubAttachWindow />`, `<GithubChipMenu />`, `createBranchPullRequests`
  */
 export function createGithubClient(rpc: AppRpc) {
   const prefix = crypto.randomUUID().slice(0, 8);
   let seq = 0;
   const waiting = new Map<string, (data: never) => void>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
-  const settle = (data: GithubFound | GithubRead): void => {
+  const settle = (data: GithubFound | GithubBranchPrs | GithubRead): void => {
     waiting.get(data.id)?.(data as never);
   };
-  const off = [rpc.on('github.found', settle), rpc.on('github.read', settle)];
+  const off = [
+    rpc.on('github.found', settle),
+    rpc.on('github.branchPrs', settle),
+    rpc.on('github.read', settle),
+  ];
 
-  const ask = <T extends GithubFound | GithubRead>(
+  const ask = <T extends GithubFound | GithubBranchPrs | GithubRead>(
     failed: (id: string) => T,
     call: (id: string) => Promise<unknown>,
   ): Promise<T> => {
@@ -89,6 +94,12 @@ export function createGithubClient(rpc: AppRpc) {
       ask(
         (id) => ({ id, outcome: 'unreachable', repo: null, items: [] }),
         (id) => rpc.call('github.find', { id, chat, query: query.slice(0, 1024) }),
+      ),
+    /** The newest pull requests made from `branch`, whatever their state. */
+    branchPrs: (chat: ChatPlace, branch: string): Promise<GithubBranchPrs> =>
+      ask(
+        (id) => ({ id, outcome: 'unreachable', items: [] }),
+        (id) => rpc.call('github.branchPrs', { id, chat, branch: branch.slice(0, 255) }),
       ),
     read: (
       item: Pick<GithubItem, 'repo' | 'kind' | 'number'>,

@@ -11,6 +11,7 @@ import { DashedAddButton } from '../src/primitives/controls/DashedAddButton';
 import { HoldToConfirmButton } from '../src/primitives/controls/HoldToConfirmButton';
 import { truncateMiddleText } from '../src/primitives/controls/MiddleTruncate';
 import { GlobalGlassTooltip } from '../src/primitives/shared';
+import './helpers/catalogs';
 
 function makeMemoryStorage() {
   const map = new Map<string, string>();
@@ -627,6 +628,22 @@ describe('Settings -> Subagents panel', () => {
     holdButton(btn, 800);
     expect(confirmed).toBe(1);
     expect(btn.getAttribute('data-confirmed')).toBe('true');
+  });
+
+  test('HoldToConfirmButton shows only its icon and a loader ring with iconOnly', () => {
+    const view = render(() => (
+      <HoldToConfirmButton
+        iconOnly="circle"
+        label="Hold to delete"
+        icon={<i />}
+        onConfirm={() => true}
+      />
+    ));
+    const button = view.getByRole('button', { name: 'Hold to delete' });
+    expect(button.textContent).toBe('');
+    expect(button.getAttribute('title')).toBe('Hold to delete');
+    expect(button.querySelector('.ura-hold-ring > rect')).toBeTruthy();
+    expect(button.querySelector('.ura-hold-fill-layer')).toBeNull();
   });
 
   test('HoldToConfirmButton resets to idle when onConfirm returns false', () => {

@@ -482,18 +482,21 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       fireEvent.click(deviceToggle);
       const rotate = view.getByRole('button', { name: i18n.t('preview.device.rotate') });
       expect((rotate as HTMLButtonElement).disabled).toBe(true);
-      const preset = view.getByRole('combobox', { name: i18n.t('preview.device.label') });
+      const phones = view.getByRole('button', { name: 'Phones' });
+      const iphone = view.getByRole('button', { name: 'iPhone 14', hidden: true });
       const slot = view.container.querySelector<HTMLElement>('[data-native-preview-slot]');
       if (!slot) throw new Error('Missing native viewport slot');
       slot.getBoundingClientRect = () => new window.DOMRect(0, 40, 420, 600);
       window.dispatchEvent(new window.Event('resize'));
-      preset.focus();
-      fireEvent.click(preset);
-      const listbox = view.getByRole('listbox');
-      listbox.getBoundingClientRect = () => new window.DOMRect(12, 48, 248, 320);
-      const responsiveItem = view.getByRole('option', { name: /responsive/i });
-      expect(responsiveItem.getAttribute('aria-selected')).toBe('true');
-      // Overlapping portaled Select listbox keeps static full-pane bounds with zero overlayCutouts.
+      expect(view.getByRole('button', { name: 'Fit' }).getAttribute('aria-pressed')).toBe('true');
+      expect(phones.getAttribute('aria-expanded')).toBe('false');
+      // The full list opens in the bar, so the native view keeps its full-pane bounds and is never cut.
+      const all = view.getByRole('button', { name: 'All devices' });
+      fireEvent.click(all);
+      expect(all.getAttribute('aria-expanded')).toBe('true');
+      expect(view.queryByRole('listbox')).toBeNull();
+      fireEvent.keyDown(all, { key: 'Escape' });
+      expect(all.getAttribute('aria-expanded')).toBe('false');
       window.dispatchEvent(new window.Event('resize'));
       expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
       await waitFor(() => {
@@ -510,11 +513,8 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         expect(latestBounds?.bounds?.overlayCutouts).toBeUndefined();
         expect(latestBounds?.bounds).toMatchObject({ x: 0, y: 40, width: 420, height: 600 });
       });
-      fireEvent.click(
-        view.getByRole('option', {
-          name: /iPhone 14.*390.*844/,
-        }),
-      );
+      fireEvent.click(iphone);
+      expect(phones.getAttribute('aria-expanded')).toBe('true');
       // Mobile preset keeps the native WebView2 pinned to 100% of the 420x600 outer slot and
       // lets CDP Emulation.setDeviceMetricsOverride frame and center the device internally.
       await waitFor(() =>
@@ -551,7 +551,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         });
       });
       expect(deviceToggle.getAttribute('aria-pressed')).toBe('true');
-      expect(document.activeElement === preset).toBe(true);
+      expect(iphone.getAttribute('aria-pressed')).toBe('true');
       const width = view.getByRole('spinbutton', { name: /viewport width/i }) as HTMLInputElement;
       const height = view.getByRole('spinbutton', { name: /viewport height/i }) as HTMLInputElement;
       expect([width.value, height.value]).toEqual(['390', '844']);
@@ -560,7 +560,9 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       fireEvent.keyDown(width, { key: 'Enter' });
       fireEvent.input(height, { target: { value: '700' } });
       fireEvent.blur(height);
-      expect(preset.textContent).toContain('Custom');
+      // A typed size is no preset: its group stays open with nothing chosen.
+      expect(iphone.getAttribute('aria-pressed')).toBe('false');
+      expect(phones.getAttribute('aria-expanded')).toBe('true');
       fireEvent.input(width, { target: { value: '0' } });
       fireEvent.blur(width);
       expect([width.value, height.value]).toEqual(['500', '700']);
@@ -648,7 +650,9 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         ++revision,
       );
       expect([width.value, height.value]).toEqual(['915', '412']);
-      expect(preset.textContent).toContain('Pixel');
+      expect(
+        view.getAllByRole('button', { name: 'Pixel 7' })[0]?.getAttribute('aria-pressed'),
+      ).toBe('true');
       expect(view.getByTitle(i18n.t('preview.device.scale')).textContent).toContain('46%');
       expect((rotate as HTMLButtonElement).disabled).toBe(false);
       // A late event with an older revision is ignored.

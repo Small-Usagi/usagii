@@ -6,6 +6,7 @@ import type {
 } from '@usagii/shared';
 import type { HandoffSourceRow } from '../acp/handoff';
 import type { LocalCache } from '../cache/local-cache';
+import { diffFromHead } from '../checkpoints/switch-git';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import { parseUnifiedDiff } from '../git/diff-parser';
 import { defaultGitExec, type GitExecFn } from '../git/service';
@@ -45,6 +46,7 @@ export interface SemanticSnapshotInput {
   readonly tokenCounter: TokenCounter;
   readonly targetFamily: string;
   readonly maxTokens?: number;
+  readonly rootGoalPrompt?: string;
 }
 
 export interface SemanticSnapshotResult {
@@ -78,6 +80,7 @@ function extractPinnedGoalAndCorrections(
   rows: readonly HandoffSourceRow[],
   extraFailedCommands: readonly FailedCommandRecord[] = [],
   extraRevertedHunks: readonly RevertedHunkRecord[] = [],
+  rootGoalPrompt?: string,
 ): {
   readonly goal: string;
   readonly corrections: readonly string[];
@@ -90,7 +93,7 @@ function extractPinnedGoalAndCorrections(
     return ai < bi ? -1 : ai > bi ? 1 : 0;
   });
 
-  let goal = '';
+  let goal = rootGoalPrompt?.trim() ? truncateMiddle(rootGoalPrompt.trim(), 600) : '';
   const corrections: string[] = [];
   let lastTerminalFailed: string | null = null;
   const negativeCandidates: string[] = [];
@@ -211,26 +214,12 @@ async function runAnnotatedGitDiff(input: {
     return { diffText: '', diffHash: null };
   }
   try {
-    const argv = [
-      ...gitArgvFor(input.worktreeRoot, input.distro),
-      'diff',
-      '-U3',
-      '--no-color',
-      '--no-ext-diff',
-      '--no-textconv',
-      'HEAD',
-      '--',
-    ];
-    const res = await input.gitExec(argv, {
-      timeoutMs: 2_500,
-      maxOutputBytes: SNAPSHOT_DIFF_MAX_BYTES,
-      truncateOverflow: true,
-    });
-    if (res.exitCode !== 0 || !res.stdout.trim()) {
+    const res = await diffFromHead({ ...input, maxBytes: SNAPSHOT_DIFF_MAX_BYTES });
+    if (!res?.text.trim()) {
       return { diffText: '', diffHash: null };
     }
-    // With `truncateOverflow` the head is already cut at a line boundary.
-    const rawDiff = res.stdout;
+    // A cut diff already ends at a line boundary.
+    const rawDiff = res.text;
     const truncatedNote = res.truncated
       ? `(diff truncated at ${SNAPSHOT_DIFF_MAX_BYTES / 1024} KB; later files are not listed)`
       : '';
@@ -310,6 +299,7 @@ export class SemanticSnapshotBuilder {
       input.rows,
       input.failedCommands,
       input.revertedHunks,
+      input.rootGoalPrompt,
     );
     const goal = redactSensitiveText(extracted.goal);
     const corrections = extracted.corrections.map((value) => redactSensitiveText(value));
@@ -428,14 +418,9 @@ export class SemanticSnapshotBuilder {
       }
     }
 
-    const sections: Array<{
-      readonly label: string;
-      readonly body: string;
-    }> = [];
+    const sections: Array<{ readonly label: string; readonly body: string }> = [];
     if (branch) sections.push({ label: 'Branch', body: branch });
-    if (goal) {
-      sections.push({ label: 'Pinned Goal', body: goal });
-    }
+    if (goal) sections.push({ label: 'Pinned Goal', body: goal });
     if (input.checklistItems && input.checklistItems.length > 0) {
       sections.push({
         label: 'Active Checklist',
@@ -471,9 +456,7 @@ export class SemanticSnapshotBuilder {
         body: corrections.map((c) => `- ${c}`).join('\n'),
       });
     }
-    if (lastError) {
-      sections.push({ label: 'Last Non-Zero Execution Error', body: lastError });
-    }
+    if (lastError) sections.push({ label: 'Last Non-Zero Execution Error', body: lastError });
     if (input.latestCheckpoint?.summaryMd) {
       sections.push({
         label: 'Prior Compaction Checkpoint',

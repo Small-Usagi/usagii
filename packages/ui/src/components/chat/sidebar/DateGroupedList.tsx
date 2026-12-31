@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
+import { createFlipList } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { type DateBucket, groupByDate, msUntilNextDay } from './sidebar-dates';
 
@@ -12,7 +13,11 @@ export interface DateGroupedListProps {
   /** Unsent new sessions, shown at the top of Today. */
   readonly drafts: () => JSX.Element;
   readonly hasDrafts: boolean;
-  readonly renderRow: (item: ThreadListItem) => JSX.Element;
+  /** One day's sessions (a `LimitedThreadList`), under the drafts if given. Reads them live, so an update keeps the list. */
+  readonly renderList: (
+    threads: () => readonly ThreadListItem[],
+    drafts?: () => JSX.Element,
+  ) => JSX.Element;
   /** The clock, for tests. */
   readonly now?: () => number;
 }
@@ -88,12 +93,14 @@ export function DateGroupedList(props: DateGroupedListProps): JSX.Element {
         {(group) => (
           <section class="ura-sidebar-group" data-date-group={group().key}>
             <h3 class="ura-sidebar-date-heading">{label(group().bucket)}</h3>
-            <ul class="ura-thread-list">
-              <Show when={group().bucket.kind === 'today' && props.hasDrafts}>
-                {props.drafts()}
-              </Show>
-              <For each={group().threads}>{props.renderRow}</For>
-            </ul>
+            {untrack(() => props.renderList)(
+              () => group().threads,
+              () => (
+                <Show when={group().bucket.kind === 'today' && props.hasDrafts}>
+                  {props.drafts()}
+                </Show>
+              ),
+            )}
           </section>
         )}
       </For>
@@ -104,5 +111,34 @@ export function DateGroupedList(props: DateGroupedListProps): JSX.Element {
         </section>
       </Show>
     </div>
+  );
+}
+
+/**
+ * The groups of the By date view, each holding its own date list. They can be dragged like in All
+ * projects: the list is a `data-sb-root` over the full saved top-level order (`keys`, as
+ * `group:<id>` and `project:<id>`), and each group's index is its place in that order. Its own
+ * FLIP list makes a dropped group spring into place, as in All projects.
+ */
+export function ByDateGroups(props: {
+  readonly keys: readonly string[];
+  readonly renderGroup: (groupId: string, index: () => number) => JSX.Element;
+}): JSX.Element {
+  const groupIds = () =>
+    props.keys.filter((key) => key.startsWith('group:')).map((key) => key.slice('group:'.length));
+  const flipRef = createFlipList();
+  return (
+    <Show when={groupIds().length > 0}>
+      <div
+        class="ura-sidebar-tree"
+        ref={flipRef}
+        data-sb-root
+        data-sb-count={String(props.keys.length)}
+      >
+        <For each={groupIds()}>
+          {(groupId) => props.renderGroup(groupId, () => props.keys.indexOf(`group:${groupId}`))}
+        </For>
+      </div>
+    </Show>
   );
 }

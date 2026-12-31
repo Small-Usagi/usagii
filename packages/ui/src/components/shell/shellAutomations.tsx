@@ -1,27 +1,32 @@
-import { Loading, lazy, onCleanup } from 'solid-js';
+import type { JSX } from '@solidjs/web';
+import { createSignal, Loading, lazy, onCleanup } from 'solid-js';
 import {
   type AutomationsHost,
   createAutomationsStore,
 } from '../../features/automations/useAutomationsStore';
 import { withoutSyncFlush } from '../../lib/sync-signal';
-import { HarnessModelsContext } from '../../pages/settings/shared/HarnessModelField';
-import { Workflow } from '../../primitives/icon';
-import { readStoredMap } from '../chat/ThreadSidebar';
+import { HarnessModelsContext } from '../../pages/settings/shared/harness-models-context';
+import { AiScheduling } from '../../primitives/icon';
+import { readStoredMap } from '../chat/sidebar/sidebar-prefs';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import type { ShellPaneRegistries } from './registerShellPanes';
 
-const BUILDER = 'automation-builder';
 const loadDrawer = () => import('../../features/automations/AutomationsDrawer');
 const loadBuilder = () => import('../../features/automations/AutomationBuilder');
 const LazyDrawer = lazy(() => loadDrawer().then((m) => ({ default: m.AutomationsDrawer })));
 const LazyBuilder = lazy(() => loadBuilder().then((m) => ({ default: m.AutomationBuilder })));
 
+export interface ShellAutomations extends AutomationsHost {
+  readonly detailOpen: () => boolean;
+  readonly renderDetail: () => JSX.Element;
+}
+
 /**
  * @feature registerShellAutomations
  * @invariants
- * - Adds the `automation` drawer and the `automation-builder` pane, and returns what both and the chat cards read
- *   through `AutomationsContext`.
+ * - Registers the `automation` drawer in `shellDrawerRegistry` and exposes the extending detail wing
+ *   (`detailOpen` / `renderDetail`) for `<SecondaryDrawerHost />`, keeping `RightSplitHost` free for live workspace panes.
  * - Side sessions and archived ones are never offered as a target.
  * @consumers `AppShell.tsx`
  */
@@ -29,18 +34,12 @@ export function registerShellAutomations(
   sessions: ShellSessions,
   shellLayout: ShellLayout,
   panes: ShellPaneRegistries,
-): AutomationsHost {
+): ShellAutomations {
   const { i18n, appRpc, chatSession, composerModels, workspaceSession } = sessions;
   const store = createAutomationsStore(appRpc);
   onCleanup(store.dispose);
   const models = { session: chatSession, models: composerModels };
-  const findBuilder = (): { paneId: string; tabId: string } | null => {
-    for (const pane of shellLayout.rightPanes()) {
-      const tab = pane.tabs.find((entry) => entry.kind === BUILDER);
-      if (tab) return { paneId: pane.id, tabId: tab.id };
-    }
-    return null;
-  };
+  const [builderOpen, setBuilderOpen] = createSignal(false);
 
   // In the shell's body, where a forced flush would run the effects of others inside this scope.
   withoutSyncFlush(() => {
@@ -50,7 +49,7 @@ export function registerShellAutomations(
         return i18n.t('shell.view.automation');
       },
       order: 4,
-      icon: () => <Workflow class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <AiScheduling class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       onPreload: () => {
         void loadDrawer();
         void loadBuilder();
@@ -59,22 +58,6 @@ export function registerShellAutomations(
         <Loading fallback={null}>
           <LazyDrawer />
         </Loading>
-      ),
-    });
-    panes.shellPaneRegistry.register({
-      kind: BUILDER,
-      get label() {
-        const editor = store.editor();
-        return editor?.form.name || i18n.t('shell.view.automation');
-      },
-      icon: () => <Workflow class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: false,
-      component: () => (
-        <HarnessModelsContext value={models}>
-          <Loading fallback={null}>
-            <LazyBuilder />
-          </Loading>
-        </HarnessModelsContext>
       ),
     });
   });
@@ -95,17 +78,25 @@ export function registerShellAutomations(
     },
     openSession: shellLayout.openNotifiedChat,
     showBuilder: () => {
-      shellLayout.setRightPanesCollapsed(false);
-      const open = findBuilder();
-      const first = shellLayout.rightPanes()[0];
-      // Beside what is open there already, never in its place.
-      if (open) shellLayout.handleSelectRightTab(open.paneId, open.tabId);
-      else if (first) shellLayout.handleSpawnRightTab(first.id, BUILDER);
-      else shellLayout.openSplitPane(BUILDER);
+      if (!shellLayout.sidebarOpen() || shellLayout.drawerPanel() !== 'automation') {
+        shellLayout.openDrawer('automation');
+      }
+      setBuilderOpen(true);
     },
     closeBuilder: () => {
-      const open = findBuilder();
-      if (open) shellLayout.handleCloseRightTab(open.paneId, open.tabId);
+      setBuilderOpen(false);
     },
+    detailOpen: () =>
+      shellLayout.sidebarOpen() &&
+      shellLayout.drawerPanel() === 'automation' &&
+      builderOpen() &&
+      store.editor() !== null,
+    renderDetail: () => (
+      <HarnessModelsContext value={models}>
+        <Loading fallback={null}>
+          <LazyBuilder />
+        </Loading>
+      </HarnessModelsContext>
+    ),
   };
 }

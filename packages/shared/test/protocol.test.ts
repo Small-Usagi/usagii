@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  contextMessageSchema,
   decodeMessage,
   encodeMessage,
   MESSAGE_TYPES,
@@ -86,6 +87,17 @@ describe('protocol v1', () => {
   test('version and message types match the compat fixture', () => {
     expect(PROTOCOL_VERSION).toBe(fixture.protocolVersion);
     expect<string[]>([...MESSAGE_TYPES].sort()).toEqual([...fixture.messageTypes].sort());
+  });
+
+  test('the desktop app lets the same message types through', async () => {
+    // The Rust side drops a type it does not list, so a new message works in every test here and
+    // still fails in the app.
+    const rust = await Bun.file(
+      new URL('../../../src-tauri/src/protocol.rs', import.meta.url),
+    ).text();
+    const list = /MESSAGE_TYPES: \[&str; \d+\] = \[([\s\S]*?)\n\];/.exec(rust)?.[1] ?? '';
+    const types = [...list.matchAll(/^\s*"([^"]+)"/gm)].map((match) => match[1] ?? '');
+    expect(types.sort()).toEqual([...MESSAGE_TYPES].sort());
   });
 
   for (const c of fixture.cases) {
@@ -376,7 +388,7 @@ describe('S2.10 additive durable v1 wire contract (RED until S2.14)', () => {
         v: 1,
         id: 'm1',
         type: 'thread.open',
-        payload: { threadId: thread, afterSeq: null, limit: 17 },
+        payload: { threadId: thread, afterSeq: null, limit: 257 },
       }),
       JSON.stringify({
         v: 1,
@@ -628,6 +640,68 @@ describe('S2.26 additive thread-ops v1 frames (RED until S2.33)', () => {
     }
     for (const frame of rejected) {
       expect(() => durable.decodeMessage(frame)).toThrow(ProtocolError);
+    }
+    const undoId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const { restoredCount, removedCount, skippedCount, truncated } = rewindRes.payload;
+    const files = { restoredFiles: ['a.ts'], removedFiles: [], skippedFiles: [] };
+    const counts = { restoredCount, removedCount, skippedCount, truncated };
+    for (const frame of [
+      {
+        ...rewindReq,
+        payload: { threadId: tid, turnId, scope: 'both', restorePromptToComposer: false },
+      },
+      {
+        ...rewindRes,
+        payload: {
+          ...rewindRes.payload,
+          scope: 'both',
+          keptFiles: ['big.bin'],
+          keptCount: 1,
+          undoId,
+          restoredPrompt: { prompt: 'fix it', parts: [{ kind: 'text', text: 'fix it' }] },
+        },
+      },
+      { v: 1, id: 'ru-1', type: 'turn.rewind.undo', payload: { threadId: tid } },
+      {
+        v: 1,
+        id: 'ru-2',
+        type: 'turn.rewind.undo.result',
+        payload: {
+          threadId: tid,
+          targetTurnId: turnId,
+          undone: true,
+          outcome: 'completed',
+          ...files,
+          ...counts,
+          scope: 'both',
+        },
+      },
+    ]) {
+      expect(durable.decodeMessage(durable.encodeMessage(frame))).toEqual(frame);
+    }
+    expect(() =>
+      durable.decodeMessage({
+        ...rewindRes,
+        payload: { ...rewindRes.payload, keptFiles: ['../outside.ts'] },
+      }),
+    ).toThrow(ProtocolError);
+    const item = { threadId: tid, eventId: 'e-1' };
+    const exclude = { v: 1, id: 'cx-1', type: 'context.item.exclude', payload: item };
+    expect(contextMessageSchema.parse(exclude)).toMatchObject({
+      payload: {
+        partKey: '',
+        recallPolicy: 'allow_recall',
+        forceUnpin: false,
+        confirmRootGoal: false,
+        applyNow: false,
+      },
+    });
+    for (const payload of [
+      { ...item, eventId: 'has space' },
+      { ...item, partKey: '../x' },
+      { ...item, content: 'the text' },
+    ]) {
+      expect(contextMessageSchema.safeParse({ ...exclude, payload }).success).toBe(false);
     }
     const ckptReq = { v: 1, id: 'ck-1', type: 'checkpoint.list', payload: { threadId: tid } };
     const ckptRes = {

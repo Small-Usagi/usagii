@@ -28,6 +28,7 @@ import {
   UiMacroSchema,
 } from '@usagii/shared';
 import { GENUI_INPUT_REF_RE } from '../ipc/private-key';
+import { cardOffersNoteFiles, collectPendingQuestions, macroQuestion } from './macro-summary';
 
 export type PendingInteractiveMacro = Extract<
   UiMacro,
@@ -37,7 +38,9 @@ export type PendingInteractiveMacro = Extract<
 export interface GenUiInteractionCoordinatorOptions {
   readonly onActionResult?: (threadId: string, result: UiActionResult) => void;
   /** A card now waits for the user; `question` is its heading. */
-  readonly onPending?: (threadId: string, question: string) => void;
+  readonly onPending?: (threadId: string, question: string, blockId: string) => void;
+  /** A pending card was answered or cancelled. */
+  readonly onSettled?: (threadId: string, blockId: string) => void;
 }
 
 interface PendingEntry {
@@ -143,24 +146,6 @@ function parseOptionalCustomAnswer(
   const trimmed = rec.customAnswer.trim();
   if (trimmed.length > MAX_CHOICE_CUSTOM_ANSWER_CHARS) return { ok: false };
   return trimmed.length > 0 ? { ok: true, customAnswer: trimmed } : { ok: true };
-}
-
-/**
- * Whether a card's note drawer offers files. Only a `Choice` with `allowCustomAnswer` does (the UI
- * turns the note's attachment strip on for it alone); `PagedPrompt` takes files per text page.
- */
-/** The heading of a card, whatever its kind calls it. */
-function macroQuestion(macro: PendingInteractiveMacro): string {
-  const props = macro.props as Readonly<Record<string, unknown>>;
-  for (const key of ['question', 'title', 'label', 'prompt']) {
-    const text = props[key];
-    if (typeof text === 'string' && text.trim()) return text.trim();
-  }
-  return '';
-}
-
-function cardOffersNoteFiles(macro: PendingInteractiveMacro): boolean {
-  return macro.type === 'Choice' && macro.props.allowCustomAnswer === true;
 }
 
 function parseDismissal(rawValue: unknown): {
@@ -483,7 +468,8 @@ function extractComponentKey(value: unknown): string | null {
  */
 export class GenUiInteractionCoordinator {
   private readonly onActionResult?: (threadId: string, result: UiActionResult) => void;
-  private readonly onPending?: (threadId: string, question: string) => void;
+  private readonly onPending?: (threadId: string, question: string, blockId: string) => void;
+  private readonly onSettled?: (threadId: string, blockId: string) => void;
   private readonly pendingByBlock = new Map<string, PendingEntry>();
   private readonly settledBlocks = new Set<string>();
   private readonly persistingBlocks = new Set<string>();
@@ -512,6 +498,12 @@ export class GenUiInteractionCoordinator {
   constructor(options: GenUiInteractionCoordinatorOptions = {}) {
     this.onActionResult = options.onActionResult;
     this.onPending = options.onPending;
+    this.onSettled = options.onSettled;
+  }
+
+  /** Lists pending blocking questions for a thread, in insertion order, for sidebar attention previews. */
+  listPending(threadId: string) {
+    return collectPendingQuestions(this.pendingByBlock.values(), threadId);
   }
 
   /** Records a non-blocking or active block ID so local state patches can correlate cleanly. */
@@ -584,6 +576,7 @@ export class GenUiInteractionCoordinator {
         this.pendingByBlock.delete(blockKey);
         this.settledBlocks.add(blockKey);
         entry.cleanup();
+        this.onSettled?.(entry.threadId, entry.blockId);
         resolve({ aborted: true });
       };
 
@@ -602,7 +595,7 @@ export class GenUiInteractionCoordinator {
 
       this.pendingByBlock.set(blockKey, entry);
       input.signal?.addEventListener('abort', onAbort, { once: true });
-      this.onPending?.(input.threadId, macroQuestion(input.macro));
+      this.onPending?.(input.threadId, macroQuestion(input.macro), input.blockId);
     });
   }
 
@@ -617,6 +610,7 @@ export class GenUiInteractionCoordinator {
       this.pendingByBlock.delete(blockKey);
       this.settledBlocks.add(blockKey);
       entry.cleanup();
+      this.onSettled?.(entry.threadId, entry.blockId);
       entry.resolve({ aborted: true });
       cancelled += 1;
     }
@@ -881,6 +875,7 @@ export class GenUiInteractionCoordinator {
     this.settledBlocks.add(blockKey);
     trimOldest(this.settledBlocks, 4096);
     entry.cleanup();
+    this.onSettled?.(entry.threadId, entry.blockId);
     if (typeof ref === 'string')
       this.installSecret(
         this.takeStagedSecret(ref).bytes,

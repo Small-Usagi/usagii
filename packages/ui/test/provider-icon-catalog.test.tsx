@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BUILTIN_HARNESS_MANIFESTS, BUILTIN_PROVIDERS } from '@usagii/shared';
+import { PROVIDERS_WITHOUT_MARK, SAME_VENDOR } from '../src/assets/provider-icons/models-dev-icons';
 import {
   getHarnessCliCommands,
   getHarnessIconSpec,
@@ -9,7 +10,11 @@ import {
   HARNESS_ICON_CATALOG,
   wslCommand,
 } from '../src/lib/harness-icon-catalog';
-import { getProviderIcon, PROVIDER_ICON_CATALOG } from '../src/lib/provider-icon-catalog';
+import {
+  getProviderIcon,
+  PROVIDER_ICON_CATALOG,
+  providerIconId,
+} from '../src/lib/provider-icon-catalog';
 
 const ASSET_DIR = fileURLToPath(new URL('../src/assets/provider-icons/', import.meta.url));
 const PROVENANCE_PATH = `${ASSET_DIR}PROVENANCE.md`;
@@ -26,7 +31,9 @@ const UNSAFE_PATTERNS: readonly { readonly name: string; readonly pattern: RegEx
 
 describe('provider icon catalog', () => {
   test('covers every built-in provider from the shared catalog', () => {
-    const ids = BUILTIN_PROVIDERS.map((p) => p.providerId);
+    const ids = BUILTIN_PROVIDERS.map((p) => p.providerId).filter(
+      (id) => !PROVIDERS_WITHOUT_MARK.has(id),
+    );
     expect(Object.keys(PROVIDER_ICON_CATALOG).sort()).toEqual(ids.sort());
   });
 
@@ -61,12 +68,63 @@ describe('provider icon catalog', () => {
       'kimi-coding',
       'alibaba',
       'shisa',
+      'kilo',
+      'cline-pass',
+      'opencode-zen',
+      'xiaomi',
+      'workbuddy-cn',
+      'factory',
+      'augment',
+      'vercel-token-pass',
+      'xiaomi-token-plan-cn',
+      'xiaomi-token-plan-sgp',
+      'tencent-coding-plan',
+      'tencent-token-plan',
+      'alibaba-cn',
+      'alibaba-us',
+      'alibaba-hk',
+      'alibaba-coding-plan',
+      'alibaba-coding-plan-cn',
+      'ollama-cloud',
+      'stepfun-cn',
+      'stepfun-step-plan',
+      'stepfun-step-plan-cn',
+      'baidu-cn',
+      ...Object.keys(SAME_VENDOR),
+      ...PROVIDERS_WITHOUT_MARK,
     ]);
     expect(PROVIDER_ICON_CATALOG.shisa?.assetPath).toBe('jouzu.svg');
+    expect(PROVIDER_ICON_CATALOG['vercel-token-pass']?.assetPath).toBe('vercel.svg');
+    expect(PROVIDER_ICON_CATALOG['xiaomi-token-plan-cn']?.assetPath).toBe('xiaomimimo.svg');
+    expect(PROVIDER_ICON_CATALOG['xiaomi-token-plan-sgp']?.assetPath).toBe('xiaomimimo.svg');
+    expect(PROVIDER_ICON_CATALOG['tencent-coding-plan']?.assetPath).toBe('tencentcloud.svg');
+    expect(PROVIDER_ICON_CATALOG['tencent-token-plan']?.assetPath).toBe('tencent-tokenhub.svg');
+    expect(PROVIDER_ICON_CATALOG['alibaba-coding-plan-cn']?.assetPath).toBe('qwen.svg');
+    expect(PROVIDER_ICON_CATALOG['ollama-cloud']?.assetPath).toBe('ollama.svg');
+    expect(PROVIDER_ICON_CATALOG['stepfun-step-plan']?.assetPath).toBe('stepfun.svg');
+    expect(PROVIDER_ICON_CATALOG['baidu-cn']?.assetPath).toBe('baidu.svg');
+    expect(PROVIDER_ICON_CATALOG['moonshotai-cn']?.assetPath).toBe('kimi.svg');
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);
     }
+  });
+
+  test('a custom endpoint shows the mark of a service it is at, and only that one', () => {
+    const at = (baseUrl: string, providerId = 'custom:mine') =>
+      providerIconId({ providerId, baseUrl });
+    expect(at('https://agent-router.net/aggregate/openai/v1')).toBe('agent-router.net');
+    expect(at('https://api.agent-router.net/v1')).toBe('agent-router.net');
+    expect(getProviderIcon('agent-router.net')?.assetPath).toBe('agent-router-net.svg');
+    for (const other of [
+      'https://not-agent-router.net/v1',
+      'https://agentrouter.org/v1',
+      'nonsense',
+    ]) {
+      expect(at(other)).toBe('custom:mine');
+    }
+    expect(at('https://agent-router.net/v1', 'openai')).toBe('openai');
+    expect(getProviderIcon('custom:mine')).toBeNull();
   });
 
   test('every entry names an asset file that exists, has a provenance row and a tint', () => {

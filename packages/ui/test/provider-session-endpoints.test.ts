@@ -276,6 +276,7 @@ describe('provider session: custom endpoints', () => {
         'kimi-code',
         'qwen-code',
         'goose',
+        'aider',
         'codebuddy-code',
         'mistral-vibe',
         'kilo',
@@ -285,10 +286,13 @@ describe('provider session: custom endpoints', () => {
         'mimo-code',
         'crow-cli',
         'poolside',
+        'crush',
+        'step-code',
+        'typo',
       ],
     );
     expect(session.bindingTargets({ providerId: '', apiStyle: 'custom' }).map((t) => t.id)).toEqual(
-      ['pi', 'oh-my-pi', 'deepseek-harness'],
+      ['pi', 'oh-my-pi', 'deepseek-harness', 'step-code', 'typo'],
     );
     expect(
       session.bindingTargets({ providerId: '', apiStyle: 'anthropic' }).map((t) => t.id),
@@ -303,6 +307,7 @@ describe('provider session: custom endpoints', () => {
       'kimi-code',
       'qwen-code',
       'goose',
+      'aider',
       'mistral-vibe',
       'kilo',
       'cline',
@@ -310,6 +315,9 @@ describe('provider session: custom endpoints', () => {
       'deepseek-harness',
       'mimo-code',
       'deepagents',
+      'crush',
+      'step-code',
+      'typo',
     ]);
     expect(
       session.bindingTargets({ providerId: 'gitlab', apiStyle: 'openai' }).map((t) => t.id),

@@ -1,51 +1,87 @@
-/* Effort with no pick and no known default (the harness picks): the track holds a full-width neutral
-   pill in place of the thumb and fill. Imported after effort-slider.css. */
-.ura-effort-slider[data-unset="true"] .ura-effort-thumb,
+/* Effort with no pick and no known default (the harness picks): the bar keeps its stops but shows no
+   level. Imported after effort-slider.css. */
+.ura-effort-slider[data-unset="true"] .ura-effort-thumb {
+  opacity: 0;
+  scale: 0.4;
+}
+
 .ura-effort-slider[data-unset="true"] .ura-effort-fill {
   opacity: 0;
 }
 
-.ura-detent-unset {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  padding: 0 var(--ura-space-2);
-  border-radius: inherit;
-  background-color: var(--ura-bg-surface);
-  box-shadow: inset 0 0 0 var(--ura-cmp-hairline) var(--ura-border-subtle);
+/* A hovering pointer sees a faint thumb on the stop it would pick. */
+.ura-effort-slider[data-preview="true"] .ura-effort-thumb {
+  opacity: 0.4;
+  scale: 0.85;
+}
+
+/* Only the property list: the timings stay those of the slider's own state (rest, tug or snap), which
+   repeat for the added properties. */
+.ura-effort-slider[role][data-level] .ura-effort-thumb {
+  /* The thumb is centred by an inline translate, so scaling from this corner keeps it centred. */
+  transform-origin: 0 0;
+  transition-property: left, width, opacity, scale;
+}
+
+.ura-effort-slider[role][data-level] .ura-effort-fill {
+  transition-property: width, opacity;
+}
+
+/* Keyboard focus rings the thumb, as on RangeSlider; a box around the track would cut the title. With
+   no thumb to ring, the bar takes it. */
+.ura-effort-slider:focus-visible {
+  outline: none;
+}
+
+.ura-effort-slider:not([data-unset]):focus-visible .ura-effort-thumb,
+.ura-effort-slider[data-unset="true"]:focus-visible .ura-effort-track {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* Keeps the bar's focus ring clear of the Default pill above it. */
+.ura-cmp-effort-pop .ura-effort-slider {
+  margin-top: var(--ura-space-1);
+}
+
+.ura-cmp-effort-default {
+  height: calc(var(--ura-space-6) - var(--ura-space-1));
+  padding: 0 var(--ura-space-3);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background-color: transparent;
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
-  font-size: var(--ura-cmp-type-tick);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  user-select: none;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-/* The header's right side: the reset icon (no known default, a level picked) beside the shortcut.
-   It is always as tall as the xs icon button, so the header keeps its height when the icon comes and
-   goes. */
-.ura-cmp-effort-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ura-space-1);
-  min-height: var(--ura-space-6);
+.ura-cmp-effort-default:hover,
+.ura-cmp-effort-default[aria-pressed="true"] {
+  color: var(--ura-fg-primary);
 }
 
-/* Stop labels keep room for the `def` mark in every state, so the popover never changes height. */
-.ura-effort-ticks {
-  height: calc(var(--ura-cmp-ticks-height) * 2);
+.ura-cmp-effort-default[aria-pressed="true"] {
+  background-color: var(--ura-element-fill-hover);
+}
+
+/* A model with a known default marks that level's stop with `def` under its label. Only then do the
+   labels take a second line. */
+.ura-effort-ticks[data-marked="true"] {
+  height: calc(var(--ura-cmp-ticks-height) + var(--ura-cmp-type-tick));
 }
 
 .ura-effort-tick {
   display: flex;
   flex-direction: column;
   align-items: center;
+  white-space: nowrap;
 }
 
 .ura-effort-tick-def {

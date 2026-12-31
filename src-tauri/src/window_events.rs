@@ -47,6 +47,8 @@ pub(crate) fn close_to_tray(window: &tauri::WebviewWindow) -> bool {
     if window.hide().is_err() {
         return false;
     }
+    // Closing the main window closes its separate pane windows too; their tabs wait in the tray with it.
+    detached_pane::request_close_all(app);
     note_main_minimized(app, true);
     true
 }
@@ -117,13 +119,10 @@ pub(crate) fn handle(
                 );
             }
         }
-        if matches!(event, WindowEvent::Destroyed) {
-            if let Some(detached) = window
-                .app_handle()
-                .try_state::<detached_pane::DetachedPaneState>()
-            {
-                detached.remove(window.label());
-            }
+        // The main page still draws this window: it takes the tabs back before the window goes.
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            detached_pane::request_close(window.app_handle(), window.label());
         }
         return;
     }
@@ -217,6 +216,9 @@ pub(crate) fn handle(
             preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
         }
         WindowEvent::Destroyed => {
+            // Their views died with the main page, and an open window would keep the app running.
+            detached_pane::destroy_all(window.app_handle());
+            crate::control_pill::close(window.app_handle());
             if let Some(bridge) = window
                 .app_handle()
                 .try_state::<webview2_bridge::WebView2BridgeState>()

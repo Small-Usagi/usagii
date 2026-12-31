@@ -16,7 +16,7 @@ export interface DraftRowProps {
 
 /**
  * An unsent new session in the sessions list: a session row with an italic title and a quiet pencil
- * mark ("Draft session" on hover) at its right. It has no
+ * mark ("Draft session" on hover) where a session shows its status. It has no
  * menu and can't be dragged, because no session exists yet; erasing the message removes the row.
  */
 export function DraftRow(props: DraftRowProps): JSX.Element {
@@ -35,9 +35,17 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
         onClick={() => props.onSelect()}
         class="ura-thread-row-main"
       >
+        <span
+          class="ura-thread-row-mark ura-thread-draft-mark"
+          role="img"
+          aria-label={t('chat.threads.draftSession')}
+          title={t('chat.threads.draftSession')}
+        >
+          <Pencil class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+        </span>
         <span class="ura-thread-row-text">
           <Show when={props.project}>
-            {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
+            {(project) => <span class="ura-thread-row-project ura-fade-end">{project()}</span>}
           </Show>
           <span
             class={cn('ura-thread-row-title font-label italic', {
@@ -45,7 +53,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
               'text-fg-secondary': !props.selected,
             })}
           >
-            <span class="truncate">{props.title}</span>
+            <span class="ura-fade-end">{props.title}</span>
           </span>
           {/* Every row has a line under its name: a draft says it isn't sent yet (the pencil names it). */}
           <span
@@ -53,16 +61,8 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
             data-empty="true"
             aria-hidden="true"
           >
-            <span class="ura-thread-row-preview-text">{t('chat.threads.draftNotSent')}</span>
+            <span class="ura-fade-end">{t('chat.threads.draftNotSent')}</span>
           </span>
-        </span>{' '}
-        <span
-          class="ura-thread-draft-mark"
-          role="img"
-          aria-label={t('chat.threads.draftSession')}
-          title={t('chat.threads.draftSession')}
-        >
-          <Pencil class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
         </span>
       </button>
     </li>

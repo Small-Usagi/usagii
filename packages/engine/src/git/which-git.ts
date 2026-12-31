@@ -29,16 +29,21 @@ export function toProcessArgv(route: GitRoute): string[] {
 }
 
 /**
- * Full argv prefix for Git in `repoPath`. A Linux path without a distro is only routable on a
- * non-Windows host (development and CI), where plain `git` is used.
+ * {@link resolveGit}, except that a Linux path without a distro is routable on a non-Windows host
+ * (development and CI), where plain `git` is used.
  */
-export function gitArgvFor(repoPath: string, distro?: string): string[] {
+export function gitRouteFor(repoPath: string, distro?: string): GitRoute {
   try {
-    return toProcessArgv(resolveGit(repoPath, distro));
+    return resolveGit(repoPath, distro);
   } catch (err) {
     if (process.platform !== 'win32' && distro === undefined && repoPath.startsWith('/')) {
-      return ['git', '-C', repoPath];
+      return { env: 'windows', command: ['git', '-C', repoPath] };
     }
     throw err;
   }
+}
+
+/** Full argv prefix for Git in `repoPath`, routed like {@link gitRouteFor}. */
+export function gitArgvFor(repoPath: string, distro?: string): string[] {
+  return toProcessArgv(gitRouteFor(repoPath, distro));
 }

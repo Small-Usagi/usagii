@@ -159,7 +159,7 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
             }
           : undefined
       }
-      modelName={currentModel()?.displayName}
+      modelName={currentModel()?.fullName ?? currentModel()?.displayName}
       effort={effortIndexOf(props.selection.effort())}
       onEffortChange={(index) => props.selection.setEffort(effortIdAt(index))}
       effortDisabled={effortDisabled()}

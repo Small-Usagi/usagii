@@ -12,7 +12,7 @@ import {
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { useAppRpc } from '../../lib/app-rpc';
-import { Button, Input, Select, usePrimitiveTranslate } from '../../primitives';
+import { Button, Select, usePrimitiveTranslate } from '../../primitives';
 import {
   ActionCardGrid,
   type ActionCardItem,
@@ -21,7 +21,7 @@ import {
   IconButton,
 } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
-import { CircleCheck, Globe, Power, X } from '../../primitives/icon';
+import { CircleCheck, Power, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs } from '../../primitives/tabs';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';
@@ -34,6 +34,7 @@ import {
   ToolsSection,
   useMcpServers,
 } from './mcp/McpParts';
+import { OwnServerRow } from './mcp/OwnServerRow';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
 import { CardSkeleton } from './shared/Skeletons';
@@ -48,7 +49,9 @@ const canRunOwn = (vendor: McpVendor | null) => vendor === 'gitlab';
 const known = (server: McpServer) =>
   server.accounts.filter((account) => account.login !== null || account.state !== 'signing_in');
 
-export function IntegrationsPage(props: { readonly openLink: (url: string) => void }): JSX.Element {
+export function IntegrationsPage(props: {
+  readonly openLink: (url: string) => unknown;
+}): JSX.Element {
   const t = usePrimitiveTranslate();
   const api = useMcpServers((url) => props.openLink(url));
   const [openId, setOpenId] = createSignal<string>();
@@ -72,9 +75,13 @@ export function IntegrationsPage(props: { readonly openLink: (url: string) => vo
 const connect = (
   api: McpServers,
   input: { vendor: McpVendor; host?: string; cli?: string },
-): Promise<unknown> =>
+): Promise<string | null> =>
   api.run('integrations.connect', input).then((started) => {
-    if (started?.url) api.openLink(started.url);
+    if (started?.url) {
+      api.openLink(started.url);
+      return started.url;
+    }
+    return null;
   });
 
 function IntegrationList(props: {
@@ -84,6 +91,7 @@ function IntegrationList(props: {
   const t = usePrimitiveTranslate();
   const [query, setQuery] = createSignal('');
   const [starting, setStarting] = createSignal<McpVendor>();
+  const pendingUrls = new Map<McpVendor, string>();
   const serverOf = (vendor: McpVendor) =>
     props.api.servers().find((server) => server.vendor === vendor);
   const connectedAs = (vendor: McpVendor) => {
@@ -91,9 +99,19 @@ function IntegrationList(props: {
     return server && known(server).length > 0 ? server : undefined;
   };
   const start = (vendor: McpVendor) => {
-    if (serverOf(vendor) || starting()) return;
+    if (starting()) return;
+    const existing = serverOf(vendor);
+    if (existing) {
+      const url = pendingUrls.get(vendor);
+      if (url && !connectedAs(vendor)) props.api.openLink(url);
+      return;
+    }
     setStarting(vendor);
-    void connect(props.api, { vendor }).finally(() => setStarting(undefined));
+    void connect(props.api, { vendor })
+      .then((url) => {
+        if (url) pendingUrls.set(vendor, url);
+      })
+      .finally(() => setStarting(undefined));
   };
   /** The card's second line: whose account it is, or what is going on. */
   const cardStatus = (server: McpServer): string => {
@@ -475,63 +493,6 @@ function AccountRow(props: {
           onClick={() => void props.api.run('integrations.removeAccount', target())}
         />
       </Show>
-    </PropertyRow>
-  );
-}
-
-/** `gitlab.example.com` from whatever was typed, or `null`. */
-function hostIn(typed: string): string | null {
-  const address = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
-  try {
-    const { host } = new URL(address);
-    return /^[a-z0-9.-]+\.[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Needs a button: leaving the field must not open a browser window. */
-function OwnServerRow(props: { readonly onConnect: (host: string) => void }): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const [address, setAddress] = createSignal('');
-  const [bad, setBad] = createSignal(false);
-  const submit = () => {
-    const host = hostIn(address().trim());
-    setBad(host === null);
-    if (host === null) return;
-    props.onConnect(host);
-    setAddress('');
-  };
-  return (
-    <PropertyRow
-      label={t('integrations.own.label')}
-      description={
-        <Show when={bad()} fallback={t('integrations.own.info')}>
-          <span class="ura-set-error-text">{t('mcp.error.invalid_address')}</span>
-        </Show>
-      }
-      settingId="integrations.server"
-      leading={rowIcon(Globe)}
-    >
-      <span class="ura-set-own-server">
-        <Input
-          label={t('integrations.own.address')}
-          hideLabel
-          value={address()}
-          placeholder="gitlab.example.com"
-          spellcheck={false}
-          onInput={(value) => {
-            setAddress(value);
-            setBad(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') submit();
-          }}
-        />
-      </span>
-      <Button variant="ghost" disabled={address().trim() === ''} onClick={submit}>
-        {t('mcp.signIn.label')}
-      </Button>
     </PropertyRow>
   );
 }

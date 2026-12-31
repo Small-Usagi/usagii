@@ -21,6 +21,7 @@ import type {
   UsageMeterWindowSpec,
 } from '../../registries';
 import { createListDrag } from './shared/list-drag';
+import { SettingsError } from './shared/SettingsError';
 import { rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 
@@ -108,9 +109,10 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
           </div>
           <Show when={errorKey()}>
             {(key) => (
-              <p class="ura-set-error-text" role="status">
-                {t(key())}
-              </p>
+              <SettingsError
+                message={t(key())}
+                onRetry={key() === 'usage.error.sync' ? () => void refresh() : undefined}
+              />
             )}
           </Show>
           <Show

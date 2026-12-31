@@ -12,6 +12,12 @@ const LazyAutomationsActions = lazy(() =>
   })),
 );
 
+const LazyDevServersActions = lazy(() =>
+  import('../../features/devserver/DevServersDrawer').then((m) => ({
+    default: m.DevServersHeaderActions,
+  })),
+);
+
 /** The buttons in the left drawer's header, by the open drawer. */
 export function ShellDrawerActions(props: {
   readonly sessions: ShellSessions;
@@ -28,6 +34,11 @@ export function ShellDrawerActions(props: {
       <Match when={props.shellLayout.drawerPanel() === 'automation'}>
         <Loading fallback={null}>
           <LazyAutomationsActions />
+        </Loading>
+      </Match>
+      <Match when={props.shellLayout.drawerPanel() === 'devservers'}>
+        <Loading fallback={null}>
+          <LazyDevServersActions />
         </Loading>
       </Match>
       <Match when={props.shellLayout.drawerPanel() === 'git'}>

@@ -6,7 +6,6 @@ import {
   BUILTIN_PROVIDERS,
   encodeMessage,
   PROTOCOL_VERSION,
-  type ProjectRecord,
   type ProviderRecord,
 } from '@usagii/shared';
 import {
@@ -65,6 +64,8 @@ beforeAll(async () => {
     Object.values(pages).map((page) => ('preload' in page ? page.preload() : undefined)),
   );
 });
+
+const REWIND_TITLE = 'Rewind to before this message?';
 
 describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
   test('createEngineIpc round-trips chat, blob, grant, checklist and native key commands', async () => {
@@ -636,6 +637,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       useWith: 'opencode',
       useWiths: ['opencode'],
       models: [{ modelId: 'acme-model', displayName: 'Acme Model' }],
+      hasKey: true,
     };
     const keyRequests: string[] = [];
     const providerIpc = {
@@ -650,6 +652,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       async setProviderKey(id: string) {
         keyRequests.push(id);
         endpoint = { ...endpoint, hasKey: true };
+        return true;
+      },
+      async removeProviderKey() {
+        endpoint = { ...endpoint, hasKey: false };
         return true;
       },
       async upsertProvider(input) {
@@ -724,7 +730,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(fake.counts.retryTurn).toBe(1);
     await waitFor(() => expect(document.body.textContent).toContain('Completed after retry'));
 
-    // Switch preset to Reviewer and pick a custom endpoint missing its key.
+    // Switch preset to Reviewer and pick a custom endpoint, whose key is removed afterwards.
     // Agent mode is an icon-pill menu (design guide 4.3).
     fireEvent.click(view.getByLabelText('Agent preset'));
     fireEvent.click(await view.findByRole('menuitemradio', { name: 'Ask' }));
@@ -733,9 +739,22 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const picker = within(await view.findByRole('dialog', { name: 'Model' }));
     fireEvent.click(picker.getByRole('tab', { name: /^OpenCode/ }));
     await flush();
-    const acme = picker.getByRole('option', { name: 'Acme Model' });
-    expect(acme.getAttribute('aria-description')).toContain('key');
-    fireEvent.click(acme);
+    fireEvent.click(picker.getByRole('option', { name: 'Acme Model' }));
+    await flush();
+    expect(view.queryByText('No API key for Acme API')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
+    const connected = within(await view.findByRole('dialog', { name: 'Settings' }));
+    fireEvent.click(connected.getByRole('tab', { name: 'Providers' }));
+    fireEvent.click(connected.getByRole('button', { name: /^Acme API(\s|$)/ }));
+    fireEvent.click(await connected.findByRole('button', { name: 'Remove API key' }));
+    await connected.findByLabelText('API key');
+    fireEvent.click(connected.getByRole('button', { name: 'Close' }));
+    await flush();
+    // Without its key none of its models can be picked.
+    fireEvent.click(view.getByRole('button', { name: /^Model/ }));
+    const keyless = within(await view.findByRole('dialog', { name: 'Model' }));
+    expect(keyless.queryByRole('option', { name: 'Acme Model' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: /^Model/ }));
     await flush();
 
     expect(view.queryByRole('button', { name: 'Set OpenRouter Key' })).toBeNull();
@@ -869,7 +888,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
 
     // 1. Vertical Inspector cards: Project, then Subagents (no Task list card).
-    const inspector = view.getByLabelText('Inspector');
+    const inspector = view.getByLabelText('Session Overview');
     expect(inspector.className).toContain('h-fit');
     expect(inspector.className).toContain('max-h-full');
     expect(within(inspector).queryByText('Attachments')).toBeNull();
@@ -1059,8 +1078,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
     expect(view.queryByRole('heading', { name: 'Archived sessions' })).toBeNull();
 
-    // Explorer Settings holds the sort under a "Sort by" heading; close it after.
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    // Session settings holds the sort under a "Sort by" heading; close it after.
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
     await flush();
     const sortGroup = view.getByRole('group', { name: 'Sort by' });
     expect(
@@ -1078,7 +1097,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         .getAttribute('aria-checked'),
     ).toBe('true');
     fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }));
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
     await flush();
 
     // Local -> WSL switcher, no fabricated usage rings, and header toggles.
@@ -1362,19 +1381,19 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       await flush();
       // Narrow: no floating Sheet and no docked aside; a titlebar button opens a popover instead.
       expect(document.getElementById('chat-inspector-sheet')).toBeNull();
-      expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
-      const inspectorBtn = view.getByRole('button', { name: 'Inspector' });
+      expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
+      const inspectorBtn = view.getByRole('button', { name: 'Session Overview' });
       expect(inspectorBtn.getAttribute('aria-expanded')).toBe('false');
       fireEvent.click(inspectorBtn);
       await flush();
-      const popover = view.getByRole('dialog', { name: 'Inspector' });
+      const popover = view.getByRole('dialog', { name: 'Session Overview' });
       expect(popover.textContent).not.toContain('Task list');
       expect(popover.textContent).toContain('Subagents');
       expect(within(popover).queryByRole('button', { name: /close/i })).toBeNull();
       expect(inspectorBtn.getAttribute('aria-expanded')).toBe('true');
       fireEvent.keyDown(document, { key: 'Escape' });
       await flush();
-      expect(view.queryByRole('dialog', { name: 'Inspector' })).toBeNull();
+      expect(view.queryByRole('dialog', { name: 'Session Overview' })).toBeNull();
       expect(inspectorBtn.getAttribute('aria-expanded')).toBe('false');
 
       // Switch to wide desktop media query: the button goes away and the docked aside returns.
@@ -1383,8 +1402,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         fn({ matches: false, media: '(max-width: 1023px)' } as MediaQueryListEvent);
       }
       await flush();
-      expect(view.queryByRole('button', { name: 'Inspector' })).toBeNull();
-      expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+      expect(view.queryByRole('button', { name: 'Session Overview' })).toBeNull();
+      expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
       fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
       await flush();
       fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
@@ -1560,7 +1579,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(view.getAllByText('Edit README').length).toBeGreaterThan(0);
     // The plan step shows in the Timeline; the Inspector has no Task list card.
     expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(1);
-    const activeInspector = view.getByLabelText('Inspector');
+    const activeInspector = view.getByLabelText('Session Overview');
     expect(within(activeInspector).queryByRole('region', { name: 'Task list' })).toBeNull();
     expect(within(activeInspector).queryByText('Apply patch')).toBeNull();
     expect(view.queryAllByText(/^Unsupported update:/)).toHaveLength(0);
@@ -2014,65 +2033,25 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     fireEvent.click(view.getByRole('button', { name: 'Rewind' }));
     await flush();
-    const dialog = await waitFor(() => view.getByRole('dialog', { name: 'Rewind files?' }));
+    const dialog = await waitFor(() => view.getByRole('dialog', { name: REWIND_TITLE }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await flush();
-    expect(view.queryByRole('dialog', { name: 'Rewind files?' })).toBeNull();
+    expect(view.queryByRole('dialog', { name: REWIND_TITLE })).toBeNull();
     expect(rewinds).toEqual([]);
 
     fireEvent.click(view.getByRole('button', { name: 'Rewind' }));
     await flush();
-    const again = await waitFor(() => view.getByRole('dialog', { name: 'Rewind files?' }));
+    const again = await waitFor(() => view.getByRole('dialog', { name: REWIND_TITLE }));
     fireEvent.click(within(again).getByRole('button', { name: 'Rewind' }));
     await waitFor(() => expect(rewinds).toHaveLength(1));
     expect(rewinds[0]?.turnId).toBe(turnId);
     expect(rewinds[0]?.threadId).toBeTruthy();
   });
 
-  test('Rewind drops a stale clean-worktree read once a newer request has started', async () => {
+  test('Rewind asks even in a clean worktree, and a newer request answers an open one with no', async () => {
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
     roots.push(themeRoot);
-    const project: ProjectRecord = {
-      projectId: 'rewind-project',
-      name: 'Rewind project',
-      rootPath: 'C:\\projects\\rewind',
-      envKind: 'windows',
-      distro: null,
-      defaultBranch: 'main',
-      createdAt: 0,
-      updatedAt: 0,
-    };
-    const noop = createNoopWorkspaceIpc();
-    type GitStatus = PayloadOf<'git.status.result'>;
-    const statusFor = (repoPath: string, dirty: boolean): GitStatus => ({
-      repoPath,
-      envKind: 'windows',
-      branch: 'main',
-      headOid: null,
-      indexVersion: '0'.repeat(64),
-      entries: dirty ? [{ path: 'src/a.ts', indexStatus: '.', worktreeStatus: 'M' }] : [],
-      worktrees: [],
-    });
-    let statusCalls = 0;
-    let holdNextStatus = false;
-    let releaseHeld: ((status: GitStatus) => void) | null = null;
-    const workspaceIpc = {
-      ...noop,
-      async listProjects() {
-        return { projects: [project], activeProjectId: project.projectId };
-      },
-      getGitStatus(repoPath: string): Promise<GitStatus> {
-        statusCalls += 1;
-        if (holdNextStatus) {
-          holdNextStatus = false;
-          return new Promise<GitStatus>((resolve) => {
-            releaseHeld = resolve;
-          });
-        }
-        return Promise.resolve(statusFor(repoPath, true));
-      },
-    };
     const fake = createStatefulChatIpc({ initialTurn: {} });
     const rewinds: string[] = [];
     const view = render(() => (
@@ -2080,19 +2059,12 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         ipc={createFakeAppearanceIpc()}
         chatIpc={{
           ...fake.ipc,
-          listCheckpoints: async (threadId) => {
-            const snapshot = await fake.ipc.openThread(threadId, null, 16);
-            const ids = snapshot.rows
-              .map((row) => row.turnId)
-              .filter((id): id is string => typeof id === 'string');
-            return { threadId, turnIds: [...new Set(ids)] };
-          },
           rewindTurn: async (input) => {
             rewinds.push(input.turnId);
-            throw new Error('a stale request must not rewind');
+            throw new Error('nothing was confirmed');
           },
         }}
-        workspaceIpc={workspaceIpc}
+        workspaceIpc={createNoopWorkspaceIpc()}
         pickFile={async () => null}
         mediaPort={createStaticMediaPort()}
         themeRoot={themeRoot}
@@ -2101,93 +2073,67 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ));
     await flush();
     await waitFor(() => expect(view.getAllByRole('button', { name: 'Rewind' }).length).toBe(1));
-    // The worktree is loaded once its first status read has happened.
-    await waitFor(() => expect(statusCalls).toBeGreaterThan(0));
+    const trigger = view.getByRole('button', { name: 'Rewind' });
+    fireEvent.click(trigger);
+    await waitFor(() => view.getByRole('dialog', { name: REWIND_TITLE }));
+    fireEvent.click(trigger);
     await flush();
-
-    // First request: its status read is held in flight.
-    holdNextStatus = true;
-    const callsBefore = statusCalls;
-    fireEvent.click(view.getByRole('button', { name: 'Rewind' }));
-    await waitFor(() => expect(releaseHeld).not.toBeNull());
-    expect(statusCalls).toBe(callsBefore + 1);
-
-    // Second request: its read finds a dirty worktree, so the confirm opens.
-    fireEvent.click(view.getByRole('button', { name: 'Rewind' }));
-    await waitFor(() => view.getByRole('dialog', { name: 'Rewind files?' }));
-
-    // The first read now reports clean: it is stale and must neither auto-approve nor close the
-    // newer confirm.
-    (releaseHeld as unknown as (status: GitStatus) => void)(statusFor(project.rootPath, false));
-    await flush();
-    await flush();
-    expect(rewinds).toEqual([]);
-    const dialog = view.getByRole('dialog', { name: 'Rewind files?' });
+    const dialog = view.getByRole('dialog', { name: REWIND_TITLE });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await flush();
-    expect(view.queryByRole('dialog', { name: 'Rewind files?' })).toBeNull();
+    expect(view.queryByRole('dialog', { name: REWIND_TITLE })).toBeNull();
     expect(rewinds).toEqual([]);
   });
 
-  test('Rewind keeps the confirm when the initial git status failed to load', async () => {
+  test('/rewind with the conversation fills the composer, and Undo Rewind takes it back', async () => {
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
     roots.push(themeRoot);
-    const project: ProjectRecord = {
-      projectId: 'rewind-project',
-      name: 'Rewind project',
-      rootPath: 'C:\\projects\\rewind',
-      envKind: 'windows',
-      distro: null,
-      defaultBranch: 'main',
-      createdAt: 0,
-      updatedAt: 0,
-    };
-    const noop = createNoopWorkspaceIpc();
-    type GitStatus = PayloadOf<'git.status.result'>;
-    let failStatus = true;
-    let statusCalls = 0;
-    const workspaceIpc = {
-      ...noop,
-      async listProjects() {
-        return { projects: [project], activeProjectId: project.projectId };
-      },
-      async getGitStatus(repoPath: string): Promise<GitStatus> {
-        statusCalls += 1;
-        if (failStatus) throw new Error('git status failed');
-        // The fresh read finds the project root clean; without a loaded worktree list the UI
-        // still cannot prove the engine will rewind this checkout.
-        return {
-          repoPath,
-          envKind: 'windows',
-          branch: 'main',
-          headOid: null,
-          indexVersion: '0'.repeat(64),
-          entries: [],
-          worktrees: [],
-        };
-      },
-    };
     const fake = createStatefulChatIpc({ initialTurn: {} });
-    const rewinds: string[] = [];
+    const inputs: PayloadOf<'turn.rewind'>[] = [];
+    let undo: PayloadOf<'checkpoint.list.result'>['undo'];
+    const files = {
+      restoredFiles: ['src/a.ts'],
+      removedFiles: [],
+      skippedFiles: [],
+      restoredCount: 1,
+      removedCount: 0,
+      skippedCount: 0,
+      truncated: false,
+      scope: 'both' as const,
+    };
     const view = render(() => (
       <AppShell
         ipc={createFakeAppearanceIpc()}
         chatIpc={{
           ...fake.ipc,
           listCheckpoints: async (threadId) => {
-            const snapshot = await fake.ipc.openThread(threadId, null, 16);
-            const ids = snapshot.rows
-              .map((row) => row.turnId)
-              .filter((id): id is string => typeof id === 'string');
-            return { threadId, turnIds: [...new Set(ids)] };
+            const { rows } = await fake.ipc.openThread(threadId, null, 16);
+            const turnIds = [...new Set(rows.flatMap((row) => row.turnId ?? []))];
+            return { threadId, turnIds, ...(undo ? { undo } : {}) };
           },
           rewindTurn: async (input) => {
-            rewinds.push(input.turnId);
-            throw new Error('rewind must wait for the confirm');
+            inputs.push(input);
+            const undoId = 'd0000000-0000-4000-8000-000000000001';
+            undo = { undoId, turnId: input.turnId, scope: 'both' };
+            return {
+              threadId: input.threadId,
+              turnId: input.turnId,
+              rewound: true,
+              outcome: 'completed',
+              ...files,
+              turnsIncluded: 1,
+              undoId,
+              restoredPrompt: { prompt: 'The message from before', parts: [] },
+            };
+          },
+          undoRewind: async (threadId) => {
+            const targetTurnId = undo?.turnId ?? null;
+            undo = undefined;
+            return { threadId, targetTurnId, undone: true, outcome: 'completed', ...files };
           },
         }}
-        workspaceIpc={workspaceIpc}
+        workspaceIpc={createNoopWorkspaceIpc()}
         pickFile={async () => null}
         mediaPort={createStaticMediaPort()}
         themeRoot={themeRoot}
@@ -2196,17 +2142,23 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ));
     await flush();
     await waitFor(() => expect(view.getAllByRole('button', { name: 'Rewind' }).length).toBe(1));
-    // The worktree load ran and its git status read failed, leaving gitStatus() null.
-    await waitFor(() => expect(statusCalls).toBeGreaterThan(0));
+    const box = view.getByLabelText('Message composer');
+    typeComposer(box, '/rewind');
     await flush();
-
-    failStatus = false;
-    fireEvent.click(view.getByRole('button', { name: 'Rewind' }));
-    const dialog = await waitFor(() => view.getByRole('dialog', { name: 'Rewind files?' }));
-    expect(rewinds).toEqual([]);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(view.getByRole('button', { name: 'Send' }));
+    const dialog = await waitFor(() => view.getByRole('dialog', { name: REWIND_TITLE }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Files + Conversation' }));
     await flush();
-    expect(rewinds).toEqual([]);
+    // The command itself is no draft, so the prompt goes back without asking twice.
+    const restore = within(dialog).getByRole('checkbox', { name: 'Restore prompt to composer' });
+    expect((restore as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rewind' }));
+    await waitFor(() => view.getByText('Rewound 1 file and 1 message.'));
+    expect(inputs[0]).toMatchObject({ scope: 'both', restorePromptToComposer: true });
+    expect(composerText(view.getByLabelText('Message composer'))).toBe('The message from before');
+    fireEvent.click(view.getByRole('button', { name: 'Undo Rewind' }));
+    await waitFor(() => expect(view.queryByText('Rewound 1 file and 1 message.')).toBeNull());
+    await waitFor(() => expect(composerText(view.getByLabelText('Message composer'))).toBe(''));
   });
 });
 

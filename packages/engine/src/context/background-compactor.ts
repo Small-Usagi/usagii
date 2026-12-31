@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import {
   type ChecklistItem,
   COMPACTION_LIVE_SUMMARY_MAX_CHARS,
-  COMPACTION_SUMMARY_MAX_CHARS,
   type CompactionModelSetting,
   type ContextPin,
   type ContextSettings,
@@ -12,11 +11,7 @@ import {
   type ResolveCachePolicyInput,
   type TaskProgressRunSnapshot,
 } from '@usagii/shared';
-import {
-  buildReplayItemsFromRows,
-  type HandoffReplayItem,
-  type HandoffSourceRow,
-} from '../acp/handoff';
+import { buildReplayItemsFromRows, type HandoffSourceRow } from '../acp/handoff';
 import {
   createOpenRouterAdapter,
   type OpenRouterFetchResponse,
@@ -27,9 +22,23 @@ import type { SqliteWorkerClient } from '../db/worker-client';
 import { chatCompletionsUrl, isLocalEndpoint } from '../providers/endpoint';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { AstWorkingSetLedger } from './ast-ledger';
+import { CompactionLock } from './compaction-lock';
+import {
+  DEFAULT_KEEP_RECENT_TURNS,
+  formatPinnedVerbatimSection,
+  formatUnpinnedTranscript,
+  groupTurnIds,
+  pruneHistoryDeterministic,
+  splitTranscript,
+  stripTrailingPinnedSection,
+  turnsBeganAt,
+} from './compaction-text';
 import type { HandoffCompiler } from './handoff-compiler';
+import { findRootGoalPrompt } from './handoff-helpers';
 import { SemanticSnapshotBuilder } from './snapshot-builder';
-import type { TokenCounter } from './tokenizer';
+import { inferProviderFamily, type TokenCounter } from './tokenizer';
+
+export { DEFAULT_KEEP_RECENT_TURNS, pruneHistoryDeterministic };
 
 const COMPACTION_PROMPT =
   'Summarize the earlier unpinned conversation turns into a concise, high-signal technical checkpoint. Preserve exact file paths, symbol names, architectural decisions, rejected approaches, and remaining blockers. Omit verbose tool logs.';
@@ -41,23 +50,18 @@ const AUTO_PREFERRED_MODELS = [
 ] as const;
 
 export const DEFAULT_STAGE2_THRESHOLD_TOKENS = 45_000;
-export const DEFAULT_KEEP_RECENT_TURNS = 4;
-
-const PRUNABLE_TOOL_PREFIX_RE =
-  /\b(?:fs_read|rg_search|terminal_exec|read_file|grep|search|shell|bash|terminal)\b/i;
 
 /** Shortest gap between two live summary pushes while a utility model writes the summary. */
 export const LIVE_SUMMARY_INTERVAL_MS = 250;
 
-export interface Stage1PruneResult {
-  readonly items: readonly HandoffReplayItem[];
-  readonly prunedText: string;
-  readonly prunedTokens: number;
-  readonly unpinnedPrunedTokens: number;
-  readonly prunedToolCount: number;
-  readonly preservedPinnedItems: readonly HandoffReplayItem[];
-  readonly toolReferences: readonly string[];
-}
+const ALREADY_COMPACTING: CompactionOutcome = {
+  compacted: false,
+  stage: 'none',
+  checkpointId: null,
+  summaryTokens: 0,
+  sourceTokens: 0,
+  reason: 'already_compacting',
+};
 
 export interface CompactionOutcome {
   readonly compacted: boolean;
@@ -83,20 +87,6 @@ const HARNESS_PART_CHARS = 200_000;
 /** `provider:model`, or the harness when it uses its own default model. */
 const pickedLabel = (choice: Extract<CompactionModelSetting, object>): string =>
   `${choice.harnessId ?? choice.providerId}:${choice.modelId === 'default' ? (choice.harnessId ?? choice.providerId) : choice.modelId}`;
-
-/** Splits at line ends where it can, so every part is at most `max` characters. */
-export function splitTranscript(text: string, max: number): string[] {
-  const parts: string[] = [];
-  let rest = text;
-  while (rest.length > max) {
-    const line = rest.lastIndexOf('\n', max);
-    const at = line > max / 2 ? line + 1 : max;
-    parts.push(rest.slice(0, at));
-    rest = rest.slice(at);
-  }
-  if (rest.trim().length > 0 || parts.length === 0) parts.push(rest);
-  return parts;
-}
 
 /** What a finished compaction wrote, for the `context_compacted` row the UI reads. */
 export interface CompactionDetails {
@@ -144,6 +134,10 @@ export interface BackgroundCompactorOptions {
     threadId: string,
     rows: readonly HandoffSourceRow[],
   ) => Promise<readonly TaskProgressRunSnapshot[]>;
+  /** Makes items staged for pruning active; returns how many. Called right before a compaction. */
+  readonly activateStagedExclusions?: (threadId: string) => Promise<number>;
+  /** True while a turn is running on the thread; prevents auto-compaction from committing mid-turn. */
+  readonly isTurnActive?: (threadId: string) => boolean;
   readonly onCompactionCut?: (threadId: string) => void;
   readonly onCompacted?: (
     threadId: string,
@@ -172,155 +166,6 @@ export interface BackgroundCompactorOptions {
   ) => Promise<OpenRouterFetchResponse>;
 }
 
-/** Cuts a compaction summary to the wire cap on a whole line where it can. */
-export function capCompactionSummary(text: string): { text: string; truncated: boolean } {
-  if (text.length <= COMPACTION_SUMMARY_MAX_CHARS) return { text, truncated: false };
-  const head = text.slice(0, COMPACTION_SUMMARY_MAX_CHARS);
-  const lastBreak = head.lastIndexOf('\n');
-  const cut = lastBreak > COMPACTION_SUMMARY_MAX_CHARS * 0.8 ? head.slice(0, lastBreak) : head;
-  // Never end on a lone high surrogate.
-  const safe = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-  return { text: safe, truncated: true };
-}
-
-function groupTurnIds(rows: readonly HandoffSourceRow[]): string[] {
-  const ordered = [...rows].sort((a, b) => {
-    const ai = BigInt(a.seq);
-    const bi = BigInt(b.seq);
-    return ai < bi ? -1 : ai > bi ? 1 : 0;
-  });
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const r of ordered) {
-    if (r.turnId && !seen.has(r.turnId)) {
-      seen.add(r.turnId);
-      ids.push(r.turnId);
-    }
-  }
-  return ids;
-}
-
-function extractTurnId(itemId: string): string | null {
-  const match = /^turn:([^:]+):/.exec(itemId);
-  return match?.[1] ?? null;
-}
-
-function buildPrunedToolStub(item: HandoffReplayItem): string {
-  const arrowIdx = item.text.indexOf(' -> ');
-  const header = (arrowIdx >= 0 ? item.text.slice(0, arrowIdx) : item.text).trim().slice(0, 160);
-  const tag = PRUNABLE_TOOL_PREFIX_RE.exec(header)?.[0]?.toLowerCase() ?? 'tool';
-  return `[pruned ${tag} event_id=${item.seq}: ${header} — recall via recall_thread_history(eventId=${item.seq})]`;
-}
-
-/**
- * @primitive pruneHistoryDeterministic
- * @invariants
- * - Zero-LLM Stage 1 pruning operating strictly on unpinned history (`WHERE is_pinned = 0`).
- * - Preserves Turn 1's initial prompt, all `is_pinned = 1` rows (`Plan` mode, `PLAN.md`/`SPEC.md`/`docs/*.md`,
- *   checklist/roadmap mutations), all user `context_pins`, and the newest `keepRecent` turns 100% verbatim.
- * - Collapses older unpinned `fs_read`, `rg_search`, `terminal_exec`, and stale tool outputs into 1-line
- *   pointer stubs tagged with their SQLite `event_id` (`seq`).
- * @consumers `BackgroundCompactor`, `HandoffCompiler`, `context-handoff.test.ts`
- */
-export const DEFAULT_MAX_AUTO_PINNED_TOKENS = 12_000;
-
-export function pruneHistoryDeterministic(input: {
-  readonly rows: readonly HandoffSourceRow[];
-  readonly pins?: readonly ContextPin[];
-  readonly tokenCounter: TokenCounter;
-  readonly keepRecentTurns?: number;
-  readonly targetFamily?: string;
-  readonly maxAutoPinnedTokens?: number;
-}): Stage1PruneResult {
-  const keepRecent = Math.max(0, input.keepRecentTurns ?? DEFAULT_KEEP_RECENT_TURNS);
-  const maxAutoPinnedTokens = Math.max(
-    0,
-    input.maxAutoPinnedTokens ?? DEFAULT_MAX_AUTO_PINNED_TOKENS,
-  );
-  const family = input.targetFamily ?? 'openai';
-  const turnIds = groupTurnIds(input.rows);
-  const firstTurnId = turnIds[0] ?? null;
-  const recentTurnIds = keepRecent > 0 ? new Set(turnIds.slice(-keepRecent)) : new Set<string>();
-  const pinnedMessageTargets = new Set(
-    (input.pins ?? [])
-      .filter((pin) => pin.kind === 'message' || pin.kind === 'user' || pin.kind === 'plan')
-      .map((pin) => pin.target),
-  );
-
-  const rawItems = buildReplayItemsFromRows(input.rows);
-
-  // Select newest auto-pinned (`pin_kind === 'plan'`) items within `maxAutoPinnedTokens` so
-  // unbounded Plan-mode transcripts never deadlock compaction. Explicit user pins are always kept.
-  const keptAutoPinnedIds = new Set<string>();
-  let autoPinnedUsed = 0;
-  for (let i = rawItems.length - 1; i >= 0; i -= 1) {
-    const item = rawItems[i];
-    if (!item) continue;
-    const isAutoPlanPin =
-      (item.isPinned === true && item.pinKind !== 'user') ||
-      item.kind === 'plan' ||
-      item.kind === 'checklist';
-    if (!isAutoPlanPin || pinnedMessageTargets.has(item.itemId)) continue;
-    const cost = input.tokenCounter.countTokens(item.text, family);
-    if (autoPinnedUsed + cost <= maxAutoPinnedTokens || keptAutoPinnedIds.size === 0) {
-      keptAutoPinnedIds.add(item.itemId);
-      autoPinnedUsed += cost;
-    }
-  }
-
-  const outItems: HandoffReplayItem[] = [];
-  const preservedPinnedItems: HandoffReplayItem[] = [];
-  const toolReferences: string[] = [];
-  const unpinnedLines: string[] = [];
-  let prunedToolCount = 0;
-
-  for (const item of rawItems) {
-    const turnId = extractTurnId(item.itemId);
-    const isTurn1Prompt = firstTurnId !== null && item.itemId === `turn:${firstTurnId}:user`;
-    const isRecent = turnId !== null && recentTurnIds.has(turnId);
-    const isUserPin =
-      pinnedMessageTargets.has(item.itemId) || (item.isPinned === true && item.pinKind === 'user');
-    const isKeptAutoPin = keptAutoPinnedIds.has(item.itemId);
-
-    if (isTurn1Prompt || isUserPin || isKeptAutoPin) {
-      outItems.push(item);
-      if (isUserPin || isKeptAutoPin) preservedPinnedItems.push(item);
-      continue;
-    }
-
-    if (isRecent) {
-      outItems.push(item);
-      unpinnedLines.push(`[${item.kind}/${item.role}] ${item.text}`);
-      continue;
-    }
-
-    if (item.kind === 'tool') {
-      const stub = buildPrunedToolStub(item);
-      outItems.push({ ...item, text: stub });
-      toolReferences.push(
-        `- Archived tool (event_id=${item.seq}): ${item.text.split(' -> ', 1)[0]?.slice(0, 160) ?? ''}`,
-      );
-      unpinnedLines.push(`[${item.kind}/${item.role}] ${stub}`);
-      prunedToolCount += 1;
-      continue;
-    }
-
-    outItems.push(item);
-    unpinnedLines.push(`[${item.kind}/${item.role}] ${item.text}`);
-  }
-
-  const prunedText = outItems.map((item) => `[${item.kind}/${item.role}] ${item.text}`).join('\n');
-  return {
-    items: outItems,
-    prunedText,
-    prunedTokens: input.tokenCounter.countTokens(prunedText, family),
-    unpinnedPrunedTokens: input.tokenCounter.countTokens(unpinnedLines.join('\n'), family),
-    prunedToolCount,
-    preservedPinnedItems,
-    toolReferences: [...new Set(toolReferences)].slice(-16),
-  };
-}
-
 /**
  * @primitive BackgroundCompactor
  * @invariants
@@ -343,7 +188,7 @@ export function pruneHistoryDeterministic(input: {
  * @consumers `DurableChatService`, `ContextService`, `HandoffCompiler`, `context-handoff.test.ts`
  */
 export class BackgroundCompactor {
-  private readonly inFlight = new Set<string>();
+  private readonly lock = new CompactionLock(ALREADY_COMPACTING);
   private readonly snapshotBuilder = new SemanticSnapshotBuilder();
 
   constructor(private readonly options: BackgroundCompactorOptions) {}
@@ -357,150 +202,140 @@ export class BackgroundCompactor {
     threadId: string,
     measurement?: CompactionMeasurement,
   ): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'already_compacting',
-      };
-    }
+    return this.lock.check(threadId, async (starting) => {
+      const settings = await this.settingsFor(threadId);
+      if (settings.backgroundCompactionEnabled === false) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: 0,
+          reason: 'disabled',
+        };
+      }
+      const threshold =
+        measurement?.contextWindow && settings.autoCompactThreshold !== undefined
+          ? Math.floor(measurement.contextWindow * settings.autoCompactThreshold)
+          : settings.compactionThresholdTokens !== DEFAULT_STAGE2_THRESHOLD_TOKENS
+            ? settings.compactionThresholdTokens
+            : measurement?.contextWindow
+              ? Math.floor(measurement.contextWindow * 0.8)
+              : settings.compactionThresholdTokens;
 
-    const settings = await this.settingsFor(threadId);
-    if (settings.backgroundCompactionEnabled === false) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'disabled',
-      };
-    }
-    const threshold =
-      measurement?.contextWindow && settings.autoCompactThreshold !== undefined
-        ? Math.floor(measurement.contextWindow * settings.autoCompactThreshold)
-        : settings.compactionThresholdTokens !== DEFAULT_STAGE2_THRESHOLD_TOKENS
-          ? settings.compactionThresholdTokens
-          : measurement?.contextWindow
-            ? Math.floor(measurement.contextWindow * 0.8)
-            : settings.compactionThresholdTokens;
+      const cacheSensitive = measurement ? isCacheSensitiveModel(measurement) : false;
+      const ceiling =
+        measurement?.contextCeilingTokens ??
+        (measurement?.contextWindow
+          ? Math.floor(measurement.contextWindow * (settings.autoCompactThreshold ?? 0.8))
+          : threshold);
 
-    const cacheSensitive = measurement ? isCacheSensitiveModel(measurement) : false;
-    const ceiling =
-      measurement?.contextCeilingTokens ??
-      (measurement?.contextWindow
-        ? Math.floor(measurement.contextWindow * (settings.autoCompactThreshold ?? 0.8))
-        : threshold);
+      if (cacheSensitive && measurement && measurement.contextTokens < ceiling) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: measurement.contextTokens,
+          deferredForCache: true,
+          reason: 'deferred_cache_sensitive',
+        };
+      }
 
-    if (cacheSensitive && measurement && measurement.contextTokens < ceiling) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: measurement.contextTokens,
-        deferredForCache: true,
-        reason: 'deferred_cache_sensitive',
-      };
-    }
+      if (measurement && measurement.contextTokens < threshold) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: measurement.contextTokens,
+          reason: 'below_threshold',
+        };
+      }
+      const targetFamily = measurement ? inferProviderFamily(measurement) : 'openai';
+      const [rows, latest] = await Promise.all([
+        this.options.readThreadRows(threadId),
+        this.options.worker.contextOp<CompactionCheckpointRecord | null>(
+          'getLatestCompactionCheckpoint',
+          { threadId },
+        ),
+      ]);
+      const uncompactedTokens = this.options.handoffCompiler.computeUncompactedTokens(
+        rows,
+        latest,
+        targetFamily,
+      );
+      const contextTokens = measurement?.contextTokens ?? uncompactedTokens;
+      // Prevent every-turn compaction loops when static prefix + recent turns exceed threshold
+      // while uncompacted history itself is tiny, unless the context window ceiling is reached.
+      const minUncompacted = Math.min(threshold, 4_000);
+      const atCeiling = measurement?.contextWindow !== undefined && contextTokens >= ceiling;
+      if (
+        contextTokens < threshold ||
+        (latest !== null && !atCeiling && uncompactedTokens < minUncompacted)
+      ) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens: 0,
+          sourceTokens: contextTokens,
+          reason: 'below_threshold',
+        };
+      }
 
-    if (measurement && measurement.contextTokens < threshold) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: measurement.contextTokens,
-        reason: 'below_threshold',
-      };
-    }
-    const [rows, latest] = await Promise.all([
-      this.options.readThreadRows(threadId),
-      this.options.worker.contextOp<CompactionCheckpointRecord | null>(
-        'getLatestCompactionCheckpoint',
-        { threadId },
-      ),
-    ]);
-    const contextTokens =
-      measurement?.contextTokens ??
-      this.options.handoffCompiler.computeUncompactedTokens(rows, latest);
-    if (contextTokens < threshold) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: contextTokens,
-        reason: 'below_threshold',
-      };
-    }
-
-    return this.runCompaction(
-      threadId,
-      settings,
-      rows,
-      latest,
-      settings.compactionModel !== 'off',
-      false,
-      contextTokens,
-    );
+      return this.runCompaction(
+        threadId,
+        settings,
+        rows,
+        latest,
+        settings.compactionModel !== 'off',
+        false,
+        contextTokens,
+        targetFamily,
+        starting,
+      );
+    });
   }
 
-  async compactNow(threadId: string): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'already_compacting',
-      };
-    }
-    const settings = await this.settingsFor(threadId);
-    const rows = await this.options.readThreadRows(threadId);
-    const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
-      'getLatestCompactionCheckpoint',
-      { threadId },
-    );
-    return this.runCompaction(
-      threadId,
-      settings,
-      rows,
-      latest,
-      settings.compactionModel !== 'off',
-      true,
-    );
+  /** `isBusy` is asked after the wait for a running check: a reply can start meanwhile. */
+  async compactNow(threadId: string, isBusy?: () => boolean): Promise<CompactionOutcome> {
+    return this.lock.run(threadId, async () => {
+      if (isBusy?.()) return ALREADY_COMPACTING;
+      const settings = await this.settingsFor(threadId);
+      const rows = await this.options.readThreadRows(threadId);
+      const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
+        'getLatestCompactionCheckpoint',
+        { threadId },
+      );
+      return this.runCompaction(
+        threadId,
+        settings,
+        rows,
+        latest,
+        settings.compactionModel !== 'off',
+        true,
+      );
+    });
   }
 
   private async runCompaction(
     threadId: string,
     settings: ContextSettings,
-    rows: readonly HandoffSourceRow[],
+    readRows: readonly HandoffSourceRow[],
     latest: CompactionCheckpointRecord | null,
     useUtilityModel: boolean,
     forceUtilityIfConfigured = false,
     threadContextTokens?: number,
+    targetFamily = 'openai',
+    starting?: () => void,
   ): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'already_compacting',
-      };
-    }
-    this.inFlight.add(threadId);
     // Manual compaction is the only caller that forces the utility model (`compactNow`).
     const manual = forceUtilityIfConfigured;
     let announced = false;
     let settled: 'done' | 'failed' = 'failed';
     try {
+      let rows = readRows;
       const turnIds = groupTurnIds(rows);
       const keepRecent = DEFAULT_KEEP_RECENT_TURNS;
       if (turnIds.length <= keepRecent) {
@@ -526,7 +361,12 @@ export class BackgroundCompactor {
       }
 
       announced = true;
+      starting?.();
       this.notifyState(threadId, 'running', manual);
+      // The summary starts a new cache anyway, and must not hold what waits to be pruned.
+      if (await this.options.activateStagedExclusions?.(threadId)) {
+        rows = await this.options.readThreadRows(threadId);
+      }
 
       const checkpointIdx = latest?.upToTurnId ? turnIds.indexOf(latest.upToTurnId) : -1;
       const targetTurnIds = new Set(turnIds.slice(checkpointIdx + 1, turnIds.length - keepRecent));
@@ -551,13 +391,14 @@ export class BackgroundCompactor {
       // Stage 1: Zero-LLM deterministic pruning strictly over WHERE is_pinned = 0 rows.
       const rawItems = buildReplayItemsFromRows(targetRows);
       const rawTranscript = rawItems.map((i) => `[${i.kind}/${i.role}] ${i.text}`).join('\n');
-      const sourceTokens = this.options.tokenCounter.countTokens(rawTranscript);
+      const sourceTokens = this.options.tokenCounter.countTokens(rawTranscript, targetFamily);
 
       const stage1 = pruneHistoryDeterministic({
         rows: targetRows,
         pins,
         tokenCounter: this.options.tokenCounter,
         keepRecentTurns: 0,
+        targetFamily,
       });
 
       const [worktreeRoot, checklistItems, taskProgressRuns] = await Promise.all([
@@ -566,6 +407,7 @@ export class BackgroundCompactor {
         this.options.readTaskProgressRuns?.(threadId, rows),
       ]);
 
+      const priorSummary = latest ? stripTrailingPinnedSection(latest.summaryMd) : '';
       const snap = await this.snapshotBuilder.build({
         threadId,
         turnId: cutoffTurnId,
@@ -576,19 +418,30 @@ export class BackgroundCompactor {
         taskProgressRuns,
         worktreeRoot,
         astLedger: this.options.astLedger,
-        latestCheckpoint: latest,
+        latestCheckpoint: latest ? { ...latest, summaryMd: priorSummary } : null,
         localCache: this.options.localCache,
         tokenCounter: this.options.tokenCounter,
-        targetFamily: 'openai',
+        targetFamily,
         maxTokens: 1_500,
+        rootGoalPrompt: findRootGoalPrompt(rows),
       });
 
-      const pinnedVerbatimSection =
-        stage1.preservedPinnedItems.length > 0
-          ? `### Pinned Plan & Decisions (Verbatim)\n${stage1.preservedPinnedItems
-              .map((item) => `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${item.text}`)
-              .join('\n')}`
-          : '';
+      // Re-scan every compacted turn (not just `targetRows`) so still-pinned decisions from earlier
+      // checkpoints carry forward verbatim while newly unpinned ones drop out.
+      const priorIds = new Set(turnIds.slice(0, Math.max(0, checkpointIdx + 1)));
+      const pinned =
+        priorIds.size > 0
+          ? pruneHistoryDeterministic({
+              rows: rows.filter(
+                (r) => r.turnId && (priorIds.has(r.turnId) || targetTurnIds.has(r.turnId)),
+              ),
+              pins,
+              tokenCounter: this.options.tokenCounter,
+              keepRecentTurns: 0,
+              targetFamily,
+            }).preservedPinnedItems
+          : stage1.preservedPinnedItems;
+      const pinnedVerbatimSection = formatPinnedVerbatimSection(pinned);
 
       let summaryMd: string | null = null;
       let modelUsed: string | null = null;
@@ -608,42 +461,40 @@ export class BackgroundCompactor {
         (forceUtilityIfConfigured ||
           (stage1.unpinnedPrunedTokens > 0 && postStage1Tokens >= stage2Threshold));
 
-      const writer = shouldRunStage2 ? await this.resolveWriter(settings) : null;
-      if (writer) {
-        try {
-          // Strictly filter WHERE is_pinned = 0 for Stage 2 LLM summarization; pinned items stay verbatim.
-          const unpinnedStage1Lines = stage1.items
-            .filter(
-              (item) =>
-                item.isPinned !== true &&
-                item.kind !== 'plan' &&
-                item.kind !== 'checklist' &&
-                !pins.some((p) => p.target === item.itemId),
-            )
-            .map((item) => item.text)
-            .join('\n');
-          if (unpinnedStage1Lines.trim().length > 0) {
-            // Every part continues the summary of the ones before it, so nothing in the range is left out.
-            const onPartial = this.liveSummaryNotifier(threadId, manual);
-            let llmSummary = latest?.summaryMd ?? '';
-            for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
-              const prompt = [
-                llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
-                `Turns to compact:\n${part}`,
-              ]
-                .filter(Boolean)
-                .join('\n\n');
-              llmSummary = await writer.write(prompt, onPartial);
-              if (!llmSummary.trim()) throw new Error('empty_summary');
+      const writers = shouldRunStage2 ? await this.resolveWriters(settings) : [];
+      if (writers.length > 0) {
+        // Strictly filter WHERE is_pinned = 0 for Stage 2 LLM summarization; pinned items stay verbatim.
+        const unpinnedStage1Lines = formatUnpinnedTranscript(stage1.items, pins);
+        if (unpinnedStage1Lines.trim().length > 0) {
+          const onPartial = this.liveSummaryNotifier(threadId, manual);
+          for (const writer of writers) {
+            try {
+              // Every part continues the summary of the ones before it, so nothing in the range is left out.
+              let llmSummary = priorSummary;
+              for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
+                const prompt = [
+                  llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
+                  `Turns to compact:\n${part}`,
+                ]
+                  .filter(Boolean)
+                  .join('\n\n');
+                llmSummary = await writer.write(prompt, onPartial);
+                if (!llmSummary.trim()) throw new Error('empty_summary');
+              }
+              summaryMd = [llmSummary, pinnedVerbatimSection].filter(Boolean).join('\n\n');
+              modelUsed = writer.label;
+              failedModel = null;
+              stage = 'stage2';
+              break;
+            } catch (err) {
+              console.warn(
+                `[background-compactor] Stage 2 summary failed (${writer.label}), ${writer === writers.at(-1) ? 'falling back to Stage 1' : 'trying next candidate'}:`,
+                err instanceof Error ? err.message : String(err),
+              );
+              summaryMd = null;
+              failedModel = writer.label;
             }
-            summaryMd = [llmSummary, pinnedVerbatimSection].filter(Boolean).join('\n\n');
-            modelUsed = writer.label;
-            stage = 'stage2';
           }
-        } catch {
-          // Graceful fallback to Stage 1 deterministic checkpoint when offline or utility call fails.
-          summaryMd = null;
-          failedModel = writer.label;
         }
       } else if (shouldRunStage2 && typeof settings.compactionModel === 'object') {
         failedModel = pickedLabel(settings.compactionModel);
@@ -657,7 +508,30 @@ export class BackgroundCompactor {
         stage = 'stage1';
       }
 
-      const summaryTokens = this.options.tokenCounter.countTokens(summaryMd);
+      const summaryTokens = this.options.tokenCounter.countTokens(summaryMd, targetFamily);
+      const replaced = latest
+        ? latest.tokenCount + sourceTokens
+        : Math.max(sourceTokens, threadContextTokens ?? 0);
+      if (!manual && summaryTokens >= replaced) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens,
+          sourceTokens,
+          reason: 'below_threshold',
+        };
+      }
+      if (!manual && this.options.isTurnActive?.(threadId)) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens,
+          sourceTokens,
+          reason: 'turn_active',
+        };
+      }
       const checkpointId = `chk-${randomUUID()}`;
       await this.options.worker.contextOp('saveCompactionCheckpoint', {
         id: checkpointId,
@@ -672,8 +546,10 @@ export class BackgroundCompactor {
       });
 
       try {
+        const keptSince = turnsBeganAt(rows, turnIds.slice(-keepRecent));
         await this.options.worker.contextOp('cleanupEphemeralArtifactsOnCompaction', {
           threadId,
+          ...(keptSince !== undefined ? { beforeCreatedAt: keptSince } : {}),
         });
       } catch {
         // Best-effort cleanup so worker test doubles without artifact ops still pass compaction.
@@ -691,8 +567,12 @@ export class BackgroundCompactor {
             [pins.length ? JSON.stringify(pins) : '', pinnedVerbatimSection]
               .filter(Boolean)
               .join('\n'),
+            targetFamily,
           ),
-          tools: this.options.tokenCounter.countTokens(stage1.toolReferences.join('\n')),
+          tools: this.options.tokenCounter.countTokens(
+            stage1.toolReferences.join('\n'),
+            targetFamily,
+          ),
           history: summaryTokens,
         },
         { summaryMd, checkpointId, stage, modelUsed, failedModel, manual },
@@ -720,7 +600,6 @@ export class BackgroundCompactor {
         prunedToolCount: stage1.prunedToolCount,
       };
     } finally {
-      this.inFlight.delete(threadId);
       if (announced) this.notifyState(threadId, settled, manual);
     }
   }
@@ -768,61 +647,72 @@ export class BackgroundCompactor {
    * Never touches subscription vendor CLI binaries or credentials: only a harness the user picked does
    * (`resolveWriter`), so `auto` can't spend a plan.
    */
-  private async resolveUtilityTarget(settings: ContextSettings): Promise<{
-    readonly providerId: string;
-    readonly endpoint: string;
-    readonly modelId: string;
-    readonly apiKey: string;
-    readonly keyOptional: boolean;
-    readonly verbatimModel: boolean;
-  } | null> {
-    if (settings.compactionModel === 'off') return null;
+  private async resolveUtilityTargets(settings: ContextSettings): Promise<
+    readonly {
+      readonly providerId: string;
+      readonly endpoint: string;
+      readonly modelId: string;
+      readonly apiKey: string;
+      readonly keyOptional: boolean;
+      readonly verbatimModel: boolean;
+    }[]
+  > {
+    if (settings.compactionModel === 'off') return [];
     const providers = await this.options.worker.providerOp<ProviderRecord[]>('listProviders');
 
     if (typeof settings.compactionModel === 'object') {
       const { providerId, modelId } = settings.compactionModel;
       const provider = providers.find((p) => p.providerId === providerId && p.enabled);
-      if (!provider) return null;
-      if (provider.apiStyle !== 'openai') return null;
+      if (!provider) return [];
+      if (provider.apiStyle !== 'openai') return [];
       const keyOptional = isLocalEndpoint(provider.baseUrl);
       const apiKey = this.options.keyStore.get(providerId) ?? '';
-      if (!apiKey && !keyOptional) return null;
-      return {
-        providerId,
-        endpoint: chatCompletionsUrl(provider.baseUrl),
-        modelId,
-        apiKey,
-        keyOptional,
-        verbatimModel: provider.kind === 'custom',
-      };
+      if (!apiKey && !keyOptional) return [];
+      return [
+        {
+          providerId,
+          endpoint: chatCompletionsUrl(provider.baseUrl),
+          modelId,
+          apiKey,
+          keyOptional,
+          verbatimModel: provider.kind === 'custom',
+        },
+      ];
     }
 
-    // 'auto': prefer local loopback Ollama/OpenAI-compatible first, then OpenRouter/custom with key.
+    // 'auto': prefer local loopback Ollama/OpenAI-compatible chat models first, then OpenRouter/custom with key.
+    const nonChatRe =
+      /(?:^|[-_/:])(embed|embedding|embeddings|rerank|reranker|whisper|tts|audio|dall-e|imagen|flux|moderation|bge|nomic-embed)(?:$|[-_/:.0-9])/i;
     const localProvider = providers.find(
       (p) => p.enabled && p.apiStyle === 'openai' && isLocalEndpoint(p.baseUrl),
     );
-    if (localProvider && localProvider.models.length > 0) {
-      return {
-        providerId: localProvider.providerId,
-        endpoint: chatCompletionsUrl(localProvider.baseUrl),
-        modelId: localProvider.models[0]?.modelId ?? 'llama3.2',
-        apiKey: this.options.keyStore.get(localProvider.providerId) ?? '',
-        keyOptional: true,
-        verbatimModel: localProvider.kind === 'custom',
-      };
+    const localChatModel = localProvider?.models.find(
+      (m) => m.modelId.trim().length > 0 && !nonChatRe.test(m.modelId),
+    );
+    if (localProvider && localChatModel) {
+      return [
+        {
+          providerId: localProvider.providerId,
+          endpoint: chatCompletionsUrl(localProvider.baseUrl),
+          modelId: localChatModel.modelId,
+          apiKey: this.options.keyStore.get(localProvider.providerId) ?? '',
+          keyOptional: true,
+          verbatimModel: localProvider.kind === 'custom',
+        },
+      ];
     }
 
     const openRouterEnabled = providers.some((p) => p.providerId === 'openrouter' && p.enabled);
     const openRouterKey = openRouterEnabled ? this.options.keyStore.get('openrouter') : undefined;
     if (openRouterKey) {
-      return {
+      return AUTO_PREFERRED_MODELS.map((modelId) => ({
         providerId: 'openrouter',
         endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-        modelId: AUTO_PREFERRED_MODELS[0],
+        modelId,
         apiKey: openRouterKey,
         keyOptional: false,
         verbatimModel: false,
-      };
+      }));
     }
 
     const customWithKey = providers.find(
@@ -830,48 +720,56 @@ export class BackgroundCompactor {
         p.enabled &&
         p.kind === 'custom' &&
         p.apiStyle === 'openai' &&
-        p.models.length > 0 &&
+        p.models.some((m) => m.modelId.trim().length > 0 && !nonChatRe.test(m.modelId)) &&
         this.options.keyStore.has(p.providerId),
     );
-    if (customWithKey) {
-      return {
-        providerId: customWithKey.providerId,
-        endpoint: chatCompletionsUrl(customWithKey.baseUrl),
-        modelId: customWithKey.models[0]?.modelId ?? '',
-        apiKey: this.options.keyStore.get(customWithKey.providerId) ?? '',
-        keyOptional: false,
-        verbatimModel: true,
-      };
+    const customChatModel = customWithKey?.models.find(
+      (m) => m.modelId.trim().length > 0 && !nonChatRe.test(m.modelId),
+    );
+    if (customWithKey && customChatModel) {
+      return [
+        {
+          providerId: customWithKey.providerId,
+          endpoint: chatCompletionsUrl(customWithKey.baseUrl),
+          modelId: customChatModel.modelId,
+          apiKey: this.options.keyStore.get(customWithKey.providerId) ?? '',
+          keyOptional: false,
+          verbatimModel: true,
+        },
+      ];
     }
 
-    return null;
+    return [];
   }
 
-  /** Who writes the summary: the picked harness, or an API model. */
-  private async resolveWriter(settings: ContextSettings): Promise<{
-    readonly label: string;
-    readonly partChars: number;
-    readonly write: (prompt: string, onPartial: (text: string) => void) => Promise<string>;
-  } | null> {
+  /** Candidate writers for the summary: the picked harness, or one or more API models. */
+  private async resolveWriters(settings: ContextSettings): Promise<
+    readonly {
+      readonly label: string;
+      readonly partChars: number;
+      readonly write: (prompt: string, onPartial: (text: string) => void) => Promise<string>;
+    }[]
+  > {
     const picked = settings.compactionModel;
     if (typeof picked === 'object' && picked.harnessId) {
       const run = this.options.writeWithHarness;
-      if (!run) return null;
+      if (!run) return [];
       const choice = { ...picked, harnessId: picked.harnessId };
-      return {
-        label: pickedLabel(picked),
-        partChars: HARNESS_PART_CHARS,
-        write: (prompt, onPartial) =>
-          run(choice, { instructions: COMPACTION_PROMPT, prompt }, onPartial),
-      };
+      return [
+        {
+          label: pickedLabel(picked),
+          partChars: HARNESS_PART_CHARS,
+          write: (prompt, onPartial) =>
+            run(choice, { instructions: COMPACTION_PROMPT, prompt }, onPartial),
+        },
+      ];
     }
-    const target = await this.resolveUtilityTarget(settings);
-    if (!target) return null;
-    return {
+    const targets = await this.resolveUtilityTargets(settings);
+    return targets.map((target) => ({
       label: `${target.providerId}:${target.modelId}`,
       partChars: API_PART_CHARS,
       write: (prompt, onPartial) => this.callUtilityModel(target, prompt, onPartial),
-    };
+    }));
   }
 
   private async callUtilityModel(

@@ -180,10 +180,7 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
         enterHandle?.stop();
         return;
       }
-      const rect =
-        enterHandle && !enterHandle.completed()
-          ? (paintedRect ?? el.getBoundingClientRect())
-          : (paintedRect ?? el.getBoundingClientRect());
+      const rect = paintedRect ?? el.getBoundingClientRect();
       enterHandle?.stop();
       const scroll = collectScroll(el);
       const clone = el.cloneNode(true) as HTMLElement;
@@ -1395,6 +1392,8 @@ export interface SizePresenceOptions {
   readonly onRestChange?: (resting: boolean) => void;
   /** Explicit docked edge along `axis` so content anchoring never guesses from transient `0x0` rects. */
   readonly edge?: Anchor;
+  /** Without `active`: `true` shows or removes the element at once, with no motion and no ghost. */
+  readonly skip?: (phase: 'enter' | 'exit') => boolean;
 }
 
 /**
@@ -1610,7 +1609,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
     appear: opts.appear,
     enter: (el, { interruptedRect }) => {
       const target = el.getBoundingClientRect()[axis];
-      if (target <= 0) return;
+      if (target <= 0 || opts.skip?.('enter')) return;
       const from = interruptedRect ? Math.min(interruptedRect[axis], target) : 0;
       const unpin = anchorContent(el, axis, resolveSlideAnchor(el, axis, opts.edge));
       el.setAttribute(MOTION_CLIP_ATTR, 'true');
@@ -1655,7 +1654,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
     },
     exit: (ghost, { rect }) => {
       const size = rect[axis];
-      if (size <= 0) return;
+      if (size <= 0 || opts.skip?.('exit')) return;
       ghost.style.flexShrink = '0';
       ghost.style.flexGrow = '0';
       ghost.style.flexBasis = 'auto';

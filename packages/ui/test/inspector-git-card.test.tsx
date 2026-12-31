@@ -5,6 +5,7 @@ import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shar
 import { GIT_TREE_VIEW_STORAGE_KEY } from '../src/features/inspector/git-tree-view';
 import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
 import { createI18n } from '../src/i18n/catalog';
+import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
@@ -47,8 +48,10 @@ function renderCard(opts: {
   readonly entries?: readonly GitStatusEntry[];
   readonly commits: readonly GitCommitEntry[];
   readonly onOpenGit?: () => void;
+  readonly onOpenHistory?: () => void;
   readonly syncGit?: (action: string, ...rest: unknown[]) => Promise<boolean>;
   readonly workspace?: Record<string, unknown>;
+  readonly settings?: AppSettings;
 }) {
   const workspace = {
     activeProjectId: () => PROJECT.projectId,
@@ -80,21 +83,38 @@ function renderCard(opts: {
   );
   const view = render(() => (
     <PrimitiveI18nProvider i18n={createI18n('en')}>
-      <ProjectDetailsCard
-        session={session}
-        workspaceSession={workspace}
-        onOpenGit={opts.onOpenGit ?? (() => {})}
-      />
+      <AppSettingsContext value={opts.settings ?? null}>
+        <ProjectDetailsCard
+          session={session}
+          workspaceSession={workspace}
+          onOpenGit={opts.onOpenGit ?? (() => {})}
+          onOpenHistory={opts.onOpenHistory}
+        />
+      </AppSettingsContext>
     </PrimitiveI18nProvider>
   ));
   const lanes = () =>
-    Array.from(view.container.querySelectorAll('[data-commit-id]')).map((node) =>
+    Array.from(view.container.querySelectorAll('.ura-commit-dot')).map((node) =>
       node.getAttribute('data-lane'),
     );
   return { view, lanes };
 }
 
 describe('Inspector git card', () => {
+  test('the project wears its own icon and color, over a branch whose whole name can be read', () => {
+    const settings = {
+      setting: () => ({
+        value: (root: string) =>
+          root === PROJECT.rootPath ? { icon: 'rocket', color: 'violet' } : null,
+      }),
+    } as unknown as AppSettings;
+    const { view } = renderCard({ branch: 'feat/x', commits: [], settings });
+    const mark = view.container.querySelector('.ura-ctx-project-header [data-project-icon]');
+    expect(mark?.getAttribute('data-project-icon')).toBe('rocket');
+    expect(mark?.getAttribute('data-role-color')).toBe('violet');
+    expect(view.getByRole('button', { name: 'Branch: feat/x' }).title).toBe('feat/x');
+  });
+
   test('staged-only changes still offer Commit changes in the Git actions menu', async () => {
     const { view } = renderCard({
       branch: 'feat/x',
@@ -329,21 +349,39 @@ describe('Inspector git card', () => {
     expect(calls).toEqual([]);
   });
 
-  test('a commit row has its age top right, then its branch tag bottom left and short id bottom right', () => {
+  test('a branch shows as an icon that names it, and the checked-out one is not repeated', () => {
     const { view } = renderCard({
       branch: 'feat/composer-redesign',
       commits: [
         commit('f1', 'tip', ['HEAD', 'feat/composer-redesign'], ['b1']),
-        commit('b1', 'base', ['dev']),
+        commit('b1', 'base', ['origin/feat/a-very-long-branch-name']),
       ],
     });
-    const row = view.container.querySelector(`[data-commit-id="${'f1'.padEnd(40, '0')}"]`);
-    const top = row?.querySelector('.ura-cg-inline-top');
-    expect(top?.querySelector('.ura-cg-subject')?.textContent).toBe('tip');
-    expect(top?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
-    const refs = row?.querySelector('.ura-cg-inline-refs');
-    expect(refs?.textContent).toBe('composer…');
-    expect(row?.querySelector('.ura-cg-inline-stats')?.textContent).toBe('f100000');
+    const [tip, base] = view.container.querySelectorAll('.ura-commit-row');
+    expect(tip?.querySelector('.ura-commit-subject')?.textContent).toBe('tip');
+    expect(tip?.querySelector('.ura-commit-meta code')?.textContent).toBe('f100000');
+    expect(tip?.querySelector('.ura-commit-branch')).toBeNull();
+    expect(base?.querySelector('.ura-commit-branch')?.getAttribute('title')).toBe(
+      'origin/feat/a-very-long-branch-name',
+    );
+    expect(view.container.querySelector('.ura-commit-tag')).toBeNull();
+  });
+
+  test('a commit opens History on that commit; View history opens it as it was', () => {
+    const calls: string[] = [];
+    const { view } = renderCard({
+      branch: 'dev',
+      commits: [commit('b2', 'tip', [], ['b1']), commit('b1', 'older')],
+      onOpenGit: () => calls.push('git'),
+      onOpenHistory: () => calls.push('history'),
+      workspace: {
+        history: { openCommit: (oid: string) => calls.push(oid.slice(0, 2)), loadDetail() {} },
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: /^older/ }));
+    expect(calls).toEqual(['b1', 'history']);
+    fireEvent.click(view.getByRole('button', { name: 'View history' }));
+    expect(calls).toEqual(['b1', 'history', 'history']);
   });
 
   test('the git tree menu switches between Detailed, Compact and Hide and remembers the choice', async () => {
@@ -351,23 +389,19 @@ describe('Inspector git card', () => {
       commit('f1', 'tip', ['HEAD', 'feat/composer-redesign'], ['b1']),
       commit('b1', 'base', ['dev']),
     ];
-    const tipId = `[data-commit-id="${'f1'.padEnd(40, '0')}"]`;
     const { view } = renderCard({ branch: 'feat/composer-redesign', commits });
-    // Detailed by default: branch tag and short id on the second line.
-    expect(view.container.querySelector(`${tipId} .ura-cg-inline-bottom`)).toBeTruthy();
+    // Detailed by default: author and short id on the second line.
+    expect(view.container.querySelectorAll('.ura-commit-meta')).toHaveLength(2);
 
     const openMenu = () => fireEvent.click(view.getByRole('button', { name: 'Git tree' }));
     openMenu();
     const detailed = await waitFor(() => view.getByRole('menuitemradio', { name: /Detailed/ }));
     expect(detailed.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(view.getByRole('menuitemradio', { name: /Compact/ }));
-    await waitFor(() =>
-      expect(view.container.querySelector(`${tipId} .ura-cg-inline-bottom`)).toBeNull(),
-    );
-    // Compact keeps the subject and age, drops the branch tag and the short id.
-    expect(view.container.querySelector(`${tipId} .ura-cg-subject`)?.textContent).toBe('tip');
-    expect(view.container.querySelector(`${tipId} .ura-cg-sha`)).toBeNull();
-    expect(view.container.querySelector(`${tipId} .ura-cg-ref`)).toBeNull();
+    await waitFor(() => expect(view.container.querySelector('.ura-commit-meta')).toBeNull());
+    // Compact keeps the subject, age and lines.
+    expect(view.container.querySelector('.ura-commit-subject')?.textContent).toBe('tip');
+    expect(view.container.querySelectorAll('.ura-commit-dot')).toHaveLength(2);
     expect(window.localStorage.getItem(GIT_TREE_VIEW_STORAGE_KEY)).toBe('compact');
 
     openMenu();
@@ -417,63 +451,23 @@ describe('Inspector git card', () => {
     );
   });
 
-  test('a branch runs on its own lane and curves back into the base line at the fork', () => {
-    const { view, lanes } = renderCard({
-      branch: 'feat/x',
-      entries: [{ path: 'a.ts', indexStatus: 'M', worktreeStatus: ' ' }],
-      commits: [
-        commit('f2', 'two', [], ['f1']),
-        commit('f1', 'one', [], ['b1']),
-        commit('b1', 'base', ['origin/dev']),
-      ],
-    });
-    expect(lanes()).toEqual(['1', '1', '1', '0']);
-    const curves = [...view.container.querySelectorAll('.ura-cg-edge')].filter((edge) =>
-      edge.getAttribute('d')?.includes('C'),
-    );
-    expect(curves.length).toBe(1);
-    expect(
-      view.container.querySelector('[data-project-timeline]')?.hasAttribute('data-split'),
-    ).toBe(true);
-  });
-
-  test('a clean default branch stays on one lane', () => {
+  test('a merged branch gets a lane of its own, and only listed commits are joined', () => {
     const { view, lanes } = renderCard({
       branch: 'dev',
-      commits: [commit('b2', 'tip', ['HEAD', 'dev'], ['b1']), commit('b1', 'older')],
-    });
-    expect(lanes()).toEqual(['0', '0']);
-    expect(
-      view.container.querySelector('[data-project-timeline]')?.hasAttribute('data-split'),
-    ).toBe(false);
-  });
-
-  test('without uncommitted changes the branch commits still take their own lane', () => {
-    const { lanes } = renderCard({
-      branch: 'feat/x',
+      entries: [{ path: 'a.ts', indexStatus: 'M', worktreeStatus: ' ' }],
       commits: [
-        commit('f2', 'two', [], ['f1']),
-        commit('f1', 'one', [], ['b1']),
-        commit('b1', 'base', ['origin/dev']),
+        // Its first parent is not listed, so no line may lead there.
+        commit('m2', "Merge branch 'dev' into x", [], ['ee', 'm1']),
+        commit('m1', 'Merge pull request #7 from Org/feat/y', [], ['b1', 'f1']),
+        commit('f1', 'feature', ['feat/y'], ['ee']),
+        commit('b1', 'base', [], ['ee']),
       ],
     });
-    expect(lanes()).toEqual(['1', '1', '0']);
-  });
-
-  test('when the base branch has moved on, no commit is claimed for the branch', () => {
-    const { lanes } = renderCard({
-      branch: 'feat/x',
-      commits: [commit('f1', 'one', [], ['b1']), commit('b1', 'shared ancestor')],
-    });
-    expect(lanes()).toEqual(['0', '0']);
-  });
-
-  test('the fork point is found past the display limit', () => {
-    const commits = [
-      ...Array.from({ length: 6 }, (_, i) => commit(`f${i}`, `feature ${i}`)),
-      commit('b1', 'base', ['dev']),
-    ];
-    const { lanes } = renderCard({ branch: 'feat/x', commits });
-    expect(lanes()).toEqual(['1', '1', '1', '1', '1']);
+    expect(lanes()).toEqual(['0', '0', '0', '1', '0']);
+    expect(view.getByText('Merged feat/y #7')).toBeTruthy();
+    const rows = [...view.container.querySelectorAll('.ura-commit-row')];
+    expect(rows[3]?.querySelector('.ura-commit-branch')?.getAttribute('data-lane')).toBe('1');
+    // The last commit has a line from above and none leading out of the card.
+    expect(rows[4]?.querySelectorAll('.ura-commit-lane')).toHaveLength(1);
   });
 });

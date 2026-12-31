@@ -60,6 +60,7 @@ export function compareSemver(a: string, b: string): number {
 export class HarnessRegistry {
   private readonly builtins = new Map<string, HarnessManifest>();
   private readonly endpointOnly = new Set<string>();
+  private readonly signedIn = new Set<string>();
   private readonly certifications = new Map<string, HarnessCertification>();
   private readonly resolvedBinaries = new Map<string, string>();
   private readonly customs = new Map<string, CustomAcpHarness>();
@@ -104,6 +105,16 @@ export class HarnessRegistry {
     if (binaryPath !== undefined) {
       this.resolvedBinaries.set(harnessId, binaryPath);
     }
+  }
+
+  /** Whether the harness's own status command confirmed a sign-in at the last check. */
+  setSignedIn(harnessId: string, signedIn: boolean): void {
+    if (signedIn) this.signedIn.add(harnessId);
+    else this.signedIn.delete(harnessId);
+  }
+
+  isSignedIn(harnessId: string): boolean {
+    return this.signedIn.has(harnessId);
   }
 
   setInstalledCopy(harnessId: string, copy: InstalledCopy | null): void {

@@ -129,6 +129,40 @@ describe('Phase 1: Migration 0014, TokenCounter & LocalCache', () => {
     db.close();
   });
 
+  test('LocalCache.getOrCompute performs a single backend.cacheGet round-trip on cache hit', async () => {
+    const db = new Database(':memory:', { strict: true });
+    runMigrations(db, MIGRATIONS);
+    const store = createContextStore(db, () => 1_000);
+    const base = createDirectStoreCacheBackend(store);
+    let getCalls = 0;
+    const cache = new LocalCache({
+      backend: {
+        ...base,
+        cacheGet: (input) => {
+          getCalls += 1;
+          return base.cacheGet(input);
+        },
+      },
+      now: () => 1_000,
+    });
+    await cache.getOrCompute({
+      key: 'single-get',
+      namespace: 'git_diff',
+      estimateTokensSaved: () => 200,
+      compute: () => 'diff-body',
+    });
+    getCalls = 0;
+    const hit = await cache.getOrCompute({
+      key: 'single-get',
+      namespace: 'git_diff',
+      estimateTokensSaved: () => 200,
+      compute: () => 'unused',
+    });
+    expect(hit).toEqual({ value: 'diff-body', hit: true });
+    expect(getCalls).toBe(1);
+    db.close();
+  });
+
   test('post-turn reconciliation replaces estimated token counts with exact API/ACP usage', () => {
     const db = new Database(':memory:', { strict: true });
     runMigrations(db, MIGRATIONS);

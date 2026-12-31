@@ -8,13 +8,14 @@ import {
 } from '@usagii/shared';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
-import { createSideThreadStore, ROW_PAGE_LIMIT } from '../src/lib/side-thread';
+import { createSideThreadStore } from '../src/lib/side-thread';
+import { ROW_PAGE_LIMIT } from '../src/lib/side-thread-rows';
 
 const TID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 /**
  * Regression for "Chat error (malformed)": the side thread paged `thread.open` with `limit: 64`
- * while the wire caps it at 16, so the real codec rejected every open. This IPC runs each
+ * while the wire capped it at 16, so the real codec rejected every open. This IPC runs each
  * `openThread` call through the real `encodeMessage` / `decodeMessage`, like the engine pipe does.
  */
 function createWireCheckedIpc(): { ipc: ChatSessionIpc; limits: number[] } {
@@ -56,7 +57,7 @@ function createWireCheckedIpc(): { ipc: ChatSessionIpc; limits: number[] } {
 describe('side thread thread.open page size', () => {
   test('pages with the wire maximum', () => {
     expect(ROW_PAGE_LIMIT).toBe(THREAD_OPEN_MAX_LIMIT);
-    expect(THREAD_OPEN_MAX_LIMIT).toBe(16);
+    expect(THREAD_OPEN_MAX_LIMIT).toBe(256);
   });
 
   test('the real codec rejects a limit above the wire maximum', () => {

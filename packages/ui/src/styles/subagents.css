@@ -114,8 +114,8 @@
 }
 
 .ura-collapsible-inline[data-open="true"] {
-  background: var(--ura-bg-subtle);
-  border-color: var(--ura-border-subtle);
+  background: var(--ura-bg-card);
+  border-color: var(--ura-edge-container);
 }
 
 .ura-collapsible-inline[data-open="false"] .ura-collapsible-inline-hdr:hover {
@@ -199,7 +199,7 @@
 }
 
 .ura-subagent-pill-text {
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   color: var(--ura-fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -320,8 +320,8 @@
 .ura-subagent-envelope {
   padding: var(--ura-space-2) var(--ura-space-3);
   border-radius: 8px;
-  background: var(--ura-bg-surface);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-1);
@@ -349,7 +349,7 @@
   position: relative;
   border-radius: 13px;
   background: var(--ura-bg-elevated);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   overflow: hidden;
   transition:
     border-color var(--ura-motion-base) var(--ura-ease-expo-out),
@@ -365,7 +365,7 @@
 }
 
 .ura-sa-worker-shell[data-collapsed="true"]:hover {
-  border-color: color-mix(in srgb, var(--ura-border-strong) 45%, var(--ura-border-subtle));
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-sa-tile-body {
@@ -395,8 +395,8 @@
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   color: var(--ura-fg-secondary);
   display: grid;
   place-items: center;
@@ -522,8 +522,8 @@
   gap: var(--ura-space-2);
   padding: 6px 10px 6px 6px;
   border-radius: 9px;
-  background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   height: 36px;
   transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
@@ -1008,8 +1008,8 @@
   width: 22px;
   height: 22px;
   border-radius: 7px;
-  background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   color: var(--ura-fg-secondary);
   display: grid;
   place-items: center;
@@ -1452,9 +1452,9 @@
   gap: var(--ura-space-2);
   min-height: 44px;
   padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-2) var(--ura-space-3);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-panel);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-muted);
 }
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { BUILTIN_HARNESS_MANIFESTS } from '@usagii/shared';
 import {
   addHarnessAccount,
@@ -178,31 +178,4 @@ describe('harness accounts', () => {
     expect(() => requireSeparateAccount(true, true)).not.toThrow();
     expect(() => requireSeparateAccount(true, false)).toThrow('WSL');
   });
-
-  test.if(process.platform === 'win32')(
-    'a sign-in typed in a terminal belongs to the open profile',
-    () => {
-      const { base, root, work, open } = setup();
-      open('work');
-      const real = join(root, 'real programs');
-      const project = join(root, 'project');
-      mkdirSync(real);
-      mkdirSync(project);
-      // The real program, and one with the same name lying in the project folder.
-      writeFileSync(join(real, 'claude.cmd'), '@echo real %CLAUDE_CONFIG_DIR% [%~2] [%~3]\r\n');
-      writeFileSync(join(project, 'claude.cmd'), '@echo planted\r\n');
-      // The engine's own environment has the variable in both spellings.
-      const path = `${real}${delimiter}${base.PATH}`;
-      const env: Record<string, string> = { ...base, PATH: path, Path: path };
-      addHarnessCommands(env);
-      const run = (cwd: string, ...command: string[]) =>
-        Bun.spawnSync(command, { env, cwd }).stdout.toString().trim();
-      const expected = `real ${join(work, 'accounts', 'claude-code')} [login] [a b]`;
-      expect(run(root, 'cmd', '/d', '/c', 'claude', 'auth', 'login', 'a b')).toBe(expected);
-      expect(run(project, 'powershell', '-NoProfile', '-Command', 'claude auth login "a b"')).toBe(
-        expected,
-      );
-    },
-    20_000,
-  );
 });

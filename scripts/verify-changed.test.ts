@@ -78,7 +78,7 @@ test('testCommands keeps UI isolated and integration tests on their own config',
       'tests/c.integration.test.ts',
     ]),
   ).toEqual([
-    ['bun', 'test', '--parallel=6', '--no-isolate', '--timeout=15000', './scripts/a.test.ts'],
+    ['bun', 'test', '--parallel=6', '--no-isolate', '--timeout=30000', './scripts/a.test.ts'],
     [
       'bun',
       'test',

@@ -167,11 +167,8 @@ export function useLeaveGuard(
 export interface IndexLeaveGuardApi {
   /** Runs `proceed` now if nothing is dirty, otherwise only after `confirmLeave` accepts. */
   readonly requestLeave: (proceed: () => void) => void;
-  /**
-   * Guarded jump to a section's main page: also leaves an open sub-page when `id` is already the active section
-   * (where a plain `onChange` would be a no-op and Discard would discard nothing).
-   */
-  readonly goToSection: (id: string) => void;
+  /** Guarded jump to a section (leaving any open sub-page) and optionally revealing a setting row. */
+  readonly goToSection: (id: string, entryId?: string) => void;
 }
 
 const FLASH_MS = 1600;
@@ -272,7 +269,7 @@ export function IndexTabsHost<TId extends string = string>(
   );
   props.leaveGuardRef?.({
     requestLeave,
-    goToSection: (id) =>
+    goToSection: (id, entryId) =>
       requestLeave(() => {
         const page = subpage();
         if (page !== null) {
@@ -280,6 +277,7 @@ export function IndexTabsHost<TId extends string = string>(
           setSubpage(null);
         }
         props.onChange(id as TId);
+        if (entryId) revealEntry(entryId);
       }),
   });
   // A sub-page belongs to its section: switching sections drops it.

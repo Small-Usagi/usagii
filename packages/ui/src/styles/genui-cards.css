@@ -57,7 +57,7 @@
   gap: var(--ura-space-1_5);
   padding: var(--ura-space-2) var(--ura-space-2_5);
   border-radius: 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
@@ -132,8 +132,8 @@
   line-height: 1.4;
   padding: var(--ura-space-1) var(--ura-space-2_5);
   border-radius: 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -152,8 +152,8 @@
   gap: var(--ura-space-4);
   padding: var(--ura-space-4);
   border-radius: var(--ura-radius-floating);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
 }
 
 .ura-genui-info-top {
@@ -292,8 +292,8 @@
   height: 204px;
   border-radius: var(--ura-radius-floating);
   overflow: hidden;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background: var(--ura-bg-card);
 }
 
 .ura-media-overlay-top {
@@ -364,14 +364,14 @@
   gap: var(--ura-space-3);
   padding: var(--ura-space-1_5);
   border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-surface);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-media-card-split:hover,
 .ura-media-card-compact:hover {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-media-card-split:hover .ura-media-img,
@@ -448,8 +448,8 @@
   padding: var(--ura-space-1_5);
   padding-right: var(--ura-space-3);
   border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-surface);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
@@ -537,7 +537,7 @@
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--ura-element-fill-rest);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   color: var(--ura-fg-primary);
 }
 
@@ -622,7 +622,7 @@
   gap: var(--ura-space-1);
   padding: var(--ura-space-2_5) var(--ura-space-3);
   border-radius: 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
 }
 
@@ -1123,8 +1123,8 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-genui-snippet-box {
   border-radius: var(--ura-radius-floating);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   padding: var(--ura-space-2_5) 0;
   overflow: hidden;
   font-family: var(--ura-font-code);

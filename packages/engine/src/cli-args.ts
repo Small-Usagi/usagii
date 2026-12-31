@@ -1,3 +1,5 @@
+import { AIDER_ACP_FLAG } from './bridges/launch';
+
 /** Parsed engine startup flags. */
 export interface EngineCliArgs {
   readonly pipeName: string | undefined;
@@ -8,10 +10,18 @@ export interface EngineCliArgs {
   readonly mcpSpawnBridge?: boolean;
   /** Runs the small program harnesses start to reach one of the user's MCP servers through the engine. */
   readonly mcpRelay?: boolean;
+  /** Speaks ACP for Aider without acquiring the engine lock: Aider's program, then its arguments. */
+  readonly aiderAcp?: readonly string[];
 }
 
 /** Parses CLI flags for the Usagii per-user engine binary. */
 export function parseEngineArgs(argv: readonly string[]): EngineCliArgs {
+  const own = argv.indexOf(AIDER_ACP_FLAG);
+  // Everything after it is Aider's, whatever it is called.
+  if (own !== -1) {
+    const aiderAcp = argv.slice(own + 1);
+    return { pipeName: undefined, lockName: undefined, version: false, aiderAcp };
+  }
   let pipeName: string | undefined;
   let lockName: string | undefined;
   let profileDb: string | undefined;

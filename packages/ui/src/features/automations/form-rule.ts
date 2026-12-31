@@ -262,7 +262,6 @@ export type FormField =
   | 'text'
   | 'conditions'
   | 'other';
-const ADVANCED_FIELDS: readonly FormField[] = ['cron', 'conditions'];
 export type FormProblems = Partial<Record<FormField, CatalogKey>>;
 
 const textOf = (form: AutomationForm): string =>
@@ -296,6 +295,3 @@ export function problemsOf(form: AutomationForm): FormProblems {
   }
   return problems;
 }
-
-export const hasAdvancedProblem = (problems: FormProblems): boolean =>
-  ADVANCED_FIELDS.some((field) => problems[field] !== undefined);

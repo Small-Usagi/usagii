@@ -307,14 +307,6 @@ const SOURCE_HARNESS: Readonly<Record<RepoAgentSourceKind, string>> = {
   cursor: 'cursor-agent',
 };
 
-const SOURCE_PROVIDER: Readonly<Record<RepoAgentSourceKind, string>> = {
-  usagii: 'default',
-  claude: 'anthropic',
-  opencode: 'default',
-  gemini: 'google',
-  cursor: 'cursor',
-};
-
 /** Safe default when a file declares no tools: read-only discovery only. */
 const DEFAULT_READ_ONLY_TOOLS: readonly UsagiiCanonicalToolId[] = [
   'read_file',
@@ -462,7 +454,8 @@ export function normalizeRepoAgent(input: {
 
   // Harness / provider / model.
   let harnessId = SOURCE_HARNESS[sourceKind];
-  let providerId = SOURCE_PROVIDER[sourceKind];
+  // Foreign files name no provider: the agent runs on its CLI's own sign-in.
+  let providerId = 'default';
   let modelId = SUBAGENT_HARNESS_DEFAULT_MODEL_ID;
   if (sourceKind === 'usagii') {
     harnessId = normalizeSubagentHarnessId(asString(fm.harnessId) ?? SUBAGENT_INHERIT_HARNESS_ID);
@@ -475,8 +468,6 @@ export function normalizeRepoAgent(input: {
       warnings.push('model: inherit -> runs on the parent chat\'s harness ("Inherit current").');
     } else if (model) {
       modelId = model;
-      const slash = model.indexOf('/');
-      if (sourceKind === 'opencode' && slash > 0) providerId = model.slice(0, slash);
     }
     if (harnessId !== SUBAGENT_INHERIT_HARNESS_ID) {
       warnings.push(
