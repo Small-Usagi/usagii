@@ -526,7 +526,7 @@ export class AcpAdapter implements AdapterContract {
   private readonly announcedTools = new Map<string, { title: string; kind: string }>();
   private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   private readonly steering = new AcpSteering(() => this.sendCancel());
-  private readonly keepAlive = createPromptKeepAlive(this.steering);
+  private readonly keepAlive = createPromptKeepAlive(this.steering, () => this.options.launch);
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
 
@@ -1232,7 +1232,7 @@ export class AcpAdapter implements AdapterContract {
           }
         },
         onRequest: (method, params, ctx) =>
-          this.keepAlive.request(this.handleClientCallback(method, params, ctx.signal)),
+          this.keepAlive.callback(method, this.handleClientCallback(method, params, ctx.signal)),
       },
       {
         requestTimeoutMs: this.options.requestTimeoutMs ?? 30_000,

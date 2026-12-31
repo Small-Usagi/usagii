@@ -315,7 +315,7 @@ import {
   createContextUsageRecorder,
 } from './context-events';
 import { DisplayController } from './display';
-import { createFlushQueue, createSliceWriter } from './flush-slices';
+import { createFlushQueue, createSliceWriter, createSplitPieceFlusher } from './flush-slices';
 import {
   askGates,
   checkToolCall,
@@ -10509,12 +10509,18 @@ export class DurableChatService implements ContextChatDelegate {
         // MCP `genui.bridge.call` and ACP elicitations emit through the same 16 ms batch.
         genUiSink.emit = enqueueGenUiPatch;
 
+        const splitFlusher = createSplitPieceFlusher(
+          flushes.beforeEvent,
+          pushThoughtText,
+          pushProseText,
+        );
+
         const streamTransformer =
           genUiBundle.effectiveTier !== 'markdown-only'
             ? new GenerativeUiStreamTransformer({
                 turnId: input.turnId,
                 sourceTier: genUiBundle.effectiveTier,
-                onProse: pushProseText,
+                onProse: splitFlusher.emitProse,
                 onPatch: enqueueGenUiPatch,
                 ...(genUiEditTarget ? { editTarget: genUiEditTarget } : {}),
                 ...(genUiAllowMockCatalog ? { allowMockCatalog: true } : {}),
@@ -10525,13 +10531,10 @@ export class DurableChatService implements ContextChatDelegate {
           : undefined;
 
         const thinkSplitter = new ThinkTagSplitter({
-          onThought: pushThoughtText,
+          onThought: splitFlusher.emitThought,
           onProse: (text) => {
-            if (streamTransformer) {
-              streamTransformer.push(text);
-            } else {
-              pushProseText(text);
-            }
+            if (streamTransformer) streamTransformer.push(text);
+            else splitFlusher.emitProse(text);
           },
         });
 
@@ -10671,17 +10674,13 @@ export class DurableChatService implements ContextChatDelegate {
             drainSteerNotes: () => takeSteer(steered),
           },
         )) {
-          await flushes.beforeEvent(ev.kind);
           if (this.pendingAgentTitles.has(input.threadId)) {
             void this.forwardTitleToAgent(input.threadId, adapter);
           }
           if (ev.kind === 'tool_call' || ev.kind === 'tool_call_update')
             this.notifyLifecycle((l) => l.onToolActivity?.(input.threadId, ev));
-          if (ev.kind === 'text' && ev.text.length > 0) {
-            thinkSplitter.push(ev.text);
-          } else if (ev.kind === 'thought' && ev.text.length > 0) {
-            pushThoughtText(ev.text);
-          } else if (ev.kind === 'tool_call') {
+          await splitFlusher.handle(ev, (text) => thinkSplitter.push(text));
+          if (ev.kind === 'tool_call') {
             if (MUTATING_TOOL_KINDS.has(ev.toolKind)) {
               mutatingToolCalls.add(ev.toolCallId);
               if (ev.status === 'completed') markMutated();
@@ -10845,7 +10844,7 @@ export class DurableChatService implements ContextChatDelegate {
           }
         }
 
-        thinkSplitter.flush();
+        await splitFlusher.run(() => thinkSplitter.flush());
         // Finalise an open fence only once the adapter confirms how the turn ended: a stopped
         // turn must not commit a half-streamed in-place edit onto an earlier turn's block.
         const settled = await adapter.settle();

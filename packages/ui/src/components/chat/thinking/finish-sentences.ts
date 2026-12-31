@@ -3,6 +3,16 @@ import type { HydratedActivity } from '../../../lib/chat-session';
 const SENTENCE_OVER_RE = /[.!?:;…。！？：；)\]"'`*]\s*$|\n\s*$/;
 const CONTINUES_RE = /^(?: \S|\p{Ll}|[,.;:)])/u;
 const SENTENCE_END_RE = /[.!?。！？](?=\s|$)|\n/;
+const REPAIR_WINDOW_MS = 2_000;
+
+type TextActivity = Extract<HydratedActivity, { kind: 'thought' | 'message' }>;
+
+function withinRepairWindow(before: TextActivity, item: TextActivity): boolean {
+  const beforeAt = before.updatedAt ?? before.createdAt;
+  const itemAt = item.createdAt ?? item.updatedAt;
+  if (beforeAt === undefined || itemAt === undefined) return false;
+  return itemAt >= beforeAt && itemAt - beforeAt <= REPAIR_WINDOW_MS;
+}
 
 /**
  * Gives a sentence its end back when a tool call cut it in two ("Appro" / tool / "vals core."): the rest of the
@@ -23,6 +33,7 @@ export function finishSentences(
     if (
       before?.kind === item.kind &&
       at < (out?.length ?? index) - 1 &&
+      withinRepairWindow(before, item) &&
       !SENTENCE_OVER_RE.test(before.text.slice(-8)) &&
       CONTINUES_RE.test(item.text)
     ) {

@@ -33,6 +33,8 @@ export function WorkRowFrame(props: {
   readonly running: boolean;
   /** What went wrong, if it failed. */
   readonly failed?: string;
+  /** When false, keeps the status slot neutral instead of showing a completion check. */
+  readonly complete?: boolean;
   readonly expandable: boolean;
   readonly open: boolean;
   readonly onToggle: () => void;
@@ -70,10 +72,10 @@ export function WorkRowFrame(props: {
                 <Show
                   when={props.failed}
                   fallback={
-                    <>
+                    <Show when={props.complete !== false}>
                       <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
                       <span class="sr-only">{t('chat.thinking.planCompleted')}</span>
-                    </>
+                    </Show>
                   }
                 >
                   {(label) => <FailureMark label={label()} />}

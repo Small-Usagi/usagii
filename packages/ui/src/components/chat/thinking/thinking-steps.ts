@@ -18,6 +18,8 @@ export interface ThinkingStep {
   readonly value?: string;
   /** Full workspace-relative file path when the step targets a single file (read/edit). */
   readonly filePath?: string;
+  /** Every distinct file path touched by an edit step, in encounter order. */
+  readonly paths?: readonly string[];
   readonly description?: string;
   readonly count?: number;
   readonly toolCallCount?: number;
@@ -178,6 +180,7 @@ export function mapToolSteps(activity: readonly ToolActivity[], live: boolean): 
       ...(paths[0] && (kind === 'edit' || (kind === 'read' && paths.length === 1))
         ? { filePath: paths[0] }
         : {}),
+      ...(kind === 'edit' && paths.length > 0 ? { paths } : {}),
       description: description || undefined,
       count: kind === 'read' ? paths.length || undefined : undefined,
       toolCallCount: tools.length,

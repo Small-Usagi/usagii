@@ -73,7 +73,12 @@ export function splitReply(
     : items.at(-1)?.kind === 'message'
       ? items.length - 1
       : -1;
-  const message = items[at];
-  if (message?.kind !== 'message') return { work: items, reply: '' };
-  return { work: items.filter((item) => item !== message), reply: message.text };
+  if (at < 0) return { work: items, reply: '' };
+  let start = at;
+  while (start > 0 && items[start - 1]?.kind === 'message') start -= 1;
+  const reply = items
+    .slice(start, at + 1)
+    .map((item) => (item.kind === 'message' ? item.text : ''))
+    .join('');
+  return { work: [...items.slice(0, start), ...items.slice(at + 1)], reply };
 }

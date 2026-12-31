@@ -6,11 +6,22 @@ import {
   type TurnBlocksSource,
   type WorkRow,
 } from '../src/components/chat/thinking/turn-blocks';
+import { splitReply } from '../src/components/chat/thinking/turn-text';
 import { copySource } from '../src/components/chat/timeline/reply-copy';
 import type { HydratedActivity } from '../src/lib/chat-session';
 
-const thought = (id: string, text: string): HydratedActivity => ({ kind: 'thought', id, text });
-const message = (id: string, text: string): HydratedActivity => ({ kind: 'message', id, text });
+const thought = (id: string, text: string, createdAt?: number): HydratedActivity => ({
+  kind: 'thought',
+  id,
+  text,
+  ...(createdAt !== undefined ? { createdAt } : {}),
+});
+const message = (id: string, text: string, createdAt?: number): HydratedActivity => ({
+  kind: 'message',
+  id,
+  text,
+  ...(createdAt !== undefined ? { createdAt } : {}),
+});
 const tool = (
   id: string,
   toolKind: string,
@@ -69,16 +80,16 @@ test('thinking and tool calls share a group until the agent writes a message', (
   expect(rowsOf(first)[0]).toMatchObject({ kind: 'thought', text: 'First. Second.' });
 });
 
-test('a file edited twice counts once', () => {
+test('a file edited twice counts once, and multi-path edits count every distinct path', () => {
   const [group] = createTurnBlocks()(
     source([
-      tool('1', 'edit', { paths: ['a.ts'] }),
+      tool('1', 'edit', { paths: ['a.ts', 'b.ts'] }),
       tool('2', 'edit', { paths: ['a.ts'] }),
-      tool('3', 'edit', { paths: ['b.ts'] }),
+      tool('3', 'edit', { paths: ['b.ts', 'c.ts'] }),
     ]),
   );
   expect(rowsOf(group)).toHaveLength(3);
-  expect(group?.kind === 'group' && group.counts.get('edit')).toBe(2);
+  expect(group?.kind === 'group' && group.counts.get('edit')).toBe(3);
 });
 
 test('only the newest row changes while the model thinks', () => {
@@ -123,11 +134,25 @@ test('the calls of an OpenCode subagent go under the call that started it', () =
   ]);
 });
 
-test('a sentence cut by a tool call ends where it began', () => {
+test('child calls with equal parent descriptions are not guessed by arrival order', () => {
+  const [group] = createTurnBlocks()(
+    source([
+      tool('one', 'think', { title: 'subagent', description: 'Search code' }),
+      tool('two', 'think', { title: 'subagent', description: 'Search code' }),
+      tool('ses_second:1', 'execute', { title: 'Search code: grep', command: 'rg foo' }),
+      tool('ses_first:1', 'read', { title: 'Search code: read', paths: ['a.ts'] }),
+    ]),
+  );
+  const rows = rowsOf(group);
+  expect(rows.map((row) => row.kind)).toEqual(['subagent', 'subagent', 'step', 'step']);
+  expect(rows.filter((row) => row.kind === 'subagent').map((row) => row.rows)).toEqual([[], []]);
+});
+
+test('a sentence cut by a tool call ends where it began only within the repair window', () => {
   const items = [
-    thought('1', 'Now the Appro'),
+    thought('1', 'Now the Appro', 1_000),
     tool('x', 'execute'),
-    thought('2', 'vals core. Then automations.'),
+    thought('2', 'vals core. Then automations.', 2_500),
   ];
   const healed = finishSentences(items);
   expect(healed.map((item) => (item.kind === 'tool' ? '-' : item.text))).toEqual([
@@ -135,8 +160,37 @@ test('a sentence cut by a tool call ends where it began', () => {
     '-',
     ' Then automations.',
   ]);
-  const whole = [thought('1', 'All done.'), tool('x', 'execute'), thought('2', 'next one')];
+  const distant = [
+    message('1', 'Checking build', 1_000),
+    tool('x', 'execute'),
+    message('2', 'tests failed.', 5_000),
+  ];
+  expect(finishSentences(distant)).toBe(distant);
+  const untimed = [
+    message('1', 'Checking build'),
+    tool('x', 'execute'),
+    message('2', 'tests failed.'),
+  ];
+  expect(finishSentences(untimed)).toBe(untimed);
+  const whole = [
+    thought('1', 'All done.', 1_000),
+    tool('x', 'execute'),
+    thought('2', 'next one', 1_500),
+  ];
   expect(finishSentences(whole)).toBe(whole);
+});
+
+test('splitReply joins the entire trailing message run and keeps earlier messages in work', () => {
+  const items = [
+    message('early', 'First update.'),
+    tool('x', 'execute'),
+    message('m1', 'Part one. '),
+    thought('blank', '  '),
+    message('m2', 'Part two.'),
+  ];
+  const split = splitReply(items, true);
+  expect(split.reply).toBe('Part one. Part two.');
+  expect(split.work.map((item) => item.id)).toEqual(['early', 'x']);
 });
 
 test('copying a reply keeps every message, each in its own paragraph', () => {

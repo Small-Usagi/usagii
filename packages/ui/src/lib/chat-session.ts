@@ -73,6 +73,7 @@ export function createChatSession(
     ipc,
     ledger,
     rehydrate: (threadId) => hydration.hydrateThread(threadId, true),
+    refreshThreads: () => threads.refreshThreads(),
   });
   const hydration: ThreadHydration = createThreadHydration({
     state,

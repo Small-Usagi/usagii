@@ -566,11 +566,13 @@ test('a finished turn folds to how long it worked, and opens to what it did', ()
   const fold = view.getByRole('button', { name: /^Worked for 4m 12s/ });
   expect(fold.textContent).toContain('3 steps');
   expect(isOpen(fold)).toBe('false');
-  expect(visibleText(view.container)).not.toContain('Found the bug.');
+  expect(view.container.querySelector('.ura-work-message')?.closest('[hidden]')).toBeTruthy();
 
   fireEvent.click(fold);
   expect(isOpen(fold)).toBe('true');
-  expect(view.container.querySelector('.ura-work-message strong')?.textContent).toBe('bug');
+  const message = view.container.querySelector('.ura-work-message');
+  expect(message?.closest('[hidden]')).toBeNull();
+  expect(message?.querySelector('strong')?.textContent).toBe('bug');
   expect(groups(view).map((_, index) => isOpen(groupHeader(view, index)))).toEqual([
     'false',
     'false',
@@ -805,4 +807,71 @@ test('compact keeps groups closed while they run, verbose keeps everything open,
   setLevel('compact');
   setApprovals([approval('r1')]);
   expect(isOpen(groupHeader(view))).toBe('true');
+});
+
+test('unfinished plans stay neutral after a turn stops, and only fully completed plans show a checkmark', () => {
+  const [plan, setPlan] = createSignal([
+    { content: 'Read code', status: 'completed', priority: 'high' },
+    { content: 'Apply fix', status: 'in_progress', priority: 'high' },
+  ]);
+  const view = render(() => (
+    <ThinkingBlock live={false} activity={[]} plan={plan()} thoughtText="" />
+  ));
+  fireEvent.click(view.getByRole('button', { name: /^Worked/ }));
+  const statusSlot = () => view.container.querySelector('.ura-tool-row .ura-tool-status-slot');
+  expect(Boolean(statusSlot()?.querySelector('svg'))).toBe(false);
+  expect(statusSlot()?.textContent?.trim()).toBe('');
+
+  setPlan([
+    { content: 'Read code', status: 'completed', priority: 'high' },
+    { content: 'Apply fix', status: 'completed', priority: 'high' },
+  ]);
+  expect(Boolean(statusSlot()?.querySelector('svg'))).toBe(true);
+});
+
+test('an open PlanRow stays open when new activity is appended', () => {
+  const [items, setItems] = createSignal<HydratedActivity[]>([read()]);
+  const plan = [{ content: 'Step 1', status: 'pending', priority: 'medium' }];
+  const view = render(() => <ThinkingBlock live activity={items()} plan={plan} thoughtText="" />);
+  const planButton = () =>
+    [...view.container.querySelectorAll<HTMLButtonElement>('.ura-tool-row-btn')].find((btn) =>
+      btn.textContent?.includes('0/1'),
+    );
+  expect(isOpen(planButton())).toBe('false');
+  fireEvent.click(planButton() as HTMLElement);
+  expect(isOpen(planButton())).toBe('true');
+
+  setItems((before) => [...before, executeTool({ id: 't-next', toolCallId: 'c-next' })]);
+  expect(isOpen(planButton())).toBe('true');
+});
+
+test('a subagent row with no child calls exposes its own summary and full output ref', async () => {
+  const task: HydratedTool = {
+    kind: 'tool',
+    id: 'task-1',
+    toolCallId: 'task-1',
+    title: 'task',
+    toolKind: 'think',
+    status: 'completed',
+    description: 'Check logs',
+    summary: 'Task summary text',
+    outputRef: { digest: FULL_REF_DIGEST, byteLength: 512 },
+  };
+  const view = render(() => (
+    <ThinkingBlock
+      live={false}
+      activity={[task]}
+      plan={[]}
+      thoughtText=""
+      onFetchToolOutput={async () => 'SUBAGENT FULL OUTPUT'}
+    />
+  ));
+  fireEvent.click(view.getByRole('button', { name: /^Worked/ }));
+  const rowBtn = view.container.querySelector('.ura-tool-row-btn') as HTMLButtonElement;
+  expect(rowBtn.getAttribute('data-expandable')).toBe('true');
+  fireEvent.click(rowBtn);
+  expect(view.container.textContent).toContain('Task summary text');
+  fireEvent.click(view.getByRole('button', { name: /Show full output/ }));
+  await flushMicrotasks();
+  expect(view.getByText('SUBAGENT FULL OUTPUT')).toBeTruthy();
 });

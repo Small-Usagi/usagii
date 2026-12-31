@@ -183,4 +183,34 @@ describe('createFlushQueue', () => {
     await queue.beforeEvent('text');
     await queue.beforeEvent('tool_call');
   });
+
+  test('orders thought before message when one text event splits into both pieces', async () => {
+    const { ThinkTagSplitter } = await import('../src/turns/think-splitter');
+    const { createSplitPieceFlusher } = await import('../src/turns/flush-slices');
+    const saved: string[] = [];
+    let unsavedThought = '';
+    let unsavedText = '';
+    const queue = createFlushQueue(async () => {
+      if (unsavedText) saved.push(`text:${unsavedText}`);
+      if (unsavedThought) saved.push(`thought:${unsavedThought}`);
+      unsavedText = '';
+      unsavedThought = '';
+    });
+    const splitFlusher = createSplitPieceFlusher(
+      queue.beforeEvent,
+      (text) => {
+        unsavedThought += text;
+      },
+      (text) => {
+        unsavedText += text;
+      },
+    );
+    const splitter = new ThinkTagSplitter({
+      onThought: splitFlusher.emitThought,
+      onProse: splitFlusher.emitProse,
+    });
+    await splitFlusher.run(() => splitter.push('<think>Plan first.</think>Now reply.'));
+    await queue.flush();
+    expect(saved).toEqual(['thought:Plan first.', 'text:Now reply.']);
+  });
 });

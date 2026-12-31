@@ -208,14 +208,16 @@ export function createStreaming(deps: {
       }
 
       // Text of one kind is saved before the other starts, so a change is when the saved order tells which came first.
-      const delta =
-        disp.thoughtDelivery?.kind === 'delta'
-          ? 'thought'
-          : disp.delivery.kind === 'delta'
-            ? 'text'
-            : undefined;
-      if (delta && lastDelta && delta !== lastDelta) needsHydrate = true;
-      lastDelta = delta ?? lastDelta;
+      const hasThoughtDelta = disp.thoughtDelivery?.kind === 'delta';
+      const hasTextDelta = disp.delivery.kind === 'delta';
+      if (hasThoughtDelta && hasTextDelta) {
+        needsHydrate = true;
+        lastDelta = undefined;
+      } else {
+        const delta = hasThoughtDelta ? 'thought' : hasTextDelta ? 'text' : undefined;
+        if (delta && lastDelta && delta !== lastDelta) needsHydrate = true;
+        lastDelta = delta ?? lastDelta;
+      }
 
       if (needsHydrate) {
         await hydrateThread(threadId);

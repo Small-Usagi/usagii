@@ -73,9 +73,22 @@ export function countRows(rows: readonly WorkRow[]): ReadonlyMap<WorkKind, numbe
   const edited = new Set<string>();
   for (const row of rows) {
     const kind = rowKind(row);
-    if (row.kind === 'step' && kind === 'edit' && row.step.filePath) {
-      if (edited.has(row.step.filePath)) continue;
-      edited.add(row.step.filePath);
+    if (row.kind === 'step' && kind === 'edit') {
+      const paths = row.step.paths?.length
+        ? row.step.paths
+        : row.step.filePath
+          ? [row.step.filePath]
+          : NONE;
+      if (paths.length > 0) {
+        let added = 0;
+        for (const path of paths) {
+          if (edited.has(path)) continue;
+          edited.add(path);
+          added += 1;
+        }
+        if (added > 0) counts.set(kind, (counts.get(kind) ?? 0) + added);
+        continue;
+      }
     }
     counts.set(kind, (counts.get(kind) ?? 0) + rowSize(row));
   }
@@ -102,7 +115,8 @@ function childCall(tool: ToolActivity, owner: ToolActivity): ToolActivity {
 
 /**
  * OpenCode mixes the calls of its subagents into the turn as `ses_<subagent>:<call>`, titled `<task>: <title>`. This
- * finds the call that started each of them.
+ * finds the call that started each of them. Without a stable parent id in the stream, sessions whose title matches
+ * multiple parents with the same description stay unattached rather than guessing by arrival order.
  */
 function findChildCalls(
   activity: readonly HydratedActivity[],
@@ -119,11 +133,13 @@ function findChildCalls(
     let owner = bySession.get(session);
     if (!owner) {
       const taken = new Set(bySession.values());
-      owner = [...agents.keys()].find(
-        (agent) =>
-          !taken.has(agent) && agent.description && item.title.startsWith(`${agent.description}: `),
+      const matches = [...agents.keys()].filter(
+        (agent) => agent.description && item.title.startsWith(`${agent.description}: `),
       );
-      if (!owner) continue;
+      if (matches.length !== 1) continue;
+      const [candidate] = matches;
+      if (!candidate || taken.has(candidate)) continue;
+      owner = candidate;
       bySession.set(session, owner);
     }
     agents.get(owner)?.push(childCall(item, owner));
@@ -160,8 +176,16 @@ function runRows(run: Run, live: boolean, endedAt: number | undefined): readonly
   }
   const [agent, ...calls] = run.items.filter(isTool);
   if (!agent) return NONE;
-  const [step] = mapToolSteps([agent], live);
-  if (!step) return NONE;
+  const [raw] = mapToolSteps([agent], live);
+  if (!raw) return NONE;
+  const step: ThinkingStep =
+    agent.toolKind === 'think' && (agent.summary || agent.fullOutput)
+      ? {
+          ...raw,
+          ...(agent.summary && !raw.summary ? { summary: agent.summary } : {}),
+          ...(agent.fullOutput && !raw.fullOutput ? { fullOutput: agent.fullOutput } : {}),
+        }
+      : raw;
   const running = step.state === 'current';
   return [
     {

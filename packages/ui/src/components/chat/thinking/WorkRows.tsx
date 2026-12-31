@@ -4,6 +4,8 @@ import { CircleCheck } from '../../../primitives/icon';
 import { MarkdownStream } from '../../../primitives/markdown';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { useChatDetail } from '../chat-detail';
+import { CommandPanel } from './CommandPanel';
+import { FullOutputBlock } from './FullOutputBlock';
 import { createFollowEnd } from './follow-end';
 import { stepFailure, stepTime, ToolRow, type ToolRowActions } from './ToolRow';
 import type { WorkRow } from './turn-blocks';
@@ -104,18 +106,29 @@ function SubagentRow(
       time={stepTime(t, step(), props.now)}
       running={running()}
       failed={stepFailure(t, step())}
-      expandable={props.row.rows.length > 0 || Boolean(step().summary)}
+      expandable={
+        props.row.rows.length > 0 ||
+        Boolean(
+          step().summary || step().fullOutput || step().outputRef || step().outputRefs?.length,
+        )
+      }
       open={open()}
       onToggle={() => setOpen(!open())}
     >
       <div class="ura-work-subagent smart-scroll" ref={follow.box}>
         <div ref={follow.content}>
-          <WorkRows
-            rows={props.row.rows}
-            now={props.now}
-            onOpenFile={props.onOpenFile}
-            onFetchToolOutput={props.onFetchToolOutput}
-          />
+          <Show when={props.row.rows.length > 0}>
+            <WorkRows
+              rows={props.row.rows}
+              now={props.now}
+              onOpenFile={props.onOpenFile}
+              onFetchToolOutput={props.onFetchToolOutput}
+            />
+          </Show>
+          <Show when={step().summary}>
+            {(output) => <CommandPanel output={output()} failed={step().failed} />}
+          </Show>
+          <FullOutputBlock step={step()} onFetchToolOutput={props.onFetchToolOutput} />
         </div>
       </div>
     </WorkRowFrame>
@@ -126,6 +139,7 @@ function PlanRow(props: { readonly row: RowOf<'plan'> }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [open, setOpen] = createSignal(false);
   const done = () => props.row.entries.filter((entry) => entry.status === 'completed').length;
+  const complete = () => props.row.entries.length > 0 && done() === props.row.entries.length;
   const status = (value: string): string =>
     t(
       value === 'completed'
@@ -144,6 +158,7 @@ function PlanRow(props: { readonly row: RowOf<'plan'> }): JSX.Element {
         </span>
       }
       running={false}
+      complete={complete()}
       expandable
       open={open()}
       onToggle={() => setOpen(!open())}
@@ -174,10 +189,14 @@ export function WorkRows(
 ): JSX.Element {
   const as = <Kind extends WorkRow['kind']>(row: WorkRow, kind: Kind): RowOf<Kind> | undefined =>
     row.kind === kind ? (row as RowOf<Kind>) : undefined;
+  const nonPlanRows = createMemo(() => props.rows.filter((row) => row.kind !== 'plan'));
+  const planRow = createMemo(() =>
+    props.rows.find((row): row is RowOf<'plan'> => row.kind === 'plan'),
+  );
   return (
     <ol class="ura-tool-group-list">
-      {/* By position: rows are only added at the end, so each keeps its open state while its content changes. */}
-      <For keyed={false} each={props.rows}>
+      {/* By position: non-plan rows are only added at the end, so each keeps its open state while its content changes. */}
+      <For keyed={false} each={nonPlanRows()}>
         {(row) => (
           <Switch>
             <Match when={as(row(), 'thought')}>
@@ -203,10 +222,11 @@ export function WorkRows(
                 />
               )}
             </Match>
-            <Match when={as(row(), 'plan')}>{(plan) => <PlanRow row={plan()} />}</Match>
           </Switch>
         )}
       </For>
+      {/* Keep PlanRow in its own stable slot so appended activity never unmounts or resets its open state. */}
+      <Show when={planRow()}>{(plan) => <PlanRow row={plan()} />}</Show>
     </ol>
   );
 }

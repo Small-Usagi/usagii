@@ -118,3 +118,58 @@ export function createFlushQueue(flushOnce: () => Promise<void>) {
   };
   return { flush, flushLast, beforeEvent };
 }
+
+export type SplitPieceKind = 'thought' | 'text';
+
+/**
+ * Queues text and thought pieces emitted synchronously by thought-tag splitting and flushes them
+ * through `beforeEvent` in emission order, so thought-before-message ordering is preserved when
+ * one incoming `text` event yields both kinds.
+ */
+export function createSplitPieceFlusher(
+  beforeEvent: (kind: string) => Promise<void>,
+  pushThought: (text: string) => void,
+  pushProse: (text: string) => void,
+) {
+  let active: Array<{ readonly kind: SplitPieceKind; readonly text: string }> | null = null;
+  const emit = (kind: SplitPieceKind, text: string): void => {
+    if (text.length === 0) return;
+    if (active) active.push({ kind, text });
+    else if (kind === 'thought') pushThought(text);
+    else pushProse(text);
+  };
+  const run = async (fn: () => void): Promise<void> => {
+    const pieces: Array<{ readonly kind: SplitPieceKind; readonly text: string }> = [];
+    active = pieces;
+    try {
+      fn();
+    } finally {
+      active = null;
+    }
+    for (const piece of pieces) {
+      await beforeEvent(piece.kind);
+      if (piece.kind === 'thought') pushThought(piece.text);
+      else pushProse(piece.text);
+    }
+  };
+  return {
+    emitThought: (text: string): void => emit('thought', text),
+    emitProse: (text: string): void => emit('text', text),
+    run,
+    async handle(
+      ev: { readonly kind: string; readonly text?: string },
+      pushText: (text: string) => void,
+    ): Promise<void> {
+      if (ev.kind === 'text') {
+        if (ev.text) await run(() => pushText(ev.text as string));
+      } else if (ev.kind === 'thought') {
+        if (ev.text) {
+          await beforeEvent('thought');
+          pushThought(ev.text);
+        }
+      } else {
+        await beforeEvent(ev.kind);
+      }
+    },
+  };
+}
