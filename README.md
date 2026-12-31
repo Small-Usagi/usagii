@@ -37,7 +37,7 @@ Usagii hands over a short **Summary** instead: the goal, the plan, the changed f
   </picture>
 </p>
 
-**Switching is quick.** In a project of 2,700 files and a chat of 200 turns, the handoff is ready in 1.6 seconds. Then the new harness only has to start.
+**Switching is quick.** In a project of 2,700 files and a chat of 200 turns, the handoff is ready in 1.1 seconds. Then the new harness only has to start.
 
 **Going back is light.** Return within 10 minutes and the first harness usually picks up its own session. It gets only what changed while it was away.
 
@@ -132,7 +132,7 @@ Custom Mods, for adding your own panes and hooks, are planned for v0.1.1.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-engine-dark.svg" />
-    <img src="docs/assets/bench-engine-light.svg" alt="On a laptop: 20 ms to stop 6 chats and a busy terminal, 0.08 ms to search 25,000 entries, 1.6 seconds to switch harnesses in a chat of 200 turns, 17 ms to pass on 40,000 tokens." width="100%" />
+    <img src="docs/assets/bench-engine-light.svg" alt="On a laptop: 20 ms to stop 6 chats and a busy terminal, 0.08 ms to search 25,000 entries, 1.1 seconds to switch harnesses in a chat of 200 turns, 17 ms to pass on 40,000 tokens." width="100%" />
   </picture>
 </p>
 
