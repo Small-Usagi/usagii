@@ -29,3 +29,19 @@ test('warnings and errors reach the log without keys, and only while installed',
   expect(readEngineLog(dir, 1)).toEqual([lines[1] as string]);
   expect(readEngineLog(join(dir, 'none'), 5)).toEqual([]);
 });
+
+test('readEngineLog redacts secrets even if an unredacted line is already on disk', async () => {
+  const { writeFileSync } = await import('node:fs');
+  dir = mkdtempSync(join(tmpdir(), 'usagii-log-read-'));
+  const skToken = ['sk-ant-api03', 'SECRETKEY1234567890abcdef'].join('-');
+  const bearerToken = ['eyJhbGciOiJIUzI1NiJ9', 'payloadsecretvalue'].join('.');
+  writeFileSync(
+    join(dir, 'engine.log'),
+    `2026-12-31 error ${skToken}\nAuthorization: Bearer ${bearerToken}\n`,
+    'utf8',
+  );
+  const lines = readEngineLog(dir, 10);
+  expect(lines).toHaveLength(2);
+  expect(lines.join('\n')).not.toContain(skToken);
+  expect(lines.join('\n')).not.toContain(bearerToken);
+});

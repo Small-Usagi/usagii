@@ -6,7 +6,6 @@
   "packages/engine/src/acp/worktree-broker.ts": 1214,
   "packages/engine/src/adapters/acp/acp-adapter.ts": 1768,
   "packages/engine/src/adapters/openrouter/adapter.ts": 709,
-  "packages/engine/src/app/backup.ts": 523,
   "packages/engine/src/app/plugins.ts": 527,
   "packages/engine/src/app/settings-tools.ts": 616,
   "packages/engine/src/app/skills.ts": 502,

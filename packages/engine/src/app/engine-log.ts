@@ -10,6 +10,7 @@ const LOG_FILE = 'engine.log';
  * @primitive installEngineLog
  * @invariants Copies `console.warn` and `console.error` to `<dir>/engine.log`, with keys and tokens redacted. The
  * file moves to `engine.old.log` at 1 MB, so logs never take more than 2 MB. A log that can't be written never throws.
+ * `readEngineLog` also redacts on read so reports never leak secrets even if a line was written unredacted.
  * @consumers `main.ts`, `packages/engine/test/engine-log.test.ts`
  */
 export function installEngineLog(dir: string): () => void {
@@ -40,10 +41,14 @@ export function installEngineLog(dir: string): () => void {
   };
 }
 
-/** The newest lines of the log, for the problem report. */
+/** The newest lines of the log, redacted on read, for the problem report. */
 export function readEngineLog(dir: string, lines: number): string[] {
   try {
-    return readFileSync(join(dir, LOG_FILE), 'utf8').trimEnd().split('\n').slice(-lines);
+    return readFileSync(join(dir, LOG_FILE), 'utf8')
+      .trimEnd()
+      .split('\n')
+      .slice(-lines)
+      .map((line) => redactSensitiveText(line));
   } catch {
     return [];
   }
