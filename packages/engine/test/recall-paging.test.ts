@@ -253,3 +253,17 @@ test('a match is found where it stands, also after letters that grow in lowercas
     expect(text.slice(from, end)).toContain('Walrus (a+b)');
   }
 });
+
+test('a match is found without its case and accents, as the search index finds it', () => {
+  const counter = new TokenCounter();
+  for (const [written, asked] of [
+    ['\u0130', 'i'],
+    ['\u0130', '\u0130'],
+    ['Caf\u00e9', 'cafe'],
+    ['Cafe\u0301', 'CAF\u00c9'],
+  ] as const) {
+    const text = `${'-- '.repeat(4_000)}\n${written}\n${'-- '.repeat(4_000)}`;
+    const { from, end } = clipToMatch(text, 0, asked, 200, counter);
+    expect(text.slice(from, end)).toContain(written);
+  }
+});
