@@ -814,6 +814,39 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     await adapter.dispose();
   });
 
+  test('a denied command is refused when the call names a harmless one too', async () => {
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: tempDir('usagii-two-commands-'),
+      threadId: 'thread-two-commands',
+      approvals: new ApprovalPolicyEngine({
+        defaultMode: 'allow',
+        rules: [rule('deny', 'Bash(rm *)')],
+      }),
+    });
+    const answer = async (rawInput: object) => {
+      const reply = await callbackOf(adapter)(
+        'session/request_permission',
+        {
+          sessionId: 's',
+          toolCall: { toolCallId: 'c', title: 'Tidy up', kind: 'execute', rawInput },
+          options: [
+            { optionId: 'allow', kind: 'allow_once' },
+            { optionId: 'reject', kind: 'reject_once' },
+          ],
+        },
+        new AbortController().signal,
+      );
+      return (reply as { outcome: { optionId?: string } }).outcome.optionId;
+    };
+    const script = "bash -c 'rm -rf build'";
+    expect(await answer({ command: script, cmd: 'echo safe' })).toBe('reject');
+    expect(await answer({ command: 'echo safe', cmd: script })).toBe('reject');
+    expect(await answer({ command: 'echo safe', cmd: 'ls' })).toBe('allow');
+    await adapter.dispose();
+  });
+
   test('a request with only an id keeps the announced file for the checkpoint and the command as approved', async () => {
     const root = tempDir('usagii-announced-paths-');
     const prepared: AcpApprovedPermissionCall[] = [];
