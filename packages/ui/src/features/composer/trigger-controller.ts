@@ -147,8 +147,9 @@ export function createComposerTriggerController(
         return;
       }
       const scope = scopeOf(trigger.query);
-      if (tabFor && (tabFor.start !== trigger.start || (scope && scope !== tabFor.scope))) {
-        // Another `@`, or a scope typed since: the choice was for what stood there before. This runs again.
+      const moved = trigger.prefix !== '@' || tabFor?.start !== trigger.start;
+      if (tabFor && (moved || (scope && scope !== tabFor.scope))) {
+        // Another `@` or sign, or a scope typed since: the choice was for what stood there before. This runs again.
         tabFor = null;
         setChosenTab(null);
         return;

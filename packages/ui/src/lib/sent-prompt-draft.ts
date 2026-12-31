@@ -127,9 +127,14 @@ const isAnnotation = (ref: string): boolean =>
 
 /**
  * Appends a sent prompt to a draft, turning its annotation tokens back into chips. Other envelope
- * content stays as text, and so does the whole prompt when an annotation is not known anymore.
+ * content stays as text, and so does the whole prompt when an annotation is not known anymore. `chips` says what
+ * else in the text the caller turns into a chip.
  */
-export function insertSentPrompt(state: OrderedDraftState, prompt: string): OrderedDraftState {
+export function insertSentPrompt(
+  state: OrderedDraftState,
+  prompt: string,
+  chips: (text: string) => readonly TextRange[] = () => [],
+): OrderedDraftState {
   const parsed = parseUserTurnEnvelope(prompt);
   const ids = parsed.refs.filter((r) => isAnnotation(r.ref)).map((r) => r.ref.split(':')[1] ?? '');
   const restorable =
@@ -150,7 +155,10 @@ export function insertSentPrompt(state: OrderedDraftState, prompt: string): Orde
   const escaped = escapedAfter(
     state,
     text,
-    tokens.map(({ index, 0: token }) => [index, index + token.length]),
+    [
+      ...chips(text),
+      ...tokens.map(({ index, 0: token }): TextRange => [index, index + token.length]),
+    ].sort(([a], [b]) => a - b),
   );
   let next = state;
   let end = 0;

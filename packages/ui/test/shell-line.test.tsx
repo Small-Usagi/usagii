@@ -19,8 +19,10 @@ import {
   attachForgeRef,
   createOrderedDraft,
   insertMentionAt,
+  insertTextAt,
   reserveImageSlotAt,
   resolveImageSlot,
+  undo,
 } from '../src/lib/ordered-draft';
 import {
   bindShellLineRunner,
@@ -312,6 +314,7 @@ describe('`!cmd` in the composer', () => {
     );
     typeInto(box, '!cat ');
     session.updateCurrentDraft((prev) => reserveImageSlotAt(prev, { label: 'a.png' }).state);
+    session.updateCurrentDraft((prev) => insertTextAt(prev, 'more'));
     flush();
     fireEvent.keyDown(box, { key: 'Enter' });
     const image = () => session.currentDraft().parts.find((part) => part.kind === 'image');
@@ -328,6 +331,9 @@ describe('`!cmd` in the composer', () => {
     await settle();
     flush();
     expect(session.currentDraft().parts.some((part) => part.kind === 'text')).toBe(true);
+    expect(image()).toMatchObject({ status: 'ready' });
+    session.updateCurrentDraft(undo);
+    flush();
     expect(image()).toMatchObject({ status: 'ready' });
   });
 

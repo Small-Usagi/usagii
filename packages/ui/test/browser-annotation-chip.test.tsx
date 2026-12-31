@@ -32,6 +32,7 @@ import {
   toWireParts,
   undo,
 } from '../src/lib/ordered-draft';
+import { draftFromRestoredPrompt } from '../src/lib/restored-prompt';
 import { insertSentPrompt, rememberAnnotations } from '../src/lib/sent-prompt-draft';
 
 afterEach(cleanup);
@@ -125,6 +126,23 @@ describe('annotations in the draft', () => {
     expect(toPlainPrompt(insertSentPrompt(createOrderedDraft(), toPlainPrompt(mixed)))).toBe(
       toPlainPrompt(mixed),
     );
+
+    // A rewound issue next to a note keeps its name as it was, once.
+    const issue = ' [issue 12: Escape \\@name]';
+    const both = draftFromRestoredPrompt({
+      prompt: `${toPlainPrompt(sent)}${issue}`,
+      parts: [
+        {
+          kind: 'forge_ref',
+          refId: '12',
+          label: 'Escape \\@name',
+          resourceKind: 'issue',
+          caret: 0,
+        },
+      ],
+    });
+    expect(both.parts.filter((part) => part.kind === 'forge_ref')).toHaveLength(1);
+    expect(toPlainPrompt(both)).toBe(`${toPlainPrompt(sent)}${issue}`);
 
     const unknown = toPlainPrompt(insertAnnotationAt(createOrderedDraft(), note(3, 'Old')));
     expect(insertSentPrompt(createOrderedDraft(), unknown).parts).toMatchObject([

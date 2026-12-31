@@ -112,6 +112,18 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     openedAt: number;
     lastSize: CellSize | null;
   }
+  const newRuntime = (terminalId: string | null, openedAt: number): Runtime => ({
+    terminalId,
+    cursor: 0,
+    idle: 0,
+    timer: undefined,
+    pumping: false,
+    disposed: false,
+    writes: Promise.resolve(),
+    pendingInput: '',
+    openedAt,
+    lastSize: null,
+  });
   const runtimes = new Map<string, Runtime>();
 
   const patch = (id: string, next: Partial<TerminalSession>): void => {
@@ -196,7 +208,8 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     for (let i = 0; i < data.length; i += WRITE_CHUNK) {
       const chunk = data.slice(i, i + WRITE_CHUNK);
       rt.writes = rt.writes
-        .then(() => options.ipc.writeTerminal(terminalId, chunk))
+        // After a failed chunk the rest would be half a command.
+        .then(() => (sent ? options.ipc.writeTerminal(terminalId, chunk) : { ok: false }))
         .catch(() => ({ ok: false }))
         .then(({ ok }) => (sent &&= ok));
     }
@@ -246,38 +259,46 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     }
   }
 
+  let starting: { readonly root: string | null; readonly done: Promise<string | null> } | null =
+    null;
   const here = (): TerminalPlace => ({ cwd: options.cwd(), distro: options.distro?.() });
 
   /**
    * Opens a new session with `profile` (null = platform default) and makes it active. `place` starts it somewhere else
    * than in the open project; with `cwd: null`, in the user's Windows home folder. `own`: the project's own terminal.
    */
-  async function create(
+  function create(
     profile: string | null = null,
     place?: TerminalPlace,
     own = place === undefined,
+  ): Promise<string | null> {
+    const at = place ?? here();
+    const opening = open(profile, at, own);
+    if (!own) return opening;
+    const mine = {
+      root: at.cwd,
+      done: opening.finally(() => {
+        if (starting === mine) starting = null;
+      }),
+    };
+    starting = mine;
+    return mine.done;
+  }
+
+  async function open(
+    profile: string | null,
+    { cwd, distro }: TerminalPlace,
+    own: boolean,
   ): Promise<string | null> {
     if (!options.available()) {
       setError('unavailable');
       return null;
     }
     // No project open is fine: the engine starts the shell in the user's home folder.
-    const { cwd, distro } = place ?? here();
     setError(null);
     sessionSeq += 1;
     const id = `term-${sessionSeq}`;
-    const rt: Runtime = {
-      terminalId: null,
-      cursor: 0,
-      idle: 0,
-      timer: undefined,
-      pumping: false,
-      disposed: false,
-      writes: Promise.resolve(),
-      pendingInput: '',
-      openedAt: Date.now(),
-      lastSize: null,
-    };
+    const rt = newRuntime(null, Date.now());
     runtimes.set(id, rt);
     let screen: TerminalScreen;
     try {
@@ -334,21 +355,9 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     }
   }
 
-  let starting: { readonly root: string | null; readonly done: Promise<string | null> } | null =
-    null;
-  /** A first terminal in a project (the open one): whoever asks while it starts gets the same one. */
-  function ensure(place = here()): Promise<string | null> {
-    const root = place.cwd;
-    if (starting?.root === root) return starting.done;
-    const mine = {
-      root,
-      done: create(null, place, true).finally(() => {
-        if (starting === mine) starting = null;
-      }),
-    };
-    starting = mine;
-    return mine.done;
-  }
+  /** A first terminal in a project (the open one): whoever asks while one starts there gets the same one. */
+  const ensure = (place = here()): Promise<string | null> =>
+    starting?.root === place.cwd ? starting.done : create(null, place, true);
 
   /**
    * Attaches an externally spawned engine PTY (e.g. a DevServerManager managed process) as a
@@ -380,18 +389,8 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     setError(null);
     sessionSeq += 1;
     const id = `term-${sessionSeq}`;
-    const rt: Runtime = {
-      terminalId,
-      cursor: 0,
-      idle: 0,
-      timer: undefined,
-      pumping: false,
-      disposed: false,
-      writes: Promise.resolve(),
-      pendingInput: '',
-      openedAt: Number.POSITIVE_INFINITY, // However long it ran, a server that fails keeps its tab.
-      lastSize: null,
-    };
+    // However long it ran, a server that fails keeps its tab.
+    const rt = newRuntime(terminalId, Number.POSITIVE_INFINITY);
     runtimes.set(id, rt);
     let screen: TerminalScreen;
     try {
@@ -476,7 +475,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     place: here,
     create,
     ensure,
-    /** The terminal {@link ensure} is opening in `root`, if any. */
+    /** The project's own terminal that is starting in `root`, if any. */
     starting: (root: string | null) => (starting?.root === root ? starting.done : null),
     attach,
     close,

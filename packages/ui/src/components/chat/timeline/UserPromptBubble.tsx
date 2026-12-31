@@ -70,7 +70,8 @@ export function MessageText(props: {
       const [raw, known, attached, attachedTarget = '', name, mentioned, ref = ''] = match;
       const reference = known ? props.references?.get(known) : undefined;
       const isFile = reference?.kind === 'file' || reference?.kind === 'folder';
-      if (isFile && inCode(match.index)) continue;
+      // Nobody types a session's id by hand, so that one is always its chip.
+      if (reference && reference.kind !== 'thread' && inCode(match.index)) continue;
       if (match.index > end) out.push(props.text.slice(end, match.index));
       if (reference && !isFile) {
         const label = reference.label || t('chat.composer.attachments.kind.session');

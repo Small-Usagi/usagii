@@ -101,20 +101,17 @@ function attachedParts(
 export function draftFromRestoredPrompt(restored: RestoredPrompt): OrderedDraftState {
   const { prompt, refs } = parseUserTurnEnvelope(restored.prompt);
   const browser = refs.filter((ref) => ref.kind === 'browser');
-  const annotated = insertSentPrompt(
-    createOrderedDraft(),
-    serializeUserTurnEnvelope({
-      prompt,
-      pills: browser.flatMap(({ ref, label, content }) => {
-        const prefix = composerTriggerPrefixOf(ref.charAt(0));
-        if (!prefix) return [];
-        return [
-          { prefix, kind: 'browser', ref, label: label ?? ref, ...(content ? { content } : {}) },
-        ];
-      }),
+  const annotated = serializeUserTurnEnvelope({
+    prompt,
+    pills: browser.flatMap(({ ref, label, content }) => {
+      const prefix = composerTriggerPrefixOf(ref.charAt(0));
+      if (!prefix) return [];
+      return [
+        { prefix, kind: 'browser', ref, label: label ?? ref, ...(content ? { content } : {}) },
+      ];
     }),
-  );
-  const annotations = draftAnnotations(annotated);
+  });
+  const annotations = draftAnnotations(insertSentPrompt(createOrderedDraft(), annotated));
   // An annotation chip brings its own screenshot.
   const shots = new Set(annotations.map((part) => part.annotation.screenshot?.digest));
   const attached = attachedParts(
@@ -128,7 +125,7 @@ export function draftFromRestoredPrompt(restored: RestoredPrompt): OrderedDraftS
   // Typed again it must stay a message: a `!` or `/` at its start runs nothing. What becomes a chip is left as it is.
   const base =
     annotations.length > 0
-      ? annotated
+      ? insertSentPrompt(createOrderedDraft(), annotated, (text) => chipRanges(text, attached))
       : createOrderedDraft(escapeComposerText(prompt, chipRanges(prompt, attached)));
 
   const parts: DraftPart[] = [];

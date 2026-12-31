@@ -117,6 +117,44 @@ describe('terminal sessions', () => {
     expect(keySequence('esc', { ctrl: false, alt: false })).toBe('\x1b');
   });
 
+  test('a command waits for a terminal that is still opening, and stops at the part that failed', async () => {
+    const engine = fakeIpc();
+    let fail = true;
+    let writes = 0;
+    await createRoot(async (dispose) => {
+      const s = createTerminalSessions({
+        ipc: {
+          ...engine.ipc,
+          openTerminal: async (input: Parameters<typeof engine.ipc.openTerminal>[0]) => {
+            if (fail) throw new Error('no shell');
+            return engine.ipc.openTerminal(input);
+          },
+          writeTerminal: async (id: string, data: string) => {
+            writes += 1;
+            if (writes === 1) throw new Error('pipe closed');
+            return engine.ipc.writeTerminal(id, data);
+          },
+        },
+        available: () => true,
+        cwd: () => 'C:\\repo',
+        createScreen: async () => fakeScreen(),
+        storage: null,
+      });
+      const opening = s.create(null);
+      expect(s.starting('C:\\repo')).not.toBeNull();
+      expect(s.ensure()).toBe(opening);
+      expect(await opening).toBeNull();
+      expect(s.starting('C:\\repo')).toBeNull();
+      fail = false;
+      const id = (await s.create(null)) ?? '';
+      expect(await s.sendInput(`echo ${'x'.repeat(40_000)}\r`, id)).toBe(false);
+      expect(writes).toBe(1);
+      expect(await s.sendInput('dir\r', id)).toBe(true);
+      s.dispose();
+      dispose();
+    });
+  });
+
   test('input says whether its shell took it, and goes to no other', async () => {
     const engine = fakeIpc();
     let broken = false;

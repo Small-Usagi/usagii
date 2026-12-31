@@ -544,6 +544,13 @@ describe('createComposerTriggerController', () => {
       await h.type('$td');
       expect(h.menu.tab()).toBeNull();
       expect((await h.press('Tab')).result.type).toBe('pick');
+      // Another sign in the same place forgets the tab, and closes when it finds nothing.
+      await h.type('@td');
+      h.menu.setTab('agents');
+      await h.type('$expl');
+      expect(h.menu.open()).toBe(false);
+      await h.type('@expl');
+      expect(h.menu.tab()).toBe('all');
       h.dispose();
     });
 

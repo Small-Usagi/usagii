@@ -351,7 +351,9 @@ function activeEscapes(text: string, skip: readonly TextRange[] = []): number[] 
   // A backtick in a chip's name opens no code.
   let typed = '';
   for (const [start, end] of skip) {
-    typed += `${text.slice(typed.length, start)}${'x'.repeat(end - start)}`;
+    // One name can start another (`@file:a` in `@file:abc`), so ranges may overlap.
+    typed += text.slice(typed.length, start);
+    typed += 'x'.repeat(Math.max(0, end - typed.length));
   }
   const inCode = rangeCursor(codeRanges(typed + text.slice(typed.length)));
   const inSkip = rangeCursor(skip);

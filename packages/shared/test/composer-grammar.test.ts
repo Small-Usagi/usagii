@@ -203,6 +203,16 @@ describe('backslash escapes', () => {
     expect(unescapeComposerText(`${chip} \\@a.ts`, [[0, chip.length]])).toBe(`${chip} @a.ts`);
   });
 
+  test('chips whose names overlap hide nothing after them', () => {
+    const text = '@file:a @file:abc `literal` \\@z';
+    const chips: [number, number][] = [
+      [0, 7],
+      [8, 15],
+      [8, 17],
+    ];
+    expect(unescapeComposerText(text, chips)).toBe('@file:a @file:abc `literal` @z');
+  });
+
   test('a chip at the start needs no backslash when the message comes back', () => {
     expect(escapeComposerText('!file:src/a.ts', [[0, 14]])).toBe('!file:src/a.ts');
     expect(escapeComposerText('!file:src/a.ts')).toBe('\\!file:src/a.ts');

@@ -129,9 +129,15 @@ export function createPromptSender(chat: SenderChat): PromptSender {
             const back = was.parts.flatMap(
               (part) => now.get(part.id) ?? (attached.has(part.id) ? [] : part),
             );
-            const { undoStack, redoStack } = was;
-            const whole = withParts(replaceDraftParts(prev, back), prev.parts);
-            return { ...whole, undoStack, redoStack };
+            const asNow = (steps: OrderedDraftState['undoStack']) =>
+              steps.map((parts) =>
+                parts.map((part) => (part.kind === 'text' ? part : (now.get(part.id) ?? part))),
+              );
+            return {
+              ...withParts(replaceDraftParts(prev, back), prev.parts),
+              undoStack: asNow(was.undoStack),
+              redoStack: asNow(was.redoStack),
+            };
           });
         },
       };
