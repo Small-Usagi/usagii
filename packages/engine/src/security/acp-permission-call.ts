@@ -96,6 +96,15 @@ const JOINS_COMMANDS_RE = /[;&|`\n\r]|[$<>]\(/;
 /** One word that is an address whose `&`s only join its query. */
 const URL_WORD_RE = /^https?:\/\/[^\s;|`$<>(){}\\&]*(?:&[\w.-]+=[^\s;|`$<>(){}\\&]*)*$/i;
 
+/** Every command an input names, a line each: which of the names the harness reads can't be told from here. */
+function commandLines(raw: unknown): string | null {
+  const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const lines = COMMAND_KEYS.map((key) => input[key])
+    .map((value) => (Array.isArray(value) ? value.join(' ') : value))
+    .filter((line): line is string => typeof line === 'string' && line.trim() !== '');
+  return lines.length > 0 ? [...new Set(lines)].join('\n') : null;
+}
+
 /**
  * True when text could run as more than one command. Fails closed: prose with a `;` or `&` counts too, except the `&`s
  * of an address that ends it. Linear, whatever the length: agents write these titles.
@@ -124,7 +133,7 @@ export function permissionCallFromAcpToolCall(
   const title = toolCall?.title?.trim() ?? '';
   const kind = toolCall?.kind?.trim() || 'other';
   const raw = toolCall?.rawInput;
-  const command = stringField(raw, COMMAND_KEYS);
+  const command = commandLines(raw);
   const mcp =
     MCP_TOOL_RE.exec(title) ??
     MCP_TOOL_RE.exec(stringField(raw, ['tool', 'toolName', 'name']) ?? '');
@@ -217,11 +226,31 @@ const REMEMBERED_INPUT_KEYS: readonly string[] = [
   ...['url', 'pattern', 'query', 'tool', 'toolName', 'name'],
 ];
 
+/** The parts of two inputs that rules look at; a value the newer one really has wins. */
+function mergeInput(known: unknown, newer: unknown): Record<string, unknown> {
+  const entries = (raw: unknown): [string, unknown][] =>
+    Object.entries(raw && typeof raw === 'object' ? raw : {});
+  const own = entries(newer).filter(
+    ([key, value]) =>
+      REMEMBERED_INPUT_KEYS.includes(key) &&
+      (Array.isArray(value) ? value : [value]).some((v) => typeof v === 'string' && v.trim()),
+  );
+  const command = commandLines(newer);
+  const isCommand = ([key]: [string, unknown]): boolean =>
+    (COMMAND_KEYS as readonly string[]).includes(key);
+  return {
+    ...Object.fromEntries(entries(known).filter((entry) => command === null || !isCommand(entry))),
+    ...Object.fromEntries(own.filter((entry) => !isCommand(entry))),
+    ...(command === null ? {} : { command }),
+  };
+}
+
 /**
  * @primitive AnnouncedToolCalls
  * @invariants What each tool call of a turn said it is, by id, for a permission request that leaves some of it out:
  *   its title as the harness wrote it, its kind, files, and the parts of its input that rules look at. File contents
- *   are not kept. A later update adds to what is known and never clears it.
+ *   are not kept. A later value takes the place of an earlier one, and an empty one never does. All names for a command
+ *   are one value.
  * @consumers `AcpAdapter`, `packages/engine/test/acp-permission-call.test.ts`
  */
 export class AnnouncedToolCalls extends Map<string, AcpPermissionToolCallShape> {
@@ -232,18 +261,15 @@ export class AnnouncedToolCalls extends Map<string, AcpPermissionToolCallShape> 
       return;
     const { toolCallId, title, kind, rawInput, locations } = update;
     if (typeof toolCallId !== 'string') return;
-    const known = this.get(toolCallId);
-    const input = Object.entries(rawInput && typeof rawInput === 'object' ? rawInput : {});
-    const kept = input.filter(([key]) => REMEMBERED_INPUT_KEYS.includes(key));
-    this.set(toolCallId, {
-      ...known,
-      ...(typeof title === 'string' ? { title } : {}),
-      ...(typeof kind === 'string' ? { kind } : {}),
-      ...(Array.isArray(locations) && locations.length > 0 ? { locations } : {}),
-      ...(kept.length > 0
-        ? { rawInput: { ...(known?.rawInput as object | undefined), ...Object.fromEntries(kept) } }
-        : {}),
-    });
+    this.set(
+      toolCallId,
+      this.complete(toolCallId, {
+        title: typeof title === 'string' ? title : undefined,
+        kind: typeof kind === 'string' ? kind : undefined,
+        rawInput,
+        locations,
+      }),
+    );
   }
 
   /** A request's tool call with what it leaves out filled in; what the request says itself wins. */
@@ -252,13 +278,12 @@ export class AnnouncedToolCalls extends Map<string, AcpPermissionToolCallShape> 
     toolCall: AcpPermissionToolCallShape | undefined,
   ): AcpPermissionToolCallShape {
     const known = this.get(toolCallId);
-    const raw = toolCall?.rawInput;
-    const own = raw && typeof raw === 'object' ? raw : undefined;
+    const own = toolCall?.locations;
     return {
       title: toolCall?.title?.trim() ? toolCall.title : known?.title,
-      kind: toolCall?.kind ?? known?.kind,
-      locations: toolCall?.locations ?? known?.locations,
-      rawInput: { ...(known?.rawInput as object | undefined), ...own },
+      kind: toolCall?.kind?.trim() ? toolCall.kind : known?.kind,
+      locations: Array.isArray(own) && own.length > 0 ? own : known?.locations,
+      rawInput: mergeInput(known?.rawInput, toolCall?.rawInput),
     };
   }
 }

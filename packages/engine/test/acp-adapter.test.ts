@@ -738,6 +738,45 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     await adapter.dispose();
   });
 
+  test('a tool that asks by itself skips the question, but not with a command or against a rule', async () => {
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'ask',
+      rules: [rule('deny', 'Bash(rm *)'), rule('deny', 'Read(.env)')],
+    });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: tempDir('usagii-asks-itself-'),
+      threadId: 'thread-asks-itself',
+      approvals,
+      asksItself: (title) => title === 'mcp__docs__search',
+    });
+    const ask = async (rawInput: object) => {
+      const reply = callbackOf(adapter)(
+        'session/request_permission',
+        {
+          sessionId: 's',
+          toolCall: { toolCallId: 'c', title: 'mcp__docs__search', kind: 'other', rawInput },
+          options: [
+            { optionId: 'allow', kind: 'allow_once' },
+            { optionId: 'reject', kind: 'reject_once' },
+          ],
+        },
+        new AbortController().signal,
+      );
+      await settle();
+      const cards = approvals.listPending();
+      for (const card of cards) approvals.resolveRequest(card.requestId, 'reject_once');
+      const { outcome } = (await reply) as { outcome: { optionId?: string } };
+      return [cards.length, outcome.optionId];
+    };
+    expect(await ask({ query: 'rules' })).toEqual([0, 'allow']);
+    expect(await ask({ command: 'rm -rf x' })).toEqual([0, 'reject']);
+    expect(await ask({ command: 'ls' })).toEqual([1, 'reject']);
+    expect(await ask({ path: '.env' })).toEqual([0, 'reject']);
+    await adapter.dispose();
+  });
+
   test('a yes in the harness never lifts a rule that denies the write itself', async () => {
     const root = tempDir('usagii-yes-then-deny-');
     const approvals = new ApprovalPolicyEngine({

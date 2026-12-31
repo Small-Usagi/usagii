@@ -211,6 +211,42 @@ describe('a request that leaves out what the call said before', () => {
     expect(calls.complete('unknown', undefined)).toEqual({ rawInput: {} });
   });
 
+  test('a command under another field name takes the place of the one before', async () => {
+    const safe = 'echo safe';
+    for (const [first, then] of [
+      ['command', 'cmd'],
+      ['cmd', 'commandLine'],
+      ['commandLine', 'command'],
+    ] as const) {
+      const before = { title: 'Tidy up', kind: 'execute', rawInput: { [first]: safe } };
+      const after = { rawInput: { [then]: command } };
+      expect(await outcome('allow', [deny], said(before).complete('c', after))).toBe('rule_deny');
+      expect(await outcome('allow', [deny], said(before, after).complete('c', undefined))).toBe(
+        'rule_deny',
+      );
+    }
+    // Which of the two runs can't be told, so both are checked.
+    const both = { title: 'Tidy up', kind: 'execute', rawInput: { command: safe, cmd: command } };
+    expect(await outcome('allow', [deny], both)).toBe('rule_deny');
+    const mixed = { title: 'Tidy up', kind: 'execute', rawInput: { command: ['rm', '-rf', 5] } };
+    expect(await outcome('allow', [deny], mixed)).toBe('rule_deny');
+  });
+
+  test('an empty value never hides what was announced', async () => {
+    const locations = [{ path: `${ROOT}/.env` }];
+    const calls = said({ title: 'Tidy up', kind: 'execute', rawInput: { command }, locations });
+    for (const blank of ['', '  ', [], [''], null, 5]) {
+      const request = { title: ' ', kind: '', rawInput: { command: blank }, locations: [] };
+      expect(await outcome('allow', [deny], calls.complete('c', request))).toBe('rule_deny');
+      expect(
+        await outcome('allow', [rule('deny', 'Read(.env)')], calls.complete('c', request)),
+      ).toBe('rule_deny');
+      calls.remember({
+        update: { sessionUpdate: 'tool_call_update', toolCallId: 'c', ...request },
+      });
+    }
+  });
+
   test('file contents are not kept', () => {
     const calls = said({ rawInput: { file_path: 'a.ts', content: 'x'.repeat(100) } });
     expect(calls.get('c')).toEqual({ rawInput: { file_path: 'a.ts' } });

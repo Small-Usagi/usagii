@@ -218,7 +218,7 @@ export interface AcpAdapterOptions {
     turnId: string,
   ) => WritePreparation | undefined | void | Promise<WritePreparation | undefined> | Promise<void>;
   readonly onTerminalStarted?: WorktreeBrokerOptions['onTerminalStarted'];
-  /** A tool that asks the user by itself, inside Usagii: the harness's own question about it is answered with yes. */
+  /** A tool that asks by itself, inside Usagii: answers the harness's question, unless it brings a command or is denied. */
   readonly asksItself?: (title: string) => boolean;
   readonly interceptToolCall?: (input: {
     readonly callId: string;
@@ -1570,12 +1570,15 @@ export class AcpAdapter implements AdapterContract {
         }
       }
 
+      const permissionCall = permissionCallFromAcpToolCall(
+        this.announcedTools.complete(toolCallId, parsed.data.toolCall),
+        this.options.worktreeRoot,
+      );
       const asksItself =
-        toolKind !== 'execute' &&
-        toolKind !== 'edit' &&
-        toolKind !== 'delete' &&
-        toolKind !== 'move' &&
-        this.options.asksItself?.(title) === true;
+        !['execute', 'edit', 'delete', 'move'].includes(toolKind) &&
+        this.options.asksItself?.(title) === true &&
+        !permissionCall.carries?.some((part) => part.toolName === 'Bash') &&
+        this.options.approvals.evaluateRules(permissionCall).decision !== 'deny';
       const asked = asksItself
         ? undefined
         : this.options.approvals.requestApproval(
@@ -1587,10 +1590,7 @@ export class AcpAdapter implements AdapterContract {
               toolKey,
               title,
               toolKind,
-              permissionCall: permissionCallFromAcpToolCall(
-                this.announcedTools.complete(toolCallId, parsed.data.toolCall),
-                this.options.worktreeRoot,
-              ),
+              permissionCall,
             },
             {
               onRequested: (rec) => {
