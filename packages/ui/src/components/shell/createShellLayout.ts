@@ -13,13 +13,14 @@ import { bindAutomateSlashCommand } from '../../lib/automate-slash-command';
 import { createBrowserShortcuts } from '../../lib/browser-shortcuts';
 import { browserTabTitle } from '../../lib/browser-tab-title';
 import type { CompactionInProgress, HydratedCompaction } from '../../lib/chat-session';
+import { createCommandRunner } from '../../lib/command-runner';
 import { bindCompactSlashCommand } from '../../lib/compact-slash-command';
 import { bindAppCustomSlashCommands } from '../../lib/custom-slash-commands';
 import type { DetachedWindowPort } from '../../lib/detached-pane';
 
 import { connectKeyRelay } from '../../lib/preview-ipc';
 import { createPromptSender } from '../../lib/prompt-sender';
-import { bindShSlashCommand } from '../../lib/sh-slash-command';
+import { bindShellLineRunner, createShellLineRunner } from '../../lib/shell-line';
 import { createModelQuoteAnchor, createSideChatLifecycle } from '../../lib/side-chat-lifecycle';
 import { resolveSubagentSideChatPlacement } from '../../lib/subagent-side-chat';
 import {
@@ -476,24 +477,24 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
         }
       : here
         ? { cwd: null }
-        : undefined;
-    // A terminal that is already open may be waiting for input, e.g. an earlier sign-in asking for its code. The
-    // command would be typed in there as the answer, so it always gets a terminal of its own.
-    const others = terminalSessions.sessions().length > 0;
+        : { cwd: workspaceSession.activeWorktreePath() };
+    // Always a terminal of its own: one that is already open may be waiting for input, e.g. an earlier sign-in
+    // asking for its code, and the command would be typed in there as the answer.
     if (!bottomDrawer.open()) handleToggleTerminalButton();
     void (async () => {
-      if (others || place || !terminalSessions.active()) {
-        if ((await terminalSessions.create(null, place)) === null) return;
-        // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
-        await new Promise((resolve) => setTimeout(resolve, 350));
-      }
+      if ((await terminalSessions.create(null, place)) === null) return;
+      // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
+      await new Promise((resolve) => setTimeout(resolve, 350));
       terminalSessions.sendInput(`${command}\r`);
     })();
   };
-  const focusTerminalPty = (ptyId: string, label?: string): void => {
+  const showTerminalTab = (): void => {
     if (!bottomDrawer.open()) handleToggleTerminalButton();
     const termTab = bottomDrawer.tabs().find((t) => t.kind === 'terminal');
     if (termTab) bottomDrawer.selectTab(termTab.id);
+  };
+  const focusTerminalPty = (ptyId: string, label?: string): void => {
+    showTerminalTab();
     void terminalSessions.attach(ptyId, {
       ...(label ? { label } : {}),
       select: true,
@@ -501,26 +502,16 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   };
   const openTerminalAndEnsureSession = (): void => {
     if (!bottomDrawer.open()) handleToggleTerminalButton();
-    if (!terminalSessions.active()) void terminalSessions.create();
+    if (!terminalSessions.active()) void terminalSessions.ensure();
   };
 
-  const unbindShSlashCommand = bindShSlashCommand({
-    registry: slashCommandRegistry,
-    openTerminalDrawer: () => {
-      if (!bottomDrawer.open()) handleToggleTerminalButton();
-      const termTab = bottomDrawer.tabs().find((t) => t.kind === 'terminal');
-      if (termTab) bottomDrawer.selectTab(termTab.id);
-    },
-    terminalSessions,
-    getDefaultEnvKind: () => {
-      const distro = workspaceSession
-        .projects()
-        .find((p) => p.projectId === workspaceSession.activeProjectId())?.distro;
-      return distro ? 'wsl' : 'windows';
-    },
-    t: (key, params) => i18n.t(key, params),
+  // `!cmd` in the composer.
+  const runShellCommand = createShellLineRunner({
+    openTerminalDrawer: showTerminalTab,
+    terminals: terminalSessions,
+    worktree: workspaceSession.activeWorktreePath,
   });
-  onCleanup(unbindShSlashCommand);
+  onCleanup(bindShellLineRunner(runShellCommand));
   onCleanup(
     bindCompactSlashCommand({
       registry: slashCommandRegistry,
@@ -533,7 +524,16 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       },
     }),
   );
-  const sendPrompt = createPromptSender(chatSession);
+  const sender = createPromptSender(chatSession);
+  const commandRunner = createCommandRunner({
+    rpc: appRpc,
+    chat: sessions.chatPlace,
+    project: chatProject.root,
+    sender,
+    notify: spawnToast,
+    t: (key, params) => i18n.t(key, params),
+  });
+  onCleanup(commandRunner.dispose);
   onCleanup(
     bindAppCustomSlashCommands({
       registry: slashCommandRegistry,
@@ -541,16 +541,16 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       project: chatProject.root,
       typingCommand: () => {
         const first = chatSession.currentDraft().parts[0];
-        return first?.kind === 'text' && /^\s*[/\uff0f]/.test(first.text);
+        return first?.kind === 'text' && /^[/\uff0f]/.test(first.text);
       },
-      sendPrompt,
+      run: commandRunner.run,
       t: (key) => i18n.t(key),
     }),
   );
   onCleanup(
     bindAutomateSlashCommand({
       registry: slashCommandRegistry,
-      sendPrompt,
+      sendPrompt: sender.sendNow,
       t: (key) => i18n.t(key),
     }),
   );

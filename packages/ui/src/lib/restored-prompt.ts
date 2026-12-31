@@ -7,13 +7,14 @@ import {
 import type { PayloadOf } from './engine-ipc';
 import {
   createOrderedDraft,
+  currentMention,
   type DraftPart,
   draftAnnotations,
   draftHasWords,
-  insertSentPrompt,
   type OrderedDraftState,
   replaceDraftParts,
 } from './ordered-draft';
+import { insertSentPrompt } from './sent-prompt-draft';
 
 export type RestoredPrompt = NonNullable<PayloadOf<'turn.rewind.result'>['restoredPrompt']>;
 /** A draft part without its id; an attachment's `token` is how `toPlainPrompt` wrote it. */
@@ -51,19 +52,22 @@ function attachedParts(
     const make = (id: string): DraftPart => ({ id, kind: 'forge_ref', refId, label, kindTag });
     return [{ token: `[${kindTag} ${refId}: ${label}]`, make, once: true }];
   });
-  const mentions = refs.flatMap(({ ref, kind: rawKind, label }): Attached[] => {
+  const mentions = refs.flatMap(({ ref, kind: rawKind, label, content }): Attached[] => {
     const prefix = composerTriggerPrefixOf(ref.charAt(0));
     const { data: kind } = composerMentionKindSchema.safeParse(rawKind);
     if (!prefix || !kind) return [];
     // No old content: the engine reads the file (or issue, skill…) again on send.
-    const make = (id: string): DraftPart => ({
-      id,
-      kind: 'mention',
-      prefix,
-      mentionKind: kind,
-      ref,
-      label: label ?? ref,
-    });
+    const make = (id: string): DraftPart =>
+      currentMention({
+        id,
+        kind: 'mention',
+        prefix,
+        mentionKind: kind,
+        ref,
+        label: label ?? ref,
+        // Nothing can read a command's output again.
+        ...(kind === 'terminal' && content !== undefined ? { content } : {}),
+      });
     return [{ token: ref, make, once: false }];
   });
   return [...parts, ...mentions];

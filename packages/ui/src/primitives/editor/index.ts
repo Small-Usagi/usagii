@@ -13,4 +13,4 @@ export {
   formatChipTokenCount,
   type SerializedContextChipNode,
 } from './ContextChipNode';
-export { detectEditorTrigger, type EditorTriggerMatch } from './trigger-detector';
+export type { EditorTriggerMatch } from './trigger-detector';

@@ -1,4 +1,5 @@
-import { expandSlashCommandTemplate, type SlashCommandDef } from '@usagii/shared';
+import { type SlashCommandDef, templateTakesArguments } from '@usagii/shared';
+import type { CommandCall } from '../../lib/command-runner';
 import type {
   SlashCommandGroup,
   SlashCommandRegistration,
@@ -6,8 +7,8 @@ import type {
 } from '../../registries/slashCommandRegistry';
 
 export interface BindCustomSlashCommandsOptions {
-  /** Sends the expanded template as a normal prompt (fresh turn, or steer/queue mid-stream). */
-  readonly onSendPrompt: (prompt: string) => unknown;
+  /** Fills in the command and sends the result as a normal prompt. */
+  readonly run: (def: SlashCommandDef, call: CommandCall) => void;
   readonly groups: {
     readonly custom: SlashCommandGroup;
     readonly workflow: SlashCommandGroup;
@@ -19,7 +20,8 @@ export function customCommandRegistration(
   def: SlashCommandDef,
   options: BindCustomSlashCommandsOptions,
 ): SlashCommandRegistration {
-  const hasArgs = (def.argumentsSchema?.length ?? 0) > 0 || def.template?.includes('$ARGUMENTS');
+  const hasArgs =
+    (def.argumentsSchema?.length ?? 0) > 0 || templateTakesArguments(def.template ?? '');
   return {
     id: `custom:${def.source}:${def.name}`,
     command: def.name,
@@ -33,13 +35,9 @@ export function customCommandRegistration(
     ...(def.description ? { description: () => def.description ?? '' } : {}),
     ...(hasArgs ? { acceptsArgs: true } : {}),
     ...(def.argumentsSchema?.length ? { argumentsSchema: def.argumentsSchema } : {}),
-    run: ({ args, values }) => {
-      const prompt = expandSlashCommandTemplate(def, {
-        args,
-        ...(values ? { values } : {}),
-      }).trim();
-      if (!prompt) return false;
-      void options.onSendPrompt(prompt);
+    run: ({ args, text, values }) => {
+      if (!def.template?.trim()) return false;
+      options.run(def, { args, text, ...(values ? { values } : {}) });
       return true;
     },
   };
@@ -47,8 +45,8 @@ export function customCommandRegistration(
 
 /**
  * Registers custom `/commands` and saved workflows (from the engine's `loadSlashCommands`) into the
- * composer `/` registry. Commands with declared arguments open the inline `$ARGUMENTS` bar; the
- * expanded template goes out as a normal prompt. Returns a disposer removing exactly these entries.
+ * composer `/` registry. Commands with declared arguments open the inline arguments bar; the
+ * filled-in template goes out as a normal prompt. Returns a disposer removing exactly these entries.
  */
 export function bindCustomSlashCommands(
   registry: SlashCommandRegistry,

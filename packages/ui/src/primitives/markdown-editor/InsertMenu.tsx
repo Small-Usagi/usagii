@@ -4,7 +4,7 @@ import { Plus } from '../icon';
 import { ContextMenu, ContextMenuItem } from '../overlay/ContextMenu';
 import { usePrimitiveTranslate } from '../shared';
 
-/** A word in the text that is replaced when it is used, such as `$ARGUMENTS`. */
+/** A word in the text that is replaced when it is used, such as `{{arguments}}`. */
 export interface MarkdownVariable {
   readonly token: string;
   /** What stands there in the preview, and its name in the Insert menu. */

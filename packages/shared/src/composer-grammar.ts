@@ -343,7 +343,7 @@ const draftShell =
     /^\\*$/.test(text.slice(0, index)) && parseShellSubmission(text.slice(index)) !== null;
 
 /** Where the runs of backslashes start that turn a trigger off, outside code and the chips in `skip`. */
-function activeEscapes(text: string, skip: readonly TextRange[]): number[] {
+function activeEscapes(text: string, skip: readonly TextRange[] = []): number[] {
   const inCode = rangeCursor(codeRanges(text));
   const inSkip = rangeCursor(skip);
   const chips = new Set(skip.map(([start]) => start));
@@ -366,18 +366,31 @@ function activeEscapes(text: string, skip: readonly TextRange[]): number[] {
 }
 
 /**
- * The text a draft sends: exactly one `\` is dropped before each trigger it turned off. `skip` holds the ranges
- * of chips, whose text is already final.
+ * Where a draft's text drops one `\` when it is sent: before each trigger it turned off. `skip` holds the ranges of
+ * chips, whose text is already final.
  */
-export function unescapeComposerText(text: string, skip: readonly TextRange[] = []): string {
+export const composerUnescapePoints = activeEscapes;
+
+/** `text` from `start` to `end` without the characters at `points` ({@link composerUnescapePoints}). */
+export function unescapeAt(
+  text: string,
+  points: readonly number[],
+  start = 0,
+  end = text.length,
+): string {
   let out = '';
-  let from = 0;
-  for (const at of activeEscapes(text, skip)) {
+  let from = start;
+  for (const at of points) {
+    if (at < start || at >= end) continue;
     out += text.slice(from, at);
     from = at + 1;
   }
-  return out + text.slice(from);
+  return out + text.slice(from, end);
 }
+
+/** The text a draft sends. */
+export const unescapeComposerText = (text: string, skip: readonly TextRange[] = []): string =>
+  unescapeAt(text, activeEscapes(text, skip));
 
 /**
  * Where a sent message needs one more `\` when it goes back into the composer, so that sending it again gives the

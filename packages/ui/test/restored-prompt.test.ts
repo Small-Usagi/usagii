@@ -51,7 +51,7 @@ describe('draftFromRestoredPrompt', () => {
     expect(digests).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
   });
 
-  test('a mention is a chip again, without the content that was sent then', () => {
+  test('an old mention is a chip again in the form written now, without the content that was sent then', () => {
     const prompt = serializeUserTurnEnvelope({
       prompt: 'Read !file:src/a.ts and !file:src/a.tsx',
       pills: [
@@ -61,7 +61,7 @@ describe('draftFromRestoredPrompt', () => {
     });
     const draft = draftFromRestoredPrompt({ prompt, parts: [] });
     const mentions = draft.parts.filter((p) => p.kind === 'mention');
-    expect(mentions.map((p) => p.ref)).toEqual(['!file:src/a.ts', '!file:src/a.tsx']);
+    expect(mentions.map((p) => p.ref)).toEqual(['@file:src/a.ts', '@file:src/a.tsx']);
     expect(mentions.every((p) => p.content === undefined)).toBe(true);
     expect(new Set(draft.parts.map((p) => p.id)).size).toBe(draft.parts.length);
   });

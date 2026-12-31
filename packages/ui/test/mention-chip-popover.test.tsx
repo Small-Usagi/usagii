@@ -21,7 +21,7 @@ describe('<MentionChipPopover />', () => {
       insertMentionAt(
         createOrderedDraft('See '),
         { partIndex: 0, start: 4, end: 4 },
-        { prefix: '!', mentionKind: 'file', ref: '!file:src/a.ts', label: 'a.ts' },
+        { prefix: '@', mentionKind: 'file', ref: '@file:src/a.ts', label: 'a.ts' },
       ),
     );
     const [open, setOpen] = createSignal(false);

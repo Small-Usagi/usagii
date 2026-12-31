@@ -291,9 +291,9 @@ describe('the inline editor keeps chips and comments right (review fixes)', () =
 describe('Backspace after a mention (PR 9, round 4)', () => {
   test('turns the mention back into its reference instead of deleting it', () => {
     const draft = insertMentionAt(
-      createOrderedDraft('see !fi rest'),
+      createOrderedDraft('see @fi rest'),
       { partIndex: 0, start: 4, end: 7 },
-      { prefix: '!', mentionKind: 'file', ref: '!file:src/a.ts', label: 'src/a.ts' },
+      { prefix: '@', mentionKind: 'file', ref: '@file:src/a.ts', label: 'src/a.ts' },
     );
     const id = draftMentions(draft)[0]?.id ?? '';
     const unwrapped: string[] = [];
@@ -325,7 +325,7 @@ describe('Backspace after a mention (PR 9, round 4)', () => {
 
 describe('typing reports the caret after the draft (trigger popover flicker)', () => {
   test('the caret the composer sees always belongs to the text it sees', () => {
-    const [draft, setDraft] = createSignal(createOrderedDraft('!fi x'));
+    const [draft, setDraft] = createSignal(createOrderedDraft('@fi x'));
     const seen: Array<{ text: string; pos: DraftPosition }> = [];
     const ui = render(() => (
       <ComposerInlineEditor
@@ -347,14 +347,14 @@ describe('typing reports the caret after the draft (trigger popover flicker)', (
     const box = ui.getByLabelText('Message composer');
     const node = box.firstChild;
     expect(node?.nodeType).toBe(3);
-    // Type `l` inside the trigger: `!fi|x` -> `!fil|x`.
-    if (node) node.textContent = '!fil x';
+    // Type `l` inside the trigger: `@fi|x` -> `@fil|x`.
+    if (node) node.textContent = '@fil x';
     box.ownerDocument.getSelection()?.collapse(node ?? null, 4);
     seen.length = 0;
     fireEvent.input(box);
     flush();
-    // Reported first, the new caret (4) would pair with the old `!fi x`: `!fi ` + caret 4 has no
+    // Reported first, the new caret (4) would pair with the old `@fi x`: `@fi ` + caret 4 has no
     // trigger, so the popover closed and bloomed open again on every keystroke mid-word.
-    expect(seen).toEqual([{ text: '!fil x', pos: { partIndex: 0, offset: 4 } }]);
+    expect(seen).toEqual([{ text: '@fil x', pos: { partIndex: 0, offset: 4 } }]);
   });
 });

@@ -12,13 +12,16 @@ import {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import {
+  createArgumentsBar,
+  positionalArgumentValues,
+} from '../../features/composer/arguments-bar';
+import {
   ClipboardErrorChip,
   clipboardErrorMention,
 } from '../../features/composer/ClipboardErrorChip';
 import {
   applyArgumentDefaults,
   ComposerArgumentsBar,
-  initialArgumentValues,
   missingArgumentNames,
 } from '../../features/composer/ComposerArgumentsBar';
 import {
@@ -30,6 +33,7 @@ import {
   QueuedFollowUpStrip,
   type QueuedFollowUpStripProps,
 } from '../../features/composer/QueuedFollowUpStrip';
+import { draftShellCommand, withoutShellCommand } from '../../features/composer/shell-draft';
 import { slashArgumentHint } from '../../features/composer/slash-arg-hint';
 import {
   applyScopeCandidate,
@@ -72,7 +76,7 @@ import {
   midStreamDraftIdentity,
   type OrderedDraftState,
   redo,
-  replaceDraftText,
+  replaceDraftParts,
   setAnnotationComment,
   setMentionResolution,
   setTextPart,
@@ -81,6 +85,7 @@ import {
   unwrapMentionPart,
 } from '../../lib/ordered-draft';
 import { isModKey } from '../../lib/platform';
+import { runShellLine } from '../../lib/shell-line';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import { usagiiSlashGroup } from '../../lib/usagii-commands';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -98,7 +103,6 @@ import {
   mentionProviderRegistry,
 } from '../../registries/mentionRegistry';
 import {
-  type SlashCommandRegistration,
   type SlashCommandRegistry,
   slashCommandRegistry,
 } from '../../registries/slashCommandRegistry';
@@ -174,7 +178,9 @@ export interface ComposerProps {
   readonly plan?: ComposerPlanDockProps;
   /** Queued follow-ups, shown as an inset list at the top of the composer box, above where you type. */
   readonly queuedFollowUps?: QueuedFollowUpStripProps;
-  /** `@` `$` `#` `!` trigger providers (default: the shared `mentionProviderRegistry`). */
+  /** Runs a `!cmd` (default: in the terminal drawer). */
+  readonly onShellCommand?: (command: string) => void;
+  /** `@` `$` `#` trigger providers (default: the shared `mentionProviderRegistry`). */
   readonly mentionProviders?: MentionProviderRegistry;
   /** Error found on the clipboard when the window regained focus, offered as a chip. */
   readonly clipboardError?: ClipboardErrorWatcher;
@@ -351,13 +357,13 @@ export function Composer(props: ComposerProps): JSX.Element {
         (model.providerId ?? null) === props.session.providerId(),
     );
   const effortDisabled = () => currentModel()?.reasoningEffort === 'unsupported';
-  const draftPlainText = (): string =>
-    draft()
+  /** The draft's text when it starts with `/` (or the IME's full-width `／`) at column 0, else empty. */
+  const commandText = (): string => {
+    const text = draft()
       .parts.map((p) => (p.kind === 'text' ? p.text : ''))
-      .join('')
-      .trim();
-  /** {@link draftPlainText} with a leading full-width IME `／` (U+FF0F) read as `/`. */
-  const commandText = (): string => draftPlainText().replace(/^／/, '/');
+      .join('');
+    return /^[/／]/.test(text) ? `/${text.slice(1).trimEnd()}` : '';
+  };
   const isRewindCommand = (): boolean => commandText() === '/rewind';
   /**
    * The draft the composer shows: its thread's, or a new session's. Two new-session drafts have no
@@ -399,7 +405,21 @@ export function Composer(props: ComposerProps): JSX.Element {
   });
   let composerShell: HTMLDivElement | undefined;
 
-  // ---- 5-trigger grammar: `@` `$` `#` `!` popovers (the `/` menu above owns `/`) ----
+  // ---- `!cmd`: a shell line for the terminal, never a message ----
+  const shellCommand = createMemo(() => draftShellCommand(draft()));
+  /** Runs the draft's `!cmd`. Returns true when it was one; attachments stay in the draft. */
+  const runShellCommand = (): boolean => {
+    const shell = shellCommand();
+    if (!shell) return false;
+    (props.onShellCommand ?? runShellLine)(shell.command);
+    props.session.updateCurrentDraft((prev) => {
+      const kept = withoutShellCommand(prev.parts);
+      return kept.length === 0 ? createOrderedDraft('') : replaceDraftParts(prev, kept);
+    });
+    return true;
+  };
+
+  // ---- `@` `$` `#` popovers (the `/` menu above owns `/`) ----
   const mentionRegistry = (): MentionProviderRegistry =>
     props.mentionProviders ?? mentionProviderRegistry;
   /** The text segment the caret is in, with a clamped caret offset. */
@@ -425,6 +445,8 @@ export function Composer(props: ComposerProps): JSX.Element {
         .join('');
     },
     excludePrefixes: ['/'],
+    // `!npm i @scope/pkg` and `!echo $HOME` are shell text.
+    paused: () => shellCommand() !== null,
   });
   /** Puts the caret into a text segment once the DOM has caught up with the draft. */
   const focusSegment = (partId: string, offset: number, end = offset): void => {
@@ -505,6 +527,26 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
   const focusMessageBox = (): void =>
     composerShell?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus();
+  /** Types a trigger at the caret (after a space where it needs one), so its menu opens. */
+  const insertTrigger = (prefix: '@' | '$' | '#'): void => {
+    const seg = activeSegment();
+    const before = seg ? seg.part.text.slice(0, seg.caret) : '';
+    const typed = before && !/\s$/.test(before) ? ` ${prefix}` : prefix;
+    if (!seg) {
+      props.session.updateCurrentDraft((prev) => insertTextAt(prev, typed));
+      const parts = draft().parts;
+      const last = parts.at(-1);
+      if (last?.kind !== 'text') return;
+      setActivePos({ partIndex: parts.length - 1, offset: last.text.length });
+      focusSegment(last.id, last.text.length);
+      return;
+    }
+    const caret = seg.caret + typed.length;
+    const text = `${before}${typed}${seg.part.text.slice(seg.caret)}`;
+    props.session.updateCurrentDraft((prev) => setTextPart(prev, seg.part.id, text));
+    setActivePos({ partIndex: seg.index, offset: caret });
+    focusSegment(seg.part.id, caret);
+  };
   /** Puts pull requests and issues into the draft as chips, one after another from the caret on. */
   const attachGithub = (mentions: readonly GithubMention[]): void => {
     const seg = activeSegment();
@@ -585,81 +627,13 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (part?.kind === 'text') focusSegment(part.id, pos.offset ?? 0);
   };
 
-  // ---- Inline `$ARGUMENTS` parameter bar (commands that declare `argumentsSchema`) ----
-  const [argsCommand, setArgsCommand] = createSignal<SlashCommandRegistration | null>(null);
-  const [argValues, setArgValues] = createSignal<Record<string, string>>({});
-  /** What opening the bar replaced, so Cancel can put it back. */
-  let argsOpened: {
-    readonly key: string;
-    readonly parts: OrderedDraftState['parts'];
-    readonly priorText: string;
-    readonly token: string;
-  } | null = null;
-  const draftTextOf = (state: OrderedDraftState): string =>
-    state.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('');
-  const openArgumentsBar = (entry: SlashCommandRegistration, positional = ''): void => {
-    const specs = entry.argumentsSchema ?? [];
-    const values = initialArgumentValues(specs);
-    positional
-      .split(/\s+/)
-      .filter(Boolean)
-      .forEach((value, i) => {
-        const spec = specs[i];
-        if (spec) values[spec.name] = value;
-      });
-    setArgValues(values);
-    setArgsCommand(entry);
-    // Attachments already in the draft stay; only the text becomes the command token.
-    const token = `/${entry.command} `;
-    const priorText = draftTextOf(draft());
-    props.session.updateCurrentDraft((prev) => replaceDraftText(prev, token));
-    argsOpened = { key: composerDraftKey(), parts: draft().parts, priorText, token };
-  };
-  const closeArgumentsBar = (): void => {
-    argsOpened = null;
-    setArgsCommand(null);
-    setArgValues({});
-  };
-  /**
-   * Cancel puts back the text the command token replaced, so the cancelled command is not left
-   * ready to run on the next Send. Text typed since, and attachments, are kept.
-   */
-  const cancelArgumentsBar = (): void => {
-    const opened = argsOpened;
-    closeArgumentsBar();
-    if (!opened || opened.key !== composerDraftKey()) return;
-    const now = draft();
-    if (now.parts === opened.parts) {
-      props.session.updateCurrentDraft((prev) => undo(prev));
-    } else if (draftTextOf(now) === opened.token) {
-      props.session.updateCurrentDraft((prev) => replaceDraftText(prev, opened.priorText));
-    }
-  };
-  // The bar and its command belong to the draft that opened them (a thread or a blank draft).
-  let lastArgsDraftKey: string | undefined;
-  createEffect(
-    () => composerDraftKey(),
-    (key) => {
-      if (lastArgsDraftKey !== undefined && lastArgsDraftKey !== key) {
-        closeArgumentsBar();
-      }
-      lastArgsDraftKey = key;
-    },
-  );
-  const submitArgumentsBar = (): void => {
-    const entry = argsCommand();
-    if (!entry) return;
-    const specs = entry.argumentsSchema ?? [];
-    const values = applyArgumentDefaults(specs, argValues());
-    if (missingArgumentNames(specs, values).length > 0) return;
-    const args = specs
-      .map((spec) => values[spec.name]?.trim() ?? '')
-      .filter(Boolean)
-      .join(' ');
-    const result = entry.run?.({ args, text: `/${entry.command} ${args}`.trim(), values });
-    closeArgumentsBar();
-    if (result !== false) clearCommandText();
-  };
+  // ---- Arguments bar (commands that declare `argumentsSchema`) ----
+  const argsBar = createArgumentsBar({
+    draft,
+    draftKey: composerDraftKey,
+    update: (updater) => props.session.updateCurrentDraft(updater),
+    clearCommandText: () => clearCommandText(),
+  });
 
   const clearDraftText = (): void => {
     props.session.updateCurrentDraft(() => createOrderedDraft(''));
@@ -688,10 +662,10 @@ export function Composer(props: ComposerProps): JSX.Element {
    * own guarded path). Returns true when handled; the draft is then cleared.
    */
   const runRegisteredCommand = (): boolean => {
-    // An open `$ARGUMENTS` bar owns Send / Queue / Steer / Enter: run it with the values typed
+    // An open arguments bar owns Send / Queue / Steer / Enter: run it with the values typed
     // there instead of re-parsing the draft text (which would reopen the bar and drop them).
-    if (argsCommand()) {
-      submitArgumentsBar();
+    if (argsBar.command()) {
+      argsBar.submit();
       return true;
     }
     const text = commandText();
@@ -699,17 +673,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (!resolved || resolved.entry.id === 'rewind' || !resolved.entry.run) return false;
     const specs = resolved.entry.argumentsSchema ?? [];
     if (specs.length > 0) {
-      const values = initialArgumentValues(specs);
-      resolved.args
-        .split(/\s+/)
-        .filter(Boolean)
-        .forEach((value, i) => {
-          const spec = specs[i];
-          if (spec) values[spec.name] = value;
-        });
+      const values = positionalArgumentValues(specs, resolved.args);
       if (missingArgumentNames(specs, values).length > 0) {
-        // Declared variables still empty: open the inline `$ARGUMENTS` bar instead of running.
-        openArgumentsBar(resolved.entry, resolved.args);
+        // Declared variables still empty: open the inline arguments bar instead of running.
+        argsBar.openFor(resolved.entry, resolved.args);
         return true;
       }
       const result = resolved.entry.run({
@@ -732,7 +699,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const match = slashMatches()[index];
     if (!match || match.entry.disabled) return;
     if (match.entry.argumentsSchema?.length) {
-      openArgumentsBar(match.entry);
+      argsBar.openFor(match.entry);
       return;
     }
     if (match.entry.acceptsArgs) {
@@ -769,7 +736,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       const match = slashMatches()[slashIndex()];
       // Exact, runnable, argument-free command typed out: let the normal Enter path run it.
-      if (!match || (!match.entry.acceptsArgs && slashRegistry().resolve(draftPlainText()))) {
+      if (!match || (!match.entry.acceptsArgs && slashRegistry().resolve(commandText()))) {
         return false;
       }
       event.preventDefault();
@@ -792,6 +759,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   // In-flight guard: Enter key-repeat or a double click must not enqueue the same text twice.
   const [midStreamSending, setMidStreamSending] = createSignal(false);
   const sendMidStreamDraft = async (mode: SendQueueMode): Promise<void> => {
+    if (runShellCommand()) return;
     // The send button and Enter share this path, so `/rewind` is caught here too.
     if (isRewindCommand() && props.onRewindTurn) {
       runRewindCommand();
@@ -868,6 +836,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     return true;
   };
   const sendDraft = async () => {
+    if (runShellCommand()) return;
     if (isRewindCommand() && runRewindCommand()) return;
     if (runRegisteredCommand()) return;
     const activeThreadId = props.session.activeThreadId();
@@ -1143,6 +1112,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     // The other OS's modifier (Ctrl on macOS, Meta elsewhere) is not a shortcut, and never sends.
     const strayMod = !mod && (event.ctrlKey || event.metaKey);
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !strayMod) {
+      if (runShellCommand()) {
+        event.preventDefault();
+        return;
+      }
       // Slash commands are intercepted before the mid-stream branch so `/rewind` is never sent
       // to the agent as a steer/queue prompt. While a turn runs, the rewind confirm surfaces the
       // engine's `thread_busy` instead of silently queueing the text.
@@ -1460,15 +1433,15 @@ export function Composer(props: ComposerProps): JSX.Element {
         />
         {/* Queued follow-ups: an inset list at the top of the box, above where you type. */}
         <Show when={props.queuedFollowUps}>{(queue) => <QueuedFollowUpStrip {...queue()} />}</Show>
-        <Show when={argsCommand()}>
+        <Show when={argsBar.command()}>
           {(entry) => (
             <ComposerArgumentsBar
               command={entry().command}
               specs={entry().argumentsSchema ?? []}
-              values={argValues()}
-              onChange={(name, value) => setArgValues((prev) => ({ ...prev, [name]: value }))}
-              onSubmit={submitArgumentsBar}
-              onCancel={cancelArgumentsBar}
+              values={argsBar.values()}
+              onChange={argsBar.setValue}
+              onSubmit={argsBar.submit}
+              onCancel={argsBar.cancel}
             />
           )}
         </Show>
@@ -1494,7 +1467,8 @@ export function Composer(props: ComposerProps): JSX.Element {
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
-          argHint={slashArgumentHint(slashRegistry(), draft().parts, argsCommand() !== null)}
+          shellHint={shellCommand() ? t('chat.composer.shellHint') : undefined}
+          argHint={slashArgumentHint(slashRegistry(), draft().parts, argsBar.command() !== null)}
           onUnwrapMention={unwrapMention}
           onOpenAnnotation={setOpenAnnotation}
           onOpenMention={(partId, anchor) => {
@@ -1627,6 +1601,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                   ),
                 );
               }}
+              onInsertTrigger={insertTrigger}
               onAttachGithub={(first) => {
                 // The window gives the focus back to where it was, and typing goes on in the message.
                 focusMessageBox();

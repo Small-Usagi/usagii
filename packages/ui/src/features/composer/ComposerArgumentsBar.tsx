@@ -51,7 +51,7 @@ export function initialArgumentValues(
 /**
  * @feature ComposerArgumentsBar (feature view)
  * @invariants
- * - Inline `$ARGUMENTS` parameter bar shown above the composer text when a `/command` declares
+ * - Inline arguments bar shown above the composer text when a `/command` declares
  *   `argumentsSchema`: one `<Input />` per declared variable (defaults pre-filled, required marked).
  * - `Enter` runs once every required field is filled; `Esc` closes the bar without touching the
  *   draft. Built only from primitives (`<Input />`, `<PillButton />`); no raw controls or chrome.

@@ -15,6 +15,8 @@ export interface ComposerTriggerPopoverProps {
   readonly anchorEl: () => HTMLElement | undefined;
   /** Default `up`, over the composer. */
   readonly placement?: 'up' | 'down';
+  /** A row above the list. Only the `@` tabs mockup in the kit uses it. */
+  readonly tabs?: JSX.Element;
   readonly onHover: (index: number) => void;
   readonly onPick: (candidate: MentionCandidate) => void;
   readonly onClose: () => void;
@@ -30,14 +32,15 @@ export function triggerOptionId(index: number): string {
 
 /** i18n heading for each trigger prefix. */
 const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
-  '@': 'composer.trigger.group.agents',
+  '@': 'composer.trigger.group.context',
   '/': 'composer.trigger.group.commands',
   $: 'composer.trigger.group.skills',
-  '#': 'composer.trigger.group.knowledge',
-  '!': 'composer.trigger.group.workspace',
+  '#': 'composer.trigger.group.snippets',
+  // A shell line lists nothing.
+  '!': 'composer.trigger.group.commands',
 };
 
-/** A row for a kind of context (`!file:`, `!diff`) rather than for one item. */
+/** A row for a kind of context (`@file:`, `@diff`) rather than for one item. */
 const isKindRow = (row: MentionCandidate): boolean =>
   row.scope === true || row.ref === `${row.prefix}${row.kind}`;
 const rowName = (row: MentionCandidate): string =>
@@ -89,6 +92,7 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
       anchorEl={props.anchorEl}
     >
       <div class="ura-cmp-trigger-menu" data-trigger-menu={props.prefix ?? ''}>
+        {props.tabs}
         <CommandRoot
           id={TRIGGER_MENU_ID}
           label={t('composer.trigger.label')}

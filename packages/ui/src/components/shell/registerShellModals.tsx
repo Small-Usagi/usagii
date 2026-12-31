@@ -2,15 +2,18 @@
  * Shell modal registry and modal stack controller.
  *
  * Registers every shell-level modal (`command-palette`, `settings-hub`, `confirm-gate`,
- * `github-attach`, `import-chats`, `confirm-rewind`, `profile-busy`, `engine-reconnecting`)
+ * `github-attach`, `import-chats`, `confirm-rewind`, `run-commands`, `profile-busy`,
+ * `engine-reconnecting`)
  * with stable reference-keyed stack entries for `<ModalHost />`.
  *
  * @consumers `AppShell.tsx`
  */
 import { Dynamic } from '@solidjs/web';
 import { createSignal, Loading, Show } from 'solid-js';
+import { CommandApprovalDialog } from '../../features/composer/CommandApprovalDialog';
 import { InstructionTagsContext } from '../../features/composer/instruction-tags';
 import { BusySwitchActions, busySwitchText } from '../../features/profiles/ProfileSwitcher';
+import { answerCommandApproval, commandApproval } from '../../lib/command-runner';
 import { closeGithubAttach, githubAttachRequest } from '../../lib/github-attach';
 import { importHeading } from '../../lib/import-session';
 import { HarnessModelsContext } from '../../pages/settings/shared/harness-models-context';
@@ -43,6 +46,7 @@ const CONFIRM_LEAVE_ENTRY = { instanceId: 'confirm-leave', modalId: 'confirm-gat
 // Rewind overwrites files, so every entry point (Timeline pill, Composer `/rewind`) confirms
 // through ModalHost first; ModalHost also parks native WebView2 panes under the backdrop.
 const CONFIRM_REWIND_ENTRY = { instanceId: 'confirm-rewind', modalId: 'confirm-rewind' } as const;
+const RUN_COMMANDS_ENTRY = { instanceId: 'run-commands', modalId: 'run-commands' } as const;
 // Shell watchdog restarting a crashed engine: block the UI (non-dismissible) until it is back.
 const ENGINE_RECONNECTING_ENTRY = {
   instanceId: 'engine-reconnecting',
@@ -402,6 +406,23 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
       ),
     },
     {
+      id: 'run-commands',
+      get title() {
+        return i18n.t('slash.run.title');
+      },
+      get description() {
+        return i18n.t('slash.run.description', { name: commandApproval()?.name ?? '' });
+      },
+      size: 'md',
+      dismissible: true,
+      component: () => (
+        <CommandApprovalDialog
+          commands={commandApproval()?.commands ?? []}
+          onAnswer={answerCommandApproval}
+        />
+      ),
+    },
+    {
       id: 'profile-busy',
       get title() {
         return profileBusyText()?.title ?? '';
@@ -442,6 +463,7 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
     ...(githubAttachRequest() ? [GITHUB_ENTRY] : []),
     ...(settingsOpen() && pendingLeave() !== null ? [CONFIRM_LEAVE_ENTRY] : []),
     ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
+    ...(commandApproval() ? [RUN_COMMANDS_ENTRY] : []),
     ...(profileSession.busy() ? [PROFILE_BUSY_ENTRY] : []),
     ...(engineReconnecting() ? [ENGINE_RECONNECTING_ENTRY] : []),
   ];
@@ -451,6 +473,7 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
     else if (instanceId === 'import-chats') setImportOpen(false);
     else if (instanceId === 'github-attach') closeGithubAttach();
     else if (instanceId === 'confirm-rewind') settleRewindConfirm(null);
+    else if (instanceId === 'run-commands') answerCommandApproval(false);
     else if (instanceId === 'profile-busy') profileSession.closeBusy();
     else if (instanceId === 'confirm-leave') setPendingLeave(null);
     else leaveSettings(() => setSettingsOpen(false));

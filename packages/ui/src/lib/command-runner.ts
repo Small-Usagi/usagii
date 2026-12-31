@@ -1,0 +1,152 @@
+import type { AppEventData, AppMethodResult, ChatPlace, SlashCommandDef } from '@usagii/shared';
+import type { CatalogKey, CatalogParams } from '../i18n/types';
+import { AppCallError, type AppRpc } from './app-rpc';
+import type { PromptSender } from './prompt-sender';
+import { createSyncedSignal } from './sync-signal';
+
+/** Shell commands of a command file that wait for a yes. */
+export interface CommandApproval {
+  readonly name: string;
+  readonly commands: readonly string[];
+  readonly answer: (run: boolean) => void;
+}
+
+/**
+ * @primitive commandApproval
+ * @invariants `null` while nothing is asked. `AppShell` shows it through the modal registry; closing the window is a
+ * no. A second question waits for nothing: it answers the first one with no.
+ * @consumers `createCommandRunner`, `registerShellModals.tsx`
+ */
+const [commandApproval, setCommandApproval] = createSyncedSignal<CommandApproval | null>(null);
+
+export { commandApproval };
+
+export function answerCommandApproval(run: boolean): void {
+  const asked = commandApproval();
+  setCommandApproval(null);
+  asked?.answer(run);
+}
+
+const askToRun = (name: string, commands: readonly string[]): Promise<boolean> =>
+  new Promise((answer) => {
+    answerCommandApproval(false);
+    setCommandApproval(() => ({ name, commands, answer }));
+  });
+
+export interface CommandRunnerOptions {
+  readonly rpc: AppRpc;
+  /** The open chat, and the project whose commands the `/` menu lists. */
+  readonly chat: () => ChatPlace;
+  readonly project: () => string | null;
+  readonly sender: PromptSender;
+  readonly notify: (tone: 'info' | 'error', message: string) => void;
+  readonly t: (key: CatalogKey, params?: CatalogParams) => string;
+}
+
+export interface CommandCall {
+  readonly args: string;
+  /** The draft that called it, put back when nothing is sent. */
+  readonly text: string;
+  readonly values?: Readonly<Record<string, string>>;
+}
+
+/** The engine gives a command's shell steps a minute each; a lost answer must not wait forever. */
+const RENDER_TIMEOUT_MS = 20 * 60_000;
+
+const ERRORS: Readonly<Record<string, CatalogKey>> = {
+  command_denied: 'slash.run.denied',
+  no_project: 'slash.run.noProject',
+  prompt_too_long: 'slash.run.tooLong',
+};
+
+/**
+ * @primitive createCommandRunner (a picked `/command` → the message it sends)
+ * @invariants
+ * - The engine fills in the file (`commands.render`), so it reads and runs what is on disk. Shell commands it wants
+ *   a yes for are shown exactly as they will run; no answer, or closing the question, sends nothing.
+ * - The message goes to the chat the command was typed in. When another chat is open by then, it waits there as a
+ *   draft instead of being sent unseen.
+ * - When nothing is sent, the typed command comes back into the draft.
+ * @consumers `createShellLayout.ts`, `packages/ui/test/custom-slash-commands.test.ts`
+ */
+export function createCommandRunner(options: CommandRunnerOptions) {
+  const { rpc, t, notify } = options;
+  const waiting = new Map<string, (event: AppEventData<'commands.rendered'>) => void>();
+  const stops = [
+    rpc.on('commands.rendered', (event) => waiting.get(event.id)?.(event)),
+    rpc.onReconnect(() => {
+      for (const [id, settle] of waiting) settle({ id, error: 'failed' });
+    }),
+  ];
+
+  const render = async (def: Pick<SlashCommandDef, 'name'>, call: CommandCall) => {
+    const chat = options.chat();
+    const project = options.project();
+    const ask = async (
+      approved?: readonly string[],
+    ): Promise<[AppMethodResult<'commands.render'>, () => Promise<string>]> => {
+      const id = crypto.randomUUID();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Listening before the call: a quick command can finish before its answer is read.
+      const later = new Promise<string>((resolve, reject) => {
+        waiting.set(id, ({ prompt, error }) => {
+          if (prompt === undefined) reject(new AppCallError(error ?? 'failed'));
+          else resolve(prompt);
+        });
+        timer = setTimeout(() => reject(new AppCallError('timeout')), RENDER_TIMEOUT_MS);
+      });
+      later.catch(() => undefined);
+      const forget = (): void => {
+        clearTimeout(timer);
+        waiting.delete(id);
+      };
+      try {
+        const answer = await rpc.call('commands.render', {
+          id,
+          chat,
+          ...(project ? { project } : {}),
+          name: def.name,
+          args: call.args,
+          ...(call.values ? { values: { ...call.values } } : {}),
+          ...(approved ? { approved: [...approved] } : {}),
+        });
+        if (answer.state !== 'running') forget();
+        return [answer, () => later.finally(forget)];
+      } catch (error) {
+        forget();
+        throw error;
+      }
+    };
+    let [answer, later] = await ask();
+    while (answer.state === 'ask') {
+      if (!(await askToRun(def.name, answer.commands))) return null;
+      [answer, later] = await ask(answer.commands);
+    }
+    if (answer.state === 'done') return answer.prompt;
+    notify('info', t('slash.run.running', { name: def.name }));
+    return later();
+  };
+
+  return {
+    run(def: Pick<SlashCommandDef, 'name'>, call: CommandCall): void {
+      const target = options.sender.target();
+      void render(def, call).then(
+        (prompt) => {
+          if (prompt === null) target.restore(call.text);
+          else if (!target.send(prompt)) notify('info', t('slash.run.waiting', { name: def.name }));
+        },
+        (error: unknown) => {
+          target.restore(call.text);
+          const code = error instanceof AppCallError ? error.code : '';
+          notify('error', t(ERRORS[code] ?? 'slash.run.failed', { name: def.name }));
+        },
+      );
+    },
+    dispose(): void {
+      for (const stop of stops) stop();
+      waiting.clear();
+    },
+  };
+}
+
+export type CommandRunner = ReturnType<typeof createCommandRunner>;

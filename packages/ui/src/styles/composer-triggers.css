@@ -136,7 +136,7 @@
   font-size: 10.5px;
 }
 
-/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar ===== */
+/* ===== composer triggers (`@` `/` `$` `#`): popovers, pills, arguments bar ===== */
 /* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
    (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with a 18px glyph and
    the list caps at ~6 rows so the popover stays short above the composer. */
@@ -181,7 +181,7 @@
   padding: var(--ura-space-1_5) var(--ura-space-2) 2px;
 }
 
-/* `[!diff · 1.2k tok]` cost badge: 9999px mono pill. */
+/* `[@diff · 1.2k tok]` cost badge: 9999px mono pill. */
 .ura-cmp-token-badge {
   display: inline-flex;
   align-items: center;
@@ -198,7 +198,7 @@
   white-space: nowrap;
 }
 
-/* Inline `$ARGUMENTS` parameter bar (12px field radius, expo-out reveal). */
+/* Inline parameter bar of a command (12px field radius, expo-out reveal). */
 .ura-cmp-args-bar {
   display: flex;
   flex-wrap: wrap;

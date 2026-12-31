@@ -265,7 +265,7 @@ function CommandFields(props: {
         }}
         variables={[
           {
-            token: '$ARGUMENTS',
+            token: '{{arguments}}',
             label: t('commands.field.prompt.variable'),
             hint: t('commands.field.prompt.note'),
           },

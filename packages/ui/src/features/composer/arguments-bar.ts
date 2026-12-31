@@ -1,0 +1,106 @@
+import { type Accessor, createEffect, createSignal } from 'solid-js';
+import { type OrderedDraftState, replaceDraftText, undo } from '../../lib/ordered-draft';
+import type {
+  SlashCommandArgumentSpec,
+  SlashCommandRegistration,
+} from '../../registries/slashCommandRegistry';
+import {
+  applyArgumentDefaults,
+  initialArgumentValues,
+  missingArgumentNames,
+} from './ComposerArgumentsBar';
+
+/** Values of the declared arguments from the words typed after the command, else their defaults. */
+export function positionalArgumentValues(
+  specs: readonly SlashCommandArgumentSpec[],
+  typed: string,
+): Record<string, string> {
+  const values = initialArgumentValues(specs);
+  typed
+    .split(/\s+/)
+    .filter(Boolean)
+    .forEach((value, i) => {
+      const spec = specs[i];
+      if (spec) values[spec.name] = value;
+    });
+  return values;
+}
+
+const draftText = (state: OrderedDraftState): string =>
+  state.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('');
+
+/**
+ * State of the arguments bar (`<ComposerArgumentsBar />`): the command it fills in and its fields. The bar belongs
+ * to the draft that opened it and closes when another draft is shown.
+ */
+export function createArgumentsBar(options: {
+  readonly draft: Accessor<OrderedDraftState>;
+  readonly draftKey: Accessor<string>;
+  readonly update: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
+  readonly clearCommandText: () => void;
+}) {
+  const [command, setCommand] = createSignal<SlashCommandRegistration | null>(null);
+  const [values, setValues] = createSignal<Record<string, string>>({});
+  /** What opening the bar replaced, so Cancel can put it back. */
+  let opened: {
+    readonly key: string;
+    readonly parts: OrderedDraftState['parts'];
+    readonly priorText: string;
+    readonly token: string;
+  } | null = null;
+  const close = (): void => {
+    opened = null;
+    setCommand(null);
+    setValues({});
+  };
+  let lastKey: string | undefined;
+  createEffect(options.draftKey, (key) => {
+    if (lastKey !== undefined && lastKey !== key) close();
+    lastKey = key;
+  });
+  return {
+    command,
+    values,
+    setValue: (name: string, value: string): void => {
+      setValues((prev) => ({ ...prev, [name]: value }));
+    },
+    openFor(entry: SlashCommandRegistration, typed = ''): void {
+      setValues(positionalArgumentValues(entry.argumentsSchema ?? [], typed));
+      setCommand(entry);
+      // Attachments already in the draft stay; only the text becomes the command token.
+      const token = `/${entry.command} `;
+      const priorText = draftText(options.draft());
+      options.update((prev) => replaceDraftText(prev, token));
+      opened = { key: options.draftKey(), parts: options.draft().parts, priorText, token };
+    },
+    /**
+     * Cancel puts back the text the command token replaced, so the cancelled command is not left
+     * ready to run on the next Send. Text typed since, and attachments, are kept.
+     */
+    cancel(): void {
+      const was = opened;
+      close();
+      if (!was || was.key !== options.draftKey()) return;
+      const now = options.draft();
+      if (now.parts === was.parts) options.update((prev) => undo(prev));
+      else if (draftText(now) === was.token) {
+        options.update((prev) => replaceDraftText(prev, was.priorText));
+      }
+    },
+    submit(): void {
+      const entry = command();
+      if (!entry) return;
+      const specs = entry.argumentsSchema ?? [];
+      const filled = applyArgumentDefaults(specs, values());
+      if (missingArgumentNames(specs, filled).length > 0) return;
+      const args = specs
+        .map((spec) => filled[spec.name]?.trim() ?? '')
+        .filter(Boolean)
+        .join(' ');
+      const text = `/${entry.command} ${args}`.trim();
+      const result = entry.run?.({ args, text, values: filled });
+      close();
+      if (result !== false) options.clearCommandText();
+    },
+  };
+}

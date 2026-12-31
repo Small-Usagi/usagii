@@ -31,6 +31,8 @@ export interface ComposerTriggerControllerOptions {
   readonly precedingText?: Accessor<string>;
   /** Prefixes handled elsewhere (the `/` command menu owns `/`). */
   readonly excludePrefixes?: readonly MentionPrefix[];
+  /** While true nothing opens, because the draft is something else than a message (a `!cmd`). */
+  readonly paused?: Accessor<boolean>;
   readonly limit?: number;
 }
 
@@ -80,6 +82,7 @@ export function createComposerTriggerController(
   // reset the highlighted row to 0, so ↑/↓ snapped back to the first row on keyup.
   const active = createMemo<ActiveComposerTrigger | null>(
     () => {
+      if (options.paused?.()) return null;
       const text = options.text();
       const trigger = findActiveTrigger(text, options.caret());
       if (!trigger || excluded.has(trigger.prefix)) return null;
@@ -112,8 +115,8 @@ export function createComposerTriggerController(
         setCandidates([]);
         setResultsFor(null);
         // Leaving the trigger (deleting it, moving away, sending) re-arms the popover. The
-        // dismissal was keyed by `prefix start:query` alone, so a dismissed `!0:` (Esc or an outside
-        // click; a window blur no longer dismisses) kept every later `!` typed at the start closed.
+        // dismissal was keyed by `prefix start:query` alone, so a dismissed `@0:` (Esc or an outside
+        // click; a window blur no longer dismisses) kept every later `@` typed at the start closed.
         setDismissedFor(null);
         return;
       }
@@ -171,7 +174,7 @@ export function createComposerTriggerController(
         const candidate = candidates()[activeIndex()];
         if (!candidate) return { type: 'none' };
         event.preventDefault();
-        // Rows from the previous query (`!file:src` while `!diff` is searching) are never picked.
+        // Rows from the previous query (`@file:src` while `@diff` is searching) are never picked.
         if (candidate.disabled || stale()) return { type: 'handled' };
         return { type: 'pick', candidate };
       }
@@ -181,7 +184,7 @@ export function createComposerTriggerController(
 }
 
 /**
- * Applies a scope row (`!file:`) to the segment text: replaces the typed trigger with the scope
+ * Applies a scope row (`@file:`) to the segment text: replaces the typed trigger with the scope
  * token so the second picker step opens. Returns the new text and caret.
  */
 export function applyScopeCandidate(
@@ -195,7 +198,7 @@ export function applyScopeCandidate(
 }
 
 /**
- * Inline snippet expansion: replaces the typed `$snippet` trigger with the template body. Returns
+ * Inline snippet expansion: replaces the typed `#snippet` trigger with the template body. Returns
  * the new text and the first `{{variable}}` tab-stop to select (or the end of the body).
  */
 export function expandSnippetAt(
@@ -217,7 +220,7 @@ export function nextTabStop(text: string, caret: number): readonly [number, numb
   return next ? [next.start, next.end] : null;
 }
 
-/** `[!diff · 1.2k tok]`-style compact token count. */
+/** `[@diff · 1.2k tok]`-style compact token count. */
 export function formatTokenBadge(tokens: number): string {
   if (tokens >= 1000) return `${(tokens / 1000).toFixed(tokens >= 10_000 ? 0 : 1)}k`;
   return String(tokens);

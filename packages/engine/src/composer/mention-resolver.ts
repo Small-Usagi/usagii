@@ -61,7 +61,7 @@ export interface ComposerCandidate {
 
 /**
  * How a source is addressed:
- * - `named`: the query is the item name (`@explore`, `$skill`, `@thread`).
+ * - `named`: the query is the item name (`$skill`, `#snippet`).
  * - `scoped`: two-step colon picker (`@file:<path>`, `@docs:<name>`, `@commit:<sha>`).
  * - `single`: one fixed item (`@diff`, `@staged`, `@errors`, `@terminal`).
  */
@@ -211,7 +211,7 @@ export class ComposerMentionResolver {
     return this.commands;
   }
 
-  /** Looks up a command by token (`review:pr`), for `$ARGUMENTS` expansion. */
+  /** Looks up a command by token (`review:pr`), for its arguments. */
   getCommand(name: string): SlashCommandDef | undefined {
     return this.commands.find((c) => c.name === name);
   }
@@ -259,7 +259,7 @@ export class ComposerMentionResolver {
     if (colon >= 0) {
       // Second step of a scoped picker: `@file:src/a` → file source, argument `src/a`.
       const found = await Promise.all(
-        this.scopeSources(prefix, query.slice(0, colon)).map((source) =>
+        this.scopeSources(prefix, query.slice(0, colon)).map(async (source) =>
           source.search(query.slice(colon + 1)),
         ),
       );

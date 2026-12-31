@@ -146,7 +146,7 @@ describe('CommandsPage', () => {
       [
         ...page.view.getByRole('list', { name: label }).querySelectorAll('.ura-set-harness-name'),
       ].map((el) => el.textContent?.trim());
-    expect(names('Usagii')).toEqual(['/automate', '/compact', '/rewind', '/sh', '/spawn:role']);
+    expect(names('Usagii')).toEqual(['/automate', '/compact', '/rewind', '/spawn:role']);
     expect(page.view.queryByRole('button', { name: /\/compact/ })).toBeNull();
     expect(names('Git')).toEqual(['/standup']);
     expect(names('Your commands')).toEqual(['/loose']);
@@ -228,7 +228,7 @@ describe('CommandsPage', () => {
       target: { value: 'Runs the tests.' },
     });
     fireEvent.input(page.view.getByLabelText('Prompt'), {
-      target: { value: 'Run the tests and fix what fails. $ARGUMENTS' },
+      target: { value: 'Run the tests and fix what fails. {{arguments}}' },
     });
     fireEvent.click(page.view.getByRole('button', { name: 'Save command' }));
     await settle();
@@ -236,7 +236,7 @@ describe('CommandsPage', () => {
     expect(create?.params).toEqual({
       name: 'fix-tests',
       description: 'Runs the tests.',
-      prompt: 'Run the tests and fix what fails. $ARGUMENTS',
+      prompt: 'Run the tests and fix what fails. {{arguments}}',
     });
   });
 });

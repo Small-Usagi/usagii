@@ -30,13 +30,8 @@ import type { PayloadOf } from '../lib/engine-ipc';
 import type { FilePickerFn } from '../lib/file-picker';
 import type { InlineShellSession } from '../lib/inline-shell-session';
 import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
-import {
-  appendPromptToDraft,
-  createOrderedDraft,
-  insertSentPrompt,
-  insertTextAt,
-  type OrderedDraftState,
-} from '../lib/ordered-draft';
+import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
+import { appendPromptToDraft, insertSentPrompt } from '../lib/sent-prompt-draft';
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';

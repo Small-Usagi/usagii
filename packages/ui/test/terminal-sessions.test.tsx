@@ -6,11 +6,8 @@ import {
   TerminalHeaderActions,
   type TerminalTranslate,
 } from '../src/features/terminal/TerminalView';
-import {
-  applyModifiers,
-  createTerminalSessions,
-  keySequence,
-} from '../src/features/terminal/terminalSessions';
+import { applyModifiers, keySequence } from '../src/features/terminal/terminal-keys';
+import { createTerminalSessions } from '../src/features/terminal/terminalSessions';
 import type { PayloadOf } from '../src/lib/engine-ipc';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { PaneAside } from '../src/primitives/split-pane/PaneAside';

@@ -1,17 +1,17 @@
 import { createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 
-/** The five composer trigger characters (mirrors the shared grammar; kept local: registries are domain-free). */
+/** The composer's trigger characters (mirrors the shared grammar; kept local: registries are domain-free). */
 export type MentionPrefix = '@' | '/' | '$' | '#' | '!';
 
-/** All five prefixes in display order (trigger popovers). */
+/** All prefixes in display order. `!` is a shell line and never lists anything. */
 export const MENTION_PREFIXES: readonly MentionPrefix[] = ['@', '/', '$', '#', '!'];
 
 /**
  * How a provider is addressed after its prefix:
- * - `named`: the query is the item name (`@explore`, `$tdd`, `#parser-refactor`).
- * - `scoped`: two-step colon picker (`!file:<path>`, `#docs:<name>`, `!commit:<sha>`).
- * - `single`: one fixed item (`!diff`, `!staged`, `!errors`, `!terminal`).
+ * - `named`: the query is the item name (`$tdd`, `#pr-review`).
+ * - `scoped`: two-step colon picker (`@file:<path>`, `@agent:<id>`, `@commit:<sha>`).
+ * - `single`: one fixed item (`@diff`, `@staged`, `@terminal`).
  */
 export type MentionProviderMode = 'named' | 'scoped' | 'single';
 
@@ -20,7 +20,7 @@ export interface MentionCandidate {
   readonly id: string;
   readonly prefix: MentionPrefix;
   readonly kind: string;
-  /** Canonical token inserted on pick (`!file:src/a.ts`); ends with `:` for a scope row. */
+  /** Canonical token inserted on pick (`@file:src/a.ts`); ends with `:` for a scope row. */
   readonly ref: string;
   readonly label: string;
   /** Another way to type it, matched like the label: `auth-refactor` for "Auth refactor". */
@@ -53,6 +53,15 @@ export interface MentionProviderRegistration {
   readonly mode: MentionProviderMode;
   readonly label: string;
   readonly description?: string;
+  /** For `scoped`: the word before the colon when it isn't the kind. Kinds can share one (`@agent:`). */
+  readonly scope?: string;
+  /**
+   * For `scoped`: its items are also found without the scope. `always` lists them for a bare prefix too (`@`),
+   * `typed` only once something is typed (`@expl`).
+   */
+  readonly direct?: 'always' | 'typed';
+  /** False while nothing can be picked: its kind row shows as a disabled hint. */
+  readonly available?: () => boolean;
   readonly search: (
     query: string,
   ) => Promise<readonly MentionCandidate[]> | readonly MentionCandidate[];
@@ -68,8 +77,8 @@ export interface MentionProviderRegistry {
   has(prefix: MentionPrefix, kind: string): boolean;
   list(prefix?: MentionPrefix): readonly MentionProviderRegistration[];
   /**
-   * Rows for `prefix` + typed `query`: kind rows for scoped/single providers (`!fi` → `!file:`),
-   * named items ranked by the query, and the second step of a scoped picker (`file:src/`).
+   * Rows for `prefix` + typed `query`: items of `direct` providers and named items, kind rows for scoped and
+   * single providers (`@fi` → `@file:`), and the second step of a scoped picker (`file:src/`).
    */
   search(
     prefix: MentionPrefix,
@@ -80,6 +89,11 @@ export interface MentionProviderRegistry {
   resolve(ref: string): Promise<MentionResolvedContext | null>;
   clear(): void;
 }
+
+/** Items a bare prefix shows before the kinds. */
+const DIRECT_ROWS = 8;
+
+const scopeOf = (entry: MentionProviderRegistration): string => entry.scope ?? entry.kind;
 
 const keyOf = (prefix: MentionPrefix, kind: string): string => `${prefix}${kind}`;
 
@@ -98,10 +112,11 @@ function score(label: string, query: string): number {
 /**
  * @primitive MentionProviderRegistry
  * @invariants
- * - Domain-free: maps `(prefix, kind)` pairs across the five composer triggers (`@`, `/`, `$`,
- *   `#`, `!`) to provider descriptors; never imports features, adapters or shared schemas.
- * - Workspace and runtime context (`file`, `symbol`, `diff`, `terminal`, `errors`, …) registers
- *   exclusively under `!`; `@` is reserved for agents & execution targets (no `@file` aliases).
+ * - Domain-free: maps `(prefix, kind)` pairs to provider descriptors; never imports features, adapters or shared
+ *   schemas. What belongs under a prefix is the composer's grammar: files, workspace and runtime context, agents,
+ *   sessions and projects under `@`, skills under `$`, snippets under `#`, nothing under `!`.
+ * - A bare `@` starts with the items of its `direct: 'always'` provider (project files), then the kinds. With text
+ *   typed, a kind that starts with it comes first, so `@diff` + Enter is always the diff.
  * - Re-registering a `(prefix, kind)` replaces it in place; a superseded disposer is a no-op.
  * - `search` ranks prefix > substring > subsequence matches and caps results (default 50).
  * - Resolved payloads carry an explicit integer `tokenCount` for budget badges.
@@ -155,56 +170,82 @@ export function createMentionProviderRegistry(
       return ofPrefix(prefix);
     },
     async search(prefix, query, limit = 50) {
+      const providers = ofPrefix(prefix);
       const colon = query.indexOf(':');
       if (colon >= 0) {
-        const provider = entries().get(keyOf(prefix, query.slice(0, colon)));
-        if (!provider || provider.mode !== 'scoped') return [];
-        return (await provider.search(query.slice(colon + 1))).slice(0, limit);
+        const scope = query.slice(0, colon);
+        const found = await Promise.all(
+          providers
+            .filter((p) => p.mode === 'scoped' && scopeOf(p) === scope && p.available?.() !== false)
+            .map(async (p) => p.search(query.slice(colon + 1))),
+        );
+        return found.flat().slice(0, limit);
       }
-      const rows: MentionCandidate[] = [];
-      for (const provider of ofPrefix(prefix)) {
-        if (provider.mode === 'named') continue;
-        if (score(provider.kind, query) === 0) continue;
+      const kinds: MentionCandidate[] = [];
+      for (const provider of providers) {
+        const name = scopeOf(provider);
+        if (provider.mode === 'named' || score(name, query) === 0) continue;
+        if (kinds.some((row) => row.label === name)) continue;
         if (provider.mode === 'single') {
           // The provider owns its one row (e.g. disabled outside a git repo).
-          rows.push(...(await provider.search(query)).slice(0, 1));
+          kinds.push(...(await provider.search(query)).slice(0, 1));
           continue;
         }
-        const scoped = provider.mode === 'scoped';
-        rows.push({
-          id: `${prefix}${provider.kind}${scoped ? ':' : ''}`,
+        kinds.push({
+          id: `${prefix}${name}:`,
           prefix,
           kind: provider.kind,
-          ref: `${prefix}${provider.kind}${scoped ? ':' : ''}`,
-          label: provider.kind,
+          ref: `${prefix}${name}:`,
+          label: name,
           detail: provider.label,
-          ...(scoped ? { scope: true } : {}),
+          scope: true,
+          ...(provider.available?.() === false ? { disabled: true } : {}),
         });
       }
-      const named = await Promise.all(
-        ofPrefix(prefix)
-          .filter((p) => p.mode === 'named')
-          .map(async (p) => p.search(query)),
-      );
-      rows.push(...named.flat());
-      return rows
-        .map((row) => ({
-          row,
-          s: Math.max(score(row.label, query), row.keyword ? score(row.keyword, query) : 0),
-        }))
-        .filter((e) => e.s > 0)
-        .sort((a, b) => b.s - a.s)
-        .slice(0, limit)
-        .map((e) => e.row);
+      const ranked = (rows: readonly MentionCandidate[]): MentionCandidate[] =>
+        rows
+          .map((row) => ({
+            row,
+            s: Math.max(score(row.label, query), row.keyword ? score(row.keyword, query) : 0),
+          }))
+          .filter((e) => e.s > 0)
+          .sort((a, b) => b.s - a.s)
+          .map((e) => e.row);
+      const [direct, named] = await Promise.all([
+        Promise.all(
+          providers
+            .filter((p) => p.direct === 'always' || (p.direct === 'typed' && query !== ''))
+            .map(async (p) => p.search(query)),
+        ),
+        Promise.all(providers.filter((p) => p.mode === 'named').map(async (p) => p.search(query))),
+      ]);
+      // Direct items arrive ranked by whoever searched them.
+      const items = [...direct.flat(), ...ranked(named.flat())];
+      if (query === '') {
+        return [...items.slice(0, kinds.length > 0 ? DIRECT_ROWS : limit), ...kinds].slice(
+          0,
+          limit,
+        );
+      }
+      const typed = query.toLowerCase();
+      const isStart = (row: MentionCandidate): boolean => row.label.toLowerCase().startsWith(typed);
+      const rankedKinds = ranked(kinds);
+      return [
+        ...rankedKinds.filter(isStart),
+        ...items,
+        ...rankedKinds.filter((row) => !isStart(row)),
+      ].slice(0, limit);
     },
     async resolve(ref) {
       const prefix = ref[0] as MentionPrefix;
       const body = ref.slice(1);
       const colon = body.indexOf(':');
-      const kind = colon >= 0 ? body.slice(0, colon) : body;
-      const direct = entries().get(keyOf(prefix, kind));
-      if (direct && direct.mode !== 'named') return (await direct.resolve?.(ref)) ?? null;
-      for (const provider of ofPrefix(prefix).filter((p) => p.mode === 'named')) {
+      const name = colon >= 0 ? body.slice(0, colon) : body;
+      const providers = ofPrefix(prefix);
+      const addressed = providers.filter((p) => p.mode !== 'named' && scopeOf(p) === name);
+      for (const provider of addressed.length > 0
+        ? addressed
+        : providers.filter((p) => p.mode === 'named')) {
         const resolved = await provider.resolve?.(ref);
         if (resolved) return resolved;
       }
@@ -219,7 +260,7 @@ export function createMentionProviderRegistry(
 /**
  * @primitive mentionProviderRegistry
  * @invariants
- * - Default singleton registry for composer trigger context providers (all five prefixes).
+ * - Default singleton registry for composer trigger context providers (all prefixes).
  * @consumers `<Composer />` trigger popovers
  */
 export const mentionProviderRegistry: MentionProviderRegistry = createMentionProviderRegistry();

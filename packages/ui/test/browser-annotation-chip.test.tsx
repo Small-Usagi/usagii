@@ -24,16 +24,15 @@ import {
   draftAnnotations,
   draftTitle,
   insertAnnotationAt,
-  insertSentPrompt,
   insertTextAt,
   type OrderedDraftState,
-  rememberAnnotations,
   removePart,
   setAnnotationComment,
   toPlainPrompt,
   toWireParts,
   undo,
 } from '../src/lib/ordered-draft';
+import { insertSentPrompt, rememberAnnotations } from '../src/lib/sent-prompt-draft';
 
 afterEach(cleanup);
 
@@ -78,8 +77,8 @@ describe('annotations in the draft', () => {
     const draft = twoNotes();
     const { refs, prompt } = parseUserTurnEnvelope(toPlainPrompt(draft));
     expect(refs.map((ref) => [ref.slot, ref.kind, ref.ref])).toEqual([
-      ['attached_context', 'browser', `!browser:${first.id}`],
-      ['attached_context', 'browser', `!browser:${second.id}`],
+      ['attached_context', 'browser', `@browser:${first.id}`],
+      ['attached_context', 'browser', `@browser:${second.id}`],
     ]);
     expect(refs[0]?.content).toContain('User comment: Fix padding');
     expect(prompt).toBe(

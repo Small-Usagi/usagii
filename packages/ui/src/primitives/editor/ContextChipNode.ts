@@ -12,7 +12,7 @@ import type { EditorTriggerPrefix } from './trigger-detector';
 export interface AttachedChip {
   readonly id: string;
   readonly prefix: EditorTriggerPrefix;
-  /** Raw trigger text restored on Backspace unwrapping (e.g. `!diff`, `@explore`). */
+  /** Raw trigger text restored on Backspace unwrapping (e.g. `@diff`, `$tdd`). */
   readonly rawText: string;
   /** Display label without prefix (e.g. `diff`, `explore`, `ui-primitives`). */
   readonly label: string;

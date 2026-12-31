@@ -28,7 +28,7 @@ export interface TerminalScreen {
   clear(): void;
   focus(): void;
   hasSelection(): boolean;
-  /** Plain text of the last `maxLines` buffer lines (scrollback included), for `!terminal`. */
+  /** Plain text of the last `maxLines` buffer lines (scrollback included), for `@terminal`. */
   readScrollback?(maxLines: number): string;
   onData(listener: (data: string) => void): void;
   setTheme(theme: TerminalTheme): void;

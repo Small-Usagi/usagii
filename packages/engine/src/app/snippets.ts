@@ -20,7 +20,7 @@ export function attachSnippets(router: AppRouter, home: string): void {
  * @primitive registerSnippetsFeature (`#snippets` of the composer)
  * @invariants Read only: snippets are files the user writes in `~/.usagii/snippets` or that come with the repo.
  * A change in the user's own folder is announced as `snippets.changed`; a repo is read again when `#` is typed.
- * @consumers `features.ts`, `packages/ui/src/features/composer/snippet-provider.ts`
+ * @consumers `features.ts`, `packages/ui/src/lib/snippet-source.ts`
  */
 export function registerSnippetsFeature(ctx: AppFeatureContext): AppFeatureHandle {
   const home = homedir();

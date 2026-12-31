@@ -11,7 +11,6 @@ export const USAGII_COMMANDS: readonly {
   { id: 'automate', name: 'automate', descriptionKey: 'slash.automate.description' },
   { id: 'compact', name: 'compact', descriptionKey: 'slash.compact.description' },
   { id: 'rewind', name: 'rewind', descriptionKey: 'slash.rewind.description' },
-  { id: 'sh', name: 'sh', descriptionKey: 'slash.sh.description' },
   { id: 'spawn', name: 'spawn:role', descriptionKey: 'slash.spawn.description' },
 ];
 
