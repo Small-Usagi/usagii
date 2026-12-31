@@ -56,10 +56,9 @@ export interface PermissionToolCall {
   readonly unknownPath?: boolean;
   /** Worktree root, used to relativize absolute paths. */
   readonly worktreeRoot?: string | null;
-  /**
-   * What else the call does when its name doesn't say: the command or files it carries. A `deny` or `ask` rule that
-   * matches one of these counts as much as one that matches the name.
-   */
+  /** True when `toolName` is only the first word of a title, which the agent may have written. */
+  readonly nameFromTitle?: boolean;
+  /** The command or files the call brings along. A `deny` or `ask` rule for one of these counts like one for the name. */
   readonly carries?: readonly PermissionToolCall[];
 }
 
@@ -587,12 +586,12 @@ function allowCovers(
 
 /**
  * The command behind a name that can't be trusted, because the agent may have written it. A kind the harness reports
- * (read, edit, …) and a title that is nothing but the tool's name are the harness's own words.
+ * (read, edit, …) and a title that is nothing but the tool's name are its own words; no file tool runs a command.
  */
 export function hiddenCommand(call: PermissionToolCall): PermissionToolCall | undefined {
   const tool = canonicalPermissionToolName(call.toolName);
-  if (PATH_TOOLS.has(tool) || NON_MUTATING_TOOLS.has(tool)) return undefined;
-  if (call.argument?.trim() === call.toolName) return undefined;
+  const files = PATH_TOOLS.has(tool) || NON_MUTATING_TOOLS.has(tool);
+  if (files ? !call.nameFromTitle : call.argument?.trim() === call.toolName) return undefined;
   return call.carries?.find((part) => canonicalPermissionToolName(part.toolName) === 'Bash');
 }
 

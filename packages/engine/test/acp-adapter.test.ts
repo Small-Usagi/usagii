@@ -36,6 +36,7 @@ import {
   inspectContainedPermissionPaths,
 } from '../src/adapters/acp/acp-adapter';
 import type { AdapterEvent } from '../src/adapters/contract';
+import type { AnnouncedToolCalls } from '../src/security/acp-permission-call';
 import { classifyTurnError } from '../src/turns/durable-chat';
 import { createTempDirTracker } from './helpers/temp-dir';
 import { settle as settleMs } from './helpers/timing';
@@ -698,6 +699,42 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     expect(asked).toHaveLength(before);
     await callback('fs/write_text_file', write, signal);
     expect(asked).toHaveLength(before + 1);
+    await adapter.dispose();
+  });
+
+  test('a rule sees what the call was announced as when the request carries only its id', async () => {
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'allow',
+      rules: [rule('deny', 'Bash(rm *)')],
+    });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: tempDir('usagii-announced-'),
+      threadId: 'thread-announced',
+      approvals,
+    });
+    const { announcedTools } = adapter as unknown as { announcedTools: AnnouncedToolCalls };
+    const update = {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'c',
+      title: 'rm -rf x',
+      kind: 'execute',
+    };
+    announcedTools.remember({ update });
+    const reply = await callbackOf(adapter)(
+      'session/request_permission',
+      {
+        sessionId: 's',
+        toolCall: { toolCallId: 'c' },
+        options: [
+          { optionId: 'allow', kind: 'allow_once' },
+          { optionId: 'reject', kind: 'reject_once' },
+        ],
+      },
+      new AbortController().signal,
+    );
+    expect(reply).toEqual({ outcome: { outcome: 'selected', optionId: 'reject' } });
     await adapter.dispose();
   });
 

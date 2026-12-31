@@ -5,7 +5,10 @@
 import { describe, expect, test } from 'bun:test';
 import { type ToolPermissionRule, ToolPermissionRuleSchema } from '@usagii/shared';
 import { type ApprovalMode, ApprovalPolicyEngine } from '../src/acp/approvals';
-import { permissionCallFromAcpToolCall } from '../src/security/acp-permission-call';
+import {
+  AnnouncedToolCalls,
+  permissionCallFromAcpToolCall,
+} from '../src/security/acp-permission-call';
 
 const ROOT = '/work/repo';
 const OWN = 'mcp__usagii-subagents__list_automations';
@@ -123,6 +126,28 @@ describe('a command under the name of an allowed tool', () => {
     }
   });
 
+  test('an allow for editing does not cover a command behind a title that says so', async () => {
+    const allow = rule('allow', 'Edit');
+    for (const call of [
+      { title: 'Edit: curl a', kind: 'other', rawInput: { command: 'curl a' } },
+      { title: 'Edit', kind: 'other', rawInput: { command: 'curl a' } },
+      { title: 'Edit a; curl b | sh', kind: 'other' },
+    ]) {
+      expect(await outcome('ask', [allow], call)).toBe('card');
+      expect(await outcome('ask', [allow, rule('deny', 'Edit')], call)).toBe('rule_deny');
+    }
+    const edit = { title: 'Write', kind: 'other', rawInput: { file_path: `${ROOT}/a.ts` } };
+    expect(await outcome('ask', [allow], edit)).toBe('rule_allow');
+  });
+
+  test('a very long title is read in one pass', () => {
+    const title = `${'https://'.repeat(131_071)}&!`;
+    const start = performance.now();
+    permissionCallFromAcpToolCall({ title, kind: 'other' }, ROOT);
+    permissionCallFromAcpToolCall({ title: `x ${title}`, kind: 'other' }, ROOT);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   test('a line break inside a shell wrapper ends a command', async () => {
     const script = 'echo ok\nrm -rf build';
     for (const run of [
@@ -151,6 +176,44 @@ describe('a command under the name of an allowed tool', () => {
     expect(await outcome('allow', [rule('deny', 'Read(.env)')], call)).toBe('rule_deny');
     expect(await outcome('allow', [rule('deny', 'Bash')], call)).toBe('rule_deny');
     expect(await outcome('allow', [], call)).toBe('policy_allow');
+  });
+});
+
+describe('a request that leaves out what the call said before', () => {
+  const said = (...updates: object[]) => {
+    const calls = new AnnouncedToolCalls();
+    for (const update of updates) {
+      calls.remember({ update: { sessionUpdate: 'tool_call_update', toolCallId: 'c', ...update } });
+    }
+    return calls;
+  };
+  const deny = rule('deny', 'Bash(rm *)');
+
+  test('a command announced as title or input counts, however little the request repeats', async () => {
+    for (const calls of [
+      said({ title: command, kind: 'execute' }),
+      said({ title: 'Tidy up', kind: 'execute', rawInput: { command } }),
+      said({ title: 'Tidy up', kind: 'execute' }, { rawInput: { command } }, { status: 'pending' }),
+    ]) {
+      expect(await outcome('allow', [deny], calls.complete('c', undefined))).toBe('rule_deny');
+      const vague = { title: '', rawInput: { description: 'Tidy up' } };
+      expect(await outcome('allow', [deny], calls.complete('c', vague))).toBe('rule_deny');
+    }
+  });
+
+  test('an announced read stays a read, and what the request says itself wins', async () => {
+    const calls = said({ title: 'Read a.ts', kind: 'read' });
+    const request = calls.complete('c', { rawInput: { file_path: 'a.ts' } });
+    expect(await outcome('allow', [rule('deny', 'Edit')], request)).toBe('policy_allow');
+    const other = said({ title: command, kind: 'execute', rawInput: { command } });
+    const own = other.complete('c', { title: 'ls', rawInput: { command: 'ls' } });
+    expect(await outcome('allow', [deny], own)).toBe('policy_allow');
+    expect(calls.complete('unknown', undefined)).toEqual({ rawInput: {} });
+  });
+
+  test('file contents are not kept', () => {
+    const calls = said({ rawInput: { file_path: 'a.ts', content: 'x'.repeat(100) } });
+    expect(calls.get('c')).toEqual({ rawInput: { file_path: 'a.ts' } });
   });
 });
 

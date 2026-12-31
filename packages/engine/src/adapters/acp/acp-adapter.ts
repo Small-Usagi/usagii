@@ -41,6 +41,7 @@ import type { ManagedChildHandle, ProcessRunner } from '../../process/process-ru
 import { addProjectEnv } from '../../process/project-env';
 import { addHarnessAccount, requireSeparateAccount } from '../../profiles/harness-accounts';
 import {
+  AnnouncedToolCalls,
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
 } from '../../security/acp-permission-call';
@@ -522,7 +523,7 @@ export class AcpAdapter implements AdapterContract {
   /** Commands, writes and reads allowed through `session/request_permission` that haven't run here yet. */
   private readonly approvedCalls = new Set<string>();
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
-  private readonly announcedTools = new Map<string, { title: string; kind: string }>();
+  private readonly announcedTools = new AnnouncedToolCalls();
   private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   private readonly steering = new AcpSteering(() => this.sendCancel());
   /** The teardown currently running (see `teardownProcess`), or `null`. */
@@ -1217,8 +1218,8 @@ export class AcpAdapter implements AdapterContract {
           const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
           if (!ev) return;
           this.steering.track(ev);
+          this.announcedTools.remember(mappedParams);
           if (ev.kind === 'tool_call') {
-            this.announcedTools.set(ev.toolCallId, { title: ev.title, kind: ev.toolKind });
             this.promptActivity.toolCallCount += 1;
             this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);
           } else if (ev.kind === 'thought') {
@@ -1587,7 +1588,7 @@ export class AcpAdapter implements AdapterContract {
               title,
               toolKind,
               permissionCall: permissionCallFromAcpToolCall(
-                parsed.data.toolCall as Parameters<typeof permissionCallFromAcpToolCall>[0],
+                this.announcedTools.complete(toolCallId, parsed.data.toolCall),
                 this.options.worktreeRoot,
               ),
             },
@@ -1622,8 +1623,7 @@ export class AcpAdapter implements AdapterContract {
 
       if (resolution.decision === 'reject_once') {
         const rejectOpt = parsed.data.options?.find((o) => o.kind === 'reject_once');
-        // A declarative `deny` rule is a definitive refusal, like the user's: answer with the
-        // reject option so the agent sees "rejected", not a cancelled turn.
+        // A `deny` rule is a definitive refusal, like the user's: the agent sees "rejected", not a cancelled turn.
         if (
           rejectOpt &&
           (resolution.reason === 'user_decision' || resolution.reason === 'rule_deny')
