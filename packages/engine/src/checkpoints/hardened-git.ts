@@ -125,6 +125,18 @@ export async function resolveGitContext(
   return { route, topRoute, gitTop, fsTop, gitDir };
 }
 
+/**
+ * `Promise.all` for commands that run side by side on one private index: it fails only once all of
+ * them have ended, so none still reads the index while it is being removed. Commands that write the
+ * index must not be run this way.
+ */
+export async function allSettledOrThrow<const T extends readonly Promise<unknown>[]>(
+  commands: T,
+): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  await Promise.allSettled(commands);
+  return Promise.all(commands);
+}
+
 async function allocateTempDir(
   execGit: GitExecFn,
   ctx: GitContext,
@@ -200,6 +212,7 @@ export async function withHardenedGit<T>(
     });
   };
   // Listing config starts nothing; it runs with the user's own config so their settings are seen.
+  // Only on the resolved checkout: the filters found here are the ones switched off below.
   const listed = await readConfig(['--null', '--list']);
   if (listed.exitCode !== 0) throw new SnapshotGitError('config');
   const config = parseConfigList(listed.stdout);

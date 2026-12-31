@@ -7,7 +7,7 @@
 
 2. **Strict Import & Layer Boundaries:**
    - `packages/ui/src/primitives/*`: **ZERO imports** from `features/*`, `adapters/*`, or domain schemas (`BrowserState`, `GitDiff`, `SubagentStep`). Only primitives may define viewport widths, resize dividers, `backdrop-filter` glass surfaces, fixed backdrops, or custom scrollbars.
-   - `packages/ui/src/features/*`: May **NEVER** render raw `position: fixed; inset: 0` overlays, custom modal backdrops, resize handles, or feature-owned tab strips.
+   - `packages/ui/src/features/*`: May **NEVER** render raw `position: fixed; inset: 0` overlays, custom modal backdrops, resize handles, or feature-owned tab strips. Only two features own one, and they keep it: the browser's tabs (`BrowserTabStrip`) and the automation builder's tab bar (`AutomationBuilder`). Don't add a third.
    - `packages/shared/src/*`: Single source of truth for Zod schemas, discriminated unions (`AgentEvent`), `MOD_API_VERSION = 1`, and disjoint auth routes (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`).
 
 3. **Workspace & Surface Invariants:**

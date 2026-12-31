@@ -6,11 +6,10 @@ import type {
 } from '@usagii/shared';
 import type { HandoffSourceRow } from '../acp/handoff';
 import type { LocalCache } from '../cache/local-cache';
-import { diffFromHead } from '../checkpoints/switch-git';
+import { currentBranch, diffFromHead } from '../checkpoints/switch-git';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import { parseUnifiedDiff } from '../git/diff-parser';
 import { defaultGitExec, type GitExecFn } from '../git/service';
-import { gitArgvFor } from '../git/which-git';
 import { redactSensitiveText } from '../preview/trace-redaction';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import type { TokenCounter } from './tokenizer';
@@ -305,15 +304,21 @@ export class SemanticSnapshotBuilder {
     const corrections = extracted.corrections.map((value) => redactSensitiveText(value));
     const lastError = extracted.lastError ? redactSensitiveText(extracted.lastError) : null;
     const doNotRetry = [...extracted.doNotRetry];
-    const { diffText, diffHash } = await runAnnotatedGitDiff({
-      threadId: input.threadId,
+    const at = {
       worktreeRoot: input.worktreeRoot,
       distro: input.distro,
       gitExec: input.gitExec ?? defaultGitExec,
-      astLedger: input.astLedger,
-      localCache: input.localCache,
-      tokenCounter: input.tokenCounter,
-    });
+    };
+    const [{ diffText, diffHash }, branch] = await Promise.all([
+      runAnnotatedGitDiff({
+        ...at,
+        threadId: input.threadId,
+        astLedger: input.astLedger,
+        localCache: input.localCache,
+        tokenCounter: input.tokenCounter,
+      }),
+      currentBranch(at),
+    ]);
 
     const workingSet = redactSensitiveText(
       [
@@ -329,19 +334,6 @@ export class SemanticSnapshotBuilder {
         .map((item) => `- [${item.checked ? 'x' : ' '}] ${item.label}`)
         .join('\n'),
     );
-    let branch = '';
-    if (input.worktreeRoot) {
-      try {
-        const result = await (input.gitExec ?? defaultGitExec)(
-          [...gitArgvFor(input.worktreeRoot, input.distro), 'rev-parse', '--abbrev-ref', 'HEAD'],
-          { timeoutMs: 2_500 },
-        );
-        if (result.exitCode === 0)
-          branch = result.stdout.trim().split('\n')[0]?.slice(0, 256) ?? '';
-      } catch {
-        // Detached or unavailable repository: the rest of the snapshot is still useful.
-      }
-    }
     const latestTurn = input.rows.reduce<HandoffSourceRow | undefined>(
       (latest, row) =>
         row.kind === 'turn.started' &&

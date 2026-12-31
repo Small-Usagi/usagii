@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import type { HardenedGit } from '../src/checkpoints/hardened-git';
+import { allSettledOrThrow, type HardenedGit } from '../src/checkpoints/hardened-git';
 import {
   boundSkipped,
   captureWorktreeTree,
@@ -46,6 +46,18 @@ describe('boundSkipped', () => {
       'deps/pkg2/',
       'large.bin',
     ]);
+  });
+});
+
+describe('allSettledOrThrow', () => {
+  test('a failure is reported only after the commands beside it have ended', async () => {
+    let ended = false;
+    const slow = Bun.sleep(20).then(() => {
+      ended = true;
+    });
+    const failed = Promise.reject(new Error('git failed'));
+    await expect(allSettledOrThrow([failed, slow])).rejects.toThrow('git failed');
+    expect(ended).toBe(true);
   });
 });
 

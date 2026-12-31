@@ -236,9 +236,10 @@ import {
 } from '../orchestrator/repo-agents';
 import { formatSideChatQuoteBlock } from '../orchestrator/sidechat-tool-schemas';
 import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
+import { assertSubagentRan, isSubagentWork } from '../orchestrator/subagent-attempt';
 import {
   applySubagentEndpoint,
-  resolveSubagentCandidate,
+  subagentCandidateResolver,
   subagentModelCandidates,
   withPlanModelOption,
 } from '../orchestrator/subagent-endpoint';
@@ -8009,38 +8010,31 @@ export class DurableChatService implements ContextChatDelegate {
 
     await this.ensureRegistryHydrated();
     // A child without a provider of its own runs on the harness's CLI login, so a disabled vendor
-    // subscription blocks its harness here too. An unreadable provider list blocks every
-    // subscription harness (fail closed); other harnesses are unaffected.
-    let disabledSubscriptions: ReadonlySet<string> | 'unreadable';
-    try {
-      disabledSubscriptions = await this.readDisabledSubscriptions();
-    } catch {
-      disabledSubscriptions = 'unreadable';
-    }
+    // subscription blocks its harness here too.
     const candidateDeps = {
       parentHarnessId: bridge.parentHarnessId,
       parentProviderId: bridge.parentProviderId,
       parentModelId: bridge.parentModelId,
       distro: bridge.distro,
-      disabledSubscriptions,
+      readDisabledSubscriptions: this.readDisabledSubscriptions.bind(this),
       isDualAuthProvider,
       isSubscriptionHarnessDisabled: DurableChatService.isSubscriptionHarnessDisabled,
       resolvePlanPartner: this.resolvePlanPartner.bind(this),
       resolveEndpoint: this.resolveEndpoint.bind(this),
       resolveLaunch: this.resolveLaunch.bind(this),
     };
-    const resolveCandidate = (ref: ReturnType<typeof subagentModelCandidates>[number]) =>
-      resolveSubagentCandidate(candidateDeps, ref);
     const childMode = isWriteRole
       ? approvalModeForPermission(bridge.permission, this.approvalMode)
       : 'deny';
-    const candidates = (await Promise.all(subagentModelCandidates(profile).map(resolveCandidate)))
-      .flat()
-      .filter(({ launch }) => mayRunUnasked(launch, childMode));
+    const resolveCandidate = subagentCandidateResolver(candidateDeps, (launch) =>
+      mayRunUnasked(launch, childMode),
+    );
+    const refs = subagentModelCandidates(profile);
+    const candidates = (await Promise.all(refs.map(resolveCandidate))).flat();
     if (candidates.length === 0) {
       const tried = [
         ...new Set(
-          subagentModelCandidates(profile).map((ref) =>
+          refs.map((ref) =>
             isSubagentInheritHarnessId(ref.harnessId) ? bridge.parentHarnessId : ref.harnessId,
           ),
         ),
@@ -8280,6 +8274,7 @@ export class DurableChatService implements ContextChatDelegate {
           }
           const childRoot = ctx.worktreePath ?? bridge.worktreeRoot;
           const readOnlyChild = ctx.route.sandboxPolicy === 'read-only';
+          let sawWork = false;
           // Write roles route approvals through the PARENT turn's engine (ask => parent approval,
           // full => allow) with collision-free ids. Read-only roles refuse every mutation; a
           // non-mutating call follows the profile's explicit tool policy (`allow` allows, `ask`
@@ -8306,6 +8301,7 @@ export class DurableChatService implements ContextChatDelegate {
                   reason: `${request.toolKey} prompts the user directly; subagents must ask the parent agent instead`,
                 });
               }
+              sawWork = true; // A write or command may ask here without a tool call in the stream.
               return ctx.hooks.beforeToolCall(subagentToolLabel(request.toolKind, request.title), {
                 callId: request.toolCallId,
                 toolTitle: request.title,
@@ -8400,7 +8396,6 @@ export class DurableChatService implements ContextChatDelegate {
           activeChildAdapter = childAdapter;
           let chunks: string[] = [];
           let completedTools = 0;
-          let sawEvent = false;
           let hookRefusal: string | undefined;
           const calls = new Map<
             string,
@@ -8428,7 +8423,7 @@ export class DurableChatService implements ContextChatDelegate {
                     mcpServers: [],
                   },
                 )) {
-                  if (ev.kind !== 'unknown_update' && ev.kind !== 'session_info') sawEvent = true;
+                  if (isSubagentWork(ev)) sawWork = true;
                   if (ctx.signal.aborted) break;
                   if (ev.kind === 'text') {
                     chunks.push(ev.text);
@@ -8473,13 +8468,13 @@ export class DurableChatService implements ContextChatDelegate {
                     if (known) recordMutation(known.name, ev.paths ?? known.paths);
                   }
                 }
-              } catch (startErr) {
-                const attemptErr: unknown = startErr;
+                if (!sawWork && !ctx.signal.aborted) await assertSubagentRan(childAdapter);
+              } catch (attemptErr) {
                 // Every relaunch below starts a new process with the task, so re-read the switches
                 // first: saving Off does not abort a run, and the role may have been switched off
                 // while the failed attempt was starting. The abort check stays after the await.
                 const mayRelaunch = async (): Promise<boolean> => {
-                  if (sawEvent || ctx.signal.aborted) return false;
+                  if (sawWork || ctx.signal.aborted) return false;
                   if (
                     !(await this.isSubagentLaunchAuthorized(input.profileId, bridge.worktreeRoot))
                   ) {
@@ -8490,17 +8485,18 @@ export class DurableChatService implements ContextChatDelegate {
                   }
                   return !ctx.signal.aborted;
                 };
-                // Next fallback model: only when this one failed before producing anything. Tear
-                // the failed adapter down first, so the switches are re-read after that await and
-                // immediately before the next adapter is built. Headless one-shot CLIs (e.g.
-                // `agy -p`) are not used as an automatic read-only fallback because they lack
-                // verified read-only enforcement and live tool/approval checks.
-                const next = candidates[attempt + 1];
-                if (next !== undefined && !sawEvent && !ctx.signal.aborted) {
+                // Next backup model: only when this one failed before doing anything. Tear the failed
+                // adapter down first, so the switches are re-read right before the next one is built.
+                // Never a headless one-shot CLI (`agy -p`): no verified read-only or approval checks.
+                let next: (typeof candidates)[number] | undefined;
+                if (attempt + 1 < candidates.length && !sawWork && !ctx.signal.aborted) {
                   await disposeChildAdapter(childAdapter, true);
+                  while (!next && ++attempt < candidates.length) {
+                    const known = candidates[attempt];
+                    if (known) [next] = await resolveCandidate(known.ref);
+                  }
                 }
                 if (next !== undefined && (await mayRelaunch())) {
-                  attempt += 1;
                   childAdapter = makeChildAdapter(next);
                   activeChildAdapter = childAdapter;
                   chunks = [];
