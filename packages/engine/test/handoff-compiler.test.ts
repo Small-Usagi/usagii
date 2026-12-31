@@ -496,6 +496,23 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     expect(back.packet?.renderedReplay).toContain('+x');
   });
 
+  test('the filters to switch off are read from the checkout that is captured', async () => {
+    // The fake resolves every folder to C:/repo, as if a link had just been pointed there.
+    const calls: Array<readonly string[]> = [];
+    await makeCompiler(new HarnessPool()).compile({
+      packetId: 'pkt-moved',
+      threadId: 't-moved',
+      rows: makeRows(),
+      source: CLAUDE,
+      target: CODEX,
+      worktreeRoot: 'C:/link',
+      gitExec: fakeSwitchGit({ head: SHA_A }, calls),
+    });
+    const listings = calls.filter((argv) => argv.includes('config') && argv.includes('--list'));
+    expect(listings.length).toBeGreaterThan(0);
+    for (const argv of listings) expect(argv[argv.indexOf('-C') + 1]).toBe('C:/repo');
+  });
+
   test('a preflight writes no commit', async () => {
     const compiler = makeCompiler(new HarnessPool());
     await switchAway(compiler, 't-preflight');

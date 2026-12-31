@@ -3,7 +3,6 @@ import { gitArgvFor, gitRouteFor } from '../git/which-git';
 import {
   allSettledOrThrow,
   type HardenedGit,
-  listGitConfig,
   resolveGitContext,
   withHardenedGit,
 } from './hardened-git';
@@ -63,12 +62,8 @@ async function withSwitchGit<T>(
   const execGit: GitExecFn = (argv, options) =>
     input.gitExec(argv, { ...options, timeoutMs: SWITCH_GIT_TIMEOUT_MS });
   try {
-    const route = gitRouteFor(input.worktreeRoot, input.distro);
-    const [ctx, listedConfig] = await Promise.all([
-      resolveGitContext(execGit, route),
-      listGitConfig(execGit, route),
-    ]);
-    return ctx ? await withHardenedGit({ execGit, ctx, listedConfig }, fn) : null;
+    const ctx = await resolveGitContext(execGit, gitRouteFor(input.worktreeRoot, input.distro));
+    return ctx ? await withHardenedGit({ execGit, ctx }, fn) : null;
   } catch {
     return null;
   }
