@@ -6,16 +6,16 @@ This guide walks through setting up a local development environment, running Usa
 
 ## Prerequisites
 
-Usagii targets **Windows 10 and Windows 11 (x64)** with optional **WSL2** integration for Linux-installed coding agent CLIs.
+Usagii targets **Windows 10 and Windows 11 (x64)** with optional **WSL2** integration for Linux-installed harnesses.
 
 1. **Bun (`1.5+`)** — Package manager, test runner, and runtime for `@usagii/engine`.
    - Install from [bun.sh](https://bun.sh/).
-2. **Rust (`1.90+`) & MSVC Build Tools** — Required to compile the Tauri v2 desktop host (`src-tauri/`).
+2. **Rust (`1.94+`) & MSVC Build Tools** — Required to compile the Tauri v2 desktop host (`src-tauri/`).
    - Install Rust via [rustup.rs](https://rustup.rs/).
    - Install the Visual Studio C++ Build Tools (Desktop development with C++ workload).
 3. **Microsoft Edge WebView2 Runtime** — Pre-installed on Windows 11; on Windows 10, install the Evergreen Bootstrapper if not already present.
 4. **Git** — Used for worktree management, diff inspection, and commit history views.
-5. **WSL2 (Optional)** — If you run coding agent CLIs (e.g., Claude Code, Gemini CLI, OpenCode, Codex) inside a Linux distribution, Usagii can discover and launch them across the Windows/WSL2 boundary.
+5. **WSL2 (Optional)** — If you run harnesses (e.g., Claude Code, Gemini CLI, OpenCode, Codex) inside a Linux distribution, Usagii can discover and launch them across the Windows/WSL2 boundary.
 
 ---
 
@@ -92,7 +92,7 @@ This starts `scripts/dev-server.ts` on `http://localhost:3000` (override with `P
 | `bun run test` | Run default unit, protocol, contrast, and architecture tests |
 | `bun run test:changed` | Run only tests affected by uncommitted changes |
 | `bun run test:integration` | Run real-process integration tests (`git.exe`, `wsl.exe`, ConPTY, compiled exes) |
-| `bun run verify` | Final gate: UI token/motion checks, oxlint, Biome, `tsc -b`, and `test:all` |
+| `bun run verify` | Final gate: UI token, motion, file-size, feature-boundary and dead-code checks, oxlint, Biome, `tsc -b`, and `test:all` |
 | `bun run scripts/perf-check.ts` | Run the 5-pillar performance, binary IPC, and streaming hygiene benchmark |
 
 ---
@@ -143,10 +143,10 @@ Individual checks:
 | `bun run lint` | Biome formatting and linting (`biome ci .`) |
 | `bun run typecheck` | Strict `tsc -b` (TypeScript 7.1.2) across `shared`, `engine`, `ui`, `tests`, and `scripts` |
 | `bun run typecheck:low-mem` | The same check with `--checkers 2`: about 20% less peak memory, slower on a cold build. For 16 GB machines, e.g. next to a Tauri/Rust build |
-| `bun run test` | Default suite (WCAG AA contrast, protocol parity, `tests/architecture.test.ts`, ...), ~100 s: `test:core` (shared globals) then `test:ui` (isolated files). Skips `*.integration.test.ts` |
+| `bun run test` | Default suite (WCAG AA contrast, protocol parity, `tests/architecture.test.ts`, ...), ~100 s: `test:core` (shared globals) then `test:ui` (`*.test.ts` files share globals, `*.test.tsx` files are isolated). Skips `*.integration.test.ts` |
 | `bun run test:integration` | Real-process suite, run serially in isolated globals: real `git`/`wsl.exe`/ConPTY, compiled exes, the subagent permission and worktree merge-back checks, and `fake-adapter` |
 | `bun run test:all` | Default + integration suites; every suite runs even if an earlier one fails, and the exit code is non-zero if any failed |
-| `bun run verify` | Final gate: UI token and motion checks, oxlint, Biome, `tsc -b`, and `test:all` |
+| `bun run verify` | Final gate: UI token, motion, file-size, feature-boundary and dead-code checks, oxlint, Biome, `tsc -b`, and `test:all` |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Rust host unit and protocol parity tests |
 
 ### Type-Aware Lint Backend
@@ -170,8 +170,8 @@ Vite's `build.target` (`chrome120`) lowers syntax only; it does not polyfill API
 
 Once Usagii opens:
 
-1. **Open Settings → Harnesses** to probe which official coding agent CLIs are installed on your machine (Windows or WSL2). Use **Connect** or **Install** actions to authenticate directly with the vendor CLI in the built-in terminal.
-2. **Open Settings → Providers** to enable built-in providers, add custom OpenAI/Anthropic-compatible or local (Ollama / LM Studio) endpoints, store API keys via the native Windows credential prompt, and bind providers to installed harnesses.
+1. **Open Settings → Harnesses** to probe which harnesses are installed on your machine (Windows or WSL2). **Install** or **Set up** adds a harness, and **Sign in** opens the vendor's own sign-in in the built-in terminal.
+2. **Open Settings → Providers** to enable built-in providers, add custom OpenAI/Anthropic-compatible or local (Ollama / LM Studio) endpoints, store API keys (kept in Windows Credential Manager), and bind providers to installed harnesses.
 3. **Import Existing Chats (Optional):** Bring in past sessions from Claude Code, Codex, OpenCode, Google Antigravity, GitHub Copilot CLI, DeepSeek Harness, CodeBuddy Code, or Pi — complete and automatically organized under their projects.
 4. **Add a Project or Worktree** with the folder-plus New project button under the left sidebar's New session button, and start your first durable thread.
 5. **Updates & About:** Check **Settings → Updates & Backup** for signed in-app updates and calendar-strip backups, or **Settings → About** for your version and quick issue reporting.
@@ -182,5 +182,5 @@ Once Usagii opens:
 
 - **`tests/architecture.test.ts` fails after adding a folder:** Update [`ARCHITECTURE.md`](../ARCHITECTURE.md) to document any new top-level directory or workspace package.
 - **WebView2 blank window or missing runtime:** Ensure Microsoft Edge WebView2 Runtime is installed and up to date.
-- **Harness shows as `unavailable`:** Open **Settings → Harnesses** and run **Probe** to verify the CLI binary is on your `PATH` (or inside your configured WSL2 distro) and meets the manifest's minimum version.
+- **Harness shows as `unavailable`:** Open **Settings → Harnesses** and choose **Check again** to verify the CLI binary is on your `PATH` (or inside your configured WSL2 distro) and meets the manifest's minimum version.
 - **Native credential prompt doesn't appear in web-only dev mode:** The Win32 credential prompt (`CredUIPromptForWindowsCredentialsW`) and Windows Credential Manager (`keyring`) are provided by the Tauri Rust host; run `bun run tauri dev` rather than Vite standalone.

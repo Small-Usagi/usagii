@@ -1,0 +1,29 @@
+name: Feature Request
+description: Propose a new capability, workflow improvement, or harness integration.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow friction or missing capability are you running into?
+      placeholder: When I am working across multiple agents...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you would like this to work in Usagii.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered or additional context
+      description: Any workarounds, mockups, or references from other tools.
+    validations:
+      required: false
