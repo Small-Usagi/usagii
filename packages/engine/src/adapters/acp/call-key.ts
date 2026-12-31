@@ -62,7 +62,15 @@ export function coveredCall(input: {
   return { key: callKey('fs.write', worktreeRoot, file), card };
 }
 
-/** What a harness was allowed and Usagii hasn't been asked to do yet. Each yes covers one command, write or read. */
+/**
+ * @primitive ApprovedCalls: what a harness was allowed and Usagii hasn't been asked to do yet
+ * @invariants
+ * - A yes covers one command, one write or one read, and `take` uses it up.
+ * - It is kept apart whether the person said yes to that very call or a rule, the mode or a chat-wide yes allowed it:
+ *   only the first may stand in for an `ask`, and neither lifts a `deny` (the caller checks the rules again).
+ * - What only a card can allow (`card` of `coveredCall`) is never kept without one.
+ * @consumers `AcpAdapter` (`authorizeMutation`, `authorizeRuleGatedRead`, `session/request_permission`)
+ */
 export class ApprovedCalls {
   private readonly keys = new Map<string, boolean>();
 
