@@ -35,13 +35,12 @@ function writeCommands(folder: string, wslEngine: string | null | undefined) {
   const path = join(bin, 'wsl', LOOKUP_COMMAND);
   // Linux can start Windows programs, and `WSLENV` names the variables they get.
   const names = `${SUBAGENT_BRIDGE_PIPE_ENV}/w:${SUBAGENT_BRIDGE_TOKEN_ENV}/w:${LOOKUP_NAME_ENV}/w`;
-  save(
-    path,
-    `#!/bin/sh\n${LOOKUP_NAME_ENV}="'$0'" WSLENV=${names} exec ${forSh(wslEngine)} "$@"\n`,
-  );
   const linux = path
     .replaceAll('\\', '/')
     .replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`);
+  // Quoted twice: the shell takes one layer off, and the other is for whoever runs it again.
+  const env = `${LOOKUP_NAME_ENV}=${quoted(quoted(linux))} WSLENV=${names}`;
+  save(path, `#!/bin/sh\n${env} exec ${forSh(wslEngine)} "$@"\n`);
   return { bin, linux };
 }
 

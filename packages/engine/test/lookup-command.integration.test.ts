@@ -1,13 +1,34 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { offerLookupCommand } from '../src/lookup/lookup-command';
 import { temps } from './helpers/snapshot-repo';
 
 afterEach(() => temps.cleanup());
+
+test('inside WSL it passes on its own path, ready to run again', async () => {
+  const bash = join(dirname(dirname(Bun.which('git') ?? '')), 'bin', 'bash.exe');
+  if (!existsSync(bash)) return;
+  const folder = temps.make("it's usagii-");
+  // Stands in for the engine, and is started with Git Bash instead of Linux.
+  const engine = join(folder, 'engine').replaceAll('\\', '/');
+  writeFileSync(engine, '#!/bin/sh\nprintf %s "$USAGII_LOOKUP_NAME"\n');
+  offerLookupCommand({
+    tools: ['recall_thread_history'],
+    pipeName: 'pipe',
+    harnessId: 'devin',
+    folder,
+    wslEngine: engine,
+    envs: [],
+  });
+  const script = join(folder, 'bin', 'wsl', 'usagii-lookup').replaceAll('\\', '/');
+  const { stdout } = Bun.spawnSync([bash, script, '12']);
+  const linux = script.replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`);
+  expect(stdout.toString()).toBe(`'${linux.replaceAll("'", "'\\''")}'`);
+});
 
 test('the command answers from cmd, PowerShell and Git Bash, in a folder with a space and a percent sign', async () => {
   const pipeName = `\\\\.\\pipe\\usagii-lookup-${randomUUID()}`;
