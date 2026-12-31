@@ -427,14 +427,14 @@ export const JA_CATALOG = {
   'chat.threads.projectShared': 'すべてのプロファイルと共有中',
   'chat.threads.shareProjectFailed': '共有を変更できませんでした。',
   'chat.threads.removeSharedProjectConfirmBody':
-    'プロジェクトは一覧から外れますが、ほかのプロファイルには残ります。フォルダーとファイルはディスクに残り、セッションはワークスペースに移ります。',
+    'プロジェクトは一覧から外れますが、ほかのプロファイルには残ります。フォルダーとファイルはディスクに残り、セッションは「一般」に移ります。',
   'chat.threads.removeProject': 'プロジェクトを削除',
   'chat.threads.deleted': '「{title}」を削除しました',
   'chat.threads.deletedUntitled': 'セッションを削除しました',
   'chat.threads.deleteUndo': '元に戻す',
   'chat.threads.removeProjectConfirmTitle': '「{name}」を削除しますか？',
   'chat.threads.removeProjectConfirmBody':
-    'プロジェクトは一覧から外れます。フォルダーとファイルはディスクに残り、セッションはワークスペースに移ります。',
+    'プロジェクトは一覧から外れます。フォルダーとファイルはディスクに残り、セッションは「一般」に移ります。',
   'chat.threads.removalCancel': 'キャンセル',
   'chat.threads.deleteFailed':
     'セッションを削除できませんでした。実行中の場合は先に停止してください。',

@@ -44,7 +44,7 @@ export const providersText = {
     'providersPage.apiFormat.custom': 'Custom',
     'providersPage.apiFormat.name': 'Format name',
     'providersPage.apiFormat.nameInfo':
-      'The name your harness has for it. Works in Pi, Oh My Pi, DeepSeek Harness and Step Code.',
+      'The name your harness has for it. Works in Pi, Oh My Pi, DeepSeek Harness, Step Code and Typo.',
     'providersPage.apiFormat.nameError': 'Use small letters, numbers and dashes.',
     'providersPage.tabs.connection': 'Connection',
     'providersPage.tabs.models': 'Models',
@@ -192,7 +192,7 @@ export const providersText = {
     'providersPage.apiFormat.custom': 'カスタム',
     'providersPage.apiFormat.name': '形式の名前',
     'providersPage.apiFormat.nameInfo':
-      'ハーネスでの形式の名前。Pi、Oh My Pi、DeepSeek Harness、Step Code で使えます。',
+      'ハーネスでの形式の名前。Pi、Oh My Pi、DeepSeek Harness、Step Code、Typo で使えます。',
     'providersPage.apiFormat.nameError': '小文字、数字、ハイフンを使ってください。',
     'providersPage.tabs.connection': '接続',
     'providersPage.tabs.models': 'モデル',
@@ -342,7 +342,7 @@ export const providersText = {
     'providersPage.apiFormat.custom': '自定义',
     'providersPage.apiFormat.name': '格式名称',
     'providersPage.apiFormat.nameInfo':
-      '该格式在 Harness 中的名称。可用于 Pi、Oh My Pi、DeepSeek Harness 和 Step Code。',
+      '该格式在 Harness 中的名称。可用于 Pi、Oh My Pi、DeepSeek Harness、Step Code 和 Typo。',
     'providersPage.apiFormat.nameError': '请使用小写字母、数字和连字符。',
     'providersPage.tabs.connection': '连接',
     'providersPage.tabs.models': '模型',
@@ -485,7 +485,7 @@ export const providersText = {
     'providersPage.apiFormat.custom': '自訂',
     'providersPage.apiFormat.name': '格式名稱',
     'providersPage.apiFormat.nameInfo':
-      '該格式在 Harness 中的名稱。可用於 Pi、Oh My Pi、DeepSeek Harness 和 Step Code。',
+      '該格式在 Harness 中的名稱。可用於 Pi、Oh My Pi、DeepSeek Harness、Step Code 和 Typo。',
     'providersPage.apiFormat.nameError': '請使用小寫字母、數字和連字號。',
     'providersPage.tabs.connection': '連線',
     'providersPage.tabs.models': '模型',
