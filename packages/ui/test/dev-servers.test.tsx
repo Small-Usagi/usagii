@@ -93,6 +93,7 @@ function setup(
     sessionTitle: () => 'Checkout page',
     openSession: (id) => calls.push(`open ${id}`),
     openDrawer: () => calls.push('drawer'),
+    drawerOpen: () => true,
     folders: () => folders,
     readFolders: () => calls.push('read folders'),
     askToFix: ({ target }) => asked.push(target.errorMessage ?? ''),
@@ -131,7 +132,7 @@ function setup(
     failLaunches: () => {
       failLaunch = true;
     },
-    failLists: (only: string | true = true) => {
+    failLists: (only: string | true | null = true) => {
       failLists = only;
     },
     openChat: (id: string) => {
@@ -520,11 +521,18 @@ describe('drawer', () => {
 
   test('a list of projects that could not be read is read again when the drawer opens', async () => {
     const { host, calls, show } = setup();
-    Object.assign(host, { folders: () => null });
+    const [drawerOpen, setDrawerOpen] = createSyncedSignal(true);
+    Object.assign(host, { folders: () => null, drawerOpen });
     const view = show(() => <DevServersDrawer />);
     await settle();
     expect(view.getByText('Could not look for dev servers')).toBeTruthy();
     expect(calls).toEqual(['read folders']);
+    setDrawerOpen(false);
+    await settle();
+    expect(calls).toEqual(['read folders']);
+    setDrawerOpen(true);
+    await settle();
+    expect(calls).toEqual(['read folders', 'read folders']);
   });
 
   test('a crash does not move a server up the list', async () => {
@@ -547,13 +555,23 @@ describe('drawer', () => {
     expect(view.getByText('Could not look for dev servers')).toBeTruthy();
   });
 
-  test('a list that is missing a project says so', async () => {
-    const { show, failLists } = setup(['/repo', '/other']);
+  test('a list that is missing a project says so, until it opens again and can read it', async () => {
+    const { host, show, failLists } = setup(['/repo', '/other']);
+    const [drawerOpen, setDrawerOpen] = createSyncedSignal(true);
+    Object.assign(host, { drawerOpen });
     failLists('/other');
     const view = show(() => <DevServersDrawer />);
     await settle();
     expect(names(view.container)).toEqual(['Ready to start', 'repo']);
     expect(view.getByRole('status').textContent).toContain('Some projects could not be checked');
+    failLists(null);
+    setDrawerOpen(false);
+    await settle();
+    expect(names(view.container)).toEqual(['Ready to start', 'repo']);
+    setDrawerOpen(true);
+    await settle();
+    expect(view.queryByRole('status')).toBeNull();
+    expect(names(view.container)).toEqual(['Ready to start', 'repo', 'other']);
   });
 
   test('a row opens onto its session and command; a crash opens it by itself', async () => {

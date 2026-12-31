@@ -848,6 +848,7 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
     [true, 'bun', 'test', '-t', 'does not ! fail'],
     [false, 'bash', '-lc', '! npm test'],
     [false, 'pwsh', '-Command', '!(npm test)'],
+    [false, 'pwsh', '-Command', '-not(npm test)'],
     [false, 'bash', '-lc', 'npm test | tail'],
     [false, '/bin/sh', '-c', 'npm test; true'],
     [false, 'cmd', '/c', "npm test -- 'a|b'"],

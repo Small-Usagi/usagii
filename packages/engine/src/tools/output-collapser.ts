@@ -35,7 +35,7 @@ function shellLine(command: string, args: readonly string[]): string {
 }
 
 /** `! npm test` ends with 0 when the tests fail. */
-const NEGATED_RE = /(?:^|[\s"'(])(?:!|not)(?=[\s"'(])/i;
+const NEGATED_RE = /(?:^|[\s"'(])(?:!|-?not)(?=[\s"'(])/i;
 
 /**
  * Whether the exit code of the line is that of a check: `npm test; true` and `npm test | tail` end
