@@ -23,12 +23,13 @@ function realName(path: string): string {
 }
 
 /** Names one command or one file, however its path is written. */
-export function callKey(
-  kind: MutationKind | 'fs.read',
-  worktreeRoot: string,
-  subject: string,
-): string {
+function callKey(kind: MutationKind | 'fs.read', worktreeRoot: string, subject: string): string {
   return `${kind}:${kind === 'terminal.exec' ? subject : realName(resolve(worktreeRoot, subject))}`;
+}
+
+interface CoveredCall {
+  readonly key: string;
+  readonly card: boolean;
 }
 
 /**
@@ -42,7 +43,7 @@ export function coveredCall(input: {
   readonly toolKind: string;
   readonly worktreeRoot: string;
   readonly paths: readonly string[];
-}): { readonly key: string; readonly card: boolean } | null {
+}): CoveredCall | null {
   const { permissionCall, toolKind, worktreeRoot, paths } = input;
   const command = (input.call.rawInput as { command?: unknown } | undefined)?.command;
   if (typeof command === 'string') {
@@ -59,4 +60,34 @@ export function coveredCall(input: {
   if (toolKind !== 'edit' && !writes) return null;
   const card = canonicalPermissionToolName(permissionCall.toolName) !== 'Edit';
   return { key: callKey('fs.write', worktreeRoot, file), card };
+}
+
+/** What a harness was allowed and Usagii hasn't been asked to do yet. Each yes covers one command, write or read. */
+export class ApprovedCalls {
+  private readonly keys = new Map<string, boolean>();
+
+  constructor(private readonly worktreeRoot: string) {}
+
+  /** `answered`: the person said yes to this very call, rather than a rule, the mode or a chat-wide yes. */
+  add(call: CoveredCall, answered: boolean): void {
+    if (answered || !call.card) {
+      this.keys.set(call.key, answered || this.keys.get(call.key) === true);
+    }
+  }
+
+  /** Uses up the yes to this call: whether the person gave it, or undefined when there is none. */
+  take(kind: MutationKind | 'fs.read', subject: string): boolean | undefined {
+    const key = callKey(kind, this.worktreeRoot, subject);
+    const answered = this.keys.get(key);
+    this.keys.delete(key);
+    return answered;
+  }
+
+  get size(): number {
+    return this.keys.size;
+  }
+
+  clear(): void {
+    this.keys.clear();
+  }
 }

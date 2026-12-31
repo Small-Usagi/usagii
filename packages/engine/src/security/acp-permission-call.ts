@@ -215,7 +215,13 @@ export function permissionCallFromAcpToolCall(
       // A name that only reads can't be right when the call brings a command.
       const toolName = lines.length > 0 && !isMutatingPermissionTool(ident) ? 'Other' : ident;
       return withCarried(
-        { toolName, argument: title, worktreeRoot, nameFromTitle: true },
+        {
+          toolName,
+          argument: title,
+          worktreeRoot,
+          nameFromTitle: true,
+          ...(extracted.paths.length === 0 ? { unknownPath: true } : {}),
+        },
         lines,
         fileToolsOf(kind),
       );

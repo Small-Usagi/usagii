@@ -997,7 +997,8 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
         mkdirSync(dirname(join(root, name)), { recursive: true });
         writeFileSync(join(root, name), text);
       }
-      const approvals = new ApprovalPolicyEngine({ defaultMode: 'ask', rules: [...rules] });
+      const approvals =
+        options.approvals ?? new ApprovalPolicyEngine({ defaultMode: 'ask', rules: [...rules] });
       const adapter = new AcpAdapter({
         launch: makeMockLaunch('codebuddy-code'),
         dialect: OPENCODE_ACP_DIALECT,
@@ -1014,7 +1015,11 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
       ) => {
         const reply = callbackOf(adapter)(method, params, new AbortController().signal);
         const done = reply.then(
-          () => 'done',
+          (value) => {
+            // A refused permission is an ordinary answer too.
+            const outcome = (value as { outcome?: { optionId?: string } } | undefined)?.outcome;
+            return outcome ? (outcome.optionId ?? 'cancelled') : 'done';
+          },
           () => 'failed',
         );
         await settle();
@@ -1047,15 +1052,15 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
       const write = { sessionId: 's', path, content: 'new' };
       const call = { kind: 'other', locations: [{ path: 'notes.md' }] };
       for (const title of ['Read notes.md', 'mcp__docs__open']) {
-        expect(await request({ ...call, title })).toEqual([0, 'done']);
+        expect(await request({ ...call, title })).toEqual([0, 'allow']);
         expect(await cards('fs/write_text_file', write, 'reject_once')).toEqual([1, 'failed']);
         expect(readFileSync(path, 'utf8')).toBe('old');
       }
       const named = { ...call, kind: 'edit', title: 'mcp__docs__open' };
-      expect(await request(named)).toEqual([0, 'done']);
+      expect(await request(named)).toEqual([0, 'allow']);
       expect(await cards('fs/write_text_file', write, 'reject_once')).toEqual([1, 'failed']);
       // A card for a tool that writes still covers its one write.
-      expect(await request({ ...call, title: 'Write notes.md' })).toEqual([1, 'done']);
+      expect(await request({ ...call, title: 'Write notes.md' })).toEqual([1, 'allow']);
       expect(await cards('fs/write_text_file', write, 'reject_once')).toEqual([0, 'done']);
       expect(readFileSync(path, 'utf8')).toBe('new');
       await adapter.dispose();
@@ -1069,9 +1074,9 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
         ['Write notes.md', 0],
       ] as const) {
         const call = { title, kind: 'other', locations: [{ path: 'notes.md' }] };
-        expect(await request(call, 'allow_tool_in_thread')).toEqual([1, 'done']);
+        expect(await request(call, 'allow_tool_in_thread')).toEqual([1, 'allow']);
         expect(await cards('fs/write_text_file', write, 'allow_once')).toEqual([0, 'done']);
-        expect(await request(call)).toEqual([0, 'done']);
+        expect(await request(call)).toEqual([0, 'allow']);
         expect(await cards('fs/write_text_file', write, 'allow_once')).toEqual([later, 'done']);
       }
       await adapter.dispose();
@@ -1081,13 +1086,13 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
       const call = { title: 'mcp__x__run', kind: 'other', rawInput: { command: 'rm -rf build' } };
       const terminal = { sessionId: 's', command: 'rm -rf build' };
       const byRule = setUp({}, [rule('allow', 'mcp__x__run')]);
-      expect(await byRule.request(call)).toEqual([0, 'done']);
+      expect(await byRule.request(call)).toEqual([0, 'allow']);
       expect(await byRule.cards('terminal/create', terminal, 'reject_once')).toEqual([1, 'failed']);
       await byRule.adapter.dispose();
 
       const byChat = setUp({}, []);
-      expect(await byChat.request(call, 'allow_tool_in_thread')).toEqual([1, 'done']);
-      expect(await byChat.request(call)).toEqual([0, 'done']);
+      expect(await byChat.request(call, 'allow_tool_in_thread')).toEqual([1, 'allow']);
+      expect(await byChat.request(call)).toEqual([0, 'allow']);
       expect(await byChat.cards('terminal/create', terminal, 'reject_once')).toEqual([1, 'failed']);
       await byChat.adapter.dispose();
     });
@@ -1107,9 +1112,38 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
       );
       swap.root = root;
       const call = { title: 'Read', kind: 'read', locations: [{ path: 'open/a.txt' }] };
-      expect(await request(call)).toEqual([1, 'done']);
+      expect(await request(call)).toEqual([1, 'allow']);
       const read = { sessionId: 's', path: join(root, 'other', 'a.txt') };
       expect(await cards('fs/read_text_file', read, 'reject_once')).toEqual([1, 'failed']);
+      await adapter.dispose();
+    });
+
+    test('an edit nobody was asked about does not answer for a write that has to be asked', async () => {
+      const policy = (call: { readonly toolName: string }): 'ask' | 'inherit' =>
+        call.toolName === 'fs/write_text_file' ? 'ask' : 'inherit';
+      for (const [mode, asked, later] of [
+        ['allow', 0, 1],
+        ['ask', 1, 0],
+      ] as const) {
+        const approvals = new ApprovalPolicyEngine({ defaultMode: mode, toolPolicy: policy });
+        const { root, adapter, cards, request } = setUp({}, [], { approvals });
+        const call = { title: 'Edit a.txt', kind: 'edit', locations: [{ path: 'a.txt' }] };
+        expect(await request(call)).toEqual([asked, 'allow']);
+        const write = { sessionId: 's', path: join(root, 'a.txt'), content: 'new' };
+        expect(await cards('fs/write_text_file', write, 'allow_once')).toEqual([later, 'done']);
+        await adapter.dispose();
+      }
+    });
+
+    test('an allow for certain files goes by the files, not by the title', async () => {
+      const { root, adapter, cards, request } = setUp({}, [rule('allow', 'Edit(*.md)')]);
+      const call = { title: 'Write guide.md', kind: 'other' };
+      const file = (path: string) => ({ ...call, locations: [{ path }] });
+      expect(await request(file('secret.txt'))).toEqual([1, 'allow']);
+      expect(await request(call)).toEqual([1, 'allow']);
+      expect(await request(file('guide.md'))).toEqual([0, 'allow']);
+      const write = { sessionId: 's', path: join(root, 'guide.md'), content: 'new' };
+      expect(await cards('fs/write_text_file', write, 'reject_once')).toEqual([0, 'done']);
       await adapter.dispose();
     });
   });

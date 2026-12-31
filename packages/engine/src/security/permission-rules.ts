@@ -36,7 +36,7 @@ import {
  * - Globs are matched by NFA simulation in O(input × pattern): no regex backtracking.
  * - A malformed matcher never matches (fail closed for `allow`).
  * - What a call `carries` is checked with it: the strictest verdict wins. An `allow` for a name the agent may have
- *   written (`hiddenCommands`) does not cover the commands behind it.
+ *   written (`hiddenCommands`) does not cover the commands behind it, and one for files needs the real files.
  * @consumers `ApprovalPolicyEngine` (rule gate), `permissionCallFromAcpToolCall`, `SubagentApprovalScope`,
  *   `WorktreeBroker` (`authorizeMutation`, `authorizeRead`), `DurableChatService`,
  *   `packages/engine/test/permission-rules.test.ts`
@@ -52,7 +52,7 @@ export interface PermissionToolCall {
   readonly arguments?: readonly string[];
   /** True when the reported argument set was truncated or incomplete (prevents silent allow/bypass). */
   readonly opaque?: boolean;
-  /** True when a file call named no path, so `argument` is only its title. */
+  /** True when a file call named no path, so `argument` is only its title: no allow for certain files covers it. */
   readonly unknownPath?: boolean;
   /** Worktree root, used to relativize absolute paths. */
   readonly worktreeRoot?: string | null;
@@ -456,6 +456,7 @@ interface PreparedCall {
   readonly paths: readonly string[];
   readonly root: string | null;
   readonly isPath: boolean;
+  readonly unknownPath: boolean;
   /** Shell lines: every segment and wrapper payload (deny / ask). */
   readonly segments: readonly string[];
   /** Shell lines: leaf segments that an allow must all cover. */
@@ -487,6 +488,7 @@ function prepare(call: PermissionToolCall): PreparedCall {
     paths,
     root: call.worktreeRoot ?? null,
     isPath,
+    unknownPath: call.unknownPath === true,
     segments: expanded.checks,
     leaves: expanded.leaves,
     unanalyzable: isShell && argument !== null && UNANALYZABLE_SHELL_RE.test(argument),
@@ -542,18 +544,10 @@ function allowCovers(
   if (unrestricted) return unrestricted;
   if (call.tool !== 'Bash' || call.argument === null) {
     if (call.isPath) {
-      if (call.opaque || call.paths.length === 0) return null;
+      if (call.opaque || call.unknownPath || call.paths.length === 0) return null;
       let first: ToolPermissionRule | null = null;
       for (const pathSubject of call.paths) {
-        const hit = allowRules.find((rule) => {
-          const parsed = parseToolMatcher(rule.matcher);
-          return (
-            parsed !== null &&
-            parsed.argGlob !== null &&
-            toolNameMatches(parsed.toolName, call.tool, call.raw) &&
-            matchesPath(parsed.argGlob, pathSubject, call.root)
-          );
-        });
+        const hit = allowRules.find((rule) => hitsAny(rule, { ...call, paths: [pathSubject] }));
         if (!hit) return null;
         first ??= hit;
       }
@@ -607,7 +601,13 @@ export function evaluatePermissionRules(
     verdicts.find(({ decision }) => decision === 'deny') ??
     verdicts.find(({ decision }) => decision === 'ask');
   if (strict) return strict;
-  const covered = hiddenCommands(call).every((c) => evaluateOne(rules, c).decision === 'allow');
+  // Of a file tool named by a title, the real files are only in what it carries.
+  const tool = canonicalPermissionToolName(call.toolName);
+  const files = call.nameFromTitle && PATH_TOOLS.has(tool) ? call.carries : [];
+  const parts = files.filter((part) => canonicalPermissionToolName(part.toolName) === tool);
+  const covered = [...hiddenCommands(call), ...parts].every(
+    (part) => evaluateOne(rules, part).decision === 'allow',
+  );
   return covered ? own : { decision: null, rule: null };
 }
 

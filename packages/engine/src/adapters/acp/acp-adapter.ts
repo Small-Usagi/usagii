@@ -55,7 +55,7 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
-import { callKey, coveredCall } from './call-key';
+import { ApprovedCalls, coveredCall } from './call-key';
 import {
   buildAcpInitializeParams,
   buildOpenSessionExtras,
@@ -515,7 +515,7 @@ export class AcpAdapter implements AdapterContract {
   /** Session this process already completed a prompt on (it stays live between `start()` calls). */
   private promptedSessionId: string | null = null;
   /** Commands, writes and reads allowed through `session/request_permission` that haven't run here yet. */
-  private readonly approvedCalls = new Set<string>();
+  private readonly approvedCalls: ApprovedCalls;
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
   private readonly announcedTools = new AnnouncedToolCalls();
   private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
@@ -525,6 +525,7 @@ export class AcpAdapter implements AdapterContract {
 
   constructor(private readonly options: AcpAdapterOptions) {
     this.spawnImpl = options.spawnImpl ?? spawn;
+    this.approvedCalls = new ApprovedCalls(options.worktreeRoot);
     this.broker = new WorktreeBroker({
       worktreeRoot: options.worktreeRoot,
       baseEnv: options.baseEnv,
@@ -566,8 +567,10 @@ export class AcpAdapter implements AdapterContract {
           ...(gateOptions?.opaqueSubject ? { opaque: true } : {}),
         };
         // The harness already asked about this very one (CodeBuddy does): its yes covers it once, but lifts no `deny`.
-        if (subject && this.approvedCalls.delete(callKey(kind, options.worktreeRoot, subject))) {
-          return this.options.approvals.evaluateRules(permissionCall).decision !== 'deny';
+        const answered = subject && this.approvedCalls.take(kind, subject);
+        if (typeof answered === 'boolean') {
+          const { decision } = this.options.approvals.evaluateRules(permissionCall);
+          if (answered || decision !== 'ask') return decision !== 'deny';
         }
         // A harness cancel (the RPC signal) dismisses this request's own card at once, so it frees its terminal slot.
         let pendingRequestId: string | null = null;
@@ -641,9 +644,7 @@ export class AcpAdapter implements AdapterContract {
     if (verdict.decision === 'deny') return false;
     if (verdict.decision !== 'ask') return true;
     // The harness already asked about this very file; one yes covers one read.
-    if (this.approvedCalls.delete(callKey('fs.read', this.options.worktreeRoot, relPath))) {
-      return true;
-    }
+    if (this.approvedCalls.take('fs.read', relPath)) return true;
     let pendingRequestId: string | null = null;
     const onAbort = (): void => {
       if (pendingRequestId) {
@@ -1672,9 +1673,7 @@ export class AcpAdapter implements AdapterContract {
       }
       if (!asksItself) {
         this.commitApprovedPermission(approvedCall);
-        if (covered && (!covered.card || resolution.reason === 'user_decision')) {
-          this.approvedCalls.add(covered.key);
-        }
+        if (covered) this.approvedCalls.add(covered, resolution.reason === 'user_decision');
       }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };
     }
