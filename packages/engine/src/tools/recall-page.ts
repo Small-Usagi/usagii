@@ -36,6 +36,17 @@ function fittingLength(text: string, maxTokens: number, counter: TokenCounter): 
   return wholeCharacter(text, lo);
 }
 
+/** One letter as the index (`unicode61`) keeps it: no case, and no accent on a letter from A to Z. */
+function foldLetter(letter: string): string {
+  if (letter < '\u0080') return letter.toLowerCase();
+  if (/[\u0300-\u0331]/.test(letter)) return '';
+  const parts = letter.normalize('NFD');
+  const base = parts.length === 2 && parts < '\u0080' ? parts.slice(0, 1) : letter;
+  // By way of the capital, because some letters have two small forms, such as the Greek sigma.
+  const capital = base.toUpperCase();
+  return (capital.length === base.length ? capital : base).toLowerCase();
+}
+
 /**
  * `text` as the search index compares it, without case and accents. `at` has the place in `text` of
  * each of its characters, because some letters get longer or shorter on the way.
@@ -45,8 +56,7 @@ function fold(text: string): { readonly folded: string; readonly at: readonly nu
   const at: number[] = [];
   let index = 0;
   for (const letter of text) {
-    const plain = letter < '\u0080' ? letter : letter.normalize('NFD').replace(/\p{M}/gu, '');
-    const lower = plain.toLowerCase();
+    const lower = foldLetter(letter);
     for (let i = 0; i < lower.length; i += 1) at.push(index);
     folded += lower;
     index += letter.length;
@@ -55,21 +65,16 @@ function fold(text: string): { readonly folded: string; readonly at: readonly nu
 }
 
 /** Where the words of `query` stand in `text`: all of them together, else the longest one. */
-function matchIndex(text: string, query: string): number {
+function findMatch(text: string, query: string): { readonly from: number; readonly end: number } {
   const { folded, at: places } = fold(text);
-  const find = (what: string) => {
-    const plain = fold(what).folded;
-    return plain ? (places[folded.indexOf(plain)] ?? -1) : -1;
-  };
   const wanted = query.trim();
-  const together = wanted ? find(wanted) : -1;
-  if (together >= 0) return together;
-  const words = wanted.split(/[^\p{L}\p{N}_]+/u).toSorted((a, b) => b.length - a.length);
-  for (const word of words) {
-    const at = word ? find(word) : -1;
-    if (at >= 0) return at;
+  const words = wanted.split(/[^\p{L}\p{N}\p{M}_]+/u).toSorted((a, b) => b.length - a.length);
+  for (const what of [wanted, ...words]) {
+    const plain = fold(what).folded;
+    const at = plain ? folded.indexOf(plain) : -1;
+    if (at >= 0) return { from: places[at] ?? 0, end: places[at + plain.length] ?? text.length };
   }
-  return 0;
+  return { from: 0, end: 0 };
 }
 
 /** The part of a long text that fits, from `start` or from the match when that comes later. */
@@ -81,13 +86,14 @@ export function clipToMatch(
   counter: TokenCounter,
 ) {
   const fit = (from: number) => from + fittingLength(pageWindow(text, from), maxTokens, counter);
-  const match = start + matchIndex(text.slice(start), query);
+  const found = findMatch(text.slice(start), query);
+  const match = start + found.from;
   const end = fit(start);
-  if (match < end) return { from: start, end };
+  if (start + found.end <= end) return { from: start, end };
   const from = wholeCharacter(text, Math.max(start, match - 200));
   const until = fit(from);
   // What stands before the match may take all the room, in a script with many tokens per letter.
-  if (until < match + query.trim().length) return { from: match, end: fit(match) };
+  if (until < start + found.end) return { from: match, end: fit(match) };
   return { from, end: until };
 }
 
