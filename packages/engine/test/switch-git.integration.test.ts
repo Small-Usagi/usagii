@@ -100,6 +100,22 @@ describe('an agent switch in a hostile repository', () => {
 });
 
 describe('what the next agent is told', () => {
+  test('the base that comes with a delta is the one a capture of its own would give', async () => {
+    const repo = repoWith({ 'a.txt': 'a0\n' });
+    const head = git(repo, 'rev-parse', 'HEAD').trim();
+    const delta = () =>
+      diffSinceSwitch({ ...at(repo), base: head, maxBytes: 1024, withNextBase: true });
+    expect((await delta())?.nextBase).toBe(head);
+    expect((await since(repo, head))?.nextBase).toBeNull();
+
+    write(repo, 'a.txt', 'a1\n');
+    const tree = (oid: string | null | undefined) => git(repo, 'rev-parse', `${oid}^{tree}`).trim();
+    const own = await captureSwitchBase(at(repo));
+    const shared = (await delta())?.nextBase;
+    expect(tree(shared)).toBe(tree(own));
+    expect(tree(shared)).not.toBe(tree(head));
+  });
+
   test('a clean tree is measured from HEAD', async () => {
     const repo = repoWith({ 'a.txt': 'a0\n' });
     write(repo, 'new.txt', 'untracked\n');
