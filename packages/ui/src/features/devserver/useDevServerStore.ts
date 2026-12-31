@@ -103,6 +103,8 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
   const dismissedKeys = new Set<string>();
   /** Servers between the stop and the start of a restart: shown as starting, not as stopped. */
   const restarting = new Set<string>();
+  /** Ended runs whose card a start has opened again, and when they ended, until the server is up. */
+  const reopened = new Map<string, { readonly id: string; readonly endedAt: number }>();
   /** The last start or stop asked for of each server. An earlier one still under way gives way to it. */
   const latest = new Map<string, { readonly kind: 'start' | 'stop' }>();
   const ask = (key: string, kind: 'start' | 'stop'): { readonly kind: 'start' | 'stop' } => {
@@ -220,7 +222,7 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
     path: string,
     targetId: string,
     threadId: string | null | undefined,
-    request = ask(serverKey(path, targetId), 'start'),
+    request: { readonly kind: 'start' | 'stop' },
   ): Promise<DevTarget | null> => {
     if (!options.ipc?.launchDevServer) return null;
     const key = serverKey(path, targetId);
@@ -236,9 +238,34 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
       return last?.kind === 'stop' ? halt(path, targetId) : reply.target;
     }
     restarting.delete(key);
+    reopened.delete(key);
     patchTarget(reply.worktreePath, reply.target);
     if (reply.target.ptyId) options.onPtyLaunched?.(reply.target.ptyId, reply.target);
     return reply.target;
+  };
+
+  /** Shows a server that did not start again as it is. `live`: it did not stop either. */
+  const startFailed = async (path: string, targetId: string, live: boolean): Promise<void> => {
+    const key = serverKey(path, targetId);
+    restarting.delete(key);
+    const was = reopened.get(key);
+    if (was) {
+      // It never ran again, so it still ended when it did.
+      reopened.delete(key);
+      const { id, endedAt } = was;
+      syncFlush(() =>
+        setRuns((prev) => prev.map((one) => (one.id === id ? { ...one, endedAt } : one))),
+      );
+    }
+    await refresh(path).catch(() =>
+      updatePath(path, (list) =>
+        list.map((target) =>
+          target.id === targetId && !live && target.status === 'starting'
+            ? { ...target, status: 'idle' }
+            : target,
+        ),
+      ),
+    );
   };
 
   const launch = async (
@@ -260,7 +287,18 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
         ),
       );
     }
-    return start(path, targetId, path === open ? options.getActiveThreadId() : null);
+    const key = serverKey(path, targetId);
+    const request = ask(key, 'start');
+    const threadId = path === open ? options.getActiveThreadId() : null;
+    try {
+      return await start(path, targetId, threadId, request);
+    } catch (error) {
+      // It overtook a restart, which leaves the cleaning up to it.
+      if (latest.get(key) === request && restarting.has(key)) {
+        await startFailed(path, targetId, false);
+      }
+      throw error;
+    }
   };
 
   const stop = async (
@@ -293,6 +331,7 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
     let live = isLive(find(path, targetId));
     restarting.add(key);
     if (last) {
+      if (last.endedAt !== undefined) reopened.set(key, { id: last.id, endedAt: last.endedAt });
       syncFlush(() =>
         setRuns((prev) =>
           prev.flatMap((one) => {
@@ -312,25 +351,9 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
       if (givenUp()) return find(path, targetId) ?? null;
       return await start(path, targetId, threadId, request);
     } catch (error) {
-      // What was asked for since then shows and reports how it went.
+      // A start asked for since then shows and reports how it went.
       if (givenUp() && latest.get(key)?.kind === 'start') return null;
-      restarting.delete(key);
-      await refresh(path).catch(() =>
-        updatePath(path, (list) =>
-          list.map((target) =>
-            target.id === targetId && !live && target.status === 'starting'
-              ? { ...target, status: 'idle' }
-              : target,
-          ),
-        ),
-      );
-      if (last?.endedAt !== undefined) {
-        // It never ran again, so it still ended when it did.
-        const { id, endedAt } = last;
-        syncFlush(() =>
-          setRuns((prev) => prev.map((one) => (one.id === id ? { ...one, endedAt } : one))),
-        );
-      }
+      await startFailed(path, targetId, live);
       throw error;
     }
   };

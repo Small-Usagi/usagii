@@ -351,13 +351,13 @@ export class DevServerManager {
           rt.status = 'running';
           rt.detectedPort = match.port;
           rt.url = match.url;
-          delete rt.errorMessage;
           rt.startedAt ??= Date.now();
           if (input.ptyId && !rt.ptyId) rt.ptyId = input.ptyId;
           if (threadId && !rt.threadId) rt.threadId = threadId;
           this.runtimeByKey.set(key, rt);
 
-          const updatedTarget = this.list(worktreePath).find((t) => t.id === target.id) ?? target;
+          const { threadId: _, ptyId: __, errorMessage: ___, ...clean } = target;
+          const updatedTarget = this.mergeTargetState(worktreePath, clean);
           this.emitNow({
             v: 1,
             kind: 'dev_server_ready',

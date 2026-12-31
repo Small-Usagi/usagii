@@ -317,6 +317,23 @@ describe('dev server store', () => {
     expect(calls).toEqual(['launch /repo for chat-1']);
   });
 
+  test('a start that overtakes a restart cleans up after both when neither works', async () => {
+    const { store, waits, failLaunches } = setup();
+    await store.launch('web');
+    await store.stop('web');
+    const ended = store.runs()[0]?.endedAt;
+    const gate = Promise.withResolvers<void>();
+    waits.launch = gate.promise;
+    failLaunches();
+    await Bun.sleep(5);
+    const both = Promise.allSettled([store.restart('/repo', 'web'), store.launch('web')]);
+    gate.resolve();
+    expect((await both).map((one) => one.status)).toContain('rejected');
+    await store.refresh('/repo');
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    expect(store.runs().map((run) => run.endedAt)).toEqual([ended]);
+  });
+
   test('stop all still offers undo when one server would not stop', async () => {
     const { store, calls, failStops } = setup();
     await store.launch('web');
