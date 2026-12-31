@@ -23,7 +23,7 @@ jobs:
   branch-gate:
     name: branch-gate
     if: github.event_name == 'push' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: groundbox-2vcpu
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -60,10 +60,21 @@ jobs:
             exit 1
           fi
 
+  # `verify` is the required check name: it stays as a small gate over the parallel jobs below.
   verify:
     name: verify
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.draft == false) }}
+    needs: [verify-static, verify-ui]
+    runs-on: groundbox-2vcpu
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}" = true
+
+  # Token, motion, file-size, boundary and dead-code checks, oxlint, Biome and `tsc -b`.
+  verify-static:
+    name: verify-static
     if: github.event_name == 'push' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: groundbox-4vcpu
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -95,9 +106,40 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # Token, motion, file-size, boundary and dead-code checks, oxlint, Biome, `tsc -b` and the UI suite.
-      # The engine/shared suite and the integration suite need Windows (named pipes, git.exe, wsl.exe, ConPTY), so they run in the jobs below.
-      - run: bun run verify:ci
+      - run: bun run verify:static
+
+  # The UI suite (logic lane + isolated DOM lane) split into interleaved slices that run side by side.
+  # The engine/shared suite and the integration suite need Windows (named pipes, git.exe, wsl.exe, ConPTY), so they run in the jobs below.
+  verify-ui:
+    name: verify-ui (${{ matrix.shard }}/4)
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: groundbox-4vcpu
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.x
+
+      - name: Cache bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - run: bun install --frozen-lockfile
+
+      - name: UI logic tests
+        run: bun run scripts/test-ui.ts logic ${{ matrix.shard }}/4
+
+      - name: UI DOM tests
+        if: ${{ !cancelled() }}
+        run: bun run scripts/test-ui.ts dom ${{ matrix.shard }}/4
 
   # The engine is Windows-only (named pipes, Windows endpoints, SQLite workers): on Linux ~180 of its tests fail.
   engine-tests:
@@ -110,42 +152,48 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.x
-      - name: Cache bun install cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
+      # No bun cache here: restoring ~280 MB on Windows took longer than a cold `bun install`.
       - run: bun install --frozen-lockfile
       - run: bun run test:core
   # Real git.exe / wsl.exe / ConPTY / compiled-exe tests need Windows, so they are not part of the fast PR job.
   # They gate the promotion into main and every push to main.
+  # `integration` is the required check name: it stays as a small gate over the shards below.
   integration:
     name: integration
+    if: >-
+      ${{ !cancelled() && (
+      (github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.base_ref == 'main') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    needs: [integration-shards]
+    runs-on: groundbox-2vcpu
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}" = true
+
+  integration-shards:
+    name: integration (${{ matrix.shard }}/3)
     if: >-
       (github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.base_ref == 'main') ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.x
-      - name: Cache bun install cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
+      # No bun cache here: restoring ~280 MB on Windows took longer than a cold `bun install`.
       - run: bun install --frozen-lockfile
-      - run: bun run test:integration
+      # Interleaved slice of the sorted `*.integration.test.ts` files; every file runs in exactly one shard.
+      - run: bun run scripts/test-integration.ts ${{ matrix.shard }}/3
   changes:
     name: changes
     if: github.event_name == 'push' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: groundbox-2vcpu
     timeout-minutes: 5
     permissions:
       contents: read
@@ -179,6 +227,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          save-if: ${{ github.event_name == 'push' }}
       # tests/supervisor_lifecycle.rs spawns the real engine (`bun packages/engine/src/main.ts`), which
       # needs its dependencies installed or it never listens on the pipe.
       - run: bun install --frozen-lockfile
