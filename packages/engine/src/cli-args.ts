@@ -19,14 +19,14 @@ export interface EngineCliArgs {
 
 /** Parses CLI flags for the Usagii per-user engine binary. */
 export function parseEngineArgs(argv: readonly string[]): EngineCliArgs {
+  if (argv[0] === LOOKUP_FLAG) {
+    return { pipeName: undefined, lockName: undefined, version: false, lookup: argv.slice(1) };
+  }
   const own = argv.indexOf(AIDER_ACP_FLAG);
   // Everything after it is Aider's, whatever it is called.
   if (own !== -1) {
     const aiderAcp = argv.slice(own + 1);
     return { pipeName: undefined, lockName: undefined, version: false, aiderAcp };
-  }
-  if (argv[0] === LOOKUP_FLAG) {
-    return { pipeName: undefined, lockName: undefined, version: false, lookup: argv.slice(1) };
   }
   let pipeName: string | undefined;
   let lockName: string | undefined;

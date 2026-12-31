@@ -6,7 +6,7 @@ import {
   SUBAGENT_BRIDGE_TOKEN_ENV,
 } from '../orchestrator/mcp-spawn-bridge';
 import type { TextBridgeToolName } from '../orchestrator/text-tool-bridge';
-import { LOOKUP_COMMAND, LOOKUP_FLAG } from './lookup-line';
+import { LOOKUP_COMMAND, LOOKUP_FLAG, LOOKUP_NAME_ENV } from './lookup-line';
 
 declare const USAGII_STANDALONE: boolean;
 
@@ -34,8 +34,11 @@ function writeCommands(folder: string, wslEngine: string | null | undefined) {
   if (!wslEngine) return { bin, linux: null };
   const path = join(bin, 'wsl', LOOKUP_COMMAND);
   // Linux can start Windows programs, and `WSLENV` names the variables they get.
-  const names = `${SUBAGENT_BRIDGE_PIPE_ENV}/w:${SUBAGENT_BRIDGE_TOKEN_ENV}/w`;
-  save(path, `#!/bin/sh\nWSLENV=${names} exec ${forSh(wslEngine)} "$@"\n`);
+  const names = `${SUBAGENT_BRIDGE_PIPE_ENV}/w:${SUBAGENT_BRIDGE_TOKEN_ENV}/w:${LOOKUP_NAME_ENV}/w`;
+  save(
+    path,
+    `#!/bin/sh\n${LOOKUP_NAME_ENV}="'$0'" WSLENV=${names} exec ${forSh(wslEngine)} "$@"\n`,
+  );
   const linux = path
     .replaceAll('\\', '/')
     .replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`);

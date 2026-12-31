@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { parseEngineArgs } from '../src/cli-args';
 import { offerLookupCommand } from '../src/lookup/lookup-command';
-import { LookupLine, lookUp } from '../src/lookup/lookup-line';
+import { LOOKUP_NAME_ENV, LookupLine, lookUp } from '../src/lookup/lookup-line';
 import {
   SUBAGENT_BRIDGE_PIPE_ENV,
   SUBAGENT_BRIDGE_TOKEN_ENV,
@@ -36,6 +36,10 @@ describe('usagii-lookup', () => {
       { query: 'the walrus 3' },
       {},
     ]);
+    const named = { ...env, [LOOKUP_NAME_ENV]: "'/mnt/c/$1/usagii-lookup'" };
+    expect((await lookUp(['12'], named, call)).text).toEndWith(
+      "For more, run '/mnt/c/$1/usagii-lookup' 7 80]",
+    );
     expect(await lookUp(['12'], {}, call)).toMatchObject({ ok: false });
     const broken = async () => Promise.reject(new Error('pipe closed'));
     expect(await lookUp(['12'], env, broken)).toEqual({
@@ -45,8 +49,8 @@ describe('usagii-lookup', () => {
   });
 
   test('the engine takes every word after it as what to look up', () => {
-    expect(parseEngineArgs(['--lookup', '--pipe', '--version'])).toMatchObject({
-      lookup: ['--pipe', '--version'],
+    expect(parseEngineArgs(['--lookup', '--aider-acp', '--version'])).toMatchObject({
+      lookup: ['--aider-acp', '--version'],
       version: false,
       pipeName: undefined,
     });
@@ -69,7 +73,9 @@ describe('usagii-lookup', () => {
     expect(wsl?.note).toMatch(/`'\/.*\/bin\/wsl\/usagii-lookup' 12`/);
     const script = readFileSync(join(folder, 'bin', 'wsl', 'usagii-lookup'), 'utf8');
     expect(script).toContain("exec '/mnt/c/it'\\''s/engine.exe'");
-    expect(script).toContain(`WSLENV=${SUBAGENT_BRIDGE_PIPE_ENV}/w:${SUBAGENT_BRIDGE_TOKEN_ENV}/w`);
+    expect(script).toContain(
+      `WSLENV=${SUBAGENT_BRIDGE_PIPE_ENV}/w:${SUBAGENT_BRIDGE_TOKEN_ENV}/w:${LOOKUP_NAME_ENV}/w`,
+    );
     // A chat with nothing to look up gets nothing.
     expect(offerLookupCommand({ ...base, tools: [] })).toBeNull();
     expect(offerLookupCommand({ ...base, pipeName: undefined })).toBeNull();

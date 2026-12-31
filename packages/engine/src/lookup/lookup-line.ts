@@ -6,6 +6,8 @@ import {
 import { callEngineTextTool, type TextToolReply } from '../orchestrator/text-tool-bridge';
 
 export const LOOKUP_COMMAND = 'usagii-lookup';
+/** How the command was started, when its bare name doesn't find it. */
+export const LOOKUP_NAME_ENV = 'USAGII_LOOKUP_NAME';
 /** Starts this engine as the command; everything after it is what to look up. */
 export const LOOKUP_FLAG = '--lookup';
 const MAX_LINE_CHARS = 1_200;
@@ -52,7 +54,14 @@ export async function lookUp(
     } as const;
     const { ok, text } = await call({ pipeName, token, request });
     const next = /For more, pass eventId=(\d+) and offset=(\d+)\.\]/g;
-    return { ok, text: text.replace(next, `For more, run ${LOOKUP_COMMAND} $1 $2]`) };
+    return {
+      ok,
+      text: text.replace(
+        next,
+        (_, event: string, offset: string) =>
+          `For more, run ${env[LOOKUP_NAME_ENV] || LOOKUP_COMMAND} ${event} ${offset}]`,
+      ),
+    };
   } catch (error) {
     return {
       ok: false,
