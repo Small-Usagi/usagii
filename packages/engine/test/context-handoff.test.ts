@@ -812,10 +812,30 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
   expect(failed.output).toBe(failingOutput);
   const collapses = (command: string) =>
     collapsePassingCheckOutput({ command, exitCode: 0, output: 'one\ntwo' }).collapsed;
-  for (const command of ['npm test', 'pnpm run lint', 'yarn typecheck', 'dotnet test App.sln']) {
-    expect(collapses(command)).toBe(true);
+  for (const command of [
+    'npm test',
+    'pnpm run lint',
+    'yarn typecheck',
+    'dotnet test App.sln',
+    'bun run test:core',
+    'bash -lc cd app && npm run lint && npm test 2>&1',
+    'cd app; npm test',
+  ]) {
+    expect([command, collapses(command)]).toEqual([command, true]);
   }
-  expect(collapses('npm install')).toBe(false);
+  for (const command of [
+    'npm install',
+    'npm run test:generate-fixtures',
+    'npm run lint-fix',
+    'npm test; true',
+    'npm test 2>&1 | tail -20',
+    'npm test || echo failed',
+    'npm test; cd ..',
+    'npm test && cat report.txt',
+    'npm test &',
+  ]) {
+    expect([command, collapses(command)]).toEqual([command, false]);
+  }
 });
 
 test('event_log_fts syncs on UPDATE/DELETE, indexes extracted text only, supports Unicode, and blocks FTS5/LIKE query breakout', () => {
