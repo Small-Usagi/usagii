@@ -162,6 +162,29 @@ export function partsKey(parts: readonly DraftPart[]): string {
     .join('\u0000');
 }
 
+/** Focuses the editor and selects `start` to `end` of one text part; the caret alone when they are the same. */
+export function selectInPart(
+  root: HTMLElement,
+  parts: readonly DraftPart[],
+  partId: string,
+  start: number,
+  end = start,
+): void {
+  const index = parts.findIndex((part) => part.id === partId);
+  if (index < 0) return;
+  const before = linearLength(parts.slice(0, index));
+  root.focus();
+  placeCaretAtLinear(root, before + end);
+  const selection = root.ownerDocument.getSelection?.();
+  const to = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined;
+  if (start === end || !selection || !to) return;
+  placeCaretAtLinear(root, before + start);
+  const range = selection.getRangeAt(0).cloneRange();
+  range.setEnd(to.startContainer, to.startOffset);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 /** Puts the caret at a linear offset inside the editor (chips count one). */
 export function placeCaretAtLinear(root: HTMLElement, linear: number): void {
   const doc = root.ownerDocument;

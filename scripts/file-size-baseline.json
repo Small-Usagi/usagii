@@ -71,7 +71,7 @@
   "packages/shared/src/turn-protocol.ts": 1462,
   "packages/ui/src/AppShell.tsx": 523,
   "packages/ui/src/assets/provider-icons/manifest.ts": 727,
-  "packages/ui/src/components/chat/Composer.tsx": 1723,
+  "packages/ui/src/components/chat/Composer.tsx": 1714,
   "packages/ui/src/components/chat/SideChatPane.tsx": 1247,
   "packages/ui/src/components/chat/ThreadSidebar.tsx": 1514,
   "packages/ui/src/components/chat/Timeline.tsx": 1265,

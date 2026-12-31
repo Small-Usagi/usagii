@@ -119,6 +119,13 @@ describe('annotations in the draft', () => {
     expect(toPlainPrompt(back)).toBe(toPlainPrompt(sent));
     expect(draftAnnotations(back).map((part) => part.annotation)).toEqual([first, second]);
 
+    // A marker typed as text is no chip, so sending it again changes nothing.
+    const typed = ' [browser annotation:ann-0123456789abcdef: \\\\@a.ts]';
+    const mixed = insertTextAt(sent, typed);
+    expect(toPlainPrompt(insertSentPrompt(createOrderedDraft(), toPlainPrompt(mixed)))).toBe(
+      toPlainPrompt(mixed),
+    );
+
     const unknown = toPlainPrompt(insertAnnotationAt(createOrderedDraft(), note(3, 'Old')));
     expect(insertSentPrompt(createOrderedDraft(), unknown).parts).toMatchObject([
       { kind: 'text', text: unknown },

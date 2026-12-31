@@ -42,9 +42,12 @@ export interface UserPromptBubbleProps {
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
-/** How the composer writes an attached file, session or browser annotation, and an `@file:` mention (`!file:` in older chats). */
+/**
+ * How the composer writes an attached file, session or browser annotation, and the `!file:` mention of older chats.
+ * An `@file:` counts only when it is one of the message's `references`: typed by hand it is just text.
+ */
 const REFERENCE =
-  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)[!@](file|folder):(\S+)/;
+  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/;
 
 /**
  * Message text with everything attached to it shown as a chip under its name instead of its raw

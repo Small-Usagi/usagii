@@ -122,7 +122,11 @@ export function codeRanges(text: string): readonly TextRange[] {
     } else if (ch === '`') {
       const lineEnd = text.indexOf('\n', i);
       const limit = lineEnd < 0 ? text.length : lineEnd;
-      const close = text.indexOf('`'.repeat(count), i + count);
+      // Only a run of exactly as many backticks closes the span: `` a ``` b `` is one span.
+      let close = text.indexOf('`', end);
+      while (close >= 0 && close < limit && runLength(text, close) !== count) {
+        close = text.indexOf('`', close + runLength(text, close));
+      }
       end = close >= 0 && close < limit ? close + count : limit;
       ranges.push([i, end]);
     }
@@ -332,9 +336,9 @@ export function escapesTrigger(
   if (!prefix) return false;
   if (prefix === '!') return shell(end);
   if (!hasTriggerBoundary(text, start, prefix)) return false;
-  const next = text.slice(end + 1, end + 12);
+  const next = text.slice(end + 1, end + 64);
   if (prefix === '@') return /^[\p{L}\p{N}._-]/u.test(next);
-  return /^[a-zA-Z]/.test(next) && !(prefix === '$' && /^ARGUMENTS\b/.test(next));
+  return /^[a-zA-Z]/.test(next) && !(prefix === '$' && /^ARGUMENTS(?![.:-]*\w)/.test(next));
 }
 
 const draftShell =
@@ -418,6 +422,6 @@ export function escapeAt(
   return out + text.slice(from, end);
 }
 
-/** The reverse of {@link unescapeComposerText} for a message without chips. */
-export const escapeComposerText = (text: string): string =>
-  escapeAt(text, composerEscapePoints(text));
+/** The reverse of {@link unescapeComposerText}; `skip` holds the ranges that become chips. */
+export const escapeComposerText = (text: string, skip: readonly TextRange[] = []): string =>
+  escapeAt(text, composerEscapePoints(text, skip));

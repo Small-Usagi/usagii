@@ -35,9 +35,14 @@ export function customCommandRegistration(
     ...(def.description ? { description: () => def.description ?? '' } : {}),
     ...(hasArgs ? { acceptsArgs: true } : {}),
     ...(def.argumentsSchema?.length ? { argumentsSchema: def.argumentsSchema } : {}),
-    run: ({ args, text, values }) => {
+    run: ({ args, text, values, reopen }) => {
       if (!def.template?.trim()) return false;
-      options.run(def, { args, text, ...(values ? { values } : {}) });
+      options.run(def, {
+        args,
+        text,
+        ...(values ? { values } : {}),
+        ...(reopen ? { reopen } : {}),
+      });
       return true;
     },
   };

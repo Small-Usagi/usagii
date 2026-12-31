@@ -134,12 +134,11 @@ export function attachCommandRendering(deps: CommandRenderingDeps): void {
     const command = (await deps.list(call.project)).find(({ name }) => name === call.name);
     if (!command?.template) throw new AppError('not_found');
     const place = await deps.place(chat);
-    const shellCommands = templateShellCommands(
-      parseTemplate(
-        command.template,
-        (command.argumentsSchema ?? []).map(({ name }) => name),
-      ),
+    const nodes = parseTemplate(
+      command.template,
+      (command.argumentsSchema ?? []).map(({ name }) => name),
     );
+    const shellCommands = templateShellCommands(nodes);
     if (shellCommands.length > 0) {
       if (!place) throw new AppError('no_project');
       if (shellCommands.length > COMMAND_SHELL_MAX) throw new AppError('too_many_commands');
@@ -157,8 +156,18 @@ export function attachCommandRendering(deps: CommandRenderingDeps): void {
         return { state: 'ask', commands: shellCommands };
       }
     }
-    const values = await deps.values(chat, place, usesGitValues(command.template));
     const snippets = deps.snippets(place);
+    const snippetOf = (name: string) =>
+      snippets.find((snippet) => snippet.name.toLowerCase() === name.toLowerCase());
+    // A snippet the file names can hold `{{git.branch}}` too.
+    const bodies = nodes.flatMap((node) =>
+      node.type === 'snippet' ? [snippetOf(node.token.name)?.body ?? ''] : [],
+    );
+    const values = await deps.values(
+      chat,
+      place,
+      [command.template, ...bodies].some(usesGitValues),
+    );
     const render = async (): Promise<string> =>
       toUserTurn(
         await renderCommand(command, call, {
@@ -167,8 +176,7 @@ export function attachCommandRendering(deps: CommandRenderingDeps): void {
             ? createShell(deps, chat, place, approved !== undefined)
             : () => Promise.reject(new AppError('no_project')),
           attachment: (ref) => deps.attachment(chat, ref),
-          snippet: (name) =>
-            snippets.find((snippet) => snippet.name.toLowerCase() === name.toLowerCase()),
+          snippet: snippetOf,
         }),
       );
     if (shellCommands.length === 0) return { state: 'done', prompt: await render() };

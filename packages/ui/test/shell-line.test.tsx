@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
 import { Composer } from '../src/components/chat/Composer';
 import { InlineShellCard } from '../src/features/chat/blocks/InlineShellCard';
-import { draftShellCommand } from '../src/features/composer/shell-draft';
+import { draftShellCommand, shellWord } from '../src/features/composer/shell-draft';
 import { EN_CATALOG } from '../src/i18n/locales/en';
 import { JA_CATALOG } from '../src/i18n/locales/ja';
 import { ZH_HANS_CATALOG } from '../src/i18n/locales/zh-Hans';
@@ -15,6 +15,7 @@ import { createOrderedDraft, insertMentionAt } from '../src/lib/ordered-draft';
 import {
   bindShellLineRunner,
   createShellLineRunner,
+  type ShellLine,
   type ShellLineOptions,
   terminalLineEnding,
 } from '../src/lib/shell-line';
@@ -27,6 +28,9 @@ import {
 } from '../src/registries/slashCommandRegistry';
 
 afterEach(cleanup);
+
+/** A line without a file in it reads the same in every shell. */
+const line = (command: string) => () => command;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -59,18 +63,27 @@ function terminals(initial: Session[] = [], envKind: 'windows' | 'wsl' = 'window
       active = id;
       focused.push(id);
     },
-    sendInput: (data) => {
-      typed.push([active ?? '', data]);
+    place: () => ({ cwd: '/repo' }),
+    sendInput: (data, id) => {
+      if (!sessions.some((session) => session.id === id && !session.exited)) return false;
+      typed.push([id, data]);
+      return true;
     },
   };
-  return { port, typed, focused, opened: () => opened };
+  const close = (id: string): void => {
+    sessions.splice(
+      sessions.findIndex((session) => session.id === id),
+      1,
+    );
+    active = sessions[0]?.id ?? null;
+  };
+  return { port, typed, focused, close, opened: () => opened };
 }
 
 const runner = (port: ShellLineOptions['terminals'], more: Partial<ShellLineOptions> = {}) =>
   createShellLineRunner({
     openTerminalDrawer: () => undefined,
     terminals: port,
-    worktree: () => '/repo',
     promptDelayMs: 0,
     ...more,
   });
@@ -82,7 +95,7 @@ function typeInto(box: HTMLElement, text: string): void {
   flush();
 }
 
-function mountComposer(onShellCommand?: (command: string) => void) {
+function mountComposer(onShellCommand?: (line: ShellLine) => unknown) {
   const sent: string[] = [];
   const session = createChatSession(
     createEngineIpc(async (raw) => {
@@ -117,7 +130,7 @@ describe('`!cmd` runs in a terminal of the open worktree', () => {
       { id: 'other', envKind: 'windows', exited: false, root: '/elsewhere' },
       { id: 'mine', envKind: 'wsl', exited: false, root: '/repo' },
     ]);
-    runner(port)('bun test');
+    void runner(port)(line('bun test'));
     await settle();
     expect(typed).toEqual([['mine', 'bun test\n']]);
     expect(focused).toEqual(['mine']);
@@ -127,8 +140,8 @@ describe('`!cmd` runs in a terminal of the open worktree', () => {
   test('opens one terminal when there is none, also for two quick commands, and keeps their order', async () => {
     const { port, typed, opened } = terminals();
     const run = runner(port);
-    run('first');
-    run('second');
+    void run(line('first'));
+    void run(line('second'));
     await settle();
     await settle();
     await settle();
@@ -139,12 +152,37 @@ describe('`!cmd` runs in a terminal of the open worktree', () => {
     ]);
   });
 
+  test('a command goes to the worktree it was typed in, also after another one was opened', async () => {
+    const { port, typed, focused } = terminals([
+      { id: 'a', envKind: 'windows', exited: false, root: '/a' },
+      { id: 'b', envKind: 'windows', exited: false, root: '/b' },
+    ]);
+    let open = '/a';
+    const ran = runner({ ...port, place: () => ({ cwd: open }) })(line('git clean -fd'));
+    open = '/b';
+    expect(await ran).toBe(true);
+    expect(typed).toEqual([['a', 'git clean -fd\r']]);
+    expect(focused).toEqual([]);
+  });
+
+  test('a terminal that closed before it was ready gets nothing, and neither does another one', async () => {
+    const { port, typed, close } = terminals([
+      { id: 'other', envKind: 'windows', exited: false, root: '/elsewhere' },
+    ]);
+    const ran = runner(port, { promptDelayMs: 20 })(line('bun test'));
+    await settle();
+    await settle();
+    close('new-1');
+    expect(await ran).toBe(false);
+    expect(typed).toEqual([]);
+  });
+
   test('a bare `!` opens and focuses the terminal and writes nothing', async () => {
     const { port, typed, focused } = terminals([
       { id: 'mine', envKind: 'windows', exited: false, root: '/repo' },
     ]);
     let drawer = 0;
-    runner(port, { openTerminalDrawer: () => (drawer += 1) })('');
+    void runner(port, { openTerminalDrawer: () => (drawer += 1) })(line(''));
     await settle();
     expect(drawer).toBe(1);
     expect(focused).toEqual(['mine']);
@@ -195,9 +233,19 @@ describe('`!cmd` in the composer', () => {
     unbind();
   });
 
+  test('a command no terminal took comes back into the draft', async () => {
+    const { box, session } = mountComposer(async () => false);
+    typeInto(box, '!bun test');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(session.currentDraft().parts).toEqual([]);
+    await settle();
+    flush();
+    expect(session.currentDraft().parts).toMatchObject([{ kind: 'text', text: '!bun test' }]);
+  });
+
   test('messages with `!` in them, several lines and code are not commands', () => {
     const ran: string[] = [];
-    const { box, session } = mountComposer((command) => ran.push(command));
+    const { box, session } = mountComposer((command) => ran.push(command('posix') ?? ''));
     for (const text of [
       'Fix this!',
       'user!.id is null',
@@ -236,7 +284,65 @@ describe('`!cmd` in the composer', () => {
       { partIndex: 0, start: 5, end: 5 },
       { prefix: '@', mentionKind: 'file', ref: '@file:docs/Release%20Notes.md', label: 'x' },
     );
-    expect(draftShellCommand(draft)).toEqual({ command: 'cat "docs/Release Notes.md"' });
+    expect(draftShellCommand(draft)?.('unknown')).toBe('cat "docs/Release Notes.md"');
+  });
+});
+
+describe('a file name in a shell line never runs', () => {
+  const words = (name: string) =>
+    (['posix', 'powershell', 'cmd', 'unknown'] as const).map((shell) => shellWord(name, shell));
+
+  test('plain names stay as they are, a space is quoted the same way everywhere', () => {
+    expect(words('README.md')).toEqual(['README.md', 'README.md', 'README.md', 'README.md']);
+    expect(words('src/a.ts')).toEqual(['src/a.ts', 'src/a.ts', '"src/a.ts"', 'src/a.ts']);
+    expect(words('a b.md')).toEqual(['"a b.md"', '"a b.md"', '"a b.md"', '"a b.md"']);
+    expect(shellWord('-rf', 'posix')).toBe('./-rf');
+  });
+
+  test('quotes, separators and variables are quoted for the shell that reads them', () => {
+    expect(words("a';calc;'.txt")).toEqual([
+      "'a'\\'';calc;'\\''.txt'",
+      "'a'';calc;''.txt'",
+      `"a';calc;'.txt"`,
+      null,
+    ]);
+    // PowerShell takes a curly quote for a straight one.
+    expect(shellWord('a\u2019;calc', 'powershell')).toBe("'a\u2019\u2019;calc'");
+    expect(shellWord('$(calc)', 'posix')).toBe("'$(calc)'");
+    expect(shellWord('a\\', 'posix')).toBe("'a'\\\\''");
+    expect(shellWord('@args', 'powershell')).toBe('"@args"');
+    expect(shellWord('%PATH%.txt', 'cmd')).toBeNull();
+  });
+
+  test('a control character is refused by every shell', () => {
+    expect(words('a\u0003b')).toEqual([null, null, null, null]);
+    expect(words('a\nb')).toEqual([null, null, null, null]);
+  });
+
+  test('the quoting follows the terminal, and what cannot be written says so and runs nothing', async () => {
+    const cat: ShellLine = (shell) => {
+      const word = shellWord("it's.txt", shell);
+      return word && `cat ${word}`;
+    };
+    const run = async (terminal: Partial<Session>) => {
+      const { port, typed } = terminals([
+        { id: 't', envKind: 'windows', exited: false, root: '/repo', ...terminal },
+      ]);
+      let refused = 0;
+      const ran = await runner(port, { refused: () => (refused += 1) })(cat);
+      return { ran, refused, typed: typed.map(([, text]) => text) };
+    };
+    expect(await run({ profile: 'pwsh' })).toEqual({
+      ran: true,
+      refused: 0,
+      typed: ["cat 'it''s.txt'\r"],
+    });
+    expect(await run({ envKind: 'wsl' })).toEqual({
+      ran: true,
+      refused: 0,
+      typed: ["cat 'it'\\''s.txt'\n"],
+    });
+    expect(await run({})).toEqual({ ran: false, refused: 1, typed: [] });
   });
 });
 

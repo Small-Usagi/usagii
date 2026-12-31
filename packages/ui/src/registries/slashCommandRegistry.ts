@@ -15,6 +15,8 @@ export interface SlashCommandInvocation {
   readonly text: string;
   /** Named values from the inline arguments bar (commands with `argumentsSchema`). */
   readonly values?: Readonly<Record<string, string>>;
+  /** Shows the arguments bar again as it was filled in; false when the draft holds something else by now. */
+  readonly reopen?: () => boolean;
 }
 
 /** One declared command argument: a field in the composer's inline arguments bar. */

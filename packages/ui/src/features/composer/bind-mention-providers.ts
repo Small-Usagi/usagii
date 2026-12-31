@@ -268,8 +268,9 @@ export function bindComposerMentionProviders(
   const { readContext } = sources;
   // Checked live (git status loads after binding); rows render disabled outside a repo.
   const hasGitRepo = (): boolean => sources.hasGitRepo?.() ?? true;
+  // A search that fails leaves out its own rows, not those of every other kind under `@`.
   const find = (kind: 'file' | 'folder') => async (query: string) =>
-    (await searchProject?.(kind, query)) ?? [];
+    (await searchProject?.(kind, query).catch(() => [])) ?? [];
   const regs: MentionProviderRegistration[] = [
     scoped({ kind: 'file', label: 'Files', direct: 'always', find: find('file') }),
     scoped({ kind: 'folder', label: 'Folders', find: find('folder') }),

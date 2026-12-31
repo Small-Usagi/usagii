@@ -663,6 +663,8 @@ export const EN_CATALOG = {
   'chat.composer.placeholder':
     'Ask anything, @ for files and agents, / for commands, ! for the terminal',
   'chat.composer.shellHint': 'Enter runs this in the terminal',
+  'chat.composer.shellUnsafePath':
+    "This terminal can't take the name of an attached file safely, so nothing ran",
   'chat.composer.presetLabel': 'Agent preset',
   'chat.composer.mode.label': 'Agent mode',
   'chat.composer.menu.trigger': '{label}: {option}',

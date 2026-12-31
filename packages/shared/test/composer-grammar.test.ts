@@ -104,12 +104,19 @@ describe('code spans', () => {
     expect(raws('```\n@a\n~~~\n```\r\n@b')).toEqual(['@b']);
   });
 
+  test('an inline span closes only on a run of exactly as many backticks', () => {
+    expect(raws('`a ``@b`` c` @d')).toEqual(['@d']);
+    expect(raws('``a ` @b ``` @c`` @d')).toEqual(['@d']);
+    expect(raws('``a ``` @b\n@c')).toEqual(['@c']);
+  });
+
   test('stays linear on long hostile input', () => {
     const start = performance.now();
     scanComposerTriggers('@ '.repeat(60_000));
     unescapeComposerText('\\'.repeat(100_000));
     unescapeComposerText('\\@a '.repeat(40_000));
     codeRanges('`a` '.repeat(40_000));
+    codeRanges(`\`${' ``'.repeat(40_000)}`);
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
@@ -162,6 +169,7 @@ describe('backslash escapes', () => {
     ['\\\\$ui-primitives', '\\$ui-primitives'],
     ['\\\\#pr-review', '\\#pr-review'],
     ['\\\\!bun test', '\\!bun test'],
+    ['\\$ARGUMENTS-extra', '$ARGUMENTS-extra'],
     ['\\\\{{arguments}}', '\\{{arguments}}'],
   ])('%j is sent as %j', (draft, sent) => {
     expect(unescapeComposerText(draft)).toBe(sent);

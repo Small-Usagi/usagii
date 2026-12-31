@@ -77,14 +77,15 @@ describe('renderCommand', () => {
     expect(prompt).toBe(
       [
         '# checks',
-        'Read @src/a.ts with $tdd, not @nobody or user@host.dev.',
+        // The short form goes out as the one a sent file is found by later.
+        'Read @file:src/a.ts with $tdd, not @nobody or user@host.dev.',
         'Diff: @terminal:git%20diff%20--stat and again @terminal:git%20diff%20--stat',
         'Literal: !`git diff` @src/a.ts $tdd #checks `!ls`',
         'Check tests, not {{other}} or !`rm x`',
       ].join('\n'),
     );
     expect(pills.map(({ ref }) => ref)).toEqual([
-      '@src/a.ts',
+      '@file:src/a.ts',
       '$tdd',
       '@terminal:git%20diff%20--stat',
       '@terminal:git%20diff%20--stat',
@@ -142,7 +143,10 @@ describe('commands.render', () => {
       list,
       place: async ({ threadId, project }) =>
         threadId || project ? { root, rules, env: { SHOWN: 'from-project' } } : null,
-      values: async () => ({ 'project.name': 'demo' }),
+      values: async (_chat, _place, withGit) => ({
+        'project.name': 'demo',
+        ...(withGit ? { 'git.branch': 'feat/x' } : {}),
+      }),
       attachment: async () => null,
       snippets: () => loadSnippets({ worktreeRoot: root, userHomeDir: home }),
       shell: { processRunner: new ProcessRunner(), artifactStore: new InlineShellArtifactStore() },
@@ -237,6 +241,9 @@ describe('commands.render', () => {
       { name: 'team-intro', description: '', body: 'Hi {{name}}', origin: 'own' },
     ]);
     own('use', '#team-intro!');
+    write(join(root, '.usagii', 'snippets', 'where.md'), 'on {{git.branch}}');
+    own('git', 'We are #where');
+    expect(await render('git')).toEqual({ state: 'done', prompt: 'We are on feat/x' });
     expect(await render('use', { values: { name: 'Ann' } })).toMatchObject({ state: 'done' });
   });
 });

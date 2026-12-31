@@ -11,8 +11,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   the chat, and nothing goes to the agent. A `!` alone opens the terminal. This replaces `/sh`.
 - **Snippets.** Save a text you often use as a file in `.usagii/snippets`, in a project or your home folder, and type `#`
   and its name to put it into a message. `{{places}}` in it are filled in one after the other with Tab.
-- **Commands can do more.** A command file can attach files with `@`, use skills and snippets, and run shell commands with
-  `` !`…` ``. Before a project's command runs anything, you see what it is and decide.
+- **Commands can do more.** A command file can attach files with `@`, use skills and snippets, and run shell commands,
+  written as a `!` with the command in backticks right after it. Before a project's command runs anything, you see
+  what it is and decide.
 
 ### Improved
 

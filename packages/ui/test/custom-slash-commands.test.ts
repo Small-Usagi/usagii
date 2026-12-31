@@ -10,6 +10,7 @@ import {
 import { bindAppCustomSlashCommands } from '../src/lib/custom-slash-commands';
 import {
   createOrderedDraft,
+  insertMentionAt,
   type OrderedDraftState,
   toPlainPrompt,
 } from '../src/lib/ordered-draft';
@@ -130,7 +131,7 @@ describe('running a saved command', () => {
     | { state: 'ask'; commands: string[] }
     | { state: 'running' };
 
-  function running(answers: Answer[]) {
+  function running(answers: Answer[], outcome: 'accepted' | 'rejected' = 'accepted') {
     const asked: { id: string; approved?: string[] }[] = [];
     let rendered: ((event: { id: string; prompt?: string; error?: string }) => void) | undefined;
     const rpc = {
@@ -160,7 +161,7 @@ describe('running a saved command', () => {
       },
       sendCurrentDraft: async () => {
         sent.push(toPlainPrompt(draft()));
-        return 'accepted' as const;
+        return outcome;
       },
     });
     const notes: string[] = [];
@@ -176,14 +177,28 @@ describe('running a saved command', () => {
       asked,
       sent,
       notes,
-      run: () => runner.run({ name: 'ship' }, { args: 'now', text: '/ship now' }),
+      run: (reopen?: () => boolean) =>
+        runner.run(
+          { name: 'ship' },
+          { args: 'now', text: '/ship now', ...(reopen ? { reopen } : {}) },
+        ),
       finish: (event: { prompt?: string; error?: string }) =>
         rendered?.({ id: asked.at(-1)?.id ?? '', ...event }),
       openChat: (key: string) => {
         open = key;
       },
       draftOf: (key: string) => toPlainPrompt(drafts.get(key) ?? createOrderedDraft()),
+      parts: () => draft().parts,
       type: (text: string) => drafts.set(open, createOrderedDraft(text)),
+      attach: (label: string) =>
+        drafts.set(
+          open,
+          insertMentionAt(
+            draft(),
+            { partIndex: draft().parts.length, start: 0, end: 0 },
+            { prefix: '@', mentionKind: 'file', ref: `@file:${label}`, label },
+          ),
+        ),
     };
   }
 
@@ -228,6 +243,36 @@ describe('running a saved command', () => {
     expect(no.asked).toHaveLength(1);
     expect(no.sent).toEqual([]);
     expect(no.draftOf('a')).toBe('/ship now');
+  });
+
+  test('a rejected message keeps the words typed since and what was attached', async () => {
+    const it = running([{ state: 'running' }], 'rejected');
+    it.attach('a.ts');
+    it.run();
+    await settle();
+    it.type('next');
+    it.attach('b.ts');
+    it.finish({ prompt: 'Ship it' });
+    await settle();
+    const text = it.draftOf('a');
+    for (const piece of ['next', 'Ship it', '@file:b.ts']) expect(text).toContain(piece);
+    const ids = it.parts().map((part) => part.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test('the arguments bar comes back filled in, else the command as text', async () => {
+    let bar = 0;
+    const filled = running([]);
+    filled.run(() => {
+      bar += 1;
+      return true;
+    });
+    await settle();
+    expect([bar, filled.draftOf('a')]).toEqual([1, '']);
+    const text = running([]);
+    text.run(() => false);
+    await settle();
+    expect(text.draftOf('a')).toBe('/ship now');
   });
 
   test('a message that is ready after the chat changed waits as a draft there', async () => {

@@ -1,0 +1,110 @@
+import './setup-dom';
+import { afterEach, expect, test } from 'bun:test';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
+import { Composer } from '../src/components/chat/Composer';
+import { bindComposerMentionProviders } from '../src/features/composer/bind-mention-providers';
+import { createChatSession } from '../src/lib/chat-session';
+import { createEngineIpc } from '../src/lib/engine-ipc';
+import { toPlainPrompt } from '../src/lib/ordered-draft';
+import { createMentionProviderRegistry } from '../src/registries/mentionRegistry';
+import {
+  createSlashCommandRegistry,
+  type SlashCommandInvocation,
+} from '../src/registries/slashCommandRegistry';
+
+afterEach(cleanup);
+
+function mount() {
+  const mentions = createMentionProviderRegistry();
+  bindComposerMentionProviders(mentions, {
+    snippets: async () => [
+      { name: 'review', description: '', body: 'Check {{file}} for {{risk}}', origin: 'own' },
+    ],
+  });
+  const commands = createSlashCommandRegistry();
+  const session = createChatSession(
+    createEngineIpc(async () => {
+      throw new Error('offline');
+    }),
+  );
+  render(() => <Composer session={session} slashCommands={commands} mentionProviders={mentions} />);
+  flush();
+  const box = screen.getByLabelText('Message composer');
+  return { box, session, commands, draft: () => toPlainPrompt(session.currentDraft()) };
+}
+
+/** Types at the end of the box, with the caret after it, as a browser does. */
+function type(box: HTMLElement, text: string): void {
+  box.focus();
+  const node = document.createTextNode(text);
+  box.replaceChildren(node);
+  document.getSelection()?.collapse(node, text.length);
+  fireEvent.input(box);
+  flush();
+}
+
+const selected = (): string => document.getSelection()?.toString() ?? '';
+
+/** What precedes the caret in the box. */
+function beforeCaret(box: HTMLElement): string {
+  const range = document.getSelection()?.getRangeAt(0).cloneRange();
+  range?.setStart(box, 0);
+  return range?.toString() ?? '';
+}
+
+test('a sign from the + menu puts the keyboard in the box, right after the sign', async () => {
+  const { box } = mount();
+  type(box, 'see');
+  const add = screen.getByRole('button', { name: 'Attach or link' });
+  add.focus();
+  fireEvent.click(add);
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Snippets/ }));
+  await waitFor(() => expect(document.activeElement).toBe(box));
+  await waitFor(() => expect(beforeCaret(box)).toBe('see #'));
+});
+
+test('a snippet selects its first place, and Tab goes on to the next', async () => {
+  const { box, draft } = mount();
+  type(box, 'Hi #rev');
+  await waitFor(() => expect(screen.getByRole('option', { name: /review/ })).toBeTruthy());
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(selected()).toBe('{{file}}'));
+  expect(draft()).toBe('Hi Check {{file}} for {{risk}}');
+  fireEvent.keyDown(box, { key: 'Tab' });
+  await waitFor(() => expect(selected()).toBe('{{risk}}'));
+  fireEvent.keyDown(box, { key: 'Tab' });
+  await waitFor(() => expect(selected()).toBe('{{file}}'));
+});
+
+test('a command that was not sent opens its arguments again, each in its own field', async () => {
+  const { box, commands, draft } = mount();
+  let call: SlashCommandInvocation | undefined;
+  commands.register({
+    id: 'ship',
+    command: 'ship',
+    group: { id: 'custom', label: () => 'Custom' },
+    glyph: '/',
+    acceptsArgs: true,
+    argumentsSchema: [{ name: 'title', required: true }, { name: 'area' }],
+    run: (invocation) => {
+      call = invocation;
+      return true;
+    },
+  });
+  type(box, '/ship');
+  fireEvent.keyDown(box, { key: 'Enter' });
+  flush();
+  const field = () => screen.getByLabelText(/title/i) as HTMLInputElement;
+  fireEvent.input(field(), { target: { value: 'two words' } });
+  flush();
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  flush();
+  expect(call?.values).toMatchObject({ title: 'two words' });
+  expect(draft()).toBe('');
+  expect(call?.reopen?.()).toBe(true);
+  flush();
+  expect(field().value).toBe('two words');
+  // With the bar open there is something in the draft to keep.
+  expect(call?.reopen?.()).toBe(false);
+});

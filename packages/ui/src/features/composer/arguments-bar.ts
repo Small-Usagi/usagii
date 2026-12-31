@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal } from 'solid-js';
+import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
 import { type OrderedDraftState, replaceDraftText, undo } from '../../lib/ordered-draft';
 import type {
   SlashCommandArgumentSpec,
@@ -53,6 +53,19 @@ export function createArgumentsBar(options: {
     setCommand(null);
     setValues({});
   };
+  const show = (entry: SlashCommandRegistration, fields: Record<string, string>): void => {
+    setValues(fields);
+    setCommand(entry);
+    // Attachments already in the draft stay; only the text becomes the command token.
+    const token = `/${entry.command} `;
+    const priorText = draftText(options.draft());
+    options.update((prev) => replaceDraftText(prev, token));
+    opened = { key: options.draftKey(), parts: options.draft().parts, priorText, token };
+  };
+  let gone = false;
+  onCleanup(() => {
+    gone = true;
+  });
   let lastKey: string | undefined;
   createEffect(options.draftKey, (key) => {
     if (lastKey !== undefined && lastKey !== key) close();
@@ -65,13 +78,7 @@ export function createArgumentsBar(options: {
       setValues((prev) => ({ ...prev, [name]: value }));
     },
     openFor(entry: SlashCommandRegistration, typed = ''): void {
-      setValues(positionalArgumentValues(entry.argumentsSchema ?? [], typed));
-      setCommand(entry);
-      // Attachments already in the draft stay; only the text becomes the command token.
-      const token = `/${entry.command} `;
-      const priorText = draftText(options.draft());
-      options.update((prev) => replaceDraftText(prev, token));
-      opened = { key: options.draftKey(), parts: options.draft().parts, priorText, token };
+      show(entry, positionalArgumentValues(entry.argumentsSchema ?? [], typed));
     },
     /**
      * Cancel puts back the text the command token replaced, so the cancelled command is not left
@@ -98,7 +105,16 @@ export function createArgumentsBar(options: {
         .filter(Boolean)
         .join(' ');
       const text = `/${entry.command} ${args}`.trim();
-      const result = entry.run?.({ args, text, values: filled });
+      const key = options.draftKey();
+      const fields = values();
+      // As one line of text, `a b` in the first field would come back as two fields.
+      const reopen = (): boolean => {
+        const free = !command() && draftText(options.draft()).trim() === '';
+        if (gone || !free || options.draftKey() !== key) return false;
+        show(entry, fields);
+        return true;
+      };
+      const result = entry.run?.({ args, text, values: filled, reopen });
       close();
       if (result !== false) options.clearCommandText();
     },

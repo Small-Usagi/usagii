@@ -646,6 +646,7 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.label': '訊息編輯器',
   'chat.composer.placeholder': '輸入任何問題，@ 參照檔案和代理人，/ 使用指令，! 執行終端機指令',
   'chat.composer.shellHint': '按 Enter 在終端機中執行',
+  'chat.composer.shellUnsafePath': '此終端機無法安全處理所附檔案的名稱，因此未執行命令',
   'chat.composer.presetLabel': '代理人預設',
   'chat.composer.mode.label': '代理人模式',
   'chat.composer.menu.trigger': '{label}：{option}',

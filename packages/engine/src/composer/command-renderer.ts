@@ -1,8 +1,11 @@
 import {
   type CommandInput,
   commandValues,
+  decodeComposerRefArg,
   type EnvelopePillInput,
   encodeComposerRefArg,
+  fileRef,
+  fileRefPath,
   parseTemplate,
   type SlashCommandDef,
   type Snippet,
@@ -94,9 +97,14 @@ export async function renderCommand(
       const snippet = sources.snippet(node.token.name);
       prompt += snippet ? fillSnippet(snippet.body, value) : node.token.raw;
     } else {
-      const pill = await sources.attachment(node.token.raw);
+      const found = await sources.attachment(node.token.raw);
+      // `@src/a.ts` goes out as `@file:src/a.ts`, the form a sent file is known by later.
+      const pill =
+        found?.kind === 'file' && fileRefPath(found.ref) === null
+          ? { ...found, ref: fileRef(decodeComposerRefArg(found.ref.slice(1))) }
+          : found;
       if (pill) pills.push(pill);
-      prompt += node.token.raw;
+      prompt += pill?.ref ?? node.token.raw;
     }
   }
   return { prompt: prompt.trim(), pills };

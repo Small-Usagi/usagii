@@ -645,6 +645,7 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.label': '消息输入框',
   'chat.composer.placeholder': '输入任何问题，@ 引用文件和智能体，/ 使用命令，! 运行终端命令',
   'chat.composer.shellHint': '按 Enter 在终端中运行',
+  'chat.composer.shellUnsafePath': '此终端无法安全处理所附文件的名称，因此未运行命令',
   'chat.composer.presetLabel': '智能体预设',
   'chat.composer.mode.label': '代理模式',
   'chat.composer.menu.trigger': '{label}：{option}',

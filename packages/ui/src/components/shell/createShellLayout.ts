@@ -509,7 +509,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   const runShellCommand = createShellLineRunner({
     openTerminalDrawer: showTerminalTab,
     terminals: terminalSessions,
-    worktree: workspaceSession.activeWorktreePath,
+    refused: () => spawnToast('error', i18n.t('chat.composer.shellUnsafePath')),
   });
   onCleanup(bindShellLineRunner(runShellCommand));
   onCleanup(

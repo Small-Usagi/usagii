@@ -143,7 +143,10 @@ export function insertSentPrompt(state: OrderedDraftState, prompt: string): Orde
           prompt: parsed.prompt,
           pills: others.map(({ slot: _slot, ...pill }) => pill as EnvelopePillInput),
         });
-  const tokens = [...text.matchAll(ANNOTATION_TOKEN_RE)];
+  // An unknown one is text the person typed, and stays text.
+  const tokens = [...text.matchAll(ANNOTATION_TOKEN_RE)].filter(([, id = '']) =>
+    knownAnnotations.has(id),
+  );
   const escaped = escapedAfter(
     state,
     text,

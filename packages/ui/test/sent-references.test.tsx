@@ -37,6 +37,14 @@ test('a sent message shows names, never the ids behind them', () => {
   ).toEqual(['agent', 'thread', 'commit', 'symbol', 'file']);
 });
 
+test('a file reference typed by hand stays text; an older chat keeps its chips', () => {
+  const typed = 'Write `@file:src/a.ts` or @file:src/b.ts';
+  const view = show(typed, typed);
+  expect(view.textContent).toBe(typed);
+  expect(view.querySelector('[data-reference]')).toBeNull();
+  expect(show('see !file:src/a.ts', '').querySelector('[data-reference="file"]')).not.toBeNull();
+});
+
 test('a waiting message reads the same way', () => {
   expect(promptWithNames(prompt)).toContain('look at Fix the login, Add a test (parse)');
 });

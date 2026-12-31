@@ -1,6 +1,7 @@
 import { terminalProfileIdSchema } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
+import type { TerminalPlace } from '../../lib/shell-line';
 import { createSyncedSignal } from '../../lib/sync-signal';
 import {
   type CellSize,
@@ -245,20 +246,23 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     }
   }
 
+  const here = (): TerminalPlace => ({ cwd: options.cwd(), distro: options.distro?.() });
+
   /**
    * Opens a new session with `profile` (null = platform default) and makes it active. `place` starts it somewhere else
-   * than in the open project; with `cwd: null`, in the user's Windows home folder.
+   * than in the open project; with `cwd: null`, in the user's Windows home folder. `own`: the project's own terminal.
    */
   async function create(
     profile: string | null = null,
-    place?: { readonly cwd: string | null; readonly distro?: string },
+    place?: TerminalPlace,
+    own = place === undefined,
   ): Promise<string | null> {
     if (!options.available()) {
       setError('unavailable');
       return null;
     }
     // No project open is fine: the engine starts the shell in the user's home folder.
-    const cwd = place ? place.cwd : options.cwd();
+    const { cwd, distro } = place ?? here();
     setError(null);
     sessionSeq += 1;
     const id = `term-${sessionSeq}`;
@@ -288,18 +292,14 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       return null;
     }
     screen.onData((data) => sendTo(id, applyModifiers(data, consumeMods())));
-    const own = place ? {} : { root: cwd };
-    setSessions((prev) => [
-      ...prev,
-      { id, profile, ...own, screen, exited: false, exitCode: null },
-    ]);
+    const session = { id, profile, screen, exited: false, exitCode: null };
+    setSessions((prev) => [...prev, own ? { ...session, root: cwd } : session]);
     setActiveId(id);
 
     // Let the view attach and fit the new screen, so the shell starts at the real grid size.
     await nextFrame();
     const size = screen.fit() ?? DEFAULT_SIZE;
     try {
-      const distro = place ? place.distro : options.distro?.();
       const requested = terminalProfileIdSchema.safeParse(profile);
       const opened = await options.ipc.openTerminal({
         ...(cwd ? { worktreeRoot: cwd } : {}),
@@ -336,13 +336,13 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
 
   let starting: { readonly root: string | null; readonly done: Promise<string | null> } | null =
     null;
-  /** A first terminal in the open project: whoever asks while it starts gets the same one. */
-  function ensure(): Promise<string | null> {
-    const root = options.cwd();
+  /** A first terminal in a project (the open one): whoever asks while it starts gets the same one. */
+  function ensure(place = here()): Promise<string | null> {
+    const root = place.cwd;
     if (starting?.root === root) return starting.done;
     const mine = {
       root,
-      done: create().finally(() => {
+      done: create(null, place, true).finally(() => {
         if (starting === mine) starting = null;
       }),
     };
@@ -472,12 +472,12 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       if (sessions().some((s) => s.id === id)) setActiveId(id);
       active()?.screen.focus();
     },
-    /** The kind of shell a new terminal gets, for one the engine hasn't told about yet. */
-    defaultEnvKind: (): 'windows' | 'wsl' => (options.distro?.() ? 'wsl' : 'windows'),
+    /** The open project, as a place for a terminal. */
+    place: here,
     create,
     ensure,
-    /** The terminal {@link ensure} is opening for the open project, if any. */
-    starting: () => (starting?.root === options.cwd() ? starting.done : null),
+    /** The terminal {@link ensure} is opening in `root`, if any. */
+    starting: (root: string | null) => (starting?.root === root ? starting.done : null),
     attach,
     close,
     refreshProfiles,
@@ -495,12 +495,12 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       sendTo(s.id, keySequence(key, consumeMods()));
       s.screen.focus();
     },
-    /** Sends raw input (e.g. ^C) to the active session. */
-    sendInput(data: string): void {
-      const s = active();
-      if (!s) return;
-      sendTo(s.id, data);
-      s.screen.focus();
+    /** Sends raw input (e.g. ^C) to the active session, or to `id` alone. False when it isn't there any more. */
+    sendInput(data: string, id = activeId()): boolean {
+      const s = sessions().find((one) => one.id === id && !one.exited);
+      if (s) sendTo(s.id, data);
+      if (s && s.id === activeId()) s.screen.focus();
+      return s !== undefined;
     },
     toggleModifier(mod: TerminalModifier): void {
       setMods((prev) => ({ ...prev, [mod]: !prev[mod] }));

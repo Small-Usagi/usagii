@@ -675,6 +675,8 @@ export const JA_CATALOG = {
   'chat.composer.placeholder':
     '質問を入力、@ でファイルとエージェント、/ でコマンド、! でターミナル',
   'chat.composer.shellHint': 'Enter でターミナルで実行',
+  'chat.composer.shellUnsafePath':
+    '添付ファイルの名前をこのターミナルに安全に渡せないため、実行しませんでした',
   'chat.composer.presetLabel': 'エージェントプリセット',
   'chat.composer.mode.label': 'エージェントモード',
   'chat.composer.menu.trigger': '{label}：{option}',

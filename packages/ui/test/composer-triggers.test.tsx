@@ -1111,6 +1111,18 @@ describe('review regressions (PR 9, round 3)', () => {
     expect(terminalTail('y'.repeat(9_000))).toBe('');
   });
 
+  test('a file search that fails leaves the other rows of the menu', async () => {
+    const registry = createMentionProviderRegistry();
+    bindComposerMentionProviders(registry, {
+      agents: () => [{ id: 'explore', name: 'Explorer' }],
+      searchProject: async () => {
+        throw new Error('rg is missing');
+      },
+    });
+    const rows = await registry.search('@', 'expl');
+    expect(rows.map((row) => row.ref)).toContain('@agent:explore');
+  });
+
   test('branches are not offered outside a git repo', async () => {
     const registry = createMentionProviderRegistry();
     let inRepo = false;

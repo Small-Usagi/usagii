@@ -1,11 +1,14 @@
+import { draftShellCommand, withoutShellCommand } from '../features/composer/shell-draft';
 import type { ChatSession } from './chat-session';
 import {
   createOrderedDraft,
+  type DraftPart,
   insertTextAt,
   type OrderedDraftState,
   replaceDraftParts,
 } from './ordered-draft';
 import { appendPromptToDraft } from './sent-prompt-draft';
+import type { ShellLine } from './shell-line';
 
 type SenderChat = Pick<
   ChatSession,
@@ -26,6 +29,8 @@ export interface PromptTarget {
   send(prompt: string): boolean;
   /** Puts the typed command back, unless something else was typed. */
   restore(text: string): void;
+  /** Puts a whole draft back, next to what was attached since, unless something else was typed. */
+  putBack(was: OrderedDraftState): void;
 }
 
 export interface PromptSender {
@@ -36,6 +41,38 @@ export interface PromptSender {
 
 const hasWords = (draft: OrderedDraftState): boolean =>
   draft.parts.some((part) => part.kind === 'text' && part.text.trim().length > 0);
+
+/** An empty draft that goes on counting, so an id in it never repeats one of the parts kept from `prev`. */
+const emptied = (prev: OrderedDraftState): OrderedDraftState => ({
+  ...createOrderedDraft(),
+  nextSeq: prev.nextSeq,
+});
+
+/** The draft with these parts too, each once. */
+const withParts = (draft: OrderedDraftState, parts: readonly DraftPart[]): OrderedDraftState => {
+  const here = new Set(draft.parts.map((part) => part.id));
+  const missing = parts.filter((part) => !here.has(part.id));
+  return missing.length > 0 ? replaceDraftParts(draft, [...draft.parts, ...missing]) : draft;
+};
+
+/** Runs the draft's `!cmd`, if it is one. It comes back when it could not be typed into a terminal. */
+export function runShellDraft(
+  chat: SenderChat & Pick<ChatSession, 'updateCurrentDraft'>,
+  run: (line: ShellLine) => unknown,
+): boolean {
+  const was = chat.currentDraft();
+  const line = draftShellCommand(was);
+  if (!line) return false;
+  const target = createPromptSender(chat).target();
+  const ran = Promise.resolve(run(line));
+  chat.updateCurrentDraft((prev) =>
+    replaceDraftParts(emptied(prev), withoutShellCommand(prev.parts)),
+  );
+  void ran.then((typed) => {
+    if (typed === false) target.putBack(was);
+  });
+  return true;
+}
 
 export function createPromptSender(chat: SenderChat): PromptSender {
   const place = () => {
@@ -52,7 +89,7 @@ export function createPromptSender(chat: SenderChat): PromptSender {
   };
   return {
     sendNow(prompt) {
-      place().update(() => appendPromptToDraft(createOrderedDraft(), prompt));
+      place().update((prev) => appendPromptToDraft(emptied(prev), prompt));
       return chat.sendCurrentDraft();
     },
     target() {
@@ -65,17 +102,15 @@ export function createPromptSender(chat: SenderChat): PromptSender {
           }
           const typed = chat.currentDraft();
           const attached = typed.parts.filter((part) => part.kind !== 'text');
-          update(() => {
-            const message = appendPromptToDraft(createOrderedDraft(), prompt);
-            return replaceDraftParts(message, [...message.parts, ...attached]);
-          });
+          update((prev) => withParts(appendPromptToDraft(emptied(prev), prompt), attached));
           const sending = chat.sendCurrentDraft();
           if (hasWords(typed)) {
             const words = typed.parts.filter((part) => part.kind === 'text');
-            update(() => replaceDraftParts(createOrderedDraft(), words));
+            update((prev) => replaceDraftParts(emptied(prev), words));
             void Promise.resolve(sending).then((outcome) => {
-              // Not sent: next to the new words, so neither is lost.
-              if (outcome === 'rejected') update((prev) => appendPromptToDraft(prev, prompt));
+              // Not sent: next to the new words, with what was attached, so nothing is lost.
+              if (outcome !== 'rejected') return;
+              update((prev) => withParts(appendPromptToDraft(prev, prompt), attached));
             });
           }
           return true;
@@ -83,6 +118,11 @@ export function createPromptSender(chat: SenderChat): PromptSender {
         restore(text) {
           update((prev) =>
             hasWords(prev) ? prev : insertTextAt(prev, text, { partIndex: 0, offset: 0 }),
+          );
+        },
+        putBack(was) {
+          update((prev) =>
+            hasWords(prev) ? prev : withParts(replaceDraftParts(prev, was.parts), prev.parts),
           );
         },
       };

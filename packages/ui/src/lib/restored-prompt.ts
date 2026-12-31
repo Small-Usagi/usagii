@@ -1,8 +1,10 @@
 import {
   composerMentionKindSchema,
   composerTriggerPrefixOf,
+  escapeComposerText,
   parseUserTurnEnvelope,
   serializeUserTurnEnvelope,
+  type TextRange,
 } from '@usagii/shared';
 import type { PayloadOf } from './engine-ipc';
 import {
@@ -30,6 +32,14 @@ const nextId = (kind: string): string => `${kind}-restored-${++restoredSeq}`;
 /** True when a rewind would replace something the person wrote or attached. */
 export const draftHasContent = (draft: OrderedDraftState): boolean =>
   draftHasWords(draft) || draft.parts.some((part) => part.kind !== 'text');
+
+function rangesOf(text: string, token: string): TextRange[] {
+  const out: TextRange[] = [];
+  for (let at = text.indexOf(token); at >= 0; at = text.indexOf(token, at + token.length)) {
+    out.push([at, at + token.length]);
+  }
+  return out;
+}
 
 function attachedParts(
   restored: RestoredPrompt,
@@ -98,7 +108,6 @@ export function draftFromRestoredPrompt(restored: RestoredPrompt): OrderedDraftS
     }),
   );
   const annotations = draftAnnotations(annotated);
-  const base = annotations.length > 0 ? annotated : createOrderedDraft(prompt);
   // An annotation chip brings its own screenshot.
   const shots = new Set(annotations.map((part) => part.annotation.screenshot?.digest));
   const attached = attachedParts(
@@ -108,6 +117,17 @@ export function draftFromRestoredPrompt(restored: RestoredPrompt): OrderedDraftS
     },
     refs.filter((ref) => !annotations.length || ref.kind !== 'browser'),
   );
+
+  // Typed again it must stay a message: a `!` or `/` at its start runs nothing. What becomes a chip is left as it is.
+  const base =
+    annotations.length > 0
+      ? annotated
+      : createOrderedDraft(
+          escapeComposerText(
+            prompt,
+            attached.flatMap(({ token }) => rangesOf(prompt, token)),
+          ),
+        );
 
   const parts: DraftPart[] = [];
   const left = [...attached];

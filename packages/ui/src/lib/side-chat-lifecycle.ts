@@ -5,7 +5,7 @@
  * Extracted out of `AppShell.tsx` so store creation, transcript promotion, draft preservation,
  * tab-move store transfer, and shell unmount disposal stay isolated, small, and directly unit-testable.
  */
-import type { PermissionLevel, ReasoningEffort } from '@usagii/shared';
+import { escapeComposerText, type PermissionLevel, type ReasoningEffort } from '@usagii/shared';
 import { type Accessor, flush as solidFlush } from 'solid-js';
 import type { HydratedTurn, SideChatState } from './chat-session';
 import type { ComposerRoute } from './composer-preferences';
@@ -227,7 +227,7 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
   ): Promise<'accepted' | 'rejected' | 'unknown' | undefined> => {
     const keyBefore = deps.chatSession.currentDraftKey?.();
     const previousDraft = deps.chatSession.currentDraft();
-    deps.chatSession.updateCurrentDraft(() => createOrderedDraft(prompt));
+    deps.chatSession.updateCurrentDraft(() => createOrderedDraft(escapeComposerText(prompt)));
     const outcome = await deps.chatSession.sendCurrentDraft();
 
     // Restore Main's unsent draft under the session key captured before the send (so switching

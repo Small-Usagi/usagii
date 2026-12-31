@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { serializeUserTurnEnvelope } from '@usagii/shared';
+import { draftShellCommand } from '../src/features/composer/shell-draft';
 import { createOrderedDraft, toPlainPrompt, toWireParts } from '../src/lib/ordered-draft';
 import {
   draftFromRestoredPrompt,
@@ -25,6 +26,15 @@ describe('draftFromRestoredPrompt', () => {
     expect(kinds({ prompt: 'Fix the loop\n\nand test it', parts: [] })).toEqual([
       'Fix the loop\n\nand test it',
     ]);
+  });
+
+  test('a message that reads like a shell line or a command stays a message', () => {
+    for (const prompt of ['!rm -rf build', '/compact now', 'Keep \\@a.ts and \\$tdd']) {
+      const draft = draftFromRestoredPrompt({ prompt, parts: [] });
+      expect(draftShellCommand(draft)).toBeNull();
+      expect(toPlainPrompt(draft)).toBe(prompt);
+    }
+    expect(kinds({ prompt: '!rm -rf build', parts: [] })).toEqual(['\\!rm -rf build']);
   });
 
   test('pictures and issues return to their places and can be sent again', () => {

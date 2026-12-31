@@ -12,8 +12,11 @@ export interface DiffProvider {
 }
 
 /**
- * Binds `@diff`, `@staged`, `@commit:<sha>` and `@branch:<name>` to a `DiffProvider`.
- * A diff shows the same worktree text as `@file`, so every git source is secret-masked too.
+ * @primitive createDiffSources (`@diff`, `@staged`, `@commit:<sha>`, `@branch:<name>`)
+ * @invariants
+ * - Every git source is secret-masked: a diff shows the same worktree text as `@file`.
+ * - `@commit:` and `@branch:` exist only when the `DiffProvider` can read them.
+ * @consumers `createDefaultComposerResolver`
  */
 export function createDiffSources(provider: DiffProvider): ComposerContextSource[] {
   const sources: ComposerContextSource[] = [

@@ -48,6 +48,8 @@ export interface CommandCall {
   /** The draft that called it, put back when nothing is sent. */
   readonly text: string;
   readonly values?: Readonly<Record<string, string>>;
+  /** Shows the filled-in arguments bar again; false when that can't be. */
+  readonly reopen?: () => boolean;
 }
 
 /** The engine gives a command's shell steps a minute each; a lost answer must not wait forever. */
@@ -66,7 +68,7 @@ const ERRORS: Readonly<Record<string, CatalogKey>> = {
  *   a yes for are shown exactly as they will run; no answer, or closing the question, sends nothing.
  * - The message goes to the chat the command was typed in. When another chat is open by then, it waits there as a
  *   draft instead of being sent unseen.
- * - When nothing is sent, the typed command comes back into the draft.
+ * - When nothing is sent, the typed command comes back into the draft, or its arguments bar as it was filled in.
  * @consumers `createShellLayout.ts`, `packages/ui/test/custom-slash-commands.test.ts`
  */
 export function createCommandRunner(options: CommandRunnerOptions) {
@@ -130,13 +132,16 @@ export function createCommandRunner(options: CommandRunnerOptions) {
   return {
     run(def: Pick<SlashCommandDef, 'name'>, call: CommandCall): void {
       const target = options.sender.target();
+      const putBack = (): void => {
+        if (!call.reopen?.()) target.restore(call.text);
+      };
       void render(def, call).then(
         (prompt) => {
-          if (prompt === null) target.restore(call.text);
+          if (prompt === null) putBack();
           else if (!target.send(prompt)) notify('info', t('slash.run.waiting', { name: def.name }));
         },
         (error: unknown) => {
-          target.restore(call.text);
+          putBack();
           const code = error instanceof AppCallError ? error.code : '';
           notify('error', t(ERRORS[code] ?? 'slash.run.failed', { name: def.name }));
         },

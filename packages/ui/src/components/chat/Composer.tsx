@@ -33,7 +33,7 @@ import {
   QueuedFollowUpStrip,
   type QueuedFollowUpStripProps,
 } from '../../features/composer/QueuedFollowUpStrip';
-import { draftShellCommand, withoutShellCommand } from '../../features/composer/shell-draft';
+import { draftShellCommand } from '../../features/composer/shell-draft';
 import { slashArgumentHint } from '../../features/composer/slash-arg-hint';
 import {
   applyScopeCandidate,
@@ -76,7 +76,6 @@ import {
   midStreamDraftIdentity,
   type OrderedDraftState,
   redo,
-  replaceDraftParts,
   setAnnotationComment,
   setMentionResolution,
   setTextPart,
@@ -85,7 +84,8 @@ import {
   unwrapMentionPart,
 } from '../../lib/ordered-draft';
 import { isModKey } from '../../lib/platform';
-import { runShellLine } from '../../lib/shell-line';
+import { runShellDraft } from '../../lib/prompt-sender';
+import { runShellLine, type ShellLine } from '../../lib/shell-line';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import { usagiiSlashGroup } from '../../lib/usagii-commands';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -127,7 +127,7 @@ import {
   useDictation,
   withEfforts,
 } from './composer/index';
-import { CHIP_ATTR } from './composer/inline-editor-dom';
+import { CHIP_ATTR, selectInPart } from './composer/inline-editor-dom';
 import { MentionChipPopover } from './composer/MentionChipPopover';
 import { permissionIcon, permissionOptions } from './composer/permission-options';
 import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/SlashCommandMenu';
@@ -179,7 +179,7 @@ export interface ComposerProps {
   /** Queued follow-ups, shown as an inset list at the top of the composer box, above where you type. */
   readonly queuedFollowUps?: QueuedFollowUpStripProps;
   /** Runs a `!cmd` (default: in the terminal drawer). */
-  readonly onShellCommand?: (command: string) => void;
+  readonly onShellCommand?: (line: ShellLine) => unknown;
   /** `@` `$` `#` trigger providers (default: the shared `mentionProviderRegistry`). */
   readonly mentionProviders?: MentionProviderRegistry;
   /** Error found on the clipboard when the window regained focus, offered as a chip. */
@@ -408,16 +408,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   // ---- `!cmd`: a shell line for the terminal, never a message ----
   const shellCommand = createMemo(() => draftShellCommand(draft()));
   /** Runs the draft's `!cmd`. Returns true when it was one; attachments stay in the draft. */
-  const runShellCommand = (): boolean => {
-    const shell = shellCommand();
-    if (!shell) return false;
-    (props.onShellCommand ?? runShellLine)(shell.command);
-    props.session.updateCurrentDraft((prev) => {
-      const kept = withoutShellCommand(prev.parts);
-      return kept.length === 0 ? createOrderedDraft('') : replaceDraftParts(prev, kept);
-    });
-    return true;
-  };
+  const runShellCommand = (): boolean =>
+    runShellDraft(props.session, props.onShellCommand ?? runShellLine);
 
   // ---- `@` `$` `#` popovers (the `/` menu above owns `/`) ----
   const mentionRegistry = (): MentionProviderRegistry =>
@@ -445,15 +437,16 @@ export function Composer(props: ComposerProps): JSX.Element {
     paused: () => shellCommand() !== null, // `!npm i @scope/pkg` and `!echo $HOME` are shell text.
     contextTabs: true,
   });
-  /** Puts the caret into a text segment once the DOM has caught up with the draft. */
+  const messageBox = (): HTMLElement | null | undefined =>
+    composerShell?.querySelector<HTMLElement>('[contenteditable="true"]');
+  /** Puts the caret into a text segment, or selects a part of it, once the box shows the draft. */
   const focusSegment = (partId: string, offset: number, end = offset): void => {
     requestAnimationFrame(() => {
-      const el = composerShell?.querySelector<HTMLTextAreaElement>(
-        `[data-draft-text-part="${CSS.escape(partId)}"]`,
-      );
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(offset, end);
+      const box = messageBox();
+      const parts = draft().parts;
+      if (!box) return;
+      selectInPart(box, parts, partId, offset, end);
+      setActivePos({ partIndex: parts.findIndex((part) => part.id === partId), offset });
     });
   };
   /** Resolves a pill through its provider (token badge, masked-secret warning, content). */
@@ -522,8 +515,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       focusSegment(after.id, 1);
     }
   };
-  const focusMessageBox = (): void =>
-    composerShell?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus();
+  const focusMessageBox = (): void => messageBox()?.focus();
   /** Types a trigger at the caret (after a space where it needs one), so its menu opens. */
   const insertTrigger = (prefix: '@' | '$' | '#'): void => {
     const seg = activeSegment();
@@ -1081,15 +1073,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (triggerKey.type === 'handled') return;
     if (handleSlashMenuKey(event)) return;
     // Expanded snippet: Tab jumps to the next `{{variable}}` tab-stop.
-    if (event.key === 'Tab' && !event.shiftKey && event.target instanceof HTMLTextAreaElement) {
-      const el = event.target;
-      if (el.value.includes('{{')) {
-        const stop = nextTabStop(el.value, el.selectionEnd ?? 0);
-        if (stop) {
-          event.preventDefault();
-          el.setSelectionRange(stop[0], stop[1]);
-          return;
-        }
+    if (event.key === 'Tab' && !event.shiftKey && event.target === messageBox()) {
+      const seg = activeSegment();
+      const selected = document.getSelection()?.toString().length ?? 0;
+      const stop = seg && nextTabStop(seg.part.text, seg.caret + selected);
+      if (stop) {
+        event.preventDefault();
+        focusSegment(seg.part.id, stop[0], stop[1]);
+        return;
       }
     }
     const mod = isModKey(event);

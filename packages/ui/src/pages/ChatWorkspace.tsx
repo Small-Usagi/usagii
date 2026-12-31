@@ -30,7 +30,7 @@ import type { PayloadOf } from '../lib/engine-ipc';
 import type { FilePickerFn } from '../lib/file-picker';
 import type { InlineShellSession } from '../lib/inline-shell-session';
 import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
-import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
+import { insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
 import { appendPromptToDraft, insertSentPrompt } from '../lib/sent-prompt-draft';
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
@@ -234,7 +234,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
   /** Adds text to the open draft without sending it or replacing what is already typed. */
   const fillComposer = (text: string): void => {
     props.session.updateCurrentDraft((prev) => {
-      if (prev.parts.length === 0) return createOrderedDraft(text);
+      if (prev.parts.length === 0) return insertSentPrompt(prev, text);
       const hasText = prev.parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
       return insertTextAt(prev, hasText ? `\n${text}` : text);
     });

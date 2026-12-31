@@ -1,4 +1,4 @@
-import type { SendQueueMode } from '@usagii/shared';
+import { escapeComposerText, type SendQueueMode } from '@usagii/shared';
 import { createOrderedDraft, type OrderedDraftState } from './ordered-draft';
 
 /** The slice of `ChatSession` needed to send a programmatic prompt without touching the draft. */
@@ -38,7 +38,7 @@ export async function sendSubagentPrompt(port: SubagentPromptPort, prompt: strin
       }
       const threadId = port.activeThreadId();
       const snapshot = port.currentDraft();
-      const injected = createOrderedDraft(prompt);
+      const injected = createOrderedDraft(escapeComposerText(prompt));
       const writeDraft = (updater: (prev: OrderedDraftState) => OrderedDraftState): void => {
         if (port.updateDraftForThread) {
           port.updateDraftForThread(threadId, updater);
