@@ -91,18 +91,26 @@ export function extractAcpToolCallPaths(
 
 const MCP_TOOL_RE = /^(mcp__[A-Za-z0-9_.-]+)/;
 const IDENT_TOOL_RE = /^([A-Za-z_][A-Za-z0-9_.-]{0,127})(?:\s|\(|:|$)/;
-const COMMAND_KEYS = ['command', 'cmd', 'commandLine'] as const;
+/** The names harnesses give a command in a tool's input. */
+export const COMMAND_KEYS = ['command', 'cmd', 'commandLine'] as const;
 const JOINS_COMMANDS_RE = /[;&|`\n\r]|[$<>]\(/;
 /** One word that is an address whose `&`s only join its query. */
 const URL_WORD_RE = /^https?:\/\/[^\s;|`$<>(){}\\&]*(?:&[\w.-]+=[^\s;|`$<>(){}\\&]*)*$/i;
 
-/** Every command an input names, a line each: which of the names the harness reads can't be told from here. */
-function commandLines(raw: unknown): string | null {
+/** Whether a field of an input holds any text; a list may hold more than that. */
+function hasText(value: unknown): boolean {
+  return (Array.isArray(value) ? value : [value]).some((v) => typeof v === 'string' && v.trim());
+}
+
+/** Every command an input names, each on its own: which of the names the harness reads can't be told from here. */
+function commandsOf(raw: unknown): { readonly lines: readonly string[]; readonly opaque: boolean } {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const lines = COMMAND_KEYS.map((key) => input[key])
-    .map((value) => (Array.isArray(value) ? value.join(' ') : value))
-    .filter((line): line is string => typeof line === 'string' && line.trim() !== '');
-  return lines.length > 0 ? [...new Set(lines)].join('\n') : null;
+  const values = COMMAND_KEYS.map((key) => input[key]).filter(hasText);
+  return {
+    lines: [...new Set(values.map((v) => (Array.isArray(v) ? v.join(' ') : String(v))))],
+    // A list that is not all text: part of the command can't be read.
+    opaque: values.some((v) => Array.isArray(v) && v.some((part) => typeof part !== 'string')),
+  };
 }
 
 /**
@@ -123,7 +131,7 @@ function joinsCommands(title: string): boolean {
  *   {@link PermissionToolCall}. MCP tools keep their `mcp__server__tool` name.
  * - A title can be text the agent wrote, such as its command. So a name never hides what the call does: a command or
  *   file it brings along, or a command written after the name, is in `carries`. When nothing but the title is known,
- *   a title that could run more than one command counts as one. Pure.
+ *   a title that could run more than one command counts as one. An input with several commands carries each. Pure.
  * @consumers `AcpAdapter`, `packages/engine/test/permission-rules.test.ts`
  */
 export function permissionCallFromAcpToolCall(
@@ -133,7 +141,7 @@ export function permissionCallFromAcpToolCall(
   const title = toolCall?.title?.trim() ?? '';
   const kind = toolCall?.kind?.trim() || 'other';
   const raw = toolCall?.rawInput;
-  const command = commandLines(raw);
+  const { lines: commands, opaque } = commandsOf(raw);
   const mcp =
     MCP_TOOL_RE.exec(title) ??
     MCP_TOOL_RE.exec(stringField(raw, ['tool', 'toolName', 'name']) ?? '');
@@ -153,38 +161,40 @@ export function permissionCallFromAcpToolCall(
   const run = (line: string): PermissionToolCall => ({
     toolName: 'Bash',
     argument: line,
+    ...(opaque ? { opaque } : {}),
     worktreeRoot,
   });
   const withCarried = (
     call: PermissionToolCall,
-    line: string | null,
+    lines: readonly string[],
     fileTools: readonly string[] = [],
   ): PermissionToolCall => {
     const carries = [
-      ...(line === null ? [] : [run(line)]),
+      ...lines.map(run),
       ...(extracted.paths.length > 0 ? fileTools.map(files) : []),
     ];
     return carries.length > 0 ? { ...call, carries } : call;
   };
   if (mcp?.[1]) {
-    const line = command ?? (titleRuns || (kind === 'execute' && title !== mcp[1]) ? title : null);
+    const titleIsCommand = titleRuns || (kind === 'execute' && title !== mcp[1]);
+    const lines = commands.length > 0 || !titleIsCommand ? commands : [title];
     // Of a call that runs something, the title may be the agent's description: only the command itself counts.
-    const argument = kind === 'execute' ? (line ?? title) : title;
-    return withCarried({ toolName: mcp[1], argument, worktreeRoot }, line, fileToolsOf(kind));
+    const argument = kind === 'execute' ? (lines[0] ?? title) : title;
+    return withCarried({ toolName: mcp[1], argument, worktreeRoot }, lines, fileToolsOf(kind));
   }
   switch (kind) {
     case 'read':
-      return withCarried(files('Read'), command);
+      return withCarried(files('Read'), commands);
     case 'edit':
     case 'delete':
     case 'move':
-      return withCarried(files('Edit'), command);
+      return withCarried(files('Edit'), commands);
     case 'execute':
-      return withCarried(run(command ?? title), null, ['Read']);
+      return withCarried(run(commands[0] ?? title), commands.slice(1), ['Read']);
     case 'fetch':
       return withCarried(
         { toolName: 'WebFetch', argument: stringField(raw, ['url']) ?? title, worktreeRoot },
-        command,
+        commands,
         ['Read'],
       );
     case 'search':
@@ -194,19 +204,19 @@ export function permissionCallFromAcpToolCall(
           argument: stringField(raw, ['pattern', 'query']) ?? title,
           worktreeRoot,
         },
-        command,
+        commands,
         ['Read'],
       );
     case 'think':
-      return withCarried({ toolName: 'Think', argument: title, worktreeRoot }, command, ['Read']);
+      return withCarried({ toolName: 'Think', argument: title, worktreeRoot }, commands, ['Read']);
     default: {
       const ident = IDENT_TOOL_RE.exec(title)?.[1] ?? 'Other';
-      const line = command ?? (titleRuns ? title : null);
+      const lines = commands.length > 0 || !titleRuns ? commands : [title];
       // A name that only reads can't be right when the call brings a command.
-      const toolName = line !== null && !isMutatingPermissionTool(ident) ? 'Other' : ident;
+      const toolName = lines.length > 0 && !isMutatingPermissionTool(ident) ? 'Other' : ident;
       return withCarried(
         { toolName, argument: title, worktreeRoot, nameFromTitle: true },
-        line,
+        lines,
         fileToolsOf(kind),
       );
     }
@@ -231,18 +241,12 @@ function mergeInput(known: unknown, newer: unknown): Record<string, unknown> {
   const entries = (raw: unknown): [string, unknown][] =>
     Object.entries(raw && typeof raw === 'object' ? raw : {});
   const own = entries(newer).filter(
-    ([key, value]) =>
-      REMEMBERED_INPUT_KEYS.includes(key) &&
-      (Array.isArray(value) ? value : [value]).some((v) => typeof v === 'string' && v.trim()),
+    ([key, value]) => REMEMBERED_INPUT_KEYS.includes(key) && hasText(value),
   );
-  const command = commandLines(newer);
   const isCommand = ([key]: [string, unknown]): boolean =>
     (COMMAND_KEYS as readonly string[]).includes(key);
-  return {
-    ...Object.fromEntries(entries(known).filter((entry) => command === null || !isCommand(entry))),
-    ...Object.fromEntries(own.filter((entry) => !isCommand(entry))),
-    ...(command === null ? {} : { command }),
-  };
+  const kept = entries(known).filter((entry) => !own.some(isCommand) || !isCommand(entry));
+  return Object.fromEntries([...kept, ...own]);
 }
 
 /**
@@ -281,7 +285,7 @@ export class AnnouncedToolCalls extends Map<string, AcpPermissionToolCallShape> 
     const own = toolCall?.locations;
     return {
       title: toolCall?.title?.trim() ? toolCall.title : known?.title,
-      kind: toolCall?.kind?.trim() ? toolCall.kind : known?.kind,
+      kind: toolCall?.kind?.trim() || known?.kind,
       locations: Array.isArray(own) && own.length > 0 ? own : known?.locations,
       rawInput: mergeInput(known?.rawInput, toolCall?.rawInput),
     };

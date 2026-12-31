@@ -8,7 +8,7 @@ import {
 } from '../acp/approvals';
 import {
   canonicalPermissionToolName,
-  hiddenCommand,
+  hiddenCommands,
   isMutatingPermissionTool,
   type PermissionRuleVerdict,
   type PermissionToolCall,
@@ -38,7 +38,7 @@ export function subagentPolicyNamesForCall(call: PermissionToolCall): readonly s
       call.toolName,
       canonicalPermissionToolName(call.toolName),
       ...(call.toolName === 'fs/write_text_file' ? ['write_file'] : []),
-      ...(hiddenCommand(call) ? ['run_command'] : []),
+      ...(hiddenCommands(call).length > 0 ? ['run_command'] : []),
     ]),
   ];
 }

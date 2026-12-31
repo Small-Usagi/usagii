@@ -251,6 +251,41 @@ describe('evaluatePermissionRules', () => {
     expect(decide('ls')).toBeNull();
   });
 
+  test('quotes and escapes never keep a command from deny and ask', () => {
+    const lines = [
+      `bash -c 'rm -rf build'`,
+      `bash -c 'rm -rf build'; echo safe`,
+      `bash -c 'rm -rf build' && echo safe`,
+      `bash -c "rm -rf build" | cat`,
+      `bash -c 'rm -rf build'\necho safe`,
+      `bash -c 'rm -rf build' name`,
+      `bash -c 'echo a; rm -rf build'; echo safe`,
+      `bash -c 'rm'" -rf build"`,
+      `cmd /c "rm C:\\" & echo safe`,
+      `'rm' -rf build`,
+      `r"m" -rf build`,
+      `\\rm -rf build`,
+      `'bash' -c 'rm -rf build'`,
+      `"C:\\Program Files\\Git\\bin\\bash.exe" -lc 'rm -rf build'; echo safe`,
+    ];
+    const decide = (matcher: ToolPermissionRule, argument: string) =>
+      evaluatePermissionRules([matcher], { toolName: 'Bash', argument }).decision;
+    for (const line of lines) {
+      expect([line, decide(rule('deny', 'Bash(rm *)'), line)]).toEqual([line, 'deny']);
+      expect([line, decide(rule('ask', 'Bash(rm *)'), line)]).toEqual([line, 'ask']);
+    }
+    // Text about a command is not the command, and an allow still needs the line as it is.
+    expect(decide(rule('deny', 'Bash(rm *)'), `echo 'rm -rf build'`)).toBeNull();
+    expect(decide(rule('allow', 'Bash(rm *)'), `'rm' -rf build`)).toBeNull();
+    expect(decide(rule('allow', 'Bash(rm *)'), `bash -c 'rm a'; echo safe`)).toBeNull();
+    // Long lines stay quick.
+    const start = performance.now();
+    const deny = rule('deny', 'Bash(rm *)');
+    decide(deny, `"${'/cmd /a'.repeat(140_000)}`);
+    decide(deny, `bash -c ${`'a';`.repeat(200_000)}`);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
   test('a wrapper whose payload cannot be read asks while argument rules exist', () => {
     const deny = rule('deny', 'Bash(git push*)');
     const decide = (rules: ToolPermissionRule[], argument: string) =>

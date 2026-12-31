@@ -8,7 +8,13 @@ import {
   type ToolPermissionRule,
 } from '@usagii/shared';
 import {
+  type AcpPermissionToolCallShape,
+  COMMAND_KEYS,
+  permissionCallFromAcpToolCall,
+} from '../security/acp-permission-call';
+import {
   evaluatePermissionRules,
+  hiddenCommands,
   isMutatingPermissionTool,
   type PermissionRuleVerdict,
   type PermissionToolCall,
@@ -19,24 +25,28 @@ const TOOL_KEY_TITLE_CHARS = 48;
 
 /**
  * What a thread grant covers. The readable title is shortened and has local paths removed, so a command also carries
- * a digest of its exact text: allowing one command never allows another that merely starts the same.
+ * a digest of its exact text: allowing one command never allows another that merely starts the same, or that comes
+ * under the same title.
  */
 export function approvalToolKey(
-  toolCall: { readonly title?: string; readonly rawInput?: unknown } | undefined,
+  toolCall: AcpPermissionToolCallShape | undefined,
   toolKind: string,
   title: string,
 ): string {
   const key = `${toolKind}:${title.slice(0, TOOL_KEY_TITLE_CHARS)}`;
-  if (toolKind !== 'execute') return key;
-  const input = toolCall?.rawInput;
-  const command =
-    typeof input === 'object' && input !== null && 'command' in input ? input.command : undefined;
+  const hides = hiddenCommands(permissionCallFromAcpToolCall(toolCall, null)).length > 0;
+  if (toolKind !== 'execute' && !hides) return key;
+  const input = Object(toolCall?.rawInput) as Record<string, unknown>;
+  const named = COMMAND_KEYS.filter((name) => input[name] !== undefined);
+  const command = named.length > 0 ? input[named[0] as string] : undefined;
   const exact =
-    typeof command === 'string'
-      ? command
-      : command !== undefined
-        ? JSON.stringify(command)
-        : (toolCall?.title ?? title);
+    named.length > 1
+      ? JSON.stringify(named.map((name) => [name, input[name]]))
+      : typeof command === 'string'
+        ? command
+        : command !== undefined
+          ? JSON.stringify(command)
+          : (toolCall?.title ?? title);
   if (exact === title && title.length <= TOOL_KEY_TITLE_CHARS) return key;
   return `${key}#${createHash('sha256').update(exact).digest('hex').slice(0, 16)}`;
 }

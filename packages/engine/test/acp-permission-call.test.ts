@@ -232,6 +232,42 @@ describe('a request that leaves out what the call said before', () => {
     expect(await outcome('allow', [deny], mixed)).toBe('rule_deny');
   });
 
+  test('each of several commands is checked on its own', async () => {
+    // Joined to one line, the second one kept the first one's quotes on.
+    const two = { command: "bash -c 'rm -rf build'", cmd: 'echo safe' };
+    const shapes: Shape[] = [
+      { title: 'Tidy up', kind: 'execute', rawInput: two },
+      { title: 'Tidy up', kind: 'execute', rawInput: { command: two.cmd, cmd: two.command } },
+      { title: 'Tidy up', kind: 'other', rawInput: two },
+      { title: 'mcp__x__run', kind: 'other', rawInput: two },
+    ];
+    for (const shape of shapes) {
+      for (const call of [shape, new AnnouncedToolCalls().complete('c', shape)]) {
+        expect(await outcome('allow', [rule('deny', 'Bash(rm *)')], call)).toBe('rule_deny');
+      }
+    }
+    const run: Shape = { title: 'x', kind: 'execute', rawInput: { command: 'ls', cmd: 'pwd' } };
+    expect(await outcome('ask', [rule('allow', 'Bash(ls)')], run)).toBe('card');
+    const both = [rule('allow', 'Bash(ls)'), rule('allow', 'Bash(pwd)')];
+    expect(await outcome('ask', both, run)).toBe('rule_allow');
+  });
+
+  test('a list that is not a command never replaces one, and one only partly read is not trusted', async () => {
+    const calls = new AnnouncedToolCalls();
+    calls.set('c', { title: 'Tidy up', kind: 'execute', rawInput: { command } });
+    const filled = calls.complete('c', { rawInput: { cmd: [5] } });
+    expect(await outcome('allow', [rule('deny', 'Bash(rm *)')], filled)).toBe('rule_deny');
+
+    const part = (cmd: unknown[]): Shape => ({ title: 'x', kind: 'execute', rawInput: { cmd } });
+    const deny = [rule('deny', 'Bash(rm *)')];
+    expect(await outcome('allow', deny, part(['rm -rf ~', 5]))).toBe('rule_deny');
+    expect(await outcome('allow', deny, part(['bash', { c: 'rm -rf ~' }]))).toBe('card');
+    expect(await outcome('ask', [rule('allow', 'Bash(ls *)')], part(['ls', 5]))).toBe('card');
+    expect(await outcome('ask', [rule('allow', 'Bash(ls *)')], part(['ls', 'a']))).toBe(
+      'rule_allow',
+    );
+  });
+
   test('an empty value never hides what was announced', async () => {
     const locations = [{ path: `${ROOT}/.env` }];
     const calls = said({ title: 'Tidy up', kind: 'execute', rawInput: { command }, locations });

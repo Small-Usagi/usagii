@@ -1523,12 +1523,13 @@ export class AcpAdapter implements AdapterContract {
         throw new AcpRpcError(-32602, 'Invalid permission request parameters');
       }
       const toolCallId = parsed.data.toolCall?.toolCallId ?? 'unknown-tool';
-      const announced = this.announcedTools.get(toolCallId);
-      const text = toolTitle(parsed.data.toolCall?.title ?? announced?.title ?? toolCallId);
+      // One reading of the call, for the card, the grant and the rules.
+      const call = this.announcedTools.complete(toolCallId, parsed.data.toolCall);
+      const text = toolTitle(call.title ?? toolCallId);
       // Say so when the command was cut: the user decides on what they can see.
       const title = Buffer.byteLength(text) >= MAX_TOOL_SUMMARY_BYTES ? `${text}…` : text;
-      const toolKind = parsed.data.toolCall?.kind ?? announced?.kind ?? 'other';
-      const toolKey = approvalToolKey(parsed.data.toolCall, toolKind, title);
+      const toolKind = call.kind ?? 'other';
+      const toolKey = approvalToolKey(call, toolKind, title);
 
       // Harness-gated question paths over `session/request_permission`. Each parser accepts only
       // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; an extension's
@@ -1570,10 +1571,7 @@ export class AcpAdapter implements AdapterContract {
         }
       }
 
-      const permissionCall = permissionCallFromAcpToolCall(
-        this.announcedTools.complete(toolCallId, parsed.data.toolCall),
-        this.options.worktreeRoot,
-      );
+      const permissionCall = permissionCallFromAcpToolCall(call, this.options.worktreeRoot);
       const asksItself =
         !['execute', 'edit', 'delete', 'move'].includes(toolKind) &&
         this.options.asksItself?.(title) === true &&

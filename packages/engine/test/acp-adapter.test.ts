@@ -777,6 +777,43 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     await adapter.dispose();
   });
 
+  test('a yes for the chat to one announced command never covers another with its title', async () => {
+    const approvals = new ApprovalPolicyEngine({ defaultMode: 'ask' });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: tempDir('usagii-announced-grant-'),
+      threadId: 'thread-announced-grant',
+      approvals,
+    });
+    const { announcedTools } = adapter as unknown as { announcedTools: AnnouncedToolCalls };
+    const cards = async (toolCallId: string, command: string) => {
+      announcedTools.set(toolCallId, {
+        title: 'Run tests',
+        kind: 'execute',
+        rawInput: { command },
+      });
+      const reply = callbackOf(adapter)(
+        'session/request_permission',
+        {
+          sessionId: 's',
+          toolCall: { toolCallId },
+          options: [{ optionId: 'allow', kind: 'allow_once' }],
+        },
+        new AbortController().signal,
+      );
+      await settle();
+      const asked = approvals.listPending();
+      for (const card of asked) approvals.resolveRequest(card.requestId, 'allow_tool_in_thread');
+      await reply;
+      return asked.length;
+    };
+    expect(await cards('a', 'npm test')).toBe(1);
+    expect(await cards('b', 'npm test')).toBe(0);
+    expect(await cards('c', 'rm -rf src')).toBe(1);
+    await adapter.dispose();
+  });
+
   test('a yes in the harness never lifts a rule that denies the write itself', async () => {
     const root = tempDir('usagii-yes-then-deny-');
     const approvals = new ApprovalPolicyEngine({

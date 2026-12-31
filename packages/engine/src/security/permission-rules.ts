@@ -28,15 +28,15 @@ import {
  *   smuggle `bun test && rm -rf ~`.
  * - Shell wrappers (`cmd.exe /c`, `bash -c`, `pwsh -Command`, `wsl.exe --`) are unwrapped up to 4
  *   levels: `deny`/`ask` are checked against the wrapper and its payload, `allow` must cover the
- *   payload's segments. A wrapper whose payload cannot be read (`-EncodedCommand`, a script file)
- *   is never allowed by a scoped rule and resolves to `ask` while any argument-scoped
- *   `deny`/`ask` rule exists for the tool.
+ *   payload's segments. `deny`/`ask` also see each segment without its quotes and escapes. A wrapper
+ *   whose payload cannot be read (`-EncodedCommand`, a script file) is never allowed by a scoped
+ *   rule and resolves to `ask` while any argument-scoped `deny`/`ask` rule exists for the tool.
  * - Path arguments are normalized (`.`/`..` resolved) before matching, so
  *   `public/../secrets/k` hits a `secrets/` + `**` Edit rule.
  * - Globs are matched by NFA simulation in O(input × pattern): no regex backtracking.
  * - A malformed matcher never matches (fail closed for `allow`).
  * - What a call `carries` is checked with it: the strictest verdict wins. An `allow` for a name the agent may have
- *   written (`hiddenCommand`) does not cover the command behind it.
+ *   written (`hiddenCommands`) does not cover the commands behind it.
  * @consumers `ApprovalPolicyEngine` (rule gate), `permissionCallFromAcpToolCall`, `SubagentApprovalScope`,
  *   `WorktreeBroker` (`authorizeMutation`, `authorizeRead`), `DurableChatService`,
  *   `packages/engine/test/permission-rules.test.ts`
@@ -321,7 +321,8 @@ function stripOuterQuotes(text: string): string {
   return t;
 }
 
-const EXE_PREFIX = String.raw`^(?:"?(?:[^\s"]*[\\/])?)`;
+/** A program's folder, which has spaces in it only when quoted (`"C:\Program Files\Git\bin\bash.exe"`). */
+const EXE_PREFIX = String.raw`^(?:"[^"]*[\\/]|"?(?:[^\s"]*[\\/])?)`;
 const CMD_WRAPPER_RE = new RegExp(
   `${EXE_PREFIX}cmd(?:\\.exe)?"?((?:\\s+/[a-z](?::\\S*)?)*?)\\s+/[ck](?:\\s+|(?="))(.*)$`,
   'is',
@@ -410,6 +411,12 @@ function expandShellLine(command: string, out: ExpandedShellLine, depth: number)
     const unwrapped = segment === normalized ? whole : unwrapShell(segment);
     if (unwrapped.kind === 'none') {
       out.leaves.push(segment);
+      // `'rm' x`, `\rm x` and a script's cut-off quote (`'rm x'; y`) run rm: rules that restrict see that too.
+      const plain = segment.replace(/["'\\^]/g, '');
+      if (plain === segment) continue;
+      const read: ExpandedShellLine = { checks: out.checks, leaves: [], opaque: false };
+      expandShellLine(plain, read, depth);
+      out.opaque ||= read.opaque;
     } else if (unwrapped.kind === 'opaque' || depth >= MAX_SHELL_UNWRAP_DEPTH) {
       out.opaque = true;
     } else {
@@ -524,17 +531,17 @@ function allowCovers(
   allowRules: readonly ToolPermissionRule[],
   call: PreparedCall,
 ): ToolPermissionRule | null {
+  const unrestricted = allowRules.find((rule) => {
+    const parsed = parseToolMatcher(rule.matcher);
+    return (
+      parsed !== null &&
+      parsed.argGlob === null &&
+      toolNameMatches(parsed.toolName, call.tool, call.raw)
+    );
+  });
+  if (unrestricted) return unrestricted;
   if (call.tool !== 'Bash' || call.argument === null) {
     if (call.isPath) {
-      const unrestricted = allowRules.find((rule) => {
-        const parsed = parseToolMatcher(rule.matcher);
-        return (
-          parsed !== null &&
-          parsed.argGlob === null &&
-          toolNameMatches(parsed.toolName, call.tool, call.raw)
-        );
-      });
-      if (unrestricted) return unrestricted;
       if (call.opaque || call.paths.length === 0) return null;
       let first: ToolPermissionRule | null = null;
       for (const pathSubject of call.paths) {
@@ -555,25 +562,15 @@ function allowCovers(
     for (const rule of allowRules) {
       const parsed = parseToolMatcher(rule.matcher);
       if (!parsed || !toolNameMatches(parsed.toolName, call.tool, call.raw)) continue;
-      if (parsed.argGlob === null) return rule;
-      if (call.argument === null) continue;
+      if (parsed.argGlob === null || call.argument === null) continue;
       if (matchesCommand(parsed.argGlob, call.argument)) {
         return rule;
       }
     }
     return null;
   }
-  // Shell: an unrestricted `Bash` allow covers anything; otherwise every leaf segment must be
-  // covered and the line must be statically analyzable (no opaque wrapper payload).
-  const unrestricted = allowRules.find((rule) => {
-    const parsed = parseToolMatcher(rule.matcher);
-    return (
-      parsed !== null &&
-      parsed.argGlob === null &&
-      toolNameMatches(parsed.toolName, call.tool, call.raw)
-    );
-  });
-  if (unrestricted) return unrestricted;
+  // Shell: every leaf segment must be covered, and the line must be statically analyzable (no
+  // opaque wrapper payload).
   if (call.unanalyzable || call.opaque || call.leaves.length === 0) return null;
   let first: ToolPermissionRule | null = null;
   for (const segment of call.leaves) {
@@ -585,14 +582,16 @@ function allowCovers(
 }
 
 /**
- * The command behind a name that can't be trusted, because the agent may have written it. A kind the harness reports
- * (read, edit, …) and a title that is nothing but the tool's name are its own words; no file tool runs a command.
+ * The commands behind a name that can't be trusted, because the agent may have written it. A kind the harness reports
+ * (read, edit, …) and a title that is nothing but the tool's name are its own words; no file tool runs a command. A
+ * command hides the others that come with it.
  */
-export function hiddenCommand(call: PermissionToolCall): PermissionToolCall | undefined {
+export function hiddenCommands(call: PermissionToolCall): readonly PermissionToolCall[] {
   const tool = canonicalPermissionToolName(call.toolName);
   const files = PATH_TOOLS.has(tool) || NON_MUTATING_TOOLS.has(tool);
-  if (files ? !call.nameFromTitle : call.argument?.trim() === call.toolName) return undefined;
-  return call.carries?.find((part) => canonicalPermissionToolName(part.toolName) === 'Bash');
+  const known = files ? !call.nameFromTitle : call.argument?.trim() === call.toolName;
+  if (known && tool !== 'Bash') return [];
+  return (call.carries ?? []).filter((c) => canonicalPermissionToolName(c.toolName) === 'Bash');
 }
 
 /** Evaluates declarative rules for one call. `decision: null` → no rule applies. */
@@ -608,8 +607,7 @@ export function evaluatePermissionRules(
     verdicts.find(({ decision }) => decision === 'deny') ??
     verdicts.find(({ decision }) => decision === 'ask');
   if (strict) return strict;
-  const command = hiddenCommand(call);
-  const covered = !command || evaluateOne(rules, command).decision === 'allow';
+  const covered = hiddenCommands(call).every((c) => evaluateOne(rules, c).decision === 'allow');
   return covered ? own : { decision: null, rule: null };
 }
 
