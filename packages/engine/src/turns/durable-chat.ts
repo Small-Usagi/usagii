@@ -215,6 +215,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
+import { offerLookupCommand } from '../lookup/lookup-command';
 import { applyTurnMcpConfigFile } from '../mcp/config-file';
 import type { McpAsk, McpService, McpTurn, McpTurnInput, McpTurnServer } from '../mcp/service';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
@@ -535,6 +536,7 @@ export interface DurableChatOptions {
     readonly onApprovedPermissionCancelled?: AcpAdapterOptions['onApprovedPermissionCancelled'];
     readonly interceptToolCall?: AcpAdapterOptions['interceptToolCall'];
     readonly preparePrompt?: AcpAdapterOptions['preparePrompt'];
+    readonly projectEnv?: Readonly<Record<string, string>>;
     readonly onElicitation?: AcpAdapterOptions['onElicitation'];
     readonly asksItself?: AcpAdapterOptions['asksItself'];
     readonly mcpServers?: readonly AcpMcpServerEntry[];
@@ -9284,21 +9286,21 @@ export class DurableChatService implements ContextChatDelegate {
       (await this.worker
         .contextOp<number>('countEphemeralArtifacts', { threadId })
         .catch(() => 0)) > 0;
+    const startedLate = async (): Promise<boolean> => {
+      if (pendingHandoff ?? contextCheckpoint) return true;
+      const at = { principalId: this.principalId, threadId };
+      if (this.agentSessions.isLive(threadId)) return false;
+      return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
+    };
+    // Without MCP only the chat lookup is offered, as a command (`offerLookupCommand`).
     const textTools: readonly TextBridgeToolName[] = subagentGate
       ? [
           ...((await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])) ?? []),
-          ...(await this.threadRecall.tools(
-            threadId,
-            async () => {
-              if (pendingHandoff ?? contextCheckpoint) return true;
-              const at = { principalId: this.principalId, threadId };
-              if (this.agentSessions.isLive(threadId)) return false;
-              return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
-            },
-            includeArtifactSearch,
-          )),
+          ...(await this.threadRecall.tools(threadId, startedLate, includeArtifactSearch)),
         ]
-      : [];
+      : route === 'acp' && bridgeAvailable
+        ? await this.threadRecall.tools(threadId, startedLate)
+        : [];
     const allowedGate =
       subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
     const project: ProjectLaunch | undefined =
@@ -9329,7 +9331,8 @@ export class DurableChatService implements ContextChatDelegate {
       contextCheckpoint,
       ...(project ? { project } : {}),
       agent,
-      ...(allowedGate ? { subagentGate: allowedGate, browserTools, textTools } : {}),
+      textTools,
+      ...(allowedGate ? { subagentGate: allowedGate, browserTools } : {}),
     };
   }
 
@@ -9675,6 +9678,7 @@ export class DurableChatService implements ContextChatDelegate {
     /** Turn number shown in attachment receipts; loaded only for prompts with attachments. */
     let turnOrdinal: number | null = null;
     let subagentBridgeToken: string | null = null;
+    let lookup: ReturnType<typeof offerLookupCommand> = null;
     let effectiveMcpServers: readonly AcpMcpServerEntry[] | undefined = input.mcpServers;
     const toolTurns: McpTurn[] = [];
     const { agent } = input;
@@ -9771,8 +9775,18 @@ export class DurableChatService implements ContextChatDelegate {
         maxParallel: input.subagentGate?.maxParallel ?? SUBAGENT_MAX_PARALLEL,
         mintToken: () => randomBytes(32).toString('hex'),
       });
-      if (withBridge.token !== undefined) {
-        subagentBridgeToken = withBridge.token;
+      lookup = input.subagentGate
+        ? null
+        : offerLookupCommand({
+            tools: input.textTools,
+            pipeName: this.subagentBridgePipeName,
+            harnessId: input.launch.manifest.harnessId,
+            folder: this.endpointFolder,
+            wslEngine: input.distro ? wslEngine : null,
+            envs: [this.acpBaseEnv ?? process.env, input.project?.env],
+          });
+      subagentBridgeToken = withBridge.token ?? lookup?.token ?? null;
+      if (subagentBridgeToken !== null) {
         const genUiSet = new Set<string>(GENUI_BRIDGE_MCP_TOOL_NAMES);
         const sideChatSet = new Set<string>(SIDECHAT_BRIDGE_MCP_TOOL_NAMES);
         const genUiTools = (withBridge.tools ?? []).filter((t) => genUiSet.has(t));
@@ -9932,13 +9946,16 @@ export class DurableChatService implements ContextChatDelegate {
       // Runs once the receiving session is known. The journaled prompt keeps the full attachments.
       const preparePrompt: NonNullable<AcpAdapterOptions['preparePrompt']> = (request) => {
         this.readHashTracker.bindContext(input.threadId, request.sessionId, request.resumed);
-        if (turnOrdinal === null) return { prompt: request.prompt };
+        const toldAlready = request.resumed && !input.pendingHandoff;
+        const prompt =
+          lookup && !toldAlready ? `${lookup.note}\n\n${request.prompt}` : request.prompt;
+        if (turnOrdinal === null) return { prompt };
         const deduped = dedupeAttachedFiles({
           tracker: this.readHashTracker,
           threadId: input.threadId,
           turnId: turnOrdinal,
           worktreeRoot: root,
-          prompt: request.prompt,
+          prompt,
         });
         return { prompt: deduped.prompt, onDelivered: deduped.commit };
       };
@@ -10014,57 +10031,43 @@ export class DurableChatService implements ContextChatDelegate {
       const onResumeFallback: AcpAdapterOptions['onResumeFallback'] = isWarmDeltaResume
         ? compileWarmFallback
         : undefined;
-      const { settings: contextSettings, env: projectEnv } = input.project ?? {
-        settings: DEFAULT_CONTEXT_SETTINGS,
-        env: {},
-      };
+      const contextSettings = input.project?.settings ?? DEFAULT_CONTEXT_SETTINGS;
+      const projectEnv = { ...input.project?.env, ...lookup?.env };
       const asksItself = (title: string): boolean =>
         toolTurns.some((turn) => turn.asksItself(title)) ||
-        (subagentBridgeToken !== null && bridgeToolAsksItself(title, policy));
+        (withBridge.token !== undefined && bridgeToolAsksItself(title, policy));
       const sessionMeta = claudeToolRules(
         input.launch.manifest.harnessId,
         agent.toolPolicies,
         controls?.permission === 'always',
       );
+      const adapterInput = {
+        launch,
+        threadId: input.threadId,
+        worktreeRoot: root,
+        approvals,
+        distro: input.distro,
+        projectEnv,
+        ...(endpointEnv ? { endpointEnv } : {}),
+        ...(resumeSessionId ? { resumeSessionId } : {}),
+        ...(onResumeFallback ? { onResumeFallback } : {}),
+        onFileTouch,
+        onBeforeWrite,
+        ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
+        ...permissionHooks,
+        interceptToolCall,
+        preparePrompt,
+        onElicitation,
+        ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
+        asksItself,
+      };
       adapter = this.acpAdapterFactory
-        ? this.acpAdapterFactory({
-            launch,
-            threadId: input.threadId,
-            worktreeRoot: root,
-            approvals,
-            distro: input.distro,
-            ...(endpointEnv ? { endpointEnv } : {}),
-            ...(resumeSessionId ? { resumeSessionId } : {}),
-            ...(onResumeFallback ? { onResumeFallback } : {}),
-            onFileTouch,
-            onBeforeWrite,
-            ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
-            ...permissionHooks,
-            interceptToolCall,
-            preparePrompt,
-            onElicitation,
-            ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            asksItself,
-          })
+        ? this.acpAdapterFactory(adapterInput)
         : new AcpAdapter({
-            launch,
+            ...adapterInput,
             dialect: dialectForHarness(input.launch.manifest.harnessId),
-            worktreeRoot: root,
-            threadId: input.threadId,
-            approvals,
             baseEnv: this.acpBaseEnv,
             ...(this.processRunner ? { processRunner: this.processRunner } : {}),
-            distro: input.distro,
-            ...(endpointEnv ? { endpointEnv } : {}),
-            projectEnv,
-            ...(resumeSessionId ? { resumeSessionId } : {}),
-            ...(onResumeFallback ? { onResumeFallback } : {}),
-            onFileTouch,
-            onBeforeWrite,
-            ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
-            ...permissionHooks,
-            interceptToolCall,
-            preparePrompt,
             onTerminalStarted: (term) => this.backgroundCommands.track(input.threadId, term),
             collapsePassingChecks: () => contextSettings.collapsePassingChecks,
             ...(input.textTools?.includes('search_artifact')
@@ -10083,9 +10086,6 @@ export class DurableChatService implements ContextChatDelegate {
                   },
                 }
               : {}),
-            onElicitation,
-            ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            asksItself,
             ...(sessionMeta ? { sessionMeta } : {}),
           });
     } else {

@@ -1,4 +1,5 @@
 import { AIDER_ACP_FLAG } from './bridges/launch';
+import { LOOKUP_FLAG } from './lookup/lookup-line';
 
 /** Parsed engine startup flags. */
 export interface EngineCliArgs {
@@ -12,6 +13,8 @@ export interface EngineCliArgs {
   readonly mcpRelay?: boolean;
   /** Speaks ACP for Aider without acquiring the engine lock: Aider's program, then its arguments. */
   readonly aiderAcp?: readonly string[];
+  /** Looks something up in the chat it is run from: the words after `usagii-lookup`. */
+  readonly lookup?: readonly string[];
 }
 
 /** Parses CLI flags for the Usagii per-user engine binary. */
@@ -21,6 +24,9 @@ export function parseEngineArgs(argv: readonly string[]): EngineCliArgs {
   if (own !== -1) {
     const aiderAcp = argv.slice(own + 1);
     return { pipeName: undefined, lockName: undefined, version: false, aiderAcp };
+  }
+  if (argv[0] === LOOKUP_FLAG) {
+    return { pipeName: undefined, lockName: undefined, version: false, lookup: argv.slice(1) };
   }
   let pipeName: string | undefined;
   let lockName: string | undefined;

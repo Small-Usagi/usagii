@@ -15,6 +15,7 @@ const history = of('--chat-history-file');
 const old = existsSync(history) ? readFileSync(history, 'utf8') : '';
 appendFileSync(history, '#### ' + message.trim() + '\\n');
 const say = (line) => { appendFileSync(history, '> ' + line + '  \\n'); console.log(line); };
+if (message.includes('look it up') || message.includes('again')) { console.log('usagii-lookup 12'); process.exit(0); }
 if (message.includes('fail')) { console.error('no such option'); process.exit(2); }
 if (message.includes('denied')) { say('litellm.AuthenticationError: bad key'); process.exit(0); }
 writeFileSync('a.py', 'new');
@@ -45,7 +46,8 @@ afterEach(() => {
   }
 });
 
-function start(folder = temp()) {
+function start(folder = temp(), forever = false) {
+  const lookedUp: string[] = [];
   const cwd = temp();
   const script = join(folder, 'fake-aider.cjs');
   writeFileSync(script, FAKE);
@@ -56,6 +58,10 @@ function start(folder = temp()) {
     command: [process.execPath, script, '--model', 'openai/m'],
     input,
     folder,
+    lookUp: async (words) => {
+      lookedUp.push(words.join(' '));
+      return { ok: true, text: words[0] === '12' && forever ? 'again' : 'the walrus sleeps' };
+    },
     write: (line) => {
       const message = JSON.parse(line) as Message;
       messages.push(message);
@@ -84,7 +90,7 @@ function start(folder = temp()) {
     input.end();
     return done;
   };
-  return { cwd, folder, call, send, open, prompt, updates, text, end };
+  return { lookedUp, cwd, folder, call, send, open, prompt, updates, text, end };
 }
 
 test('every message is one Aider run, which knows the conversation so far', async () => {
@@ -123,6 +129,26 @@ test('every message is one Aider run, which knows the conversation so far', asyn
     expect(missing.error?.message).toBe('Unknown session');
   }
   await later.end();
+});
+
+test('an answer that is only a lookup runs Aider again with what was found', async () => {
+  const bridge = start();
+  const session = await bridge.open();
+  expect((await bridge.prompt(session, 'look it up')).result).toEqual({ stopReason: 'end_turn' });
+  expect(JSON.parse(bridge.text())).toMatchObject({ message: '\nthe walrus sleeps\n' });
+  expect(bridge.updates()[0]).toMatchObject({
+    sessionUpdate: 'tool_call',
+    title: 'usagii-lookup 12',
+  });
+  expect(bridge.lookedUp).toEqual(['12']);
+  await bridge.end();
+
+  // It can't go on like that forever: after five, the line is its answer.
+  const endless = start(temp(), true);
+  await endless.prompt(await endless.open(), 'look it up');
+  expect(endless.lookedUp).toHaveLength(5);
+  expect(endless.text()).toBe('usagii-lookup 12\n');
+  await endless.end();
 });
 
 test('a failure ends the message with what Aider said', async () => {
