@@ -128,7 +128,7 @@ describe('saved commands in the slash menu', () => {
 describe('running a saved command', () => {
   type Answer =
     | { state: 'done'; prompt: string }
-    | { state: 'ask'; commands: string[] }
+    | { state: 'ask'; commands: string[]; origin: 'own' }
     | { state: 'running' };
 
   function running(answers: Answer[], outcome: 'accepted' | 'rejected' = 'accepted') {
@@ -223,7 +223,10 @@ describe('running a saved command', () => {
   });
 
   test('asks before shell commands and sends nothing on no', async () => {
-    const it = running([{ state: 'ask', commands: ['git diff'] }, { state: 'running' }]);
+    const it = running([
+      { state: 'ask', commands: ['git diff'], origin: 'own' },
+      { state: 'running' },
+    ]);
     it.run();
     await settle();
     expect(commandApproval()).toMatchObject({ name: 'ship', commands: ['git diff'] });
@@ -235,7 +238,7 @@ describe('running a saved command', () => {
     await settle();
     expect(it.sent).toEqual(['Ship it']);
 
-    const no = running([{ state: 'ask', commands: ['git diff'] }]);
+    const no = running([{ state: 'ask', commands: ['git diff'], origin: 'own' }]);
     no.run();
     await settle();
     answerCommandApproval(false);

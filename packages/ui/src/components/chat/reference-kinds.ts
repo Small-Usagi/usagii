@@ -2,6 +2,7 @@ import {
   Bot,
   Code,
   FileText,
+  Folder,
   GitBranch,
   GitCompare,
   GitPullRequest,
@@ -23,6 +24,7 @@ export const REFERENCE_ICONS = {
   changes: GitCompare,
   symbol: Code,
   terminal: Terminal,
+  folder: Folder,
   file: FileText,
 } as const;
 
@@ -45,6 +47,7 @@ export function referenceIcon(kind: string): keyof typeof REFERENCE_ICONS {
     case 'issue':
     case 'branch':
     case 'symbol':
+    case 'folder':
     case 'terminal':
       return kind;
     default:

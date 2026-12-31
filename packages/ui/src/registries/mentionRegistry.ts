@@ -29,6 +29,8 @@ export interface MentionCandidate {
   readonly estimatedTokens?: number;
   /** Scope row: picking it opens the second step instead of inserting a pill. */
   readonly scope?: boolean;
+  /** Just what was typed, offered as a name nobody looked up. */
+  readonly literal?: boolean;
   /** Listed as a hint but not pickable (no provider bound yet). */
   readonly disabled?: boolean;
 }

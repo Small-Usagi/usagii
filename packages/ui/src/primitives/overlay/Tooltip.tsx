@@ -42,7 +42,9 @@ export interface TooltipProps {
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
   readonly locale?: SupportedLocale;
-  readonly children: (triggerProps: TooltipTriggerProps) => JSX.Element;
+  /** The element it points at when it wraps none, such as the highlighted row of a list. Drive `open` with it. */
+  readonly anchorEl?: () => HTMLElement | undefined;
+  readonly children?: (triggerProps: TooltipTriggerProps) => JSX.Element;
 }
 
 /**
@@ -54,14 +56,16 @@ export interface TooltipProps {
  * - Enforces `rounded-row` (`8px`) frosted glass styling, `pointer-events: none`, a viewport-clamped `maxWidth`
  *   (default `280px`), and `whitespace-normal` + `overflow-wrap: anywhere` so long text or unbroken tokens wrap
  *   and never overflow the surface.
+ * - With `anchorEl` it wraps nothing and takes no space; the owner opens it and says what it points at.
  * - Links to its trigger via reactive `aria-describedby` while open and dismisses on `Escape`.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
- * @consumers Any trigger needing rich JSX tooltip content, `packages/ui/src/dev/kit/docs/overlays.tsx`
+ * @consumers Any trigger needing rich JSX tooltip content, `<ComposerTriggerPopover />` (a row's path, through `anchorEl`), `packages/ui/src/dev/kit/docs/overlays.tsx`
  */
 export function Tooltip(props: TooltipProps): JSX.Element {
   const tooltipId = createPrimitiveId('tooltip', props.id);
   const [uncontrolledOpen, setUncontrolledOpen] = createSignal(Boolean(props.defaultOpen));
-  const [anchorEl, setAnchorEl] = createSignal<HTMLElement | undefined>();
+  const [wrapEl, setWrapEl] = createSignal<HTMLElement | undefined>();
+  const anchorEl = (): HTMLElement | undefined => props.anchorEl?.() ?? wrapEl();
   const [panelEl, setPanelEl] = createSignal<HTMLElement | undefined>();
 
   const isControlled = (): boolean => props.open !== undefined;
@@ -118,10 +122,14 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   };
 
   return (
-    <div class="inline-flex flex-col items-start gap-2 font-ui">
-      <span ref={(el) => setAnchorEl(el)} class="inline-flex items-center">
-        {props.children(triggerProps)}
-      </span>
+    <div class={props.children ? 'inline-flex flex-col items-start gap-2 font-ui' : 'contents'}>
+      <Show when={props.children}>
+        {(children) => (
+          <span ref={(el) => setWrapEl(el)} class="inline-flex items-center">
+            {children()(triggerProps)}
+          </span>
+        )}
+      </Show>
       <PopoverPortal
         open={isOpen()}
         anchorEl={anchorEl}

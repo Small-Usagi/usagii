@@ -20,7 +20,7 @@ import type { DetachedWindowPort } from '../../lib/detached-pane';
 
 import { connectKeyRelay } from '../../lib/preview-ipc';
 import { createPromptSender } from '../../lib/prompt-sender';
-import { bindShellLineRunner, createShellLineRunner } from '../../lib/shell-line';
+import { bindShellLineRunner, createShellLineRunner, shellTargetOf } from '../../lib/shell-line';
 import { createModelQuoteAnchor, createSideChatLifecycle } from '../../lib/side-chat-lifecycle';
 import { resolveSubagentSideChatPlacement } from '../../lib/subagent-side-chat';
 import {
@@ -509,9 +509,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   const runShellCommand = createShellLineRunner({
     openTerminalDrawer: showTerminalTab,
     terminals: terminalSessions,
-    refused: () => spawnToast('error', i18n.t('chat.composer.shellUnsafePath')),
   });
-  onCleanup(bindShellLineRunner(runShellCommand));
+  onCleanup(bindShellLineRunner(runShellCommand, () => shellTargetOf(terminalSessions)));
   onCleanup(
     bindCompactSlashCommand({
       registry: slashCommandRegistry,

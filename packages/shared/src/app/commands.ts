@@ -35,10 +35,15 @@ export const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set([
   'help',
 ]);
 
+const commandOrigin = z.enum(['own', 'project', 'plugin']);
+const commandFile = z.string().max(4_096);
+
 /** One saved prompt of the `/` menu. */
 export const appCommandSchema = slashCommandDefSchema.extend({
   /** `own`: written by the user. `project`: comes with the repo. `plugin`: comes with a plugin. */
-  origin: z.enum(['own', 'project', 'plugin']),
+  origin: commandOrigin,
+  /** Where it is, to show: the file (from the project's folder, or from `~`), or the plugin's id. */
+  file: commandFile.optional(),
   /** Only on the user's own commands, which can be edited: identifies the text that was read. */
   revision: revision.optional(),
 });
@@ -90,7 +95,12 @@ export const COMMANDS_METHODS = {
     }),
     z.discriminatedUnion('state', [
       z.strictObject({ state: z.literal('done'), prompt: z.string() }),
-      z.strictObject({ state: z.literal('ask'), commands: shellCommands }),
+      z.strictObject({
+        state: z.literal('ask'),
+        commands: shellCommands,
+        origin: commandOrigin,
+        file: commandFile.optional(),
+      }),
       z.strictObject({ state: z.literal('running') }),
     ]),
   ),

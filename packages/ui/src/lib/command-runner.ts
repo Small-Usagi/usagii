@@ -1,4 +1,10 @@
-import type { AppEventData, AppMethodResult, ChatPlace, SlashCommandDef } from '@usagii/shared';
+import type {
+  AppCommand,
+  AppEventData,
+  AppMethodResult,
+  ChatPlace,
+  SlashCommandDef,
+} from '@usagii/shared';
 import type { CatalogKey, CatalogParams } from '../i18n/types';
 import { AppCallError, type AppRpc } from './app-rpc';
 import type { PromptSender } from './prompt-sender';
@@ -8,6 +14,9 @@ import { createSyncedSignal } from './sync-signal';
 export interface CommandApproval {
   readonly name: string;
   readonly commands: readonly string[];
+  /** Whose file they are from, and where it is. */
+  readonly origin: AppCommand['origin'];
+  readonly file?: string | undefined;
   readonly answer: (run: boolean) => void;
 }
 
@@ -27,10 +36,10 @@ export function answerCommandApproval(run: boolean): void {
   asked?.answer(run);
 }
 
-const askToRun = (name: string, commands: readonly string[]): Promise<boolean> =>
+const askToRun = (asked: Omit<CommandApproval, 'answer'>): Promise<boolean> =>
   new Promise((answer) => {
     answerCommandApproval(false);
-    setCommandApproval(() => ({ name, commands, answer }));
+    setCommandApproval(() => ({ ...asked, answer }));
   });
 
 export interface CommandRunnerOptions {
@@ -121,8 +130,9 @@ export function createCommandRunner(options: CommandRunnerOptions) {
     };
     let [answer, later] = await ask();
     while (answer.state === 'ask') {
-      if (!(await askToRun(def.name, answer.commands))) return null;
-      [answer, later] = await ask(answer.commands);
+      const { commands, origin, file } = answer;
+      if (!(await askToRun({ name: def.name, commands, origin, file }))) return null;
+      [answer, later] = await ask(commands);
     }
     if (answer.state === 'done') return answer.prompt;
     notify('info', t('slash.run.running', { name: def.name }));

@@ -1,4 +1,8 @@
-import { draftShellCommand, withoutShellCommand } from '../features/composer/shell-draft';
+import {
+  draftShellCommand,
+  shellCommandText,
+  withoutShellCommand,
+} from '../features/composer/shell-draft';
 import type { ChatSession } from './chat-session';
 import {
   createOrderedDraft,
@@ -29,8 +33,8 @@ export interface PromptTarget {
   send(prompt: string): boolean;
   /** Puts the typed command back, unless something else was typed. */
   restore(text: string): void;
-  /** Puts a whole draft back with its undo steps, next to what was attached since, unless something else was typed. */
-  putBack(was: OrderedDraftState): void;
+  /** Puts a whole draft back with its undo steps, next to what was attached since, unless something else was typed. Says if it did. */
+  putBack(was: OrderedDraftState): boolean;
 }
 
 export interface PromptSender {
@@ -58,10 +62,14 @@ const withParts = (draft: OrderedDraftState, parts: readonly DraftPart[]): Order
 /** What was put back and not touched since, so that a second command that fails too doesn't take it for new words. */
 const putBackParts = new WeakSet<readonly DraftPart[]>();
 
-/** Runs the draft's `!cmd`, if it is one. It comes back when it could not be typed into a terminal. */
+/**
+ * Runs the draft's `!cmd`, if it is one. It comes back when it could not be typed into a terminal; `onLost` gets it when
+ * there are new words by then, which stay.
+ */
 export function runShellDraft(
   chat: SenderChat & Pick<ChatSession, 'updateCurrentDraft'>,
   run: (line: ShellLine) => unknown,
+  onLost?: (command: string) => void,
 ): boolean {
   const was = chat.currentDraft();
   const line = draftShellCommand(was);
@@ -72,7 +80,7 @@ export function runShellDraft(
     replaceDraftParts(emptied(prev), withoutShellCommand(prev.parts)),
   );
   void ran.then((typed) => {
-    if (typed === false) target.putBack(was);
+    if (typed === false && !target.putBack(was)) onLost?.(shellCommandText(was));
   });
   return true;
 }
@@ -125,6 +133,7 @@ export function createPromptSender(chat: SenderChat): PromptSender {
         },
         putBack(was) {
           const attached = new Set(withoutShellCommand(was.parts).map((part) => part.id));
+          let isBack = false;
           update((prev) => {
             // Two failed in a row: the later one shows, and undo brings back the earlier one.
             const earlier = putBackParts.has(prev.parts);
@@ -140,6 +149,7 @@ export function createPromptSender(chat: SenderChat): PromptSender {
                 parts.map((part) => (part.kind === 'text' ? part : (now.get(part.id) ?? part))),
               );
             const whole = withParts(replaceDraftParts(prev, back), stayed);
+            isBack = true;
             putBackParts.add(whole.parts);
             return {
               ...whole,
@@ -150,6 +160,7 @@ export function createPromptSender(chat: SenderChat): PromptSender {
               redoStack: asNow(was.redoStack),
             };
           });
+          return isBack;
         },
       };
     },
