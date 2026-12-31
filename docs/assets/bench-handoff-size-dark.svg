@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 252" width="840" height="252" role="img" aria-label="What the next harness has to read, in a chat of 200 turns: 52,600 uncached tokens if it gets the whole chat again, 880 with the Summary from Usagii." font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif'>
+  <rect x="0.5" y="0.5" width="839" height="251" rx="14" fill="#141311" stroke="#2D2A25" />
+  <text x="28" y="40" font-size="18" font-weight="700" fill="#F4F2EE">What the next harness has to read</text>
+  <text x="28" y="82" font-size="15" font-weight="650" fill="#F4F2EE">The whole chat, sent again</text>
+  <text x="812" y="82" font-size="15" text-anchor="end" fill="#ADA79E"><tspan font-size="20" font-weight="750" fill="#F4F2EE">52,600</tspan> tokens, uncached</text>
+  <rect x="28" y="96" width="784" height="26" rx="6" fill="#2A2824" />
+  <rect x="28" y="96" width="784" height="26" rx="6" fill="#8E887E" />
+  <text x="28" y="158" font-size="15" font-weight="650" fill="#F4F2EE">Summary from Usagii</text>
+  <text x="812" y="158" font-size="15" text-anchor="end" fill="#ADA79E"><tspan font-size="20" font-weight="750" fill="#F5C451">880</tspan> tokens</text>
+  <rect x="28" y="172" width="784" height="26" rx="6" fill="#2A2824" />
+  <rect x="28" y="172" width="13" height="26" rx="6" fill="#F5C451" />
+  <text x="28" y="230" font-size="12" font-weight="400" fill="#8E887E">Measured on a made-up chat of 200 turns with default settings.</text>
+</svg>

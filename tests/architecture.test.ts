@@ -19,6 +19,7 @@ function architectureMap(): string {
 test('ARCHITECTURE.md lists every top-level folder', () => {
   const map = architectureMap();
   for (const name of folders(root)) {
+    if (name === 'conductor') continue; // Local-only: Git ignores it at the top level.
     expect(map).toContain(`\`${name}/\``);
   }
 });
