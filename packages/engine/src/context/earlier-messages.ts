@@ -7,7 +7,7 @@ import type { TokenCounter } from './tokenizer';
 export const EARLIER_MESSAGES_MAX_TOKENS = 250;
 const LABEL_CHARS = 90;
 const HEADING =
-  '### Earlier Messages\nNot included in full here. If you have the `recall_thread_history` tool, it finds them by words (query), or reads one in full (eventId).';
+  '### Earlier Messages\nNot included in full here. The `recall_thread_history` tool or `usagii-lookup` command, if you have one, finds them by words or reads one in full by its event_id.';
 
 function label(text: string): string {
   const line = maskRecallText(text).replace(/\s+/g, ' ').trim();

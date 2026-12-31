@@ -14,6 +14,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   still has it cached: about 25 minutes with OpenAI and hours with DeepSeek, and never less than the 10 minutes it was.
 - **Handoffs list what they leave out.** When a chat doesn't fit in a Summary or Full history, the next harness gets a
   short list of your earlier messages, so it knows what it can look up.
+- **Every harness can look up older messages.** Aider, Devin, Jouzu, Perch AI and Step Code take no tools from Usagii, so
+  they had no lookup. Now they get it as a command, `usagii-lookup`.
 
 ### Fixed
 

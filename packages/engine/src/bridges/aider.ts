@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { terminateProcessTree } from '../acp/transport/process-tree';
 import { ENGINE_VERSION } from '../hello';
+import { LookupLine, lookUp, lookupToolCall } from '../lookup/lookup-line';
 import { AiderOutput } from './aider-output';
 
 /** One message, one run: Aider answers, changes the files and ends. */
@@ -40,6 +41,8 @@ const AIDER_ARGS = [
 ];
 const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MAX_ERROR_CHARS = 2_000;
+/** How often one message may look something up before its answer stands as it is. */
+const MAX_LOOKUPS = 5;
 const STILL_WORKING = 'Aider is still working on the last message';
 
 type Json = Readonly<Record<string, unknown>>;
@@ -99,6 +102,8 @@ interface Session {
   readonly folder: string;
   child: ChildProcess | null;
   cancelled: boolean;
+  /** Until its answer is there, also between two runs. */
+  busy: boolean;
 }
 
 export interface AiderBridgeOptions {
@@ -108,6 +113,7 @@ export interface AiderBridgeOptions {
   readonly write?: (line: string) => void;
   /** Where the chats' histories are kept. */
   readonly folder?: string;
+  readonly lookUp?: typeof lookUp;
 }
 
 /**
@@ -118,6 +124,7 @@ export interface AiderBridgeOptions {
  * - The conversation carries over in Aider's own history file, one folder per session id, also after `session/load`.
  * - Aider commits nothing, runs no command, creates no repository and saves no git name. Its cache is excluded in the
  *   repository's own `info/exclude`, never in a `.gitignore`.
+ * - An answer that is only a `usagii-lookup` line runs Aider once more, with what was looked up as its message.
  * - Cancelling, and the end of stdin, end Aider with everything it started.
  * @consumers engine `--aider-acp` (`acpProgram`)
  */
@@ -135,23 +142,48 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
     const folder = join(root, id);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const cwd = string(params.cwd) || process.cwd();
-    sessions.set(id, { cwd, folder, child: null, cancelled: false });
+    sessions.set(id, { cwd, folder, child: null, cancelled: false, busy: false });
   };
 
   const prompt = async (sessionId: string, session: Session, params: Json): Promise<Json> => {
-    if (session.child) throw new Error(STILL_WORKING);
+    if (session.busy) throw new Error(STILL_WORKING);
     session.cancelled = false;
+    session.busy = true;
+    try {
+      let next = promptText(params.prompt);
+      for (let left = MAX_LOOKUPS; ; left -= 1) {
+        const words = await run(sessionId, session, next, left > 0);
+        if (session.cancelled) return { stopReason: 'cancelled' };
+        if (words === null) return { stopReason: 'end_turn' };
+        send({ method: 'session/update', params: { sessionId, update: lookupToolCall(words) } });
+        next = (await (options.lookUp ?? lookUp)(words.split(' '), process.env)).text;
+        if (session.cancelled) return { stopReason: 'cancelled' };
+      }
+    } finally {
+      session.busy = false;
+    }
+  };
+
+  /** Runs Aider once. Returns the words it wants looked up, or `null` when this was its answer. */
+  const run = async (
+    sessionId: string,
+    session: Session,
+    text: string,
+    mayLookUp: boolean,
+  ): Promise<string | null> => {
     const update = (value: Json) =>
       send({ method: 'session/update', params: { sessionId, update: value } });
     const history = join(session.folder, 'chat.md');
     const before = existsSync(history) ? statSync(history).size : 0;
+    const say = (part: string) =>
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: part } });
+    const answer = new LookupLine(say);
     const output = new AiderOutput({
       // Its history quotes what Aider says itself, and gets that before the terminal does.
       isOwnNote: (line) =>
         existsSync(history) &&
         readFileSync(history).subarray(before).toString().split(/\s*\n/).includes(`> ${line}`),
-      onText: (text) =>
-        update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }),
+      onText: (part) => (mayLookUp ? answer.write(part) : say(part)),
       onEdit: (path) =>
         update({
           sessionUpdate: 'tool_call',
@@ -164,7 +196,7 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
     });
     const message = join(session.folder, 'message.txt');
     // After the empty line a message that starts with `/` or `!` is no command of Aider's.
-    writeFileSync(message, `\n${promptText(params.prompt)}\n`);
+    writeFileSync(message, `\n${text}\n`);
     const repository = prepareRepository(session.cwd);
     const child = spawn(
       program,
@@ -206,10 +238,11 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
         child.once('close', done);
       });
       output.end();
-      if (session.cancelled) return { stopReason: 'cancelled' };
+      const words = mayLookUp ? answer.end() : null;
+      if (session.cancelled) return null;
       if (output.error) throw new Error(output.error);
       if (code !== 0) throw new Error(errors.trim() || `Aider ended with code ${code}`);
-      return { stopReason: 'end_turn' };
+      return words;
     } finally {
       session.child = null;
     }
@@ -237,7 +270,7 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
       if (!SESSION_ID.test(sessionId) || !existsSync(join(root, sessionId, 'chat.md')))
         throw new Error('Unknown session');
       // Opening it again would lose track of the running program.
-      if (sessions.get(sessionId)?.child) throw new Error(STILL_WORKING);
+      if (sessions.get(sessionId)?.busy) throw new Error(STILL_WORKING);
       open(sessionId, params);
       return {};
     }

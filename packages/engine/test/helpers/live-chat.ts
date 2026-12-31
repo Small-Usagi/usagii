@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Message } from '@usagii/shared';
 import { HarnessRegistry, type LaunchResolution } from '../../src/acp/registry';
+import type { AcpAdapterOptions } from '../../src/adapters/acp/acp-adapter';
 import type {
   AdapterContract,
   AdapterEvent,
@@ -29,6 +30,8 @@ export interface AgentTurn {
   readonly resumeSessionId: string | undefined;
   readonly sessionId: string;
   readonly mcpServers: TurnPolicy['mcpServers'];
+  /** Variables of the project, which the agent and its commands get. */
+  readonly projectEnv: Readonly<Record<string, string>>;
 }
 
 /** What the agent does in a turn; `null` when it was stopped while its session was still opening. */
@@ -60,14 +63,17 @@ export async function liveChat(
     readonly root: string;
     readonly script?: AgentScript;
     readonly git?: GitExecFn;
+    /** Changes which harnesses are installed. */
+    readonly setUp?: (registry: HarnessRegistry) => void;
   } & Partial<DurableChatOptions>,
 ) {
-  const { root, script, git = noRepository, ...overrides } = options;
+  const { root, script, git = noRepository, setUp, ...overrides } = options;
   const dir = temps.make('usagii-live-chat-');
   const { db, worker } = memoryWorker();
   const registry = new HarnessRegistry();
   registry.setCertification('opencode', CERTIFIED, 'C:\\Tools\\opencode.exe');
   registry.setCertification('gemini-cli', CERTIFIED, 'C:\\Tools\\gemini.cmd');
+  setUp?.(registry);
   const agentTurns: AgentTurn[] = [];
   const state = { script: script ?? ((): AdapterEvent[] => []) };
   let sessions = 0;
@@ -92,6 +98,8 @@ export async function liveChat(
     acpAdapterFactory: (input: {
       readonly launch: LaunchResolution;
       readonly resumeSessionId?: string;
+      readonly projectEnv?: Readonly<Record<string, string>>;
+      readonly preparePrompt?: AcpAdapterOptions['preparePrompt'];
     }): AdapterContract & { readonly sessionId: string } => {
       let sent = true;
       const sessionId = input.resumeSessionId ?? `session-${++sessions}`;
@@ -113,12 +121,18 @@ export async function liveChat(
         }),
         async *start(turn, policy) {
           agentTurns.push({
-            prompt: turn.prompt,
+            prompt:
+              input.preparePrompt?.({
+                ...turn,
+                sessionId,
+                resumed: input.resumeSessionId !== undefined,
+              }).prompt ?? turn.prompt,
             handoffPrefix: policy.handoffPrefix,
             context: policy.context,
             resumeSessionId: input.resumeSessionId,
             sessionId,
             mcpServers: policy.mcpServers,
+            projectEnv: input.projectEnv ?? {},
           });
           const events = await state.script(turn);
           sent = events !== null;
