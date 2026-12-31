@@ -10,7 +10,7 @@ import {
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { resolveExactContainedPath } from '../git/contained-path';
 import { firstOid } from '../git/git-context';
-import { type HardenedGit, SnapshotGitError } from './hardened-git';
+import { allSettledOrThrow, type HardenedGit, SnapshotGitError } from './hardened-git';
 
 /** Largest untracked or filtered file (Git LFS and the like) a snapshot stores: 5 MiB. */
 export const MAX_SNAPSHOT_FILE_BYTES = 5 * 1024 * 1024;
@@ -54,9 +54,11 @@ export const DEFAULT_SNAPSHOT_LIMITS: SnapshotLimits = {
 export interface WorktreeTree {
   /** Tree of the working files (tracked edits plus the untracked files within the limits). */
   readonly treeOid: string;
-  /** Tree of what was staged; `null` during a merge conflict or without an index. */
+  /** Tree of what was staged; `null` during a merge conflict, without an index or for `'tracked'`. */
   readonly indexTreeOid: string | null;
   readonly headOid: string | null;
+  /** Tree of `headOid`; only looked up for `'tracked'`. */
+  readonly headTreeOid: string | null;
   readonly skipped: readonly SkippedPath[];
   /** Paths that exist but are ignored (`dir/` for a directory); `null` when unknown. */
   readonly ignored: readonly string[] | null;
@@ -327,7 +329,9 @@ async function listIgnored(git: HardenedGit): Promise<string[] | null> {
  *   means that is not known, and a rewind must then not delete anything on this evidence.
  * - Files behind a filter driver are stored as the bytes on disk, never as the filter's output.
  *   Submodules, nested repositories and links that leave the worktree are never stored.
- * - With `scope: 'tracked'` files Git does not track are neither stored nor listed.
+ * - With `scope: 'tracked'` files Git does not track are neither stored nor listed, and what was
+ *   staged is not stored either.
+ * - Commands that only read run side by side; one that writes the index always runs alone on it.
  * @consumers `CheckpointManager`, `captureSwitchBase` and `diffSinceSwitch`,
  *   `packages/engine/test/snapshot-capture.test.ts`,
  *   `packages/engine/test/snapshot-security.integration.test.ts`
@@ -338,21 +342,29 @@ export async function captureWorktreeTree(
   scope: 'all' | 'tracked' = 'all',
 ): Promise<WorktreeTree> {
   const skipped: SkippedPath[] = [];
-  const headOid = firstOid(
-    (await git.run(['rev-parse', '--verify', '-q', 'HEAD^{commit}'])).stdout,
-  );
-  let listed = (await git.seedFromRealIndex())
-    ? await git.run(['ls-files', '--stage', '-z'])
-    : null;
+  const seeded = await git.seedFromRealIndex();
+  const oidOf = async (rev: string): Promise<string | null> =>
+    firstOid((await git.run(['rev-parse', '--verify', '-q', rev])).stdout);
+  const [headOid, seededList] = await allSettledOrThrow([
+    oidOf('HEAD^{commit}'),
+    seeded ? git.run(['ls-files', '--stage', '-z']) : Promise.resolve(null),
+  ]);
+  // Never touches the index, so it can run alongside everything below.
+  const headTree =
+    scope === 'tracked' && headOid
+      ? oidOf(`${headOid}^{tree}`).catch(() => null)
+      : Promise.resolve(null);
+  let listed = seededList;
   if (listed?.exitCode !== 0) {
     // No index yet, or a copy Git cannot read.
     await git.must(headOid ? ['read-tree', headOid] : ['read-tree', '--empty']);
     listed = await git.must(['ls-files', '--stage', '-z']);
   }
   const entries = parseIndexEntries(listed.stdout);
-  const indexTreeOid = entries.unmerged
-    ? null
-    : firstOid((await git.run(['write-tree', '--missing-ok'])).stdout);
+  const indexTreeOid =
+    entries.unmerged || scope === 'tracked'
+      ? null
+      : firstOid((await git.run(['write-tree', '--missing-ok'])).stdout);
 
   await stageTracked(git, entries, skipped);
   await storeFilteredBytes(git, entries, limits, skipped);
@@ -374,7 +386,8 @@ export async function captureWorktreeTree(
 
   const treeOid = firstOid((await git.must(['write-tree', '--missing-ok'])).stdout);
   if (!treeOid) throw new SnapshotGitError('write-tree');
-  return { treeOid, indexTreeOid, headOid, skipped: boundSkipped(skipped), ignored };
+  const headTreeOid = await headTree;
+  return { treeOid, indexTreeOid, headOid, headTreeOid, skipped: boundSkipped(skipped), ignored };
 }
 
 const IDENTITY = {
