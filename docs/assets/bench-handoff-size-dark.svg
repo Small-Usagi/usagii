@@ -1,32 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 372" width="840" height="372" role="img" aria-label="Tokens sent when switching CLIs. A chat of 200 turns holds 52,600 tokens, Full history sends 12,400 and Summary 880." font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif'>
-  <rect x="0.5" y="0.5" width="839" height="371" rx="14" fill="#141311" stroke="#2D2A25" />
-  <text x="28" y="38" font-size="18" font-weight="700" fill="#F4F2EE">What the next CLI gets, in tokens</text>
-  <text x="28" y="60" font-size="13.5" font-weight="400" fill="#ADA79E">Summary stays small, however long the chat is. Lower is better.</text>
-  <path d="M72 300H692" stroke="#2A2824" />
-  <text x="62" y="304" font-size="12" font-weight="400" fill="#8E887E" text-anchor="end">0</text>
-  <path d="M72 233.3H692" stroke="#2A2824" />
-  <text x="62" y="237.3" font-size="12" font-weight="400" fill="#8E887E" text-anchor="end">20k</text>
-  <path d="M72 166.7H692" stroke="#2A2824" />
-  <text x="62" y="170.7" font-size="12" font-weight="400" fill="#8E887E" text-anchor="end">40k</text>
-  <path d="M72 100H692" stroke="#2A2824" />
-  <text x="62" y="104" font-size="12" font-weight="400" fill="#8E887E" text-anchor="end">60k</text>
-  <path d="M104 291.2L246 278.1L388 256.2L530 212.4L672 124.8" fill="none" stroke="#8E887E" stroke-width="2" stroke-dasharray="5 4" />
-  <path d="M104 291L246 277.9L388 257.6L530 257.8L672 258.7" fill="none" stroke="#B9B2A6" stroke-width="2.25" />
-  <path d="M104 297.1L246 297.1L388 297.1L530 297.1L672 297.1" fill="none" stroke="#F5C451" stroke-width="3.5" />
-  <circle cx="104" cy="297.1" r="4.5" fill="#F5C451" />
-  <text x="104" y="324" font-size="13" font-weight="600" fill="#F4F2EE" text-anchor="middle">10 turns</text>
-  <circle cx="246" cy="297.1" r="4.5" fill="#F5C451" />
-  <text x="246" y="324" font-size="13" font-weight="600" fill="#F4F2EE" text-anchor="middle">25 turns</text>
-  <circle cx="388" cy="297.1" r="4.5" fill="#F5C451" />
-  <text x="388" y="324" font-size="13" font-weight="600" fill="#F4F2EE" text-anchor="middle">50 turns</text>
-  <circle cx="530" cy="297.1" r="4.5" fill="#F5C451" />
-  <text x="530" y="324" font-size="13" font-weight="600" fill="#F4F2EE" text-anchor="middle">100 turns</text>
-  <circle cx="672" cy="297.1" r="4.5" fill="#F5C451" />
-  <text x="672" y="324" font-size="13" font-weight="600" fill="#F4F2EE" text-anchor="middle">200 turns</text>
-  <text x="690" y="122.8" font-size="14" font-weight="700" fill="#ADA79E">Whole chat</text>
-  <text x="690" y="140.8" font-size="13" font-weight="400" fill="#ADA79E">52.6k</text>
-  <text x="690" y="256.7" font-size="14" font-weight="700" fill="#F4F2EE">Full history</text>
-  <text x="690" y="274.7" font-size="13" font-weight="400" fill="#ADA79E">12.4k</text>
-  <text x="690" y="302.1" font-size="14" font-weight="700" fill="#F5C451">Summary  880</text>
-  <text x="28" y="354" font-size="12" font-weight="400" fill="#8E887E">Made-up chat, default settings. Full history keeps the newest messages up to its limit.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 252" width="840" height="252" role="img" aria-label="What the next harness has to read, in a chat of 200 turns: 52,600 uncached tokens if it gets the whole chat again, 880 with the Summary from Usagii." font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif'>
+  <rect x="0.5" y="0.5" width="839" height="251" rx="14" fill="#141311" stroke="#2D2A25" />
+  <text x="28" y="40" font-size="18" font-weight="700" fill="#F4F2EE">What the next harness has to read</text>
+  <text x="28" y="82" font-size="15" font-weight="650" fill="#F4F2EE">The whole chat, sent again</text>
+  <text x="812" y="82" font-size="15" text-anchor="end" fill="#ADA79E"><tspan font-size="20" font-weight="750" fill="#F4F2EE">52,600</tspan> tokens, uncached</text>
+  <rect x="28" y="96" width="784" height="26" rx="6" fill="#2A2824" />
+  <rect x="28" y="96" width="784" height="26" rx="6" fill="#8E887E" />
+  <text x="28" y="158" font-size="15" font-weight="650" fill="#F4F2EE">Summary from Usagii</text>
+  <text x="812" y="158" font-size="15" text-anchor="end" fill="#ADA79E"><tspan font-size="20" font-weight="750" fill="#F5C451">880</tspan> tokens</text>
+  <rect x="28" y="172" width="784" height="26" rx="6" fill="#2A2824" />
+  <rect x="28" y="172" width="13" height="26" rx="6" fill="#F5C451" />
+  <text x="28" y="230" font-size="12" font-weight="400" fill="#8E887E">Measured on a made-up chat of 200 turns with default settings.</text>
 </svg>

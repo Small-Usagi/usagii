@@ -6,7 +6,7 @@ This guide walks through setting up a local development environment, running Usa
 
 ## Prerequisites
 
-Usagii targets **Windows 10 and Windows 11 (x64)** with optional **WSL2** integration for Linux-installed coding agent CLIs.
+Usagii targets **Windows 10 and Windows 11 (x64)** with optional **WSL2** integration for Linux-installed harnesses.
 
 1. **Bun (`1.5+`)** — Package manager, test runner, and runtime for `@usagii/engine`.
    - Install from [bun.sh](https://bun.sh/).
@@ -15,7 +15,7 @@ Usagii targets **Windows 10 and Windows 11 (x64)** with optional **WSL2** integr
    - Install the Visual Studio C++ Build Tools (Desktop development with C++ workload).
 3. **Microsoft Edge WebView2 Runtime** — Pre-installed on Windows 11; on Windows 10, install the Evergreen Bootstrapper if not already present.
 4. **Git** — Used for worktree management, diff inspection, and commit history views.
-5. **WSL2 (Optional)** — If you run coding agent CLIs (e.g., Claude Code, Gemini CLI, OpenCode, Codex) inside a Linux distribution, Usagii can discover and launch them across the Windows/WSL2 boundary.
+5. **WSL2 (Optional)** — If you run harnesses (e.g., Claude Code, Gemini CLI, OpenCode, Codex) inside a Linux distribution, Usagii can discover and launch them across the Windows/WSL2 boundary.
 
 ---
 
@@ -170,7 +170,7 @@ Vite's `build.target` (`chrome120`) lowers syntax only; it does not polyfill API
 
 Once Usagii opens:
 
-1. **Open Settings → Harnesses** to probe which official coding agent CLIs are installed on your machine (Windows or WSL2). Use **Connect** or **Install** actions to authenticate directly with the vendor CLI in the built-in terminal.
+1. **Open Settings → Harnesses** to probe which harnesses are installed on your machine (Windows or WSL2). Use **Connect** or **Install** actions to authenticate directly with the vendor CLI in the built-in terminal.
 2. **Open Settings → Providers** to enable built-in providers, add custom OpenAI/Anthropic-compatible or local (Ollama / LM Studio) endpoints, store API keys (kept in Windows Credential Manager), and bind providers to installed harnesses.
 3. **Import Existing Chats (Optional):** Bring in past sessions from Claude Code, Codex, OpenCode, Google Antigravity, GitHub Copilot CLI, DeepSeek Harness, CodeBuddy Code, or Pi — complete and automatically organized under their projects.
 4. **Add a Project or Worktree** with the folder-plus New project button under the left sidebar's New session button, and start your first durable thread.

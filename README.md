@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg" />
-    <img src="docs/assets/banner-light.svg" alt="Usagii. One thread. Any coding CLI. Claude Code starts the refactor, OpenAI Codex reviews the diff, OpenCode writes the tests." width="100%" />
+    <img src="docs/assets/banner-light.svg" alt="Usagii. One thread. Any harness. Claude Code starts the refactor, OpenAI Codex reviews the diff, OpenCode writes the tests." width="100%" />
   </picture>
 </p>
 
@@ -13,11 +13,43 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-Usagii is a desktop app for the coding CLIs you already use. When one hits its limit in the middle of a refactor, pick another and keep going in the same chat. Your chats stay on your PC.
+Usagii is a desktop app for the coding harnesses you already use, such as Claude Code, OpenAI Codex and OpenCode. When one hits its limit in the middle of a refactor, pick another and keep going in the same chat. Your chats stay on your PC.
 
-> Runs on Windows 10 and 11, including CLIs inside WSL2. macOS and Linux are planned. Usagii is still before 1.0, so expect changes.
+> Runs on Windows 10 and 11, including harnesses inside WSL2. macOS and Linux are planned. Usagii is still before 1.0, so expect changes.
 
-## Bring your own coding CLIs
+## Switch harnesses without paying for the whole chat again
+
+Switching in the middle of a task can be slow and expensive. The next harness starts a new session with none of your chat cached. If it gets the full chat, it has to read all of it again at full price before it does any work. The longer the chat, the more it costs.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-handoff-size-dark.svg" />
+    <img src="docs/assets/bench-handoff-size-light.svg" alt="What the next harness has to read in a chat of 200 turns: 52,600 uncached tokens if it gets the whole chat again, or 880 tokens with Usagii's Summary." width="100%" />
+  </picture>
+</p>
+
+Usagii hands over a short **Summary** instead: the goal, the plan, the changed files and the last messages. It stays under 2,000 tokens unless you pinned more than that. Usagii builds it on your PC without asking a model, so it works even when the last harness has hit its limit. Most harnesses can also look up older messages when they need them.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/handoff-flow-dark.svg" />
+    <img src="docs/assets/handoff-flow-light.svg" alt="Claude Code works first. OpenAI Codex takes over with a Summary of under 2,000 tokens. Back in Claude Code, it gets only what changed while it was away." width="100%" />
+  </picture>
+</p>
+
+**Switching is quick.** In a project of 2,700 files and a chat of 200 turns, the handoff is ready in 1.6 seconds. Then the new harness only has to start.
+
+**Going back is light.** Return within 10 minutes and the first harness usually picks up its own session. It gets only what changed while it was away.
+
+**Need the exact wording?** Choose **Full history** to send the messages themselves, up to a limit. The newest are kept first, and long ones may be shortened. In the chat above that is 12,400 tokens.
+
+Usagii also saves tokens between switches. When a harness uses Usagii's file and terminal tools:
+
+- a file it has already read comes back as a short note, or as only the changed lines
+- a passing test run becomes one line, while a failing one stays complete
+- very long output is saved to disk, where it can be opened again
+
+## Bring your own harness
 
 <p align="center">
   <picture>
@@ -26,7 +58,7 @@ Usagii is a desktop app for the coding CLIs you already use. When one hits its l
   </picture>
 </p>
 
-A coding CLI is the program that reads your code, runs commands and makes the edits. In Usagii's settings it is called a **harness**. Your plans stay with the official CLIs: Usagii never reads or copies their sign-ins.
+A **harness** is the program that reads your code, runs commands and makes the edits. Usagii gives them all one app, so you can stay out of the terminal. Your plans stay with the official harnesses: Usagii never reads or copies their sign-ins.
 
 **Add your own.** Any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) works:
 
@@ -43,55 +75,24 @@ A coding CLI is the program that reads your code, runs commands and makes the ed
   </picture>
 </p>
 
-A **provider** is where the model comes from: a plan, an API key or your own PC. Add a key once and use it in every CLI that supports that provider. Some CLIs only work with their maker's models, and Usagii shows which pairs work. You can add your own endpoint too.
+A **provider** is where the model comes from: a plan, an API key or your own PC. Add a key once and use it in every harness that supports that provider. Some harnesses only work with their maker's models, and Usagii shows which pairs work. You can add your own endpoint too.
 
 Keys are kept in Windows Credential Manager. Most of the list comes from [models.dev](https://models.dev), and Usagii hasn't tried all of those services, so check who runs one before you give it a key. [More about harnesses, providers and sign-in](docs/HARNESSES_AND_PROVIDERS.md)
 
-## Set it up once, use it in any CLI
+## Set it up once, use it in any harness
 
-You don't have to configure each CLI again. Usagii hands these to the one you pick:
+You don't have to configure each harness again. Usagii hands these to the one you pick:
 
 | | What you get |
 | :--- | :--- |
-| **MCP servers** | Add a server once, or import the ones from your other tools. Usagii connects it over ACP, or writes the config file a CLI expects. The CLI never sees its keys. |
+| **MCP servers** | Add a server once, or import the ones from your other tools. Usagii connects it over ACP, or writes the config file a harness expects. The harness never sees its keys. |
 | **Skills** | Write one in Usagii, or use those you already have for Claude Code, Codex or OpenCode. Type `$` to use one. |
 | **Commands** | Save a prompt and send it with `/`. |
 | **Rules** | Your `AGENTS.md`, for one project or for all of them. |
 | **Agents** | Ways of working you pick for a chat. **Build** writes code and **Ask** only answers. Make your own with its instructions, model and permissions. |
-| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. Give a role up to four backup models, even from other CLIs, for when its own model isn't available. |
+| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. Give a role up to four backup models, even from other harnesses, for when its own model isn't available. |
 
-Plugins bundle commands and skills. Most CLIs get all of this. A few don't take MCP servers or subagents from Usagii yet, and the [guide](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers) says how each one works.
-
-## Switch CLIs without starting over
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/handoff-flow-dark.svg" />
-    <img src="docs/assets/handoff-flow-light.svg" alt="Claude Code works first. OpenAI Codex takes over with a Summary of under 2,000 tokens. Back in Claude Code, it gets only what changed while it was away." width="100%" />
-  </picture>
-</p>
-
-**It's quick.** Pick another CLI and send your next message. In a project of 2,700 files and a chat of 200 turns, Usagii has the handoff ready in 1.6 seconds, without waiting for a model to write a summary. Then the new CLI only has to start.
-
-**Going back is light.** Return to a CLI within 10 minutes and it usually picks up its own session. It gets what changed while it was away, not the whole chat again.
-
-You choose what the next CLI gets:
-
-- **Summary** (default): the goal, plan, changed files and last messages, in under 2,000 tokens unless you pinned more than that. Usagii builds it on your PC without asking a model, so it works even when the last CLI has hit its limit. The next one can look up older messages when it needs them.
-- **Full history**: the messages themselves, up to a limit. The newest are kept first, and long ones may be shortened. Use it when the exact wording matters.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-handoff-size-dark.svg" />
-    <img src="docs/assets/bench-handoff-size-light.svg" alt="Tokens the next CLI gets. In a chat of 200 turns and 52,600 tokens, Full history sends 12,400 and Summary sends 880." width="100%" />
-  </picture>
-</p>
-
-Usagii also saves tokens between switches. When a CLI uses Usagii's file and terminal tools:
-
-- a file it has already read comes back as a short note, or as only the changed lines
-- a passing test run becomes one line, while a failing one stays complete
-- very long output is saved to disk, where it can be opened again
+Plugins bundle commands and skills. Most harnesses get all of this. A few don't take MCP servers or subagents from Usagii yet, and the [guide](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers) says how each one works.
 
 ## What else you can do
 
@@ -131,11 +132,11 @@ Custom Mods, for adding your own panes and hooks, are planned for v0.1.1.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-engine-dark.svg" />
-    <img src="docs/assets/bench-engine-light.svg" alt="On a laptop: 20 ms to stop 6 chats and a busy terminal, 0.08 ms to search 25,000 entries, 1.6 seconds to switch CLIs in a chat of 200 turns, 17 ms to pass on 40,000 tokens." width="100%" />
+    <img src="docs/assets/bench-engine-light.svg" alt="On a laptop: 20 ms to stop 6 chats and a busy terminal, 0.08 ms to search 25,000 entries, 1.6 seconds to switch harnesses in a chat of 200 turns, 17 ms to pass on 40,000 tokens." width="100%" />
   </picture>
 </p>
 
-These are times inside Usagii's engine with made-up data. They don't include the time a CLI takes to start or a model takes to answer. Most of a switch is Git reading your changes. Measure them on your own PC:
+These are times inside Usagii's engine with made-up data. They don't include the time a harness takes to start or a model takes to answer. Most of a switch is Git reading your changes. Measure them on your own PC:
 
 ```powershell
 bun scripts/readme-bench.ts                        # switching, handoff size and search
@@ -145,7 +146,7 @@ bun packages/engine/src/spikes/measure-abort.ts    # stopping
 
 ## Quick start
 
-**Install it:** get the latest `setup.exe` from [Releases](https://github.com/Small-Usagi/usagii/releases). You also need at least one coding CLI, and Usagii can install many of them for you.
+**Install it:** get the latest `setup.exe` from [Releases](https://github.com/Small-Usagi/usagii/releases). You also need at least one harness, and Usagii can install many of them for you.
 
 **Build it yourself:** you need Windows 10 or 11 (x64), [Bun](https://bun.sh) 1.5 or newer, and [Rust](https://rustup.rs) 1.90 or newer with the MSVC Build Tools.
 
@@ -161,7 +162,7 @@ bun run tauri dev
 ## Learn more
 
 - [Workspace and workflows](docs/WORKSPACE_AND_WORKFLOWS.md): every feature in detail
-- [Harnesses, providers and sign-in](docs/HARNESSES_AND_PROVIDERS.md): the full list of CLIs and what each one needs
+- [Harnesses, providers and sign-in](docs/HARNESSES_AND_PROVIDERS.md): the full list of harnesses and what each one needs
 - [Architecture](ARCHITECTURE.md): how the app is built
 - [All documentation](docs/README.md)
 

@@ -6,19 +6,19 @@
 
 web
 
-Rendered in a Tauri v2 / WebView2 desktop shell on **Windows 10 and Windows 11 (x64)** with **WSL2** integration for Linux-installed coding CLIs (macOS and Linux desktop builds planned). The visual language is Usagii's own (`docs/DESIGN_SYSTEM.md`), not native Windows controls.
+Rendered in a Tauri v2 / WebView2 desktop shell on **Windows 10 and Windows 11 (x64)** with **WSL2** integration for Linux-installed harnesses (macOS and Linux desktop builds planned). The visual language is Usagii's own (`docs/DESIGN_SYSTEM.md`), not native Windows controls.
 
 ## Users
 
-Developers who run AI coding agents daily across long sessions, multiple models, vendor CLIs, and Git worktrees — switching coding CLIs mid-thread when hitting rate limits, requesting a second-opinion review, running background automations, or isolating work and personal accounts.
+Developers who run AI coding agents daily across long sessions, multiple models, harnesses, and Git worktrees — switching harnesses mid-thread when hitting rate limits, requesting a second-opinion review, running background automations, or isolating work and personal accounts.
 
 ## Product Purpose
 
-Usagii is a local-first desktop workspace for AI coding agents. It runs 47 coding CLIs and custom ACP harnesses alongside 350+ built-in providers, local models (Ollama, LM Studio) and custom endpoints inside one fast desktop app, keeping one durable, replayable SQLite thread per task across harnesses — with Git worktrees, diff review, integrated terminals, a native isolated browser with annotation and agent takeover, dev server controls, computer use, tabs in separate windows, background Automations, parallel subagents, and `/rewind` that can be undone.
+Usagii is a local-first desktop workspace for AI coding agents. It runs 47 built-in and custom ACP harnesses alongside 350+ built-in providers, local models (Ollama, LM Studio) and custom endpoints inside one fast desktop app, keeping one durable, replayable SQLite thread per task across harnesses — with Git worktrees, diff review, integrated terminals, a native isolated browser with annotation and agent takeover, dev server controls, computer use, tabs in separate windows, background Automations, parallel subagents, and `/rewind` that can be undone.
 
 ## Positioning
 
-Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens unless pinned context is larger, built locally with zero LLM calls) with lookup of earlier messages and **`Full history`** replay on demand — plus delta file reads, passing-log collapse, and 20 provider prompt-cache policies.
+Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens unless pinned context is larger, built locally with zero LLM calls) with lookup of earlier messages (for harnesses that take MCP servers) and **`Full history`** replay on demand — plus delta file reads, passing-log collapse, and 20 provider prompt-cache policies.
 
 ## Operating Context
 
@@ -30,7 +30,7 @@ Long desktop coding sessions with a main chat column, up to two right split pane
 - **One setup for every harness:** MCP servers, skills, slash commands, `AGENTS.md` rules, agents (Build, Ask and your own) and subagent roles are set up once and reach whichever harness runs the chat. A few harnesses do not take MCP servers or subagents from Usagii; see [MCP servers](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers).
 - **Generative UI:** Agents can answer with forms, choices, charts, tables and diagrams.
 - **Usage:** Shows what is left of each plan or prepaid credit that reports it. Nothing is estimated.
-- **Workspace profiles:** Isolated profiles separate CLI logins, API keys, MCP secrets, browser cookies, and usage stats while letting users share projects or settings when desired.
+- **Workspace profiles:** Isolated profiles separate harness logins, API keys, MCP secrets, browser cookies, and usage stats while letting users share projects or settings when desired.
 - **Automations & safety:** Visual Automations Builder and `/automate` support schedule, Git, session, and tool triggers; agent-proposed automations always require explicit inline approval before activating.
 - **Computer use:** While an agent controls another app, a pill names that app and offers Stop. The tray and a shortcut stop it too.
 - **Locales:** English (`en`), Japanese (`ja`), Simplified Chinese (`zh-Hans`), and Traditional Chinese (`zh-Hant`).

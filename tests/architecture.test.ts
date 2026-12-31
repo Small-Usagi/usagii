@@ -3,8 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
-/** `conductor` is local-only and not in Git. */
-const IGNORED = new Set(['node_modules', 'coverage', 'conductor']);
+const IGNORED = new Set(['node_modules', 'coverage']);
 
 /** Visible directories directly under `path` (dot-folders and generated folders excluded). */
 function folders(path: string): string[] {
@@ -20,6 +19,7 @@ function architectureMap(): string {
 test('ARCHITECTURE.md lists every top-level folder', () => {
   const map = architectureMap();
   for (const name of folders(root)) {
+    if (name === 'conductor') continue; // Local-only: Git ignores it at the top level.
     expect(map).toContain(`\`${name}/\``);
   }
 });

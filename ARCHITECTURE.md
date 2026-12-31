@@ -22,8 +22,8 @@ Usagii is a desktop app made of three local processes: a Rust host (Tauri v2), a
 │ Engine: packages/engine (Bun, compiled to an .exe)           │
 │ Chats, handoffs, agents, automations, Git, terminals, SQLite │
 └───────┬───────────────────────────────────┬──────────────────┘
-        │ ACP or the CLI's own protocol     │ HTTPS or localhost
-   Coding CLIs (Windows or WSL2)       Model providers
+        │ ACP or its own protocol           │ HTTPS or localhost
+   Harnesses (Windows or WSL2)         Model providers
 ```
 
 - **Contracts live in one place.** `packages/shared/` holds the IPC protocol, Zod schemas and sign-in routes that the engine and interface share.
@@ -42,12 +42,12 @@ Usagii is a desktop app made of three local processes: a Rust host (Tauri v2), a
 
 ```text
 packages/
-├── shared/src/          protocol, schemas, provider and CLI manifests, theme tokens
+├── shared/src/          protocol, schemas, provider and harness manifests, theme tokens
 ├── engine/src/
 │   ├── turns/           runs chats: turns, streaming, queue and steer
 │   ├── context/         Summary and Full history handoffs, compaction
-│   ├── acp/ adapters/   talk to the coding CLIs and direct APIs
-│   ├── bridges/         ACP for CLIs that don't speak it themselves
+│   ├── acp/ adapters/   talk to the harnesses and direct APIs
+│   ├── bridges/         ACP for harnesses that don't speak it themselves
 │   ├── providers/       provider settings and model lists
 │   ├── orchestrator/    subagents and file claims
 │   ├── automations/     triggers, schedules and approvals
@@ -84,13 +84,13 @@ Smaller engine folders are named after the one thing they do, such as `wsl/`, `p
 
 - Runs in both Bun and WebView2, so it stays on ES2022/ES2023.
 - `src/protocol.ts` has `PROTOCOL_VERSION`, `decodeMessage` and `encodeMessage`. The examples in `fixtures/` keep the TypeScript and Rust sides in agreement.
-- `src/acp-manifest.ts` lists the 47 built-in coding CLIs. `src/providers.ts` lists the providers and their 20 prompt-cache policies.
+- `src/acp-manifest.ts` lists the 47 built-in harnesses. `src/providers.ts` lists the providers and their 20 prompt-cache policies.
 
 ### `packages/engine/` (`@usagii/engine`)
 
 - One engine runs per user. It may use ES2026 and Bun APIs.
 - SQLite is written by one worker. The event journal is the record of a chat, and handoffs are built from it.
-- A Summary stays under 2,000 tokens (`SNAPSHOT_TOKEN_LIMIT` in `src/context/snapshot-builder.ts`) and is made without calling a model. Pins are never cut, so a chat with more pinned than that goes over the limit.
+- A Summary stays under 2,000 tokens (`SNAPSHOT_TOKEN_LIMIT` in `src/context/snapshot-builder.ts`) and is made without calling a model. Pins are never cut, so a chat with more pinned than that goes over the limit. A harness that returns within 10 minutes gets only the changes, without the pins.
 - Tool output over 16 KiB is stored on disk by `src/blobs/` and referenced from the journal. If saving it fails, the journal keeps the whole output.
 - Tests that start real processes are named `*.integration.test.ts` and run one at a time.
 

@@ -39,11 +39,11 @@ OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sig
 
 ## Built-In & Custom Harnesses
 
-Usagii communicates with coding agent CLIs over **ACP (Agent Client Protocol)** and vendor-specific RPC dialects (`packages/engine/src/acp/`).
+Usagii communicates with harnesses over **ACP (Agent Client Protocol)** and vendor-specific RPC dialects (`packages/engine/src/acp/`).
 
 ### Built-In Harness Roster
 
-Manifests for the following official CLIs are built into `packages/shared/src/acp-manifest.ts`:
+Manifests for the following harnesses are built into `packages/shared/src/acp-manifest.ts`:
 
 - **Gemini CLI** (`gemini-cli`)
 - **OpenCode** (`opencode`)
@@ -98,7 +98,7 @@ Each harness starts unverified until Usagii probes your local environment (Windo
 
 ### Asking Before Tools Run
 
-Many CLIs approve their own tools by default. Usagii starts each one in the mode that asks, at every permission level, and answers the requests itself at the wider levels. So the level in the composer decides, not the CLI's own settings.
+Many harnesses approve their own tools by default. Usagii starts each one in the mode that asks, at every permission level, and answers the requests itself at the wider levels. So the level in the composer decides, not the harness's own settings.
 
 | Harness | How it is made to ask |
 | :--- | :--- |
@@ -193,9 +193,9 @@ Add a server once in **Settings > MCP**. Usagii gives it to a harness in one of 
 - **Over ACP**, when the chat starts. Most harnesses work this way.
 - **Through a config file** that Usagii writes for the chat and passes along, for a harness that only reads servers from a file. Auggie works this way today (`mcpConfigFlag` in its manifest).
 
-In both cases the harness connects to Usagii's relay, so it never sees a server's address, key or sign-in.
+For servers added there, the harness connects to Usagii's relay in both cases, so it never sees a server's address, key or sign-in.
 
-Usagii also asks each installed CLI what it accepts. Devin, Jouzu, Perch AI and Step Code start without your servers, and get them as soon as their version says over ACP that it takes them. Aider has no MCP support, so its chats go without.
+Usagii also asks each installed harness what it accepts. Devin, Jouzu, Perch AI and Step Code start without your servers, and get them as soon as their version says over ACP that it takes them. Aider has no MCP support, so its chats go without.
 
 ### Custom ACP Harnesses
 
