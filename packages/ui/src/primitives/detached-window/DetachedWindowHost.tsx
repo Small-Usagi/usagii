@@ -46,7 +46,7 @@ export function DetachedWindowHost(props: DetachedWindowHostProps): null {
 
   // The page's own root id, so its height and font rules (and popover mounting) work the same here.
   const root = (
-    <div id="root" class="flex flex-col min-h-0 bg-bg-shell font-ui text-fg-primary">
+    <div id="root" class="flex flex-col min-h-0 bg-bg-surface font-ui text-fg-primary">
       <OwnerDocumentContext value={doc}>{props.children}</OwnerDocumentContext>
     </div>
   ) as HTMLElement;

@@ -3,13 +3,14 @@
  * @invariants
  * - Strips ANSI escape sequences via `Bun.stripANSI()`.
  * - Collapses verbose `exitCode === 0` test/typecheck/lint check outputs (`bun test`, `tsc`, `biome check`,
- *   `oxlint`, `vitest`, `jest`, `pytest`, `cargo test`, `go test`) into a concise 1-line receipt.
+ *   `oxlint`, `vitest`, `jest`, `pytest`, `cargo test`, `go test`, `dotnet test`,
+ *   `npm`/`pnpm`/`yarn` `test`, `typecheck` and `lint`) into a concise 1-line receipt.
  * - Preserves `exitCode !== 0` outputs verbatim so failure stack traces and compiler diagnostics are never lost.
  * @consumers `WorktreeBroker`, `DurableChatService`, `context-handoff.test.ts`
  */
 
 const CHECK_COMMAND_RE =
-  /\b(?:bun\s+test|bun\s+run\s+(?:test|typecheck|lint|verify)|tsc\b|biome\s+check|oxlint\b|vitest\b|jest\b|pytest\b|cargo\s+(?:test|check|clippy)|go\s+test)\b/i;
+  /\b(?:bun\s+test|bun\s+run\s+(?:test|typecheck|lint|verify)|tsc\b|biome\s+check|oxlint\b|vitest\b|jest\b|pytest\b|cargo\s+(?:test|check|clippy)|go\s+test|dotnet\s+test|(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:test|typecheck|lint))\b/i;
 
 // Fallback ANSI escape sequence matcher if Bun.stripANSI is unavailable in a non-Bun runtime.
 const ESC = String.fromCharCode(0x1b);

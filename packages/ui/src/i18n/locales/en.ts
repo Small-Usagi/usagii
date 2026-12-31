@@ -405,14 +405,14 @@ export const EN_CATALOG = {
   'chat.threads.projectShared': 'Shared with all profiles',
   'chat.threads.shareProjectFailed': "Sharing couldn't be changed.",
   'chat.threads.removeSharedProjectConfirmBody':
-    'The project leaves this list, and other profiles keep it. Its folder and files stay on disk, and its sessions move to the Workspace.',
+    'The project leaves this list, and other profiles keep it. Its folder and files stay on disk, and its sessions move to General.',
   'chat.threads.removeProject': 'Remove project',
   'chat.threads.deleted': 'Deleted "{title}"',
   'chat.threads.deletedUntitled': 'Session deleted',
   'chat.threads.deleteUndo': 'Undo',
   'chat.threads.removeProjectConfirmTitle': 'Remove “{name}”?',
   'chat.threads.removeProjectConfirmBody':
-    'The project leaves this list. Its folder and files stay on disk, and its sessions move to the Workspace.',
+    'The project leaves this list. Its folder and files stay on disk, and its sessions move to General.',
   'chat.threads.removalCancel': 'Cancel',
   'chat.threads.deleteFailed': "The session couldn't be deleted. Stop it first if it's running.",
   'chat.threads.removeProjectFailed': "The project couldn't be removed.",
