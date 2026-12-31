@@ -416,10 +416,7 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
       size: 'md',
       dismissible: true,
       component: () => (
-        <CommandApprovalDialog
-          commands={commandApproval()?.commands ?? []}
-          onAnswer={answerCommandApproval}
-        />
+        <CommandApprovalDialog asked={commandApproval()} onAnswer={answerCommandApproval} />
       ),
     },
     {

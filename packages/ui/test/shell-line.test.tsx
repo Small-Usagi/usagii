@@ -34,6 +34,9 @@ import {
 } from '../src/lib/shell-line';
 import { USAGII_COMMANDS } from '../src/lib/usagii-commands';
 import { BottomDrawerHost } from '../src/primitives/bottom-drawer/BottomDrawerHost';
+import { HotkeyScope, HotkeysProvider } from '../src/primitives/hotkeys';
+import { GlobalToastStack } from '../src/primitives/shared';
+import { appHotkeys } from '../src/registries/appHotkeys';
 import { createBottomPaneRegistry } from '../src/registries/bottomPaneRegistry';
 import {
   createSlashCommandRegistry,
@@ -117,11 +120,16 @@ function mountComposer(onShellCommand?: (line: ShellLine) => unknown) {
     }),
   );
   const view = render(() => (
-    <Composer
-      session={session}
-      slashCommands={createSlashCommandRegistry()}
-      {...(onShellCommand ? { onShellCommand } : {})}
-    />
+    <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={{ platform: 'windows' }}>
+      <HotkeyScope scope="composer">
+        <Composer
+          session={session}
+          slashCommands={createSlashCommandRegistry()}
+          {...(onShellCommand ? { onShellCommand } : {})}
+        />
+        <GlobalToastStack />
+      </HotkeyScope>
+    </HotkeysProvider>
   ));
   flush();
   const box = view.getByLabelText('Message composer');
@@ -260,6 +268,46 @@ describe('`!cmd` in the composer', () => {
     expect(session.currentDraft().undoStack).toEqual(undoStack);
   });
 
+  test('a command that fails after new words were typed says so, and the words stay', async () => {
+    let answer = (_ran: boolean): void => undefined;
+    const { box, session, view } = mountComposer(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    typeInto(box, '!bun test');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    typeInto(box, 'new words');
+    answer(false);
+    await settle();
+    flush();
+    expect(toPlainPrompt(session.currentDraft())).toBe('new words');
+    expect(view.baseElement.textContent).toContain('“!bun test” didn’t run');
+  });
+
+  test('the effort shortcut opens nothing while its button is hidden', async () => {
+    const { box, view } = mountComposer(() => undefined);
+    const slider = () => view.baseElement.querySelector('[role="slider"]');
+    const press = async () => {
+      fireEvent.keyDown(box, { key: 't', code: 'KeyT', ctrlKey: true });
+      fireEvent.keyUp(box, { key: 't', code: 'KeyT', ctrlKey: true });
+      await settle();
+      flush();
+    };
+    typeInto(box, '!echo ok');
+    await press();
+    expect(slider()).toBeNull();
+    typeInto(box, 'hello');
+    await press();
+    expect(slider()).not.toBeNull();
+    // One that is open closes when a command comes back into the draft.
+    typeInto(box, '!echo ok');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    flush();
+    expect(slider()).toBeNull();
+  });
+
   test('two commands that both fail can both be had back', async () => {
     const answers: ((ran: boolean) => void)[] = [];
     const { box, session } = mountComposer(
@@ -302,20 +350,20 @@ describe('`!cmd` in the composer', () => {
       session.updateCurrentDraft(() => createOrderedDraft(text));
       flush();
       expect(draftShellCommand(session.currentDraft())).toBeNull();
-      expect(box.hasAttribute('data-shell-hint')).toBe(false);
+      expect(box.hasAttribute('data-shell')).toBe(false);
     }
     expect(ran).toEqual([]);
   });
 
-  test('the hint shows only for a shell line, and no menu opens in it', async () => {
+  test('the box looks like a terminal only for a shell line, and no menu opens in it', async () => {
     const { box, view } = mountComposer(() => undefined);
     typeInto(box, '!npm i @');
     await settle();
     flush();
-    expect(box.getAttribute('data-shell-hint')).toBe('Enter runs this in the terminal');
+    expect(box.getAttribute('data-shell')).toBe('true');
     expect(view.baseElement.querySelector('[role="listbox"]')).toBeNull();
     typeInto(box, 'npm i');
-    expect(box.hasAttribute('data-shell-hint')).toBe(false);
+    expect(box.hasAttribute('data-shell')).toBe(false);
   });
 
   test('a file from the picker is its path too', () => {
@@ -438,7 +486,7 @@ describe('a file name in a shell line never runs', () => {
     expect(words('a\nb')).toEqual([null, null, null, null]);
   });
 
-  test('the quoting follows the terminal, and what cannot be written says so and runs nothing', async () => {
+  test('the quoting follows the terminal, and what cannot be written runs nothing', async () => {
     const cat: ShellLine = (shell) => {
       const word = shellWord("it's.txt", shell);
       return word && `cat ${word}`;
@@ -447,21 +495,18 @@ describe('a file name in a shell line never runs', () => {
       const { port, typed } = terminals([
         { id: 't', envKind: 'windows', exited: false, root: '/repo', ...terminal },
       ]);
-      let refused = 0;
-      const ran = await runner(port, { refused: () => (refused += 1) })(cat);
-      return { ran, refused, typed: typed.map(([, text]) => text) };
+      const ran = await runner(port)(cat);
+      return { ran, typed: typed.map(([, text]) => text) };
     };
     expect(await run({ profile: 'pwsh' })).toEqual({
       ran: true,
-      refused: 0,
       typed: ["cat 'it''s.txt'\r"],
     });
     expect(await run({ envKind: 'wsl' })).toEqual({
       ran: true,
-      refused: 0,
       typed: ["cat 'it'\\''s.txt'\n"],
     });
-    expect(await run({})).toEqual({ ran: false, refused: 1, typed: [] });
+    expect(await run({})).toEqual({ ran: false, typed: [] });
   });
 });
 
@@ -470,7 +515,7 @@ test('`/sh` is gone from the menu, the settings list and every language; code ru
   expect(USAGII_COMMANDS.some(({ name }) => name === 'sh')).toBe(false);
   for (const locale of [EN_CATALOG, JA_CATALOG, ZH_HANS_CATALOG, ZH_HANT_CATALOG]) {
     expect(Object.keys(locale)).not.toContain('slash.sh.description');
-    expect(Object.keys(locale)).toContain('chat.composer.shellHint');
+    expect(Object.keys(locale)).toContain('chat.composer.shellRun');
   }
   expect(typeof InlineShellCard).toBe('function');
 });

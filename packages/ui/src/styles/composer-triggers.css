@@ -69,18 +69,6 @@
   white-space: nowrap;
 }
 
-/* A session's title or a commit's subject: words, not something to type. */
-.ura-slash-command[data-name] {
-  min-width: 0;
-  overflow: hidden;
-  font-family: inherit;
-  text-overflow: ellipsis;
-}
-
-.ura-slash-command[data-name] + .ura-slash-description {
-  flex: 0 1 auto;
-}
-
 .ura-slash-command mark {
   background: transparent;
   color: var(--ura-accent-fg);
@@ -138,14 +126,14 @@
 
 /* ===== composer triggers (`@` `/` `$` `#`): popovers, pills, arguments bar ===== */
 /* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
-   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with a 18px glyph and
-   the list caps at ~6 rows so the popover stays short above the composer. */
+   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with the icon of their
+   kind, and the list scrolls once it is taller than about eleven of them. */
 .ura-cmp-trigger-menu {
   padding: 0;
 }
 
 .ura-cmp-trigger-menu .ura-command-list {
-  max-height: min(212px, 40vh);
+  max-height: min(326px, 40vh);
   padding: 0;
   gap: 0;
 }
@@ -169,11 +157,72 @@
   justify-content: flex-start;
 }
 
-.ura-cmp-trigger-menu .ura-slash-glyph {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--ura-space-1);
-  font-size: 10px;
+.ura-cmp-trigger-menu .ura-command-group + .ura-command-group {
+  margin-top: var(--ura-space-1_5);
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A heading that can be clicked; `code` in it is what the click types. */
+.ura-command-heading-button {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-command-heading-button code {
+  color: inherit;
+  font-family: var(--ura-font-code);
+  font-weight: 400;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-command-heading-button:hover code {
+  color: var(--ura-accent-fg);
+}
+
+.ura-cmp-trigger-kind {
+  display: inline-flex;
+  flex: none;
+  color: var(--ura-fg-muted);
+}
+
+.ura-command-item[data-selected="true"] .ura-cmp-trigger-kind {
+  color: var(--ura-accent-fg);
+}
+
+/* The name keeps its room; the detail starts right after it and gives way first. */
+.ura-cmp-trigger-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-trigger-match {
+  color: var(--ura-accent-fg);
+  font-weight: 600;
+}
+
+.ura-cmp-trigger-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ura-cmp-trigger-menu .ura-slash-keys {
@@ -271,5 +320,108 @@
   }
   .ura-slash-row:active:not([aria-disabled="true"]) {
     transform: none;
+  }
+}
+
+/* "Run these commands?": the commands in the order they run, and the file they are from. */
+.ura-cmp-approval-commands {
+  display: grid;
+  gap: var(--ura-space-2);
+  margin: 0;
+  border-radius: var(--ura-radius-control);
+  padding: 10px var(--ura-space-3);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-primary);
+  counter-reset: ura-approval;
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  line-height: 1.55;
+  list-style: none;
+}
+
+.ura-cmp-approval-commands li {
+  position: relative;
+  padding-inline-start: 22px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  counter-increment: ura-approval;
+}
+
+.ura-cmp-approval-commands li::before {
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--ura-fg-muted);
+  content: counter(ura-approval);
+}
+
+.ura-cmp-approval-source {
+  display: flex;
+  gap: var(--ura-space-1_5);
+  margin: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-cmp-approval-source > .ura-icon-frame {
+  margin-top: 2px;
+}
+
+.ura-cmp-approval-source code {
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+  overflow-wrap: anywhere;
+}
+
+/* The composer's toolbar while the draft is a `!cmd`: only what matters to a terminal stays. The other controls are
+   hidden, not removed, so an open choice is still there when the `!` goes. */
+.ura-chat-composer-toolbar[data-shell="true"]
+  :is(
+    .ura-chat-composer-settings,
+    .ura-chat-composer-mode,
+    .ura-chat-composer-overflow,
+    button:has(> .ura-chat-context-ring),
+    .ura-cmp-capsule
+  ) {
+  display: none;
+}
+
+/* Where the line goes: the terminal, then the folder. */
+.ura-cmp-shell-target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+  height: var(--ura-cmp-capsule-height);
+  border-radius: var(--ura-radius-pill);
+  padding: 0 10px;
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-cmp-type-label);
+  font-weight: 500;
+  white-space: nowrap;
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-cmp-shell-project {
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.ura-chat-run:disabled {
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-disabled);
+}
+
+@container chat-composer (max-width: 460px) {
+  .ura-cmp-shell-project {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-shell-target {
+    animation: none;
   }
 }

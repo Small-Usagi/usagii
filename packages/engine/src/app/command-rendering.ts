@@ -153,7 +153,8 @@ export function attachCommandRendering(deps: CommandRenderingDeps): void {
       if (decisions.includes('deny')) throw new AppError('command_denied');
       const asks = command.origin !== 'own' || decisions.includes('ask');
       if (asks && !sameCommands(shellCommands, approved)) {
-        return { state: 'ask', commands: shellCommands };
+        const { origin, file } = command;
+        return { state: 'ask', commands: shellCommands, origin, ...(file ? { file } : {}) };
       }
     }
     const snippets = deps.snippets(place);

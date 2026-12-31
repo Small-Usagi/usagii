@@ -46,6 +46,24 @@ function takesQuotedWord(before: string): boolean {
   );
 }
 
+/** Why a file name can't stand in a shell line. */
+export type ShellRefusalReason = 'hidden' | 'sign' | 'unknown' | 'quotes';
+
+export interface ShellRefusal {
+  /** The chip whose name it is. */
+  readonly partId: string;
+  readonly reason: ShellRefusalReason;
+  /** With `sign`: the sign this shell acts on. */
+  readonly sign?: string;
+}
+
+/** Why {@link shellWord} has no word for a name. */
+function reasonOf(name: string, shell: ShellFamily): Omit<ShellRefusal, 'partId'> {
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return { reason: 'hidden' };
+  const sign = shell === 'unknown' ? null : (/["%]/.exec(name) ?? /[&|<>^]/.exec(name));
+  return sign ? { reason: 'sign', sign: sign[0] } : { reason: 'unknown' };
+}
+
 /** The path of a file or folder chip, which stands for that path in a shell line. */
 function pathOf(part: DraftPart): string | null {
   // From the file picker, or dropped on the box.
@@ -89,6 +107,42 @@ export function draftShellCommand(draft: OrderedDraftState): ShellLine | null {
     return safe ? (parseShellSubmission(line)?.command ?? null) : null;
   };
 }
+
+/**
+ * The first file in a `!cmd` that can't be written there, and why. Without a shell yet (`null`) only what no shell could
+ * take counts.
+ */
+export function shellRefusal(
+  draft: OrderedDraftState,
+  shell: ShellFamily | null,
+): ShellRefusal | null {
+  if (draftShellCommand(draft) === null) return null;
+  const refusedIn = (family: ShellFamily): ShellRefusal | null => {
+    let typed = '';
+    for (const part of draft.parts) {
+      const path = part.kind === 'text' ? null : pathOf(part);
+      if (path !== null) {
+        const word = shellWord(path, family);
+        if (word === null) return { partId: part.id, ...reasonOf(path, family) };
+        if (/["']/.test(word) && !takesQuotedWord(typed)) {
+          return { partId: part.id, reason: 'quotes' };
+        }
+      }
+      typed += part.kind === 'text' ? part.text : path === null ? '' : 'x';
+    }
+    return null;
+  };
+  if (shell !== null) return refusedIn(shell);
+  const everywhere = (['powershell', 'cmd', 'posix'] as const).map(refusedIn);
+  return everywhere.includes(null) ? null : (everywhere.at(-1) ?? null);
+}
+
+/** A `!cmd` as a person reads it: what was typed, with the plain path for each file. Not for a shell. */
+export const shellCommandText = (draft: OrderedDraftState): string =>
+  draft.parts
+    .map((part) => (part.kind === 'text' ? part.text : (pathOf(part) ?? '')))
+    .join('')
+    .trim();
 
 /** What stays in the draft once its shell command ran: images and other attachments. */
 export const withoutShellCommand = (parts: readonly DraftPart[]): readonly DraftPart[] =>

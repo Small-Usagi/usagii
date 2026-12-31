@@ -29,6 +29,11 @@ export interface LoadCommandsOptions {
   readonly includeUserRoots?: boolean;
 }
 
+/** A command with its file, from the project or home folder it is in. */
+export interface LoadedSlashCommand extends SlashCommandDef {
+  readonly file: string;
+}
+
 const DEFAULT_MAX_COMMAND_BYTES = 64 * 1024;
 const MAX_COMMANDS = 512;
 const MAX_DEPTH = 3;
@@ -180,8 +185,9 @@ function walkMarkdown(dir: string, depth = 0): string[] {
   return out;
 }
 
-/** One readable `*.md` file below a root. `parts` is its place there, without the extension. */
+/** One readable `*.md` file below a root. `parts` is its place there, without the extension; `path` as it is on disk. */
 interface TemplateFile {
+  readonly path: string;
   readonly parts: readonly string[];
   readonly raw: string;
 }
@@ -198,8 +204,9 @@ function* templateFiles(dir: string, maxBytes: number): Generator<TemplateFile> 
     try {
       const real = realpathSync(file);
       if (!real.startsWith(realRoot + sep) || statSync(real).size > maxBytes) continue;
-      const parts = relative(realRoot, real).replace(/\.md$/i, '').split(sep);
-      yield { parts, raw: readFileSync(real, 'utf8') };
+      const path = relative(realRoot, real).split(sep).join('/');
+      const parts = path.replace(/\.md$/i, '').split('/');
+      yield { path, parts, raw: readFileSync(real, 'utf8') };
     } catch {
       // Removed or unreadable since the folder was listed: keep discovering the rest.
     }
@@ -217,10 +224,10 @@ function* templateFiles(dir: string, maxBytes: number): Generator<TemplateFile> 
  *   `$name` placeholders come back as `{{arguments}}` and `{{name}}`.
  * @consumers `ComposerMentionResolver` (`/` index), `packages/engine/test/composer-grammar-queue.test.ts`
  */
-export function loadSlashCommands(options: LoadCommandsOptions = {}): SlashCommandDef[] {
-  const byName = new Map<string, SlashCommandDef>();
+export function loadSlashCommands(options: LoadCommandsOptions = {}): LoadedSlashCommand[] {
+  const byName = new Map<string, LoadedSlashCommand>();
   for (const root of resolveCommandRoots(options)) {
-    for (const { parts, raw } of templateFiles(
+    for (const { path, parts, raw } of templateFiles(
       root.dir,
       options.maxFileBytes ?? DEFAULT_MAX_COMMAND_BYTES,
     )) {
@@ -239,7 +246,11 @@ export function loadSlashCommands(options: LoadCommandsOptions = {}): SlashComma
         ...(parsed.group ? { group: parsed.group } : {}),
         ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
       });
-      if (candidate.success) byName.set(key, candidate.data);
+      if (candidate.success) {
+        const folderOf = root.source === 'workflow' ? 'workflows' : 'commands';
+        const file = `.usagii/${folderOf}/${path}`;
+        byName.set(key, { ...candidate.data, file });
+      }
     }
   }
   return [...byName.values()];

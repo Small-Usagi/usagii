@@ -199,6 +199,8 @@ describe('commands.render', () => {
     expect(await render('build', { approved: asked.commands })).toEqual({
       state: 'ask',
       commands: ['echo changed'],
+      origin: 'project',
+      file: '.usagii/commands/build.md',
     });
     expect((await render('build', { approved: ['echo changed'] }, 'ok')).state).toBe('running');
     expect((await waitFor('ok')).prompt).toContain('changed');
@@ -207,7 +209,12 @@ describe('commands.render', () => {
   test('permission rules hold for own commands too', async () => {
     own('ship', '!`echo ship`');
     rules = [{ id: 'r', scope: 'user', decision: 'ask', matcher: 'Bash(echo *)' }];
-    expect(await render('ship')).toEqual({ state: 'ask', commands: ['echo ship'] });
+    expect(await render('ship')).toEqual({
+      state: 'ask',
+      commands: ['echo ship'],
+      origin: 'own',
+      file: '~/.usagii/commands/ship.md',
+    });
     expect((await render('ship', { approved: ['echo ship'] })).state).toBe('running');
     expect((await waitFor('ship')).prompt).toContain('ship');
     rules = [{ id: 'r', scope: 'user', decision: 'deny', matcher: 'Bash(echo *)' }];

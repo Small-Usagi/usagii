@@ -70,6 +70,7 @@ describe('CommandFileStore', () => {
         description: 'What changed since yesterday.',
         template: 'Summarize my commits since yesterday.',
         origin: 'own',
+        file: '~/.usagii/commands/standup.md',
         revision,
       },
     ]);

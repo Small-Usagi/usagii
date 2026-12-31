@@ -11,7 +11,13 @@ import type {
   MentionPrefix,
   MentionProviderRegistry,
 } from '../../registries/mentionRegistry';
-import { type ContextTab, nextContextTab, searchContextTab, tabOfQuery } from './context-tabs';
+import {
+  type ContextRow,
+  type ContextTab,
+  contextScope,
+  nextContextTab,
+  searchContext,
+} from './context-tabs';
 
 /** What a key press resolved to; the composer applies picks to its draft. */
 export type TriggerKeyResult =
@@ -36,13 +42,15 @@ export interface ComposerTriggerControllerOptions {
   readonly paused?: Accessor<boolean>;
   /** Gives the `@` menu its tabs; `Tab` then switches them, and only Enter picks there. */
   readonly contextTabs?: boolean;
+  /** Replaces the typed trigger with this text. With it, another tab drops a typed category, and headings can type theirs. */
+  readonly retype?: (text: string) => void;
   readonly limit?: number;
 }
 
 export interface ComposerTriggerController {
   /** The trigger being typed at the caret, or `null`. */
   readonly active: Accessor<ActiveComposerTrigger | null>;
-  readonly candidates: Accessor<readonly MentionCandidate[]>;
+  readonly candidates: Accessor<readonly ContextRow[]>;
   readonly activeIndex: Accessor<number>;
   readonly open: Accessor<boolean>;
   /**
@@ -53,6 +61,8 @@ export interface ComposerTriggerController {
   /** The tab the `@` menu shows, or `null` for a menu without tabs. */
   readonly tab: Accessor<ContextTab | null>;
   setTab(tab: ContextTab): void;
+  /** Types a category (`@folder:`) in front of the words that are there. */
+  narrow(word: string): void;
   setActiveIndex(index: number): void;
   /** `Esc`: closes the popover until the text changes, never deleting text. */
   dismiss(): void;
@@ -68,7 +78,7 @@ export interface ComposerTriggerController {
  * its ASCII prefix at the same `start`, so a pick replaces the full-width character too. The
  * composer's editor does not sync text during IME composition, so nothing fires mid-composition.
  * With `contextTabs` the `@` menu has tabs (`context-tabs.ts`). Until one is chosen it follows what is typed:
- * `@file:` is in Files. A choice holds while more words are typed, and ends with the trigger or a newly typed scope.
+ * `@file` is in Files. A choice holds while more words are typed, and ends with the trigger or a newly typed category.
  */
 function keyOf(t: ActiveComposerTrigger): string {
   return `${t.prefix}${t.start}:${t.query}`;
@@ -103,7 +113,7 @@ export function createComposerTriggerController(
     },
     { equals: sameTrigger },
   );
-  const [candidates, setCandidates] = createSyncedSignal<readonly MentionCandidate[]>([]);
+  const [candidates, setCandidates] = createSyncedSignal<readonly ContextRow[]>([]);
   /** Key (`prefix start:query`) of the search the current candidates came from. */
   const [resultsFor, setResultsFor] = createSyncedSignal<string | null>(null);
   const [activeIndex, setActiveIndex] = createSyncedSignal(0);
@@ -113,7 +123,7 @@ export function createComposerTriggerController(
   const tab = (): ContextTab | null => {
     const trigger = active();
     if (!options.contextTabs || trigger?.prefix !== '@') return null;
-    return chosenTab() ?? tabOfQuery(trigger.query) ?? 'all';
+    return chosenTab() ?? contextScope(trigger.query)?.tab ?? 'all';
   };
   /** Which search the rows belong to: the trigger, and the tab when one was chosen. */
   const searchKey = (): string | null => {
@@ -122,8 +132,7 @@ export function createComposerTriggerController(
   };
   /** The `@` the choice was made for, and the scope typed there. */
   let tabFor: { readonly start: number; readonly scope: string | null } | null = null;
-  const scopeOf = (query: string): string | null =>
-    tabOfQuery(query) && query.slice(0, query.indexOf(':'));
+  const scopeOf = (query: string): string | null => contextScope(query)?.word ?? null;
   let seq = 0;
   let disposed = false;
   onCleanup(() => {
@@ -160,8 +169,8 @@ export function createComposerTriggerController(
       setDismissedFor((prev) => (prev === key ? prev : null));
       const limit = options.limit ?? 50;
       const rows =
-        chosen !== null && trigger.prefix === '@'
-          ? searchContextTab(registry, chosen, trigger.query, limit)
+        options.contextTabs && trigger.prefix === '@'
+          ? searchContext(registry, chosen, trigger.query, limit)
           : registry.search(trigger.prefix, trigger.query, limit);
       void rows
         .then((found) => {
@@ -182,16 +191,27 @@ export function createComposerTriggerController(
     return t ? keyOf(t) : null;
   };
   const stale = (): boolean => resultsFor() !== searchKey();
-  // A chosen tab stays open when it has nothing, so that the next one is still a key away.
+  // A chosen tab or a typed category stays open when it has nothing, so that the next one is still a key away.
+  const narrowed = (): boolean =>
+    chosenTab() !== null || (tab() !== null && scopeOf(active()?.query ?? '') !== null);
   const open = (): boolean =>
-    active() !== null &&
-    (candidates().length > 0 || chosenTab() !== null) &&
-    dismissedFor() !== dismissKey();
+    active() !== null && (candidates().length > 0 || narrowed()) && dismissedFor() !== dismissKey();
   const setTab = (next: ContextTab): void => {
     const trigger = active();
     if (!trigger || tab() === null) return;
-    tabFor = { start: trigger.start, scope: scopeOf(trigger.query) };
+    const scope = contextScope(trigger.query);
+    tabFor = { start: trigger.start, scope: scope?.word ?? null };
     setChosenTab(next);
+    // The category was for the tab before. Words that would read as a category themselves stay behind it.
+    if (scope && options.retype && !contextScope(scope.words)) options.retype(`@${scope.words}`);
+  };
+  const narrow = (word: string): void => {
+    const trigger = active();
+    if (!trigger || tab() === null) return;
+    const words = contextScope(trigger.query)?.words ?? trigger.query;
+    tabFor = null;
+    setChosenTab(null);
+    options.retype?.(`@${word}:${words}`);
   };
 
   return {
@@ -202,6 +222,7 @@ export function createComposerTriggerController(
     stale,
     tab,
     setTab,
+    narrow,
     setActiveIndex,
     dismiss() {
       setDismissedFor(dismissKey());

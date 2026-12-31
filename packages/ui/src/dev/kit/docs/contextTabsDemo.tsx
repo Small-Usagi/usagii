@@ -62,7 +62,15 @@ function ContextTabsDemo(): JSX.Element {
     text,
     caret,
     contextTabs: true,
+    retype: (ref) => type({ ref }),
   });
+  function type(candidate: Pick<MentionCandidate, 'ref'>): void {
+    const trigger = menu.active();
+    if (!trigger) return;
+    const next = applyScopeCandidate(text(), trigger, caret(), candidate);
+    setText(next.text);
+    setCaret(next.caret);
+  }
   const pick = (candidate: MentionCandidate): void => {
     const trigger = menu.active();
     if (!trigger || candidate.disabled) return;
@@ -98,8 +106,10 @@ function ContextTabsDemo(): JSX.Element {
         candidates={menu.candidates()}
         activeIndex={menu.activeIndex()}
         anchorEl={() => anchor}
+        query={menu.active()?.query}
         tab={menu.tab()}
         onTab={menu.setTab}
+        onNarrow={menu.narrow}
         onHover={menu.setActiveIndex}
         onPick={pick}
         onClose={() => menu.dismiss()}
@@ -117,7 +127,8 @@ export const contextTabsProp: DocPropRow = {
 export const contextTabsExamples: readonly DocExample[] = [
   {
     title: 'Tabs of the @ menu',
-    description: 'Tab and Shift+Tab switch, Enter attaches, and @file: goes straight to Files.',
+    description:
+      'Tab and Shift+Tab switch and Enter attaches. @file, with or without a colon, lists only files, and so does a click on a heading. Rest on a file to see its whole path.',
     render: () => <ContextTabsDemo />,
   },
 ];

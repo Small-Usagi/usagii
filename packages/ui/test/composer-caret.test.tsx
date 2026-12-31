@@ -73,7 +73,8 @@ test('a sign from the + menu puts the keyboard in the box, right after the sign'
 test('a snippet selects its first place, and Tab goes on to the next', async () => {
   const { box, draft } = mount();
   type(box, 'Hi #rev');
-  await waitFor(() => expect(screen.getByRole('option', { name: /review/ })).toBeTruthy());
+  // The typed letters are marked, and happy-dom puts a space around every inline element of a name.
+  await waitFor(() => expect(screen.getByRole('option', { name: /rev ?iew/ })).toBeTruthy());
   fireEvent.keyDown(box, { key: 'Enter' });
   await waitFor(() => expect(selected()).toBe('{{file}}'));
   expect(draft()).toBe('Hi Check {{file}} for {{risk}}');

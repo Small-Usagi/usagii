@@ -146,7 +146,10 @@ function scoped(input: {
       if (input.find) return (await input.find(literal)).map((value) => row(value));
       const found = rank(input.items?.() ?? [], query, (i) => `${i.value}\n${i.name ?? ''}`);
       const typed = literal && !/\s/.test(literal) && !found.some((i) => i.value === literal);
-      return [...found.map((i) => row(i.value, i.name)), ...(typed ? [row(literal)] : [])];
+      return [
+        ...found.map((i) => row(i.value, i.name)),
+        ...(typed ? [{ ...row(literal), literal: true }] : []),
+      ];
     },
   };
 }
@@ -275,8 +278,8 @@ export function bindComposerMentionProviders(
     scoped({ kind: 'file', label: 'Files', direct: 'always', find: find('file') }),
     scoped({ kind: 'folder', label: 'Folders', find: find('folder') }),
     scoped({ kind: 'symbol', label: 'Symbols' }),
-    single('diff', 'Working tree diff', hasGitRepo),
-    single('staged', 'Staged diff', hasGitRepo),
+    single('diff', 'Unstaged changes', hasGitRepo),
+    single('staged', 'Staged changes', hasGitRepo),
     ...(commits
       ? [
           scoped({
