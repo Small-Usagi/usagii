@@ -18,7 +18,7 @@ export const site = (
   license: null,
 });
 
-const MODELS_DEV: IconUpstream = {
+export const MODELS_DEV: IconUpstream = {
   kind: 'vendor',
   name: 'models.dev',
   shortName: 'models.dev',

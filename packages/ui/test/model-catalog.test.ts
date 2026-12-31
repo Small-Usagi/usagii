@@ -60,7 +60,7 @@ describe('composer model catalog', () => {
     ).toEqual([]);
     const providers = [{ ...unbound, useWith: 'opencode' }];
     expect(modelCatalog({ route: 'acp', harnessId: 'opencode', providers })).toContainEqual(
-      expect.objectContaining({ modelId: 'acme/model', providerId: 'openrouter', needsKey: false }),
+      expect.objectContaining({ modelId: 'acme/model', providerId: 'openrouter' }),
     );
     expect(
       modelCatalog({ route: 'acp', harnessId: 'gemini-cli', harnesses: [gemini], providers }),
@@ -102,7 +102,6 @@ describe('composer model catalog', () => {
     expect(catalog[1]).toMatchObject({
       providerId: 'openai',
       routeId: `${seed.routeId}:starred`,
-      needsKey: false,
     });
     // Same provider, other harness tab: nothing.
     expect(
@@ -204,7 +203,7 @@ describe('composer model catalog', () => {
     ]);
     expect(catalog.every((m) => m.providerId === 'openrouter')).toBe(true);
 
-    // Without a key the catalog routes stay out (the stored models still show, flagged needsKey).
+    // Without a key it has no models to pick.
     const noKey = modelCatalog({
       route: 'acp',
       harnessId: 'opencode',
@@ -213,7 +212,7 @@ describe('composer model catalog', () => {
       ],
       models: [route('aion-labs/aion-2.0')],
     });
-    expect(noKey.map((m) => m.modelId)).toEqual(['acme/plain']);
+    expect(noKey).toEqual([]);
   });
 
   test('OpenRouter deduplicates stored models and catalog routes across slug casing', () => {
@@ -386,7 +385,7 @@ describe('composer model catalog', () => {
       expect(catalogFor('gemini-cli').gemini).toHaveLength(2);
     });
 
-    test('disabled endpoints are hidden; rows without a key are flagged unless local', () => {
+    test('an endpoint that is off or has no key adds no models, unless it is local', () => {
       const hidden = modelCatalog({
         route: 'acp',
         harnessId: 'opencode',
@@ -400,14 +399,14 @@ describe('composer model catalog', () => {
         models: [],
         providers: [endpoint({ hasKey: false })],
       });
-      expect(noKey.map((m) => m.needsKey)).toEqual([true, true]);
+      expect(noKey).toEqual([]);
       const local = modelCatalog({
         route: 'acp',
         harnessId: 'opencode',
         models: [],
         providers: [endpoint({ hasKey: false, accessMode: 'local' })],
       });
-      expect(local.map((m) => m.needsKey)).toEqual([false, false]);
+      expect(local).toHaveLength(2);
     });
 
     test('same model id on two endpoints stays two rows with distinct providerIds', () => {

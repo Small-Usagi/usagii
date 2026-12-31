@@ -28,8 +28,6 @@ export interface CatalogModel extends HarnessModel {
   readonly iconId?: string;
   /** "GPT-5.6 (API)": set beside a sign-in with the same vendor, for where the row's group isn't shown. */
   readonly fullName?: string;
-  /** True when this endpoint row cannot be used until a key is set (Settings ? Providers). */
-  readonly needsKey?: boolean;
 }
 
 export interface HarnessTab extends ComposerTarget {
@@ -190,17 +188,14 @@ function endpointModels(
       !providerBindingsOf(provider).includes(useWith)
     )
       continue;
-    const isBuiltinNonRouter = provider.kind === 'builtin' && provider.providerId !== 'openrouter';
-    const needsKey = !provider.hasKey && provider.accessMode !== 'local';
-    if (
-      isBuiltinNonRouter &&
-      provider.accessMode === 'api_key' &&
-      needsKey &&
-      provider.models.length === 0
-    ) {
-      continue;
-    }
+    // Its models come with its key.
+    if (!provider.hasKey && provider.accessMode !== 'local') continue;
     const isRouter = provider.kind === 'builtin' && provider.providerId === 'openrouter';
+    const routes = new Map(
+      models
+        ?.filter((route) => route.providerId === provider.providerId && !route.retired)
+        .map((route) => [route.modelId, route]),
+    );
     const seenIds = new Set<string>();
     const dedupeKey = (id: string) => (isRouter ? id.toLowerCase() : id);
     for (const model of provider.models) {
@@ -208,10 +203,7 @@ function endpointModels(
       const route = isRouter
         ? (openRouterRoutes.get((routerSlug ?? model.modelId).toLowerCase()) ??
           openRouterRoutes.get(model.modelId.toLowerCase()))
-        : models?.find(
-            (r) =>
-              r.providerId === provider.providerId && r.modelId === model.modelId && !r.retired,
-          );
+        : routes.get(model.modelId);
       seenIds.add(dedupeKey(model.modelId));
       // An OpenRouter model stored as `vendor/model` matches its catalog route by slug (case-insensitively).
       if (routerSlug) seenIds.add(routerSlug.toLowerCase());
@@ -223,7 +215,6 @@ function endpointModels(
         provider: provider.displayName,
         providerId: provider.providerId,
         iconId: providerIconId(provider),
-        needsKey,
         // A copied endpoint has no routes yet, only its models.
         windowSize: route?.contextWindow ?? model.contextWindow ?? undefined,
         favorite: favorite(model.modelId),
@@ -233,24 +224,16 @@ function endpointModels(
     }
     // Every catalog route Settings lists as enabled (not hidden, not retired) is pickable, OpenRouter
     // included: its fetched catalog lives in routes, not in `provider.models`.
-    if ((isBuiltinNonRouter || isRouter) && (provider.hasKey || provider.accessMode === 'local')) {
-      for (const route of models ?? []) {
+    if (provider.kind === 'builtin') {
+      for (const route of routes.values()) {
         const routeKey = dedupeKey(route.modelId);
-        if (
-          route.providerId !== provider.providerId ||
-          route.retired ||
-          route.hidden ||
-          seenIds.has(routeKey)
-        ) {
-          continue;
-        }
+        if (route.hidden || seenIds.has(routeKey)) continue;
         seenIds.add(routeKey);
         rows.push({
           modelId: route.modelId,
           displayName: route.displayName,
           provider: provider.displayName,
           providerId: provider.providerId,
-          needsKey,
           windowSize: route.contextWindow ?? undefined,
           favorite: route.favorite || favorite(route.modelId),
           routeId: route.routeId,

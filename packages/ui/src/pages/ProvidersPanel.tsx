@@ -1405,8 +1405,8 @@ function ProviderDetail(
   };
 
   const fetchDiffText = createMemo(() => {
-    const diff = props.session.lastDiff();
-    if (!diff || diff.providerId !== props.providerId) return null;
+    const diff = props.session.lastDiff(props.providerId);
+    if (!diff) return null;
     return t('providers.fetch.diff', {
       provider: diff.providerId,
       added: diff.added.length,

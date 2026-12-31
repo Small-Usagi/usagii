@@ -637,6 +637,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       useWith: 'opencode',
       useWiths: ['opencode'],
       models: [{ modelId: 'acme-model', displayName: 'Acme Model' }],
+      hasKey: true,
     };
     const keyRequests: string[] = [];
     const providerIpc = {
@@ -651,6 +652,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       async setProviderKey(id: string) {
         keyRequests.push(id);
         endpoint = { ...endpoint, hasKey: true };
+        return true;
+      },
+      async removeProviderKey() {
+        endpoint = { ...endpoint, hasKey: false };
         return true;
       },
       async upsertProvider(input) {
@@ -725,7 +730,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(fake.counts.retryTurn).toBe(1);
     await waitFor(() => expect(document.body.textContent).toContain('Completed after retry'));
 
-    // Switch preset to Reviewer and pick a custom endpoint missing its key.
+    // Switch preset to Reviewer and pick a custom endpoint, whose key is removed afterwards.
     // Agent mode is an icon-pill menu (design guide 4.3).
     fireEvent.click(view.getByLabelText('Agent preset'));
     fireEvent.click(await view.findByRole('menuitemradio', { name: 'Ask' }));
@@ -734,9 +739,22 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const picker = within(await view.findByRole('dialog', { name: 'Model' }));
     fireEvent.click(picker.getByRole('tab', { name: /^OpenCode/ }));
     await flush();
-    const acme = picker.getByRole('option', { name: 'Acme Model' });
-    expect(acme.getAttribute('aria-description')).toContain('key');
-    fireEvent.click(acme);
+    fireEvent.click(picker.getByRole('option', { name: 'Acme Model' }));
+    await flush();
+    expect(view.queryByText('No API key for Acme API')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
+    const connected = within(await view.findByRole('dialog', { name: 'Settings' }));
+    fireEvent.click(connected.getByRole('tab', { name: 'Providers' }));
+    fireEvent.click(connected.getByRole('button', { name: /^Acme API(\s|$)/ }));
+    fireEvent.click(await connected.findByRole('button', { name: 'Remove API key' }));
+    await connected.findByLabelText('API key');
+    fireEvent.click(connected.getByRole('button', { name: 'Close' }));
+    await flush();
+    // Without its key none of its models can be picked.
+    fireEvent.click(view.getByRole('button', { name: /^Model/ }));
+    const keyless = within(await view.findByRole('dialog', { name: 'Model' }));
+    expect(keyless.queryByRole('option', { name: 'Acme Model' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: /^Model/ }));
     await flush();
 
     expect(view.queryByRole('button', { name: 'Set OpenRouter Key' })).toBeNull();

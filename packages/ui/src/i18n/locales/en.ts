@@ -1489,13 +1489,14 @@ export const EN_CATALOG = {
   'providers.endpoint.keyInstallFailed':
     'The API key was saved, but the engine could not load it. Try again.',
   'providers.endpoint.keyRemoveFailed': 'Could not remove the saved API key.',
+  'providers.endpoint.noList':
+    "This provider didn't send a list of its models. Try Find models again later, or add one by its ID.",
   'providers.endpoint.failed': 'The provider operation failed. Try again.',
   'providers.endpoint.invalidName': 'Enter a name of 1 to 80 characters.',
-  'providers.endpoint.invalidModel': 'Add at least one valid model ID (up to 256 models).',
+  'providers.endpoint.invalidModel': 'Add at least one valid model ID (up to 4,096 models).',
   'providers.endpoint.invalidModelsPath': 'Enter a relative model list path starting with a slash.',
   'chat.composer.missingKey': 'No API key for {label}',
   'chat.composer.openProviders': 'Set up in Settings',
-  'chat.composer.model.keyHint': 'key',
   'chat.error.keyRequired': 'Set an API key in Settings → Providers, then try again.',
   'chat.error.notFound':
     'The selected endpoint or model is no longer available. Check Settings → Providers or choose another model.',

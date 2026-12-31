@@ -7,10 +7,10 @@ import {
   endpointModelSchema,
   type FetchModelsDiff,
   type HarnessBlockerCode,
+  MAX_LIST_MODELS,
   type ModelCapabilities,
   type ModelRouteRecord,
   makeModelRouteId,
-  modelCapabilitiesSchema,
   OPENROUTER_MODELS_ENDPOINT,
   openRouterBaseUrl,
   ownHarnessForSubscription,
@@ -22,6 +22,7 @@ import {
 } from '@usagii/shared';
 import { z } from 'zod';
 import { readApiStyle, writeApiStyle } from './api-style-column';
+import { type ModelRow, readableModels, toModelRecord, withUserChanges } from './model-rows';
 
 interface ProviderRow {
   provider_id: string;
@@ -42,21 +43,6 @@ interface ProviderRow {
   models_json: string;
 }
 
-interface ModelRow {
-  route_id: string;
-  harness_id: string;
-  provider_id: string;
-  model_id: string;
-  display_name: string;
-  context_window: number | null;
-  hidden: number;
-  favorite: number;
-  last_used_at: number | null;
-  retired: number;
-  provenance: ModelRouteRecord['provenance'];
-  capabilities_json: string;
-}
-
 export interface StoredHarnessCertificationRow {
   readonly harnessId: string;
   readonly state: 'available' | 'unavailable';
@@ -69,7 +55,7 @@ export interface StoredHarnessCertificationRow {
 
 function parseEndpointModels(raw: string): EndpointModel[] {
   try {
-    const parsed = z.array(endpointModelSchema).max(256).safeParse(JSON.parse(raw));
+    const parsed = z.array(endpointModelSchema).max(MAX_LIST_MODELS).safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : [];
   } catch {
     return [];
@@ -141,34 +127,6 @@ function toProviderRecord(row: ProviderRow): ProviderRecord {
       providerId: row.provider_id,
       compatibility: row.compatibility,
     }),
-  };
-}
-
-function toModelRecord(row: ModelRow): ModelRouteRecord {
-  let caps: ModelCapabilities;
-  try {
-    caps = modelCapabilitiesSchema.parse(JSON.parse(row.capabilities_json));
-  } catch {
-    caps = {
-      images: 'unknown',
-      tools: 'unknown',
-      reasoningEffort: 'unknown',
-      cacheControl: 'unknown',
-    };
-  }
-  return {
-    routeId: row.route_id,
-    harnessId: row.harness_id,
-    providerId: row.provider_id,
-    modelId: row.model_id,
-    displayName: row.display_name,
-    contextWindow: row.context_window,
-    hidden: row.hidden === 1,
-    favorite: row.favorite === 1,
-    lastUsedAt: row.last_used_at,
-    retired: row.retired === 1,
-    provenance: row.provenance,
-    capabilities: caps,
   };
 }
 
@@ -341,25 +299,23 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
           .all()
           .map((r) => r.provider_id),
       );
-      const newlySeededProviders = new Set<string>();
-      for (const provider of BUILTIN_PROVIDERS) {
-        if (!existingProviderIds.has(provider.providerId)) {
-          upsertProviderRow(provider, ts);
-          newlySeededProviders.add(provider.providerId);
-        }
-      }
-      if (newlySeededProviders.size === 0) return;
+      const added = BUILTIN_PROVIDERS.filter((p) => !existingProviderIds.has(p.providerId));
+      if (added.length === 0) return;
+      const newlySeededProviders = new Set(added.map((provider) => provider.providerId));
       const existingRouteIds = new Set(
         db
           .query<{ route_id: string }, []>('SELECT route_id FROM provider_model')
           .all()
           .map((r) => r.route_id),
       );
-      for (const model of BUILTIN_PROVIDER_MODELS) {
-        if (newlySeededProviders.has(model.providerId) && !existingRouteIds.has(model.routeId)) {
-          upsertModelRow(model, ts);
-        }
-      }
+      const models = BUILTIN_PROVIDER_MODELS.filter(
+        (m) => newlySeededProviders.has(m.providerId) && !existingRouteIds.has(m.routeId),
+      );
+      // Together: several hundred single writes would hold up the first start.
+      db.transaction(() => {
+        for (const provider of added) upsertProviderRow(provider, ts);
+        for (const model of models) upsertModelRow(model, ts);
+      })();
     },
 
     listProviders() {
@@ -470,7 +426,7 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
         ...(input.uiTier !== undefined ? { uiTier: input.uiTier } : {}),
       };
       const existingIdx = current.models.findIndex((m) => m.modelId === input.modelId);
-      if (existingIdx < 0 && current.models.length >= 256) {
+      if (existingIdx < 0 && current.models.length >= MAX_LIST_MODELS) {
         return { limitExceeded: true };
       }
       const nextModels: EndpointModel[] =
@@ -616,7 +572,7 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
               });
               if (parsed.success) additions.push(parsed.data);
             }
-            const room = Math.max(0, 256 - latest.models.length);
+            const room = Math.max(0, MAX_LIST_MODELS - latest.models.length);
             if (additions.length > 0 && room > 0) {
               const merged = [...latest.models, ...additions.slice(0, room)];
               db.query(
@@ -626,9 +582,10 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
           }
         }
 
-        if (input.upsertRouteModels && filteredModels.length > 0) {
+        if (input.upsertRouteModels) {
+          const saved = new Map(this.listModels().map((model) => [model.routeId, model]));
           for (const item of filteredModels) {
-            upsertModelRow(item, ts);
+            upsertModelRow(withUserChanges(item, saved.get(item.routeId)), ts);
           }
         }
       });
@@ -650,7 +607,7 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
            ORDER BY favorite DESC, COALESCE(last_used_at, 0) DESC, provider_id ASC, model_id ASC`,
         )
         .all();
-      return rows.map(toModelRecord);
+      return readableModels(rows);
     },
 
     upsertModels(records) {
