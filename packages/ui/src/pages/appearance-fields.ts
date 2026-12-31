@@ -22,7 +22,7 @@ export function createAppearanceFields(session: AppearanceSession) {
   const saveFailed = (): boolean =>
     session.errorCode() !== null && session.errorOperation() === 'save';
   const retryWhenIdle = (retry: () => Promise<void>): void =>
-    reportFailedSave(() => void session.idle().then(retry));
+    reportFailedSave(() => void session.whenIdle(retry));
   const save = async <K extends keyof AppearanceSettings>(
     key: K,
     value: AppearanceSettings[K],

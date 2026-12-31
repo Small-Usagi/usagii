@@ -405,14 +405,14 @@ export const EN_CATALOG = {
   'chat.threads.projectShared': 'Shared with all profiles',
   'chat.threads.shareProjectFailed': "Sharing couldn't be changed.",
   'chat.threads.removeSharedProjectConfirmBody':
-    'The project leaves this list, and other profiles keep it. Its folder and files stay on disk, and its sessions move to the Workspace.',
+    'The project leaves this list, and other profiles keep it. Its folder and files stay on disk, and its sessions move to General.',
   'chat.threads.removeProject': 'Remove project',
   'chat.threads.deleted': 'Deleted "{title}"',
   'chat.threads.deletedUntitled': 'Session deleted',
   'chat.threads.deleteUndo': 'Undo',
   'chat.threads.removeProjectConfirmTitle': 'Remove “{name}”?',
   'chat.threads.removeProjectConfirmBody':
-    'The project leaves this list. Its folder and files stay on disk, and its sessions move to the Workspace.',
+    'The project leaves this list. Its folder and files stay on disk, and its sessions move to General.',
   'chat.threads.removalCancel': 'Cancel',
   'chat.threads.deleteFailed': "The session couldn't be deleted. Stop it first if it's running.",
   'chat.threads.removeProjectFailed': "The project couldn't be removed.",
@@ -1203,7 +1203,6 @@ export const EN_CATALOG = {
   'preview.error.browserCrashLoop':
     'This tab keeps crashing, so it was not restarted again. Close it and open a new tab.',
   'preview.browser.tabList': 'Preview tabs',
-  'preview.browser.newTab': 'New tab',
   'preview.browser.closeTab': 'Close {title}',
   'preview.browser.loading': 'Loading',
   'preview.browser.untitled': 'Untitled',
@@ -1489,13 +1488,14 @@ export const EN_CATALOG = {
   'providers.endpoint.keyInstallFailed':
     'The API key was saved, but the engine could not load it. Try again.',
   'providers.endpoint.keyRemoveFailed': 'Could not remove the saved API key.',
+  'providers.endpoint.noList':
+    "This provider didn't send a list of its models. Try Find models again later, or add one by its ID.",
   'providers.endpoint.failed': 'The provider operation failed. Try again.',
   'providers.endpoint.invalidName': 'Enter a name of 1 to 80 characters.',
-  'providers.endpoint.invalidModel': 'Add at least one valid model ID (up to 256 models).',
+  'providers.endpoint.invalidModel': 'Add at least one valid model ID (up to 4,096 models).',
   'providers.endpoint.invalidModelsPath': 'Enter a relative model list path starting with a slash.',
   'chat.composer.missingKey': 'No API key for {label}',
   'chat.composer.openProviders': 'Set up in Settings',
-  'chat.composer.model.keyHint': 'key',
   'chat.error.keyRequired': 'Set an API key in Settings → Providers, then try again.',
   'chat.error.notFound':
     'The selected endpoint or model is no longer available. Check Settings → Providers or choose another model.',
@@ -1838,6 +1838,15 @@ export const EN_CATALOG = {
     '1 item leaves with the next fresh start, compaction or agent switch.',
   'context.inspector.waiting.many':
     '{count} items leave with the next fresh start, compaction or agent switch.',
+  'context.inspector.waiting.oneTokens':
+    '1 item ({tokens} tokens) leaves with the next fresh start, compaction or agent switch.',
+  'context.inspector.waiting.manyTokens':
+    '{count} items ({tokens} tokens) leave with the next fresh start, compaction or agent switch.',
+  'context.inspector.staleStaged.one':
+    '1 more item ({tokens} tokens) leaves with this fresh start.',
+  'context.inspector.staleStaged.many':
+    '{count} more items ({tokens} tokens) leave with this fresh start.',
+  'context.inspector.staleStaged.some': 'Some more items leave with this fresh start.',
   'context.inspector.undoItem': 'Undo removing {item}',
   'context.inspector.lookupAllowed': 'The agent can still look it up',
   'context.inspector.order': 'Order',

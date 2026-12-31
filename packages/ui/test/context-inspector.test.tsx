@@ -47,13 +47,17 @@ function open(start: readonly ContextItem[], reported = true) {
     listItems: async (id) => {
       lists += 1;
       const active = items.filter((i) => i.exclusion?.state === 'active');
+      const staged = items.filter((i) => i.exclusion?.state === 'staged');
       return {
         threadId: id,
         items: id === 'thread-1' ? items : [],
         truncated: false,
         totalTokens: items.reduce((n, i) => n + i.tokens, 0),
+        fileTokens: items
+          .filter((i) => i.kind === 'attachment' && i.exclusion?.state !== 'active')
+          .reduce((n, i) => n + i.tokens, 0),
         prunedTokens: active.reduce((n, i) => n + (i.exclusion?.tokensSaved ?? 0), 0),
-        stagedTokens: 0,
+        stagedTokens: staged.reduce((n, i) => n + (i.exclusion?.tokensSaved ?? 0), 0),
         appliedMode,
         reseedTokens: 12_000,
       };
@@ -215,7 +219,9 @@ describe('ContextInspectorPane', () => {
     await waitFor(() =>
       view.getByText('Leaves later. Now, the agent would have to read 41k again.'),
     );
-    expect(view.container.textContent).toContain('1 item leaves with the next');
+    expect(view.container.textContent).toContain(
+      '1 item (980 tokens) leaves with the next fresh start, compaction or agent switch.',
+    );
     expect(view.queryByRole('button', { name: 'Apply' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Hide It' }));
     await waitFor(() => within(row('Old file')).getByText('Hidden from the agent'));
@@ -223,6 +229,27 @@ describe('ContextInspectorPane', () => {
     fireEvent.click(view.getByRole('button', { name: 'Remove Now' }));
     await waitFor(() => view.getByText('Saves 980'));
     expect(calls[2]?.[1]).toMatchObject({ applyNow: true, recallPolicy: 'block_recall' });
+  });
+
+  test('shows staged token total in the stale Apply footer when items are also waiting', async () => {
+    const { view, row, answer } = open([item('Active log'), item('Waiting file')]);
+    await waitFor(() => row('Active log'));
+    fireEvent.click(view.getByRole('button', { name: 'Remove Active log' }));
+    await waitFor(() => view.getByRole('button', { name: 'Apply' }));
+    answer({
+      state: 'staged',
+      impact: {
+        recommendation: 'stage_for_cold',
+        netDeltaTokens: -10,
+        cacheBustSuffixTokens: 20_000,
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Remove Waiting file' }));
+    await waitFor(() =>
+      expect(view.container.textContent).toContain(
+        '1 more item (980 tokens) leaves with this fresh start.',
+      ),
+    );
   });
 
   test('pinned items and the first message ask before they go', async () => {
@@ -406,7 +433,8 @@ describe('ContextInspectorPane', () => {
     await Promise.resolve();
     expect(lists()).toBe(1);
     setHidden(false);
-    setRunning(true);
     await waitFor(() => expect(lists()).toBe(2));
+    setRunning(true);
+    await waitFor(() => expect(lists()).toBe(3));
   });
 });

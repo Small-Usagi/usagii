@@ -25,7 +25,7 @@ import {
 } from '../acp/handoff';
 import type { ContextMessage } from '../adapters/contract';
 import type { LocalCache } from '../cache/local-cache';
-import { captureSwitchBase, diffSinceSwitch, type SwitchGitInput } from '../checkpoints/switch-git';
+import { captureSwitchBase } from '../checkpoints/switch-git';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import {
   assembleStaticSystemPrefix,
@@ -37,6 +37,7 @@ import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/tra
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import { groupTurnIds } from './compaction-text';
+import { EARLIER_MESSAGES_MAX_TOKENS, earlierMessages } from './earlier-messages';
 import {
   extractWarmDeltaSummary,
   filterUnduplicatedPins,
@@ -53,6 +54,8 @@ import {
   SemanticSnapshotBuilder,
   SNAPSHOT_TOKEN_LIMIT,
 } from './snapshot-builder';
+import { normalizeSha, renderSwitchDelta } from './switch-delta';
+import { truncateToTokenLimit } from './switch-helpers';
 import { inferProviderFamily, type TokenCounter } from './tokenizer';
 
 export interface RouteEndpointIdentity {
@@ -199,79 +202,13 @@ export const WARM_DELTA_SUMMARY_MAX_TOKENS = 300;
 export const THREAD_SLICE_MAX_TOKENS = 399;
 /** Per-line cap inside a thread slice so one long reply cannot crowd out the rest. */
 const THREAD_SLICE_LINE_MAX_TOKENS = 120;
-const GIT_SHA_RE = /^[0-9a-fA-F]{7,64}$/;
-/** Untracked paths listed in a warm delta (names only); more are summarised as a count. */
-const WARM_DELTA_MAX_UNTRACKED = 50;
-/** Byte cap for the round-trip diff; larger diffs are cut at a line boundary and marked. */
-const WARM_DELTA_DIFF_MAX_BYTES = 48 * 1024;
-
-/** Returns `sha` when it is a plausible git object name, else `null` (never stores junk). */
-function normalizeSha(sha: string | null | undefined): string | null {
-  const trimmed = sha?.trim() ?? '';
-  return GIT_SHA_RE.test(trimmed) ? trimmed : null;
-}
 
 async function sha256Hex(canonical: string): Promise<string> {
   return new Bun.CryptoHasher('sha256').update(canonical).digest('hex');
 }
 
-const groupTurnIdsInOrder = groupTurnIds;
-
-function truncateToTokenLimit(
-  text: string,
-  maxTokens: number,
-  tokenCounter: TokenCounter,
-  targetFamily?: string,
-): string {
-  const cleaned = redactSensitiveText(text).trim();
-  if (!cleaned) return '';
-  if (tokenCounter.countTokens(cleaned, targetFamily) <= maxTokens) return cleaned;
-  let lo = 0;
-  let hi = cleaned.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    const candidate = `${cleaned.slice(0, mid).trimEnd()}...`;
-    if (tokenCounter.countTokens(candidate, targetFamily) <= maxTokens) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return lo > 0 ? `${cleaned.slice(0, lo).trimEnd()}...` : '';
-}
-
 function isPreflightInput(input: CompileSwitchInput): boolean {
   return input.packetId === 'preflight' && input.recordCacheSavings === false;
-}
-
-/**
- * Changes since the switch base (committed + uncommitted tracked edits), plus the names of
- * untracked files. Returns `null` when git cannot produce it, so the caller falls back to a full
- * snapshot instead of an empty delta.
- */
-async function renderSwitchDelta(
-  input: SwitchGitInput & { readonly preSwitchSha: string },
-): Promise<string | null> {
-  const base = normalizeSha(input.preSwitchSha);
-  if (!base) return null;
-  const delta = await diffSinceSwitch({ ...input, base, maxBytes: WARM_DELTA_DIFF_MAX_BYTES });
-  if (!delta) return null;
-  const parts: string[] = [];
-  const diff = delta.text.trim();
-  if (diff) parts.push(diff);
-  if (delta.truncated) {
-    parts.push(
-      `[diff truncated at ${WARM_DELTA_DIFF_MAX_BYTES / 1024} KB; run \`git diff ${base}\` for the rest]`,
-    );
-  }
-  if (delta.untracked.length > 0) {
-    const shown = delta.untracked.slice(0, WARM_DELTA_MAX_UNTRACKED);
-    const more = delta.untracked.length - shown.length;
-    parts.push(
-      `Untracked files (may predate the switch):\n${shown.map((n) => `- ${n}`).join('\n')}${more > 0 ? `\n- ... and ${more} more` : ''}`,
-    );
-  }
-  return redactSensitiveText(parts.join('\n\n'));
 }
 
 /** @primitive HandoffCompiler
@@ -534,7 +471,7 @@ export class HandoffCompiler {
       input.latestCheckpoint ?? null,
       inferProviderFamily(input.target),
     );
-    const turnCount = groupTurnIdsInOrder(input.rows).length;
+    const turnCount = groupTurnIds(input.rows).length;
 
     return {
       threadId: input.threadId,
@@ -557,7 +494,7 @@ export class HandoffCompiler {
     checkpoint: CompactionCheckpointRecord | null,
     targetFamily = 'openai',
   ): number {
-    const turnIds = groupTurnIdsInOrder(rows);
+    const turnIds = groupTurnIds(rows);
     const checkpointIdx = checkpoint?.upToTurnId ? turnIds.indexOf(checkpoint.upToTurnId) : -1;
     const cutoffEnd = Math.max(0, turnIds.length - VERBATIM_RECENT_TURNS);
     if (cutoffEnd <= checkpointIdx + 1) return 0;
@@ -656,25 +593,41 @@ export class HandoffCompiler {
     const sourceKey = buildHarnessKey(input.source);
     const targetKey = buildHarnessKey(input.target);
 
+    const gitInput = { worktreeRoot: input.worktreeRoot, distro: input.distro, gitExec };
+    const recordsPool = !isPreflight && !input.skipPoolUpdate && Boolean(this.options.harnessPool);
+    const needsBase = recordsPool && input.preSwitchSha === undefined;
+    const listEarlier = (shown: ReadonlySet<string>, maxTokens: number): string =>
+      earlierMessages({
+        rows: input.rows,
+        items: rawItems,
+        shown,
+        maxTokens,
+        counter: this.options.tokenCounter,
+        targetFamily,
+      });
     const recordPoolSwitch = async (
       targetSessionId: string,
       targetPrefixHash: string,
+      captured?: string | null,
     ): Promise<string | null> => {
-      if (isPreflight || input.skipPoolUpdate || !this.options.harnessPool) return null;
+      if (isPreflight || input.skipPoolUpdate) return null;
+      this.options.onCrossHarnessSwitch?.(input.threadId);
+      if (!this.options.harnessPool) return null;
+      const lastUsed = input.rows.at(-1)?.createdAt;
+      const cacheAge = lastUsed === undefined ? 0 : Math.max(0, this.now() - lastUsed);
       const sha =
         input.preSwitchSha !== undefined
           ? normalizeSha(input.preSwitchSha)
-          : await captureSwitchBase({
-              worktreeRoot: input.worktreeRoot,
-              distro: input.distro,
-              gitExec,
-            });
+          : captured !== undefined
+            ? captured
+            : await captureSwitchBase(gitInput);
       this.options.harnessPool.recordSwitchAway({
         threadId: input.threadId,
         harnessKey: sourceKey,
         sessionId: input.sourceSessionId,
         prefixHash,
         preSwitchSha: sha,
+        cacheMsLeft: this.resolveCachePolicy(input.source).ttlMs - cacheAge,
       });
       this.options.harnessPool.markWarm({
         threadId: input.threadId,
@@ -700,7 +653,9 @@ export class HandoffCompiler {
         presetInstructions: input.presetInstructions,
       });
 
-      const wrappedReplay = `<session_context_replay mode="full" source="${input.source.harnessId ?? input.source.route}" target="${input.target.harnessId ?? input.target.route}">\n${fullPacket.renderedReplay}\n</session_context_replay>`;
+      const shown = new Set(fullPacket.items.map((item) => item.itemId));
+      const earlier = listEarlier(shown, EARLIER_MESSAGES_MAX_TOKENS);
+      const wrappedReplay = `<session_context_replay mode="full" source="${input.source.harnessId ?? input.source.route}" target="${input.target.harnessId ?? input.target.route}">\n${[fullPacket.renderedReplay, earlier].filter(Boolean).join('\n\n')}\n</session_context_replay>`;
       const estimatedTokens = this.options.tokenCounter.countTokens(wrappedReplay, targetFamily);
       const packetJsonObj = JSON.parse(fullPacket.packetJson) as Record<string, unknown>;
       packetJsonObj.renderedReplay = wrappedReplay;
@@ -715,9 +670,6 @@ export class HandoffCompiler {
         `warm-${targetKey}-${input.packetId}`,
         prefixHash,
       );
-      if (!isPreflight && !input.skipPoolUpdate) {
-        this.options.onCrossHarnessSwitch?.(input.threadId);
-      }
 
       return {
         transitionKind,
@@ -754,23 +706,21 @@ export class HandoffCompiler {
             ? this.options.harnessPool?.peekWarmSession(input.threadId, targetKey)
             : this.options.harnessPool?.getWarmSession(input.threadId, targetKey)) ?? null);
 
-    const warmRawDiff =
-      warmTarget && (warmTarget.preSwitchSha || input.deltaDiffText !== undefined)
-        ? input.deltaDiffText !== undefined
-          ? redactSensitiveText(input.deltaDiffText).trim()
-          : warmTarget.preSwitchSha
-            ? await renderSwitchDelta({
-                worktreeRoot: input.worktreeRoot,
-                distro: input.distro,
-                preSwitchSha: warmTarget.preSwitchSha,
-                gitExec,
-              })
-            : null
-        : null;
+    const warmDelta = !warmTarget
+      ? null
+      : input.deltaDiffText !== undefined
+        ? { text: redactSensitiveText(input.deltaDiffText).trim(), nextBase: null }
+        : warmTarget.preSwitchSha
+          ? await renderSwitchDelta({
+              ...gitInput,
+              preSwitchSha: warmTarget.preSwitchSha,
+              withNextBase: needsBase,
+            })
+          : null;
 
-    if (warmTarget && warmRawDiff !== null) {
+    if (warmTarget && warmDelta) {
       const preSwitchSha = warmTarget.preSwitchSha;
-      const rawDiff = warmRawDiff;
+      const rawDiff = warmDelta.text;
 
       const boundedSummary =
         input.sourceSummary !== undefined
@@ -831,7 +781,8 @@ export class HandoffCompiler {
         }),
       );
 
-      await recordPoolSwitch(warmTarget.sessionId, preservedPrefixHash);
+      const captured = warmDelta.nextBase ?? undefined;
+      await recordPoolSwitch(warmTarget.sessionId, preservedPrefixHash, captured);
 
       const packetJson = JSON.stringify({
         packetId: input.packetId,
@@ -874,10 +825,6 @@ export class HandoffCompiler {
         packetJson,
       };
 
-      if (!isPreflight && !input.skipPoolUpdate) {
-        this.options.onCrossHarnessSwitch?.(input.threadId);
-      }
-
       return {
         transitionKind,
         strategy: 'warm-session-delta',
@@ -906,6 +853,8 @@ export class HandoffCompiler {
     }
 
     // Cold cross-harness switch (`A -> B`): Semantic Snapshot + Do Not Retry + stripped MCP stub + recent turns.
+    // The switch base is captured while the snapshot is built; it never rejects.
+    const capturedBase = needsBase ? captureSwitchBase(gitInput) : undefined;
     const snapshot = await this.snapshotBuilder.build({
       threadId: input.threadId,
       pins: input.pins,
@@ -925,7 +874,7 @@ export class HandoffCompiler {
       maxTokens: Math.min(Math.floor(leanBudget * 0.55), SNAPSHOT_TOKEN_LIMIT),
     });
 
-    const turnIds = groupTurnIdsInOrder(input.rows);
+    const turnIds = groupTurnIds(input.rows);
     const pins = input.pins ?? [];
     const pinnedIds = new Set(
       pins.filter((pin) => pin.kind === 'message').map((pin) => pin.target),
@@ -946,11 +895,13 @@ export class HandoffCompiler {
     };
     let snapshotText = snapshot.markdown;
     let discoveryNote = input.mcpDiscoveryNote ?? (mcpGate?.discoveryNote || undefined);
+    let earlier = '';
     const render = (items: readonly HandoffReplayItem[]): string => {
       const sections = [
         snapshotText,
         pinnedTextFor(snapshotText),
         discoveryNote ? `### Deferred MCP Tools\n${discoveryNote}` : '',
+        earlier,
         items.length ? `### Recent Verbatim Turns\n${renderReplayItems(items)}` : '',
       ].filter(Boolean);
       return `<session_context_replay mode="lean" source="${input.source.harnessId ?? input.source.route}" target="${input.target.harnessId ?? input.target.route}">\n${sections.join('\n\n')}\n</session_context_replay>`;
@@ -968,6 +919,7 @@ export class HandoffCompiler {
     }
     const pinnedText = pinnedTextFor(snapshotText);
     let recentItems: HandoffReplayItem[] = [];
+    const earlierMax = Math.min(EARLIER_MESSAGES_MAX_TOKENS, Math.floor(leanBudget / 8));
     const latestTurnId = turnIds.at(-1);
     for (const turnId of turnIds.slice(-VERBATIM_RECENT_TURNS).reverse()) {
       const turnItems = rawItems
@@ -982,7 +934,9 @@ export class HandoffCompiler {
           return turnId === latestTurnId ? verbatim : pruneStaleToolSummary(verbatim);
         });
       const candidate = [...turnItems, ...recentItems];
-      if (this.options.tokenCounter.countTokens(render(candidate), targetFamily) > leanBudget) {
+      // Older turns leave room for the list of what was left out.
+      const room = turnId === latestTurnId ? leanBudget : leanBudget - earlierMax;
+      if (this.options.tokenCounter.countTokens(render(candidate), targetFamily) > room) {
         continue;
       }
       recentItems = candidate;
@@ -994,6 +948,8 @@ export class HandoffCompiler {
       .filter((item) => !selectedIds.has(item.itemId))
       .map((item) => item.itemId);
 
+    const used = this.options.tokenCounter.countTokens(render(recentItems), targetFamily);
+    earlier = listEarlier(selectedIds, Math.min(earlierMax, leanBudget - used - 4));
     const renderedReplay = render(recentItems);
     const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
     const tokensSaved = Math.max(0, rawHistoryTokens - estimatedTokens);
@@ -1018,6 +974,7 @@ export class HandoffCompiler {
     const recordedPreSwitchSha = await recordPoolSwitch(
       `warm-${targetKey}-${input.packetId}`,
       prefixHash,
+      await capturedBase,
     );
 
     const tokens: ContextTokenBreakdown = {
@@ -1089,10 +1046,6 @@ export class HandoffCompiler {
       contextMessages,
       packetJson,
     };
-
-    if (!isPreflight && !input.skipPoolUpdate) {
-      this.options.onCrossHarnessSwitch?.(input.threadId);
-    }
 
     return {
       transitionKind,

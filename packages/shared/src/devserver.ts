@@ -82,6 +82,10 @@ export const DevTargetSchema = z.strictObject({
   ptyId: nonEmptyId.optional(),
   url: z.string().min(1).max(2048).optional(),
   errorMessage: z.string().max(512).optional(),
+  /** The chat it was started from. */
+  threadId: nonEmptyId.optional(),
+  /** When it was started (epoch ms); gone once it stopped. */
+  startedAt: z.int().nonnegative().optional(),
 });
 export type DevTarget = z.infer<typeof DevTargetSchema>;
 

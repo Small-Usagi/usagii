@@ -15,13 +15,13 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'soli
 import { registerDefaultChatInlineBlocks } from '../../features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from '../../features/composer/bind-mention-providers';
 import type { InstructionTagSources } from '../../features/composer/instruction-tags';
-import { useDevServerStore } from '../../features/devserver/useDevServerStore';
 import { registerGenUiInlineBlocks } from '../../features/genui';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
 import { registerJitInstallBlock } from '../../features/tools/JitInstallCard';
 import { resolveRailUsageMeters } from '../../features/usage/railMeters';
 import { createI18n } from '../../i18n/catalog';
+import { createLocaleSync } from '../../i18n/saved-locale';
 import type { SupportedLocale } from '../../i18n/types';
 import { connectAccountUsage } from '../../lib/account-usage';
 import { type AhpClientPort, createAhpClient } from '../../lib/ahp-client';
@@ -118,6 +118,7 @@ import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queri
 import { readStoredMap } from '../chat/sidebar/sidebar-prefs';
 import { createRewindFlow } from './createRewindFlow';
 import { preloadHeavyPaneModules } from './lazyShellViews';
+import { createShellDevServerStore } from './shellDevServers';
 
 /** `/spawn:` approval polling cadence, and how long to poll before the run is first seen. */
 const DISPATCH_APPROVAL_POLL_MS = 1_000;
@@ -788,12 +789,12 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       }
     },
   );
-  // The engine asks each harness for its models in the background.
-  const stopModelEvents = appRpc.on('harnesses.modelsChanged', () => {
-    void providerSession.load();
-    void chatSession.refreshHarnesses();
-  });
-  onCleanup(stopModelEvents);
+  // The engine asks each harness and provider for its models in the background.
+  const readModels = () => {
+    void Promise.all([providerSession.load(), chatSession.refreshHarnesses()]);
+  };
+  onCleanup(appRpc.on('harnesses.modelsChanged', readModels));
+  onCleanup(appRpc.on('providers.modelsChanged', readModels));
   onCleanup(
     appRpc.on('harnesses.wslChanged', () => {
       void chatSession.refreshHarnesses();
@@ -960,53 +961,15 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     onOpenInRightSplit: (url, title) => callbacks.onOpenBrowserPreview(url, title),
   });
 
-  const devServerStore = useDevServerStore({
+  const devServerStore = createShellDevServerStore({
     ipc: workspaceIpc,
-    getActiveWorktreePath: () => workspaceSession.activeWorktreePath() ?? null,
-    getActiveThreadId: () => chatSession.activeThreadId(),
-    getActiveDistro: () =>
-      workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
-        ?.distro ?? undefined,
-    onOpenBrowserPreview: (url, opts) => {
-      const prevFocused =
-        opts.preserveFocus && typeof document !== 'undefined'
-          ? (document.activeElement as HTMLElement | null)
-          : null;
-      callbacks.onOpenBrowserPreview(url, 'Preview');
-      if (prevFocused?.isConnected) {
-        queueMicrotask(() => {
-          if (prevFocused.isConnected) prevFocused.focus?.();
-        });
-      }
-    },
-    onPtyLaunched: (ptyId, target) => {
-      void terminalSessions.attach(ptyId, {
-        label: target.label,
-        select: false,
-      });
-    },
-    onFocusTerminal: (ptyId, target) => {
-      callbacks.onFocusTerminal(ptyId, target?.label);
-    },
-    onOpenExternalUrl: (url) => {
-      if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
-    },
+    workspaceSession,
+    chatSession,
+    terminalSessions,
+    ready: () => appearanceSession.ready(),
+    openPreview: callbacks.onOpenBrowserPreview,
+    focusTerminal: callbacks.onFocusTerminal,
   });
-
-  createEffect(
-    () =>
-      [
-        appearanceSession.ready(),
-        workspaceSession.activeWorktreePath(),
-        workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
-          ?.distro ?? null,
-      ] as const,
-    ([ready, worktreePath]) => {
-      if (ready && worktreePath) {
-        void devServerStore.refresh(worktreePath);
-      }
-    },
-  );
 
   // On UI reload the controller starts with baseUrl=null and no server.ready replays, so ask once
   // the engine connection is ready; the controller's subscription still handles later updates.
@@ -1026,7 +989,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   onCleanup(() => {
     unsubscribeEngineReconnected?.();
     mockPreviewController.dispose();
-    devServerStore.dispose();
   });
 
   const activeSubagentRuns = (): readonly SubagentRunState[] =>
@@ -1107,19 +1069,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     }
     controller.update(state);
   });
-  let initializedLocale = false;
-  createEffect(
-    () => appearanceSession.state().settings.locale,
-    (nextLocale, prevLocale) => {
-      if (!initializedLocale) {
-        initializedLocale = true;
-        return;
-      }
-      if (prevLocale !== undefined && nextLocale !== prevLocale) {
-        i18n.setLocale(nextLocale);
-      }
-    },
-  );
+  const localeSync = createLocaleSync(i18n, appearanceSession);
   let initializedHandoff = false;
   createEffect(chatSession.lastHandoff, (handoff) => {
     if (!initializedHandoff) {
@@ -1150,13 +1100,11 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
           }
           return;
         }
-        if (props.locale === undefined) {
-          i18n.setLocale(appearanceSession.state().settings.locale);
-        }
+        localeSync.loaded();
         void importSession.loadHomes();
         void chatSession.load();
         void threadTitleSettings?.load();
-        void workspaceSession.load();
+        void devServerStore.readProjects();
         void parallelSession.load();
         void providerSession.load();
         void contextSession.load();

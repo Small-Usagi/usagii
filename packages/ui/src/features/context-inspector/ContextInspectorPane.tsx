@@ -81,7 +81,7 @@ export function ContextInspectorPane(props: {
   const counts = createMemo(() => ({
     system: system(),
     tools: tools(),
-    ...itemTotals(items(), (store.list()?.totalTokens ?? 0) - pruned()),
+    ...itemTotals(store.list() ?? { totalTokens: 0, prunedTokens: 0, fileTokens: 0 }),
   }));
   const used = () => XRAY_CATEGORIES.reduce((sum, { id }) => sum + counts()[id], 0);
   // A streaming reply changes the turns many times a second; the rows follow only what moves them.
@@ -99,18 +99,36 @@ export function ContextInspectorPane(props: {
     }),
   );
   const stale = () => store.list()?.appliedMode === 'pending_reseed';
+  // `stagedTokens` is computed before the engine truncates the item list, so once the list is
+  // truncated it no longer matches the count derived from `items()`; omit it rather than mislead.
+  const stagedTokens = () => {
+    const list = store.list();
+    return list && !list.truncated ? list.stagedTokens : 0;
+  };
   const waiting = createMemo(
     () =>
       items().filter(({ exclusion }) => exclusion?.state === 'staged' && exclusion.tokensSaved > 0)
         .length,
   );
+  const stagedLabel = (one: boolean): string => {
+    const tokens = stagedTokens();
+    if (tokens > 0) {
+      return one
+        ? t('context.inspector.waiting.oneTokens', { tokens: formatXRayTokens(tokens) })
+        : t('context.inspector.waiting.manyTokens', {
+            count: waiting(),
+            tokens: formatXRayTokens(tokens),
+          });
+    }
+    return one
+      ? t('context.inspector.waiting.one')
+      : t('context.inspector.waiting.many', { count: waiting() });
+  };
   const note = (): string | null => {
     if (stale()) return null;
     if (store.applied()) return t('context.inspector.applied');
     if (waiting() === 0) return null;
-    return waiting() === 1
-      ? t('context.inspector.waiting.one')
-      : t('context.inspector.waiting.many', { count: waiting() });
+    return stagedLabel(waiting() === 1);
   };
 
   return (
@@ -204,11 +222,29 @@ export function ContextInspectorPane(props: {
         />
         <Show when={stale()}>
           <div class="ura-prune-foot" role="status">
-            <span class="ura-prune-note">
-              {t('context.inspector.stale', {
-                tokens: formatXRayTokens(store.list()?.reseedTokens ?? 0),
-              })}
-            </span>
+            <div class="ura-prune-foot-copy">
+              <span class="ura-prune-note">
+                {t('context.inspector.stale', {
+                  tokens: formatXRayTokens(store.list()?.reseedTokens ?? 0),
+                })}
+              </span>
+              <Show
+                when={waiting() > 0 && (stagedTokens() > 0 || store.list()?.truncated === true)}
+              >
+                <span class="ura-prune-foot-staged">
+                  {stagedTokens() === 0
+                    ? t('context.inspector.staleStaged.some')
+                    : waiting() === 1
+                      ? t('context.inspector.staleStaged.one', {
+                          tokens: formatXRayTokens(stagedTokens()),
+                        })
+                      : t('context.inspector.staleStaged.many', {
+                          count: waiting(),
+                          tokens: formatXRayTokens(stagedTokens()),
+                        })}
+                </span>
+              </Show>
+            </div>
             <Button
               size="md"
               variant="primary"

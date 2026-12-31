@@ -4,25 +4,22 @@ import {
   searchArtifactArgumentsSchema,
 } from '@usagii/shared';
 import type { SqliteWorkerClient } from '../db/worker-client';
-import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import { SEARCH_ARTIFACT_MAX_TOKENS, type SearchArtifactResult } from '../tools/artifact-spiller';
 import {
   RECALL_THREAD_HISTORY_MAX_TOKENS,
+  type RecallEvent,
   type RecallHistoryRegistry,
   type RecallOutputRef,
   type RecallThreadHistoryResult,
 } from '../tools/recall-history';
+import { maskRecallText, recallPage } from '../tools/recall-page';
 import { TokenCounter } from './tokenizer';
 
 const RECALL_RESULT_MAX_CHARS = 65_000;
 const OUTPUT_REF_EXCERPT_CHARS = 4_000;
 
-function maskText(raw: string): string {
-  return redactSensitiveText(maskSecretsWithPlaceholders(raw).text);
-}
-
 function maskAndBound(raw: string, emptyFallback: string): string {
-  const masked = maskText(raw);
+  const masked = maskRecallText(raw);
   const bounded =
     masked.length > RECALL_RESULT_MAX_CHARS
       ? `${masked.slice(0, RECALL_RESULT_MAX_CHARS)}\n[truncated]`
@@ -55,6 +52,8 @@ function boundToTokens(text: string, maxTokens: number, counter: TokenCounter): 
  *   rewind took back are not found. Only structured `outputRefs` emitted by authorized events are
  *   expanded (never bare markers in text); full blobs are masked before excerpt slicing, and final
  *   recalled text stays within `RECALL_THREAD_HISTORY_MAX_TOKENS` (800 tokens).
+ * - With an `eventId` a call returns one page of that whole message, reply or tool output, and says
+ *   which `offset` goes on (`recallPage`), so nothing of it is out of reach.
  * @consumers `DurableChatService`, `packages/engine/test/thread-recall.test.ts`
  */
 export interface ShellArtifactSearchPort {
@@ -81,7 +80,7 @@ function appendAuthorizedOutputRefs(
       const raw = readTextBlob(ref.digest);
       if (!raw) continue;
       // Mask the full blob before slicing so secrets crossing the 4,000-char boundary never leak.
-      const masked = maskText(raw);
+      const masked = maskRecallText(raw);
       const bounded =
         masked.length > OUTPUT_REF_EXCERPT_CHARS
           ? `${masked.slice(0, OUTPUT_REF_EXCERPT_CHARS)}\n[truncated]`
@@ -163,10 +162,14 @@ export class ThreadRecall {
       };
     }
     const parsed = recallArgumentsSchema.safeParse(args);
-    if (!parsed.success) return { ok: false, text: 'Pass query (words) or eventId (a number).' };
+    if (!parsed.success || (parsed.data.offset !== undefined && !parsed.data.eventId)) {
+      return { ok: false, text: 'Pass query (words), or eventId (a number) and maybe offset.' };
+    }
+    const { query, eventId, offset = 0 } = parsed.data;
+    if (eventId) return { ok: true, text: await this.readPage(threadId, eventId, offset) };
     const found = await this.worker.contextOp<RecallThreadHistoryResult>('recallThreadHistory', {
       threadId,
-      ...parsed.data,
+      ...(query === undefined ? {} : { query }),
     });
     const expanded = appendAuthorizedOutputRefs(
       found.content,
@@ -180,5 +183,25 @@ export class ThreadRecall {
         : boundToTokens(masked, RECALL_THREAD_HISTORY_MAX_TOKENS, this.tokenCounter) ||
           'Nothing found.';
     return { ok: true, text: bounded };
+  }
+
+  private async readPage(threadId: string, eventId: number, offset: number): Promise<string> {
+    const event = await this.worker.contextOp<RecallEvent | null>('readRecallEvent', {
+      threadId,
+      eventId,
+    });
+    if (!event) return 'Nothing found.';
+    let text = maskRecallText(event.text);
+    if (event.outputRef) {
+      try {
+        const output = this.options?.readTextBlob?.(event.outputRef.digest);
+        if (output) text += `\n${maskRecallText(output)}`;
+      } catch {
+        // The stored output can't be read: what the journal holds is still an answer.
+      }
+    }
+    const maxTokens = RECALL_THREAD_HISTORY_MAX_TOKENS;
+    const { header } = event;
+    return recallPage({ eventId, header, text, offset, maxTokens, counter: this.tokenCounter });
   }
 }

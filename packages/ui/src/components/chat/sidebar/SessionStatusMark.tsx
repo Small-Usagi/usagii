@@ -1,19 +1,23 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
-import { Match, Switch } from 'solid-js';
-import { AlertCircle, CircleCheck } from '../../../primitives/icon';
+import { Match, Switch, useContext } from 'solid-js';
+import { DevServersContext } from '../../../features/devserver/host';
+import { AlertCircle, CircleCheck, SourceCodeCircle } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface SessionStatusMarkProps {
-  readonly item: Pick<ThreadListItem, 'activeTurnId'>;
+  readonly item: Pick<ThreadListItem, 'activeTurnId' | 'threadId'>;
   readonly status: ThreadReviewStatus;
   /** Set where a label beside the mark already names the status. */
   readonly decorative?: boolean;
 }
 
-/** A session's status as one 14px mark: waiting for an answer, running, stopped with an error, finished. Idle has none. */
+/**
+ * A session's status as one 14px mark: waiting for an answer, running, stopped with an error, finished. An
+ * idle session shows whether a dev server it started is up, or no mark. */
 export function SessionStatusMark(props: SessionStatusMarkProps): JSX.Element {
   const t = usePrimitiveTranslate();
+  const devServers = useContext(DevServersContext);
   const needsAttention = (): boolean => props.status === 'needs_input';
   const isRunning = (): boolean =>
     !needsAttention() && (props.item.activeTurnId !== null || props.status === 'running');
@@ -54,6 +58,15 @@ export function SessionStatusMark(props: SessionStatusMarkProps): JSX.Element {
           {...named(t('chat.threads.status.completed'))}
         >
           <CircleCheck class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        </span>
+      </Match>
+      <Match when={devServers?.store.servesThread(props.item.threadId)}>
+        <span
+          class="ura-thread-status-indicator"
+          data-status="dev-server"
+          {...named(t('devserver.button.running'))}
+        >
+          <SourceCodeCircle class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>
       </Match>
     </Switch>

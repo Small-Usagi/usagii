@@ -136,6 +136,9 @@ export class ContextItems {
         ),
       truncated: items.length > CONTEXT_ITEM_LIST_CAP,
       totalTokens: sum(inContext),
+      fileTokens: sum(
+        inContext.filter((i) => i.kind === 'attachment' && i.exclusion?.state !== 'active'),
+      ),
       prunedTokens: pruned('active'),
       stagedTokens: pruned('staged'),
       appliedMode: this.appliedMode(threadId),
@@ -222,10 +225,9 @@ export class ContextItems {
       state === 'active' &&
       (item.ownExclusion?.state !== 'active' || this.pendingInvalidation.has(threadId))
     ) {
-      this.markActivationCommitted(threadId);
+      this.markActivationCommitted(threadId, [input]);
       await this.becameActive(threadId, [{ item, eventId: item.eventId }]);
-    }
-    if (state === 'active' && input.recallPolicy === 'allow_recall') {
+    } else if (state === 'active' && input.recallPolicy === 'allow_recall') {
       this.options.onRecallablePrune?.(threadId);
     }
     return {
@@ -297,7 +299,7 @@ export class ContextItems {
       await this.finishPendingInvalidation(threadId);
       return 0;
     }
-    this.markActivationCommitted(threadId);
+    this.markActivationCommitted(threadId, activated);
     const { items } = await this.load(threadId);
     await this.becameActive(
       threadId,
@@ -306,9 +308,6 @@ export class ContextItems {
         item: items.find((i) => i.partKey === e.partKey && i.events.includes(e.eventId)),
       })),
     );
-    if (activated.some((e) => e.recallPolicy === 'allow_recall')) {
-      this.options.onRecallablePrune?.(threadId);
-    }
     return activated.length;
   }
 
@@ -327,9 +326,16 @@ export class ContextItems {
     return { threadId, reseeded: true, activated };
   }
 
-  private markActivationCommitted(threadId: string): void {
+  /** Runs before any step that can fail, so what is active now can be looked up even when one does. */
+  private markActivationCommitted(
+    threadId: string,
+    activated: readonly Pick<ContextExclusion, 'recallPolicy'>[] = [],
+  ): void {
     this.pendingInvalidation.add(threadId);
     this.options.onExclusionActivated?.(threadId);
+    if (activated.some((e) => e.recallPolicy === 'allow_recall')) {
+      this.options.onRecallablePrune?.(threadId);
+    }
   }
 
   private async becameActive(

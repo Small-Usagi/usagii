@@ -7,9 +7,13 @@ import {
   encodeMessage,
   HARNESS_ONLY_PROVIDER_IDS,
   harnessManifestSchema,
+  MAX_LIST_MODELS,
+  type Message,
+  MODELS_DEV_PROVIDERS,
   makeModelRouteId,
   matchesProviderSearch,
   normalizedUsageSchema,
+  PROTOCOL_VERSION,
   PROVIDERS_WITHOUT_MODEL_LIST,
   ProtocolError,
   providerBindingsOf,
@@ -17,7 +21,7 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 111 built-in providers, with the cloud ones in OpenCode only', () => {
+  test('ships 111 hand-picked built-in providers and those of models.dev, with the cloud ones in OpenCode only', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -130,7 +134,12 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'databricks',
       'bedrock',
       'vertex',
+      ...MODELS_DEV_PROVIDERS.map(([id]) => id),
     ]);
+    expect(new Set(BUILTIN_PROVIDERS.map((p) => p.providerId)).size).toBe(BUILTIN_PROVIDERS.length);
+    expect(new Set(BUILTIN_PROVIDERS.map((p) => p.displayName)).size).toBe(
+      BUILTIN_PROVIDERS.length,
+    );
     for (const id of ['cloudflare-ai-gateway', 'azure', 'databricks', 'bedrock', 'vertex']) {
       const provider = BUILTIN_PROVIDERS.find((p) => p.providerId === id);
       expect(provider, id).toMatchObject({
@@ -140,6 +149,48 @@ describe('M6 provider registry & harness roster protocol v1', () => {
         useWiths: ['opencode'],
       });
     }
+  });
+
+  test('a provider of models.dev gets its key over HTTPS only, at the address that ships with the app', () => {
+    for (const [providerId, , baseUrl] of MODELS_DEV_PROVIDERS) {
+      const provider = BUILTIN_PROVIDERS.find((p) => p.providerId === providerId);
+      expect(provider, providerId).toMatchObject({
+        baseUrl,
+        enabled: false,
+        accessMode: 'api_key',
+        modelsEndpoint: `${new URL(baseUrl).pathname}/models`,
+      });
+      expect(new URL(baseUrl).protocol, providerId).toBe('https:');
+    }
+  });
+
+  test('a gateway with thousands of models fits in one message', () => {
+    const template = BUILTIN_PROVIDER_MODELS[0];
+    if (!template) throw new Error('no shipped model');
+    const added = Array.from({ length: MAX_LIST_MODELS }, (_, index) => `model-${index}`);
+    const message: Message = {
+      v: PROTOCOL_VERSION,
+      id: 'request-1',
+      type: 'provider.models.fetch.result',
+      payload: {
+        diff: {
+          providerId: 'openrouter',
+          fetchedAt: 1,
+          ok: true,
+          errorCode: null,
+          added,
+          changed: [],
+          retired: [],
+          preservedWorkingList: false,
+        },
+        models: added.map((modelId) => ({
+          ...template,
+          modelId,
+          routeId: makeModelRouteId('direct-api', 'openrouter', modelId),
+        })),
+      },
+    };
+    expect(decodeMessage(encodeMessage(message))).toEqual(message);
   });
 
   test('every provider without a model list ships its models', () => {

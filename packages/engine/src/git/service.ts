@@ -11,6 +11,7 @@ import {
   readGitCommit,
   readGitLog,
 } from './history';
+import { readIndexState } from './index-version';
 import { resolveGit, toProcessArgv } from './which-git';
 
 export interface GitAheadBehind {
@@ -331,10 +332,6 @@ export function patchTouchesOnly(patch: string, filePath: string): boolean {
   return sawPlusHeader;
 }
 
-function sha256Hex(text: string): string {
-  return new Bun.CryptoHasher('sha256').update(text).digest('hex');
-}
-
 /** Case-folds Windows/UNC paths (case-insensitive) while keeping POSIX paths case-sensitive. */
 function indexLockKey(repoPath: string, distro: string | undefined): string {
   const normalized = repoPath.replaceAll('/', '\\').replace(/[\\]+$/, '');
@@ -615,7 +612,10 @@ export class GitService {
     } catch {
       throw new GitServiceError('invalid_worktree');
     }
-    const res = await this.execGit([...baseArgv, ...subArgs], {
+    // `status` and `diff` like to save a refreshed index, and its lock would fail a stage running beside them.
+    const reads = subArgs[0] === 'status' || subArgs[0] === 'diff';
+    const gitArgs = reads ? ['--no-optional-locks', ...subArgs] : subArgs;
+    const res = await this.execGit([...baseArgv, ...gitArgs], {
       stdin: options.stdin,
       maxOutputBytes: DEFAULT_GIT_MAX_OUTPUT_BYTES,
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
@@ -628,13 +628,7 @@ export class GitService {
   }
 
   async computeIndexVersion(repoPath: string, distro?: string): Promise<string> {
-    const [statusRes, cachedRes, headRes] = await Promise.all([
-      this.runGit(repoPath, ['status', '--porcelain=v2', '--branch', '-z'], { distro }),
-      this.runGit(repoPath, ['diff', '--cached', '--raw', '-z'], { distro, allowNonZero: true }),
-      this.runGit(repoPath, ['rev-parse', '--verify', 'HEAD'], { distro, allowNonZero: true }),
-    ]);
-    const headMarker = headRes.exitCode === 0 ? headRes.stdout.trim() : 'UNBORN';
-    return sha256Hex(`${headMarker}\u0000${statusRes.stdout}\u0000${cachedRes.stdout}`);
+    return (await readIndexState(this.historyRun({ repoPath, distro }))).indexVersion;
   }
 
   async getStatus(
@@ -655,15 +649,14 @@ export class GitService {
     } catch {
       throw new GitServiceError('invalid_worktree');
     }
-    const [statusRes, worktreeRes, indexVersion] = await Promise.all([
-      this.runGit(repoPath, ['status', '--porcelain=v2', '--branch', '-z'], { distro }),
+    const [{ status, indexVersion }, worktreeRes] = await Promise.all([
+      readIndexState(this.historyRun({ repoPath, distro })),
       this.runGit(repoPath, ['worktree', 'list', '--porcelain', '-z'], {
         distro,
         allowNonZero: true,
       }),
-      this.computeIndexVersion(repoPath, distro),
     ]);
-    const parsed = parseStatusOutput(statusRes.stdout);
+    const parsed = parseStatusOutput(status);
     const worktrees = worktreeRes.exitCode === 0 ? parseWorktreeList(worktreeRes.stdout) : [];
     return {
       repoPath,

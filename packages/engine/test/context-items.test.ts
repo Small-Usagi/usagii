@@ -6,7 +6,7 @@ import type { AdapterEvent } from '../src/adapters/contract';
 import { previewOf, readTurnImages, toolText } from '../src/context/context-item-text';
 import { createContextExclusionStore } from '../src/db/context-exclusion-store';
 import { SessionReadHashTracker } from '../src/tools/read-hashes';
-import { recallThreadHistory } from '../src/tools/recall-history';
+import { readRecallEvent, recallThreadHistory } from '../src/tools/recall-history';
 import { liveChat } from './helpers/live-chat';
 import { temps } from './helpers/snapshot-repo';
 
@@ -236,7 +236,7 @@ describe('context items', () => {
     const { seq } = live.db
       .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
       .get(tool.eventId) ?? { seq: 0 };
-    expect(recallThreadHistory({ db: live.db, threadId, eventId: seq }).hits).toHaveLength(0);
+    expect(readRecallEvent({ db: live.db, threadId, eventId: seq })).toBeNull();
   });
 
   test('blocking the lookup of a pruned item changes nothing else about it', async () => {
@@ -268,7 +268,7 @@ describe('context items', () => {
     const { seq } = live.db
       .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
       .get(eventId) ?? { seq: 0 };
-    const recall = () => recallThreadHistory({ db: live.db, threadId, eventId: seq }).content;
+    const recall = () => readRecallEvent({ db: live.db, threadId, eventId: seq })?.text ?? '';
     expect(recall()).toContain(label);
     const store = createContextExclusionStore(live.db, () => 1);
     const block = (tokenSavedEst: number) =>
@@ -366,7 +366,10 @@ describe('context items', () => {
     await live.send(prompt);
     const attachment = await find({ partKey: 'ref:0' });
     const parent = await find({ eventId: attachment.eventId, partKey: '' });
+    const fileTokens = async () => (await live.chat.contextItems.list(threadId)).fileTokens;
+    expect(await fileTokens()).toBe(attachment.tokens);
     await exclude(attachment, { applyNow: true });
+    expect(await fileTokens()).toBe(0);
     const afterChild = await contextItems.list(threadId);
     expect(afterChild.prunedTokens).toBeGreaterThan(0);
 
@@ -511,6 +514,7 @@ describe('context items', () => {
     let failRoot = true;
     let failLoad = false;
     let invalidated = 0;
+    let recallable = 0;
     const makeItems = () =>
       new ContextItems({
         worker: live.worker,
@@ -550,6 +554,9 @@ describe('context items', () => {
         restartSession: async () => {},
         onExclusionActivated: () => {
           invalidated += 1;
+        },
+        onRecallablePrune: () => {
+          recallable += 1;
         },
         countTokens: (t) => Math.ceil(t.length / 4),
         reseedTokens: 1_000,
@@ -598,6 +605,8 @@ describe('context items', () => {
     failLoad = true;
     await expect(ci.activateStaged(threadId)).rejects.toThrow('load failed');
     expect(invalidated).toBe(3);
+    // Looking the item up is allowed from here on, whatever failed after it became active.
+    expect(recallable).toBe(3);
     failLoad = false;
     await ci.finishPendingInvalidation(threadId);
     expect(invalidated).toBe(4);

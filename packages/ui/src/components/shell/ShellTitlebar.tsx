@@ -1,7 +1,7 @@
 /**
  * Main shell titlebar chrome view.
  *
- * Wraps `<ShellTitleBar />` with the brand logo, sidebar toggle, `<DevServerPill />`,
+ * Wraps `<ShellTitleBar />` with the brand logo, sidebar toggle, `<DevServerButton />`,
  * `<InspectorTitlebarButton />`, terminal/inspector/split-pane toolbar toggles, and `<WindowControls />`.
  *
  * @consumers `AppShell.tsx`
@@ -9,8 +9,7 @@
 import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { DevServerPill } from '../../features/devserver/DevServerPill';
-import type { DevServerStore } from '../../features/devserver/useDevServerStore';
+import { DevServerButton } from '../../features/devserver/DevServerButton';
 import { InspectorTitlebarButton, useInspectorNarrow } from '../../features/inspector';
 import { UpdateTitlebarButton } from '../../features/updates/UpdateTitlebarButton';
 import type { createI18n } from '../../i18n/catalog';
@@ -32,7 +31,6 @@ export interface ShellTitlebarProps {
   readonly rightPanesVisible: boolean;
   readonly onToggleSidePanes: () => void;
   readonly shortcutLabelFor: (id: UsagiiHotkeyId) => string | undefined;
-  readonly devServerStore: DevServerStore;
   readonly chatSession: ReturnType<typeof createChatSession>;
   readonly workspaceSession: ReturnType<typeof createWorkspaceSession>;
   readonly onOpenPane: (pane: 'git' | 'git-history') => void;
@@ -67,7 +65,7 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
       }
       trailing={
         <div class="flex items-center gap-1 shrink-0">
-          <DevServerPill store={props.devServerStore} />
+          <DevServerButton />
           <UpdateTitlebarButton onOpen={() => props.onOpenUpdates()} />
           <ChromeIconButton
             variant="toolbar"

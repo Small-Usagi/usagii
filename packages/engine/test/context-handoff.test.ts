@@ -59,6 +59,7 @@ import {
   RECALL_THREAD_HISTORY_MAX_TOKENS,
   RECALL_THREAD_HISTORY_TOOL_NAME,
   RecallHistoryRegistry,
+  readRecallEvent,
   recallThreadHistory,
 } from '../src/tools/recall-history';
 
@@ -677,14 +678,10 @@ test('lazy recall_thread_history activates only after compaction/switch and quer
     expect(byQuery.truncated).toBe(true);
     expect(byQuery.elapsedMs).toBeLessThan(50);
 
-    const byEventId = recallThreadHistory({
-      db,
-      threadId: 'fresh-thread',
-      eventId: Number(inserted.seq),
-    });
-    expect(byEventId.ok).toBe(true);
-    expect(byEventId.hits[0]?.eventId).toBe(Number(inserted.seq));
-    expect(byEventId.tokens).toBeLessThanOrEqual(RECALL_THREAD_HISTORY_MAX_TOKENS);
+    const eventId = Number(inserted.seq);
+    const byEventId = readRecallEvent({ db, threadId: 'fresh-thread', eventId });
+    expect(byEventId?.text.match(/token payload detail/g)).toHaveLength(600);
+    expect(readRecallEvent({ db, threadId: 'other-thread', eventId })).toBeNull();
   } finally {
     db.close();
   }
@@ -810,6 +807,49 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
   });
   expect(failed.collapsed).toBe(false);
   expect(failed.output).toBe(failingOutput);
+  const collapses = (command: string, args?: string[]) =>
+    collapsePassingCheckOutput({ command, args, exitCode: 0, output: 'one\ntwo' }).collapsed;
+  for (const command of [
+    'npm test',
+    'pnpm run lint',
+    'yarn typecheck',
+    'dotnet test App.sln',
+    'bun run test:core',
+    'bash -lc cd app && npm run lint && npm test 2>&1',
+    'cd app; npm test',
+    'bun test -t "alpha|beta"',
+    "npm test -- -t 'a; b' 2>&1",
+  ]) {
+    expect([command, collapses(command)]).toEqual([command, true]);
+  }
+  for (const command of [
+    'npm install',
+    'npm run test:generate-fixtures',
+    'npm run lint-fix',
+    'npm test; true',
+    'npm test 2>&1 | tail -20',
+    'npm test || echo failed',
+    'npm test; cd ..',
+    'npm test && cat report.txt',
+    'npm test &',
+    'npm test -- -t "a|b" | tail',
+    'bash -c "npm test; true"',
+    'echo "$(npm test; true)"',
+  ]) {
+    expect([command, collapses(command)]).toEqual([command, false]);
+  }
+  for (const [passes, command, ...args] of [
+    [true, 'bun', 'test', '--test-name-pattern', 'alpha|beta'],
+    [true, 'bash', '-lc', 'cd app && npm test -- -t "a|b"'],
+    [true, 'C:\\Windows\\System32\\cmd.exe', '/c', 'npm test -- -t "a|b"'],
+    [false, 'bash', '-lc', 'npm test | tail'],
+    [false, '/bin/sh', '-c', 'npm test; true'],
+    [false, 'cmd', '/c', "npm test -- 'a|b'"],
+    [false, 'wsl.exe', '--', 'bash', '-lc', 'npm test; true'],
+    [false, 'bash', '-lc', "sh -c 'npm test; true'"],
+  ] as [boolean, string, ...string[]][]) {
+    expect([command, args, collapses(command, args)]).toEqual([command, args, passes]);
+  }
 });
 
 test('event_log_fts syncs on UPDATE/DELETE, indexes extracted text only, supports Unicode, and blocks FTS5/LIKE query breakout', () => {

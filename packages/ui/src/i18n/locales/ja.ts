@@ -427,14 +427,14 @@ export const JA_CATALOG = {
   'chat.threads.projectShared': 'すべてのプロファイルと共有中',
   'chat.threads.shareProjectFailed': '共有を変更できませんでした。',
   'chat.threads.removeSharedProjectConfirmBody':
-    'プロジェクトは一覧から外れますが、ほかのプロファイルには残ります。フォルダーとファイルはディスクに残り、セッションはワークスペースに移ります。',
+    'プロジェクトは一覧から外れますが、ほかのプロファイルには残ります。フォルダーとファイルはディスクに残り、セッションは「一般」に移ります。',
   'chat.threads.removeProject': 'プロジェクトを削除',
   'chat.threads.deleted': '「{title}」を削除しました',
   'chat.threads.deletedUntitled': 'セッションを削除しました',
   'chat.threads.deleteUndo': '元に戻す',
   'chat.threads.removeProjectConfirmTitle': '「{name}」を削除しますか？',
   'chat.threads.removeProjectConfirmBody':
-    'プロジェクトは一覧から外れます。フォルダーとファイルはディスクに残り、セッションはワークスペースに移ります。',
+    'プロジェクトは一覧から外れます。フォルダーとファイルはディスクに残り、セッションは「一般」に移ります。',
   'chat.threads.removalCancel': 'キャンセル',
   'chat.threads.deleteFailed':
     'セッションを削除できませんでした。実行中の場合は先に停止してください。',
@@ -1226,7 +1226,6 @@ export const JA_CATALOG = {
   'preview.error.browserCrashLoop':
     'このタブはクラッシュを繰り返したため、再起動を停止しました。このタブを閉じて、新しいタブを開いてください。',
   'preview.browser.tabList': 'プレビュータブ',
-  'preview.browser.newTab': '新しいタブ',
   'preview.browser.closeTab': '{title} を閉じる',
   'preview.browser.loading': '読み込み中',
   'preview.browser.untitled': '無題',
@@ -1517,14 +1516,16 @@ export const JA_CATALOG = {
   'providers.endpoint.keyInstallFailed':
     'API キーは保存されましたが、エンジンで読み込めませんでした。もう一度お試しください。',
   'providers.endpoint.keyRemoveFailed': '保存済みの API キーを削除できませんでした。',
+  'providers.endpoint.noList':
+    'このプロバイダーからモデルの一覧を取得できませんでした。後でもう一度取得するか、IDでモデルを追加してください。',
   'providers.endpoint.failed': 'プロバイダーの操作に失敗しました。再試行してください。',
   'providers.endpoint.invalidName': '1～80 文字の名前を入力してください。',
-  'providers.endpoint.invalidModel': '有効なモデル ID を 1 件以上追加してください（最大 256 件）。',
+  'providers.endpoint.invalidModel':
+    '有効なモデル ID を 1 件以上追加してください（最大 4,096 件）。',
   'providers.endpoint.invalidModelsPath':
     'スラッシュから始まるモデル一覧の相対パスを入力してください。',
   'chat.composer.missingKey': '{label} の API キーがありません',
   'chat.composer.openProviders': '設定を開く',
-  'chat.composer.model.keyHint': 'キー',
   'chat.error.keyRequired': '設定 → プロバイダーで API キーを設定してから再試行してください。',
   'chat.error.notFound':
     '選択したエンドポイントまたはモデルは利用できません。設定 → プロバイダーで確認するか、別のモデルを選んでください。',
@@ -1867,6 +1868,15 @@ export const JA_CATALOG = {
     '1 件は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
   'context.inspector.waiting.many':
     '{count} 件は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
+  'context.inspector.waiting.oneTokens':
+    '1 件（{tokens} トークン）は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
+  'context.inspector.waiting.manyTokens':
+    '{count} 件（{tokens} トークン）は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
+  'context.inspector.staleStaged.one':
+    'さらに 1 件（{tokens} トークン）が、この新規開始で外れます。',
+  'context.inspector.staleStaged.many':
+    'さらに {count} 件（{tokens} トークン）が、この新規開始で外れます。',
+  'context.inspector.staleStaged.some': 'さらに一部の項目が、この新規開始で外れます。',
   'context.inspector.undoItem': '{item} の削除を元に戻す',
   'context.inspector.lookupAllowed': 'エージェントはまだ検索できます',
   'context.inspector.order': '並び順',

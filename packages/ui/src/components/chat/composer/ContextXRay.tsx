@@ -6,8 +6,8 @@ import { IconButton } from '../../../primitives/controls/IconButton';
 import {
   AiContentGenerator,
   ExpandParagraph,
-  Layers,
   ListCollapse,
+  PieChart,
 } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerContextRing } from './ComposerContextRing';
@@ -113,7 +113,7 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
           <PillButton
             size="xs"
             class="shrink-0"
-            leadingIcon={<Layers class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
+            leadingIcon={<PieChart class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
             onClick={() => props.onOpenInspector?.()}
           >
             {t('chat.composer.xray.items')}

@@ -36,6 +36,7 @@ const DRAWER_MAP: Partial<Record<string, DrawerPanel>> = {
   explorer: 'explorer',
   git: 'git',
   automation: 'automation',
+  devservers: 'devservers',
 };
 
 export function ShellRail(props: ShellRailProps): JSX.Element {

@@ -5,37 +5,26 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ## Unreleased
 
-### Better
+### Improved
 
-- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
-  Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
-  closed, and the list fades at the top as you scroll.
-- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
-  waiting for.
-- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
-- **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
-  project's settings.
-- **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
-  its name.
-- **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
-  screen.
-- **General.** Sessions without a project now sit under General instead of Chat.
-- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
-- **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
-  rename the session.
-- **Context Items, redesigned.** This is the new name of the Context Inspector. Items are grouped by type, largest
-  first, or by prompt. Open one to see how it starts or to go to its message, and × removes it. Chats with thousands of
-  items scroll smoothly. Find it under View Items in the context card.
-- **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
-  weight in Appearance.
-- **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.
-- **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
-- **Calmer icon buttons.** Icons no longer grow when you point at them.
-- **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.
-- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
-  mark or archive all its sessions at once.
+- **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
+  read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the
+  start of the message.
+- **Go back to a harness later.** Going back continues the harness's own session for as long as the provider probably
+  still has it cached: about 25 minutes with OpenAI and hours with DeepSeek, and never less than the 10 minutes it was.
+- **Handoffs list what they leave out.** When a chat doesn't fit in a Summary or Full history, the next harness gets a
+  short list of your earlier messages, so it knows what it can look up.
+- **Every harness can look up older messages.** Aider, Devin, Jouzu, Perch AI and Step Code take no tools from Usagii, so
+  they had no lookup. Now they get it as a command, `usagii-lookup`.
 
-## 0.1.0 - 2026-12-29
+### Fixed
+
+- **Steer reaches the agent.** A message sent with Steer was shown in the chat, but the agent never got it. Now it gets the
+  message after the step it is on, and carries on from there.
+- **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
+  before it has done anything, the next backup model gets the task. Before, the subagent just failed.
+
+## 0.1.0 - 2026-12-30
 
 ### New
 
@@ -44,10 +33,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Rewind you can undo.** Take back only the files or the conversation too, and undo it until the next message in that
   folder. Where Usagii can take a Git snapshot, that includes changes made by commands. Elsewhere it covers the files
   the agent edited with its own tools.
-- **Context Inspector.** See Every Item in the context card lists what fills the chat's context. Prune single items and
-  bring them back.
+- **Context Items.** View Items in the context card lists what fills the chat's context, by type with the largest
+  first, or by prompt. Open one to see how it starts or to go to its message. × removes it, and Undo brings it back.
 - **Chat lookup for agents.** After a summary or a switch of agents, an agent can search earlier parts of its own chat.
-  Block Lookup in the Context Inspector keeps a pruned item out of it.
+  Hide It in Context Items keeps a removed item out of it.
 - **See when an agent controls your computer.** A small pill names the app it is using and has a Stop button. You can
   also stop it from the tray, and change the shortcut in Keybindings.
 - **Devices in the browser's bar.** Pick phones, tablets and desktops in the bar and star your favourites. Drag the edges
@@ -72,6 +61,12 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Keys from the makers of coding agents.** Add a key for ClinePass, Command Code, OpenCode Zen, Xiaomi MiMo or Nous
   Portal and use it in other agents too. WorkBuddy keys work in CodeBuddy, and Factory, Amp, Qoder and Junie keys in
   their own agent.
+- **242 more providers.** Add a key for Together AI, Cerebras, SambaNova, Cohere, Venice, Nebius, Scaleway and many others
+  that models.dev lists. Usagii hasn't tried them, so check who runs a service before you give it a key.
+- **Model lists that stay up to date.** Usagii reads the models of every connected provider when it starts and every six
+  hours. If a provider sends no list, it uses the public one of models.dev. Custom endpoints are asked at all the usual
+  addresses, such as `/models` and `/v1/models`.
+- **Find a provider by any name.** Search for Claude, ChatGPT, 通义千问, 豆包 or 月之暗面, and the right provider comes up.
 - **Kiro, Devin, Augment Code and Perch AI.** They are in the provider list too, with a Sign in button that opens their own
   sign-in.
 - **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to
@@ -79,10 +74,34 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Better
 
+- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
+  Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
+  closed, and the list fades at the top as you scroll.
+- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
+  waiting for.
+- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
+- **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
+  project's settings.
+- **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
+  its name.
+- **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
+  screen.
+- **General.** Sessions without a project now sit under General instead of Chat.
+- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
+- **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
+  rename the session.
+- **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
+  weight in Appearance.
+- **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.
+- **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
+- **Calmer icon buttons.** Icons no longer grow when you point at them.
+- **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.
+- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
+  mark or archive all its sessions at once.
 - **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
   changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
 - **Local providers in More.** Ollama and LM Studio also show on the More page of Add provider, with a Local filter.
-- **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
+- **Tidier Git card.** The Session Overview's commit list matches History & Blame, and a click opens that commit there.
   In both, a branch shows as a small icon; point at it for the name.
 - **Tab menu.** Right-click a tab to move it to the other pane or close all tabs. The active tab stands out more, and a
   button folds the pane.
@@ -97,6 +116,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   agent's own sign-in.
 - **Sign-in and API key are told apart.** When an agent offers a provider both ways, the model picker marks the API key
   one with "(API)".
+- **Big model lists load.** Providers with more than 512 models, such as OpenRouter, NanoGPT and Vercel AI Gateway, could
+  end up without any. A custom endpoint can have up to 4,096 models instead of 256. When a list can't be read, the
+  provider's page now says so.
+- **Only models you can use.** The model picker no longer lists models of a provider whose key isn't saved.
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
 - **Keys work in every profile.** Outside the Default profile, Gemini CLI, Pi, Hermes, Grok Build, Crush, DeepSeek
   Harness and Step Code ignored the key you picked for a chat.

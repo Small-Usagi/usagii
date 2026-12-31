@@ -48,7 +48,7 @@ export interface ProviderSession {
   readonly filterTab: Accessor<ProviderFilterTab>;
   readonly searchQuery: Accessor<string>;
   readonly selectedRouteId: Accessor<string | null>;
-  readonly lastDiff: Accessor<FetchModelsDiff | null>;
+  readonly lastDiff: (providerId: string) => FetchModelsDiff | undefined;
   readonly filteredModels: Accessor<readonly ModelRouteRecord[]>;
   /** Custom endpoints only (built-in providers excluded). */
   readonly endpoints: Accessor<readonly ProviderRecord[]>;
@@ -155,7 +155,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
   const [filterTab, setFilterTab] = createSyncedSignal<ProviderFilterTab>('all');
   const [searchQuery, setSearchQuery] = createSyncedSignal('');
   const [selectedRouteId, setSelectedRouteId] = createSyncedSignal<string | null>(null);
-  const [lastDiff, setLastDiff] = createSyncedSignal<FetchModelsDiff | null>(null);
+  const [diffs, setDiffs] = createSyncedSignal<Readonly<Record<string, FetchModelsDiff>>>({});
   const [testResults, setTestResults] = createSyncedSignal<
     Readonly<Record<string, ProviderTestResult>>
   >({});
@@ -463,7 +463,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     try {
       const res = await ipc.fetchProviderModels(providerId);
       if (disposed) return null;
-      setLastDiff(res.diff);
+      setDiffs((prev) => ({ ...prev, [providerId]: res.diff }));
       setModels(res.models);
       if (!res.diff.ok && res.diff.errorCode) {
         setErrorCode(res.diff.errorCode);
@@ -512,7 +512,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     filterTab,
     searchQuery,
     selectedRouteId,
-    lastDiff,
+    lastDiff: (providerId) => diffs()[providerId],
     filteredModels,
     endpoints,
     testResults,

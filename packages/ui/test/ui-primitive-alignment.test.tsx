@@ -9,6 +9,10 @@ import {
 } from '../src/components/chat/inline-approvals';
 import { Timeline } from '../src/components/chat/Timeline';
 import { PromptNavigator } from '../src/components/chat/timeline/PromptNavigator';
+import {
+  VIRTUAL_ESTIMATED_TURN_HEIGHT,
+  VIRTUAL_ROW_GAP,
+} from '../src/components/chat/timeline/virtual-viewport';
 import { registerDefaultChatInlineBlocks } from '../src/features/chat/ChatInlineBlocks';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { InspectorContent } from '../src/features/inspector';
@@ -29,6 +33,9 @@ import { createBottomPaneRegistry } from '../src/registries/bottomPaneRegistry';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';
 import { makeFakeChatSession, makeHydratedTurn as makeTurn } from './helpers/chat-session';
+
+/** Height of a turn nothing has measured, with the gap under it. */
+const ROW_HEIGHT = VIRTUAL_ESTIMATED_TURN_HEIGHT + VIRTUAL_ROW_GAP;
 
 describe('UI Primitive & Registry Alignment', () => {
   afterEach(() => {
@@ -72,6 +79,15 @@ describe('UI Primitive & Registry Alignment', () => {
         <Timeline session={session} collapseLongUserMessages={collapse()} />
       </PrimitiveI18nProvider>
     ));
+    // One turn down, the screen and the rows around it hold all five turns.
+    const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
+    if (!feed) throw new Error('Missing chat feed');
+    Object.defineProperties(feed, {
+      scrollHeight: { value: 5 * ROW_HEIGHT, configurable: true },
+      clientHeight: { value: 900, configurable: true },
+    });
+    feed.scrollTop = ROW_HEIGHT;
+    fireEvent.scroll(feed);
     const bubble = (turn: number): HTMLElement => {
       const el = view.container.querySelector(
         `[data-turn-id="turn-${turn}"] .ura-chat-user-bubble`,
@@ -120,7 +136,7 @@ describe('UI Primitive & Registry Alignment', () => {
     const turns = Array.from({ length: 60 }, (_, i) =>
       makeTurn(
         i,
-        i === 1
+        i === 58
           ? {
               thoughtText: 'Evaluating file diffs',
               activity: [{ kind: 'thought', id: 'thought-1', text: 'Evaluating file diffs' }],
@@ -185,15 +201,15 @@ describe('UI Primitive & Registry Alignment', () => {
 
     expect(
       view.container.querySelector(
-        '[data-inline-block-host="reasoning-turn-1"][data-inline-block-kind="reasoning-pill"]',
+        '[data-inline-block-host="reasoning-turn-58"][data-inline-block-kind="reasoning-pill"]',
       ),
     ).toBeTruthy();
     const diffHost = view.container.querySelector(
-      '[data-inline-block-host="tool-turn-1-tc-diff-1"][data-inline-block-kind="inline-diff"]',
+      '[data-inline-block-host="tool-turn-58-tc-diff-1"][data-inline-block-kind="inline-diff"]',
     );
     expect(diffHost?.textContent).toContain('+12 -3 packages/ui/Timeline.tsx');
     // An answered request leaves no block of its own: its call is an ordinary tool row.
-    expect(view.container.querySelector('[data-inline-block-host^="approval-turn-1"]')).toBeNull();
+    expect(view.container.querySelector('[data-inline-block-host^="approval-turn-58"]')).toBeNull();
   });
 
   test('Timeline docks an offscreen tool turn approval on the composer until scrolled into view', async () => {
@@ -209,14 +225,14 @@ describe('UI Primitive & Registry Alignment', () => {
       },
     ];
     const turns = Array.from({ length: 60 }, (_, index) =>
-      makeTurn(index, index === 1 || index === 49 ? { activity: toolActivity(index) } : {}),
+      makeTurn(index, index === 58 || index === 49 ? { activity: toolActivity(index) } : {}),
     );
     const session = makeFakeChatSession({
       turns,
       pendingApprovals: [
         {
           requestId: 'req-mounted',
-          turnId: 'turn-1',
+          turnId: 'turn-58',
           toolCallId: 'tc-mounted',
           toolKey: 'shell.exec',
           title: 'Approval on mounted turn',
@@ -254,9 +270,9 @@ describe('UI Primitive & Registry Alignment', () => {
     const hasPending = (host: HTMLElement | null, requestId: string): boolean =>
       Boolean(host?.querySelector(`[data-pending-approval="${requestId}"]`));
 
-    expect(view.container.querySelector('article[data-turn-id="turn-1"]')).not.toBeNull();
+    expect(view.container.querySelector('article[data-turn-id="turn-58"]')).not.toBeNull();
     expect(view.container.querySelector('article[data-turn-id="turn-49"]')).toBeNull();
-    expect(hasPending(reasoning('turn-1'), 'req-mounted')).toBe(true);
+    expect(hasPending(reasoning('turn-58'), 'req-mounted')).toBe(true);
     expect(hasPending(gate(), 'req-mounted')).toBe(false);
     expect(hasPending(gate(), 'req-offscreen')).toBe(true);
 
@@ -268,14 +284,14 @@ describe('UI Primitive & Registry Alignment', () => {
     const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
     if (!feed) throw new Error('Missing chat feed viewport');
     Object.defineProperties(feed, {
-      scrollHeight: { value: 60 * 244, configurable: true },
+      scrollHeight: { value: 60 * ROW_HEIGHT, configurable: true },
       clientHeight: { value: 900, configurable: true },
     });
-    feed.scrollTop = 49 * 244;
+    feed.scrollTop = 49 * ROW_HEIGHT;
     fireEvent.scroll(feed);
 
     expect(view.container.querySelector('article[data-turn-id="turn-49"]')).not.toBeNull();
-    expect(view.container.querySelector('article[data-turn-id="turn-1"]')).toBeNull();
+    expect(view.container.querySelector('article[data-turn-id="turn-58"]')).toBeNull();
     expect(hasPending(reasoning('turn-49'), 'req-offscreen')).toBe(true);
     expect(hasPending(gate(), 'req-offscreen')).toBe(false);
     // A card that left the screen docks after a short grace, so a redraw never flashes the dock.
@@ -292,17 +308,17 @@ describe('UI Primitive & Registry Alignment', () => {
     const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
     if (!feed) throw new Error('Missing chat feed');
     Object.defineProperties(feed, {
-      scrollHeight: { value: 60 * 244, configurable: true },
+      scrollHeight: { value: 60 * ROW_HEIGHT, configurable: true },
       clientHeight: { value: 900, configurable: true },
     });
     const current = () =>
       [...view.container.querySelectorAll('.ura-prompt-nav-btn[aria-current]')].map((tick) =>
         tick.getAttribute('aria-label'),
       );
-    feed.scrollTop = 30 * 244;
+    feed.scrollTop = 30 * ROW_HEIGHT;
     fireEvent.scroll(feed);
     expect(current()).toEqual(['Jump to prompt 31']);
-    feed.scrollTop = 60 * 244 - 900;
+    feed.scrollTop = 60 * ROW_HEIGHT - 900;
     fireEvent.scroll(feed);
     expect(current()).toEqual(['Jump to prompt 60']);
   });

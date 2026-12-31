@@ -467,6 +467,70 @@ function switchBack(compiler: HandoffCompiler, threadId: string, git: GitExecFn)
 }
 
 describe('Warm-session delta: base, overflow, failure and concurrency', () => {
+  test('switching back reads the working files once and keeps that state as the next base', async () => {
+    const pool = new HarnessPool();
+    const compiler = makeCompiler(pool);
+    await switchAway(compiler, 't-once');
+    const calls: Array<readonly string[]> = [];
+    const git = fakeSwitchGit({ dirtyCommit: DIRTY_SHA, head: SHA_A }, calls);
+    const back = await switchBack(compiler, 't-once', git);
+    expect(back.strategy).toBe('warm-session-delta');
+    expect(calls.filter((argv) => argv.includes('write-tree'))).toHaveLength(1);
+    expect(pool.peekWarmSession('t-once', buildHarnessKey(CODEX))?.preSwitchSha).toBe(DIRTY_SHA);
+  });
+
+  test('a failed commit of the next base does not cost the delta', async () => {
+    const compiler = makeCompiler(new HarnessPool());
+    await switchAway(compiler, 't-no-commit');
+    const answer = fakeSwitchGit({
+      dirtyCommit: DIRTY_SHA,
+      head: SHA_A,
+      diff: { exitCode: 0, stdout: '+x\n', stderr: '' },
+    });
+    const back = await switchBack(compiler, 't-no-commit', async (argv, options) =>
+      argv.includes('commit-tree')
+        ? { exitCode: 1, stdout: '', stderr: '' }
+        : answer(argv, options),
+    );
+    expect(back.strategy).toBe('warm-session-delta');
+    expect(back.packet?.renderedReplay).toContain('+x');
+  });
+
+  test('the filters to switch off are read from the checkout that is captured', async () => {
+    // The fake resolves every folder to C:/repo, as if a link had just been pointed there.
+    const calls: Array<readonly string[]> = [];
+    await makeCompiler(new HarnessPool()).compile({
+      packetId: 'pkt-moved',
+      threadId: 't-moved',
+      rows: makeRows(),
+      source: CLAUDE,
+      target: CODEX,
+      worktreeRoot: 'C:/link',
+      gitExec: fakeSwitchGit({ head: SHA_A }, calls),
+    });
+    const listings = calls.filter((argv) => argv.includes('config') && argv.includes('--list'));
+    expect(listings.length).toBeGreaterThan(0);
+    for (const argv of listings) expect(argv[argv.indexOf('-C') + 1]).toBe('C:/repo');
+  });
+
+  test('a preflight writes no commit', async () => {
+    const compiler = makeCompiler(new HarnessPool());
+    await switchAway(compiler, 't-preflight');
+    const calls: Array<readonly string[]> = [];
+    await compiler.compile({
+      packetId: 'preflight',
+      recordCacheSavings: false,
+      threadId: 't-preflight',
+      rows: makeRows(),
+      source: CODEX,
+      target: CLAUDE,
+      worktreeRoot: RT_REPO,
+      gitExec: fakeSwitchGit({ dirtyCommit: DIRTY_SHA, head: SHA_A }, calls),
+    });
+    expect(calls.some((argv) => argv.includes('diff'))).toBe(true);
+    expect(calls.some((argv) => argv.includes('commit-tree'))).toBe(false);
+  });
+
   test('the switch base is a commit of the working files when the tree is dirty', async () => {
     const compiler = makeCompiler(new HarnessPool());
     const base = await switchAway(
@@ -566,6 +630,61 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     now = 1_000;
     expect(pool.peekWarmSession('t-ttl', key)).toBeNull();
     expect(pool.getWarmSession('t-ttl', key)).toBeNull();
+  });
+
+  test('looking a session up does not make its cache last longer', () => {
+    const MIN = 60_000;
+    let now = 0;
+    const pool = new HarnessPool({ now: () => now });
+    const at = { threadId: 't-cache', harnessKey: buildHarnessKey(CLAUDE) };
+    pool.recordSwitchAway({ ...at, sessionId: 's', preSwitchSha: null, cacheMsLeft: 25 * MIN });
+    now = 24 * MIN;
+    expect(pool.getWarmSession(at.threadId, at.harnessKey)).not.toBeNull();
+    pool.markWarm({ ...at, sessionId: 's' });
+    now = 33 * MIN;
+    expect(pool.peekWarmSession(at.threadId, at.harnessKey)).not.toBeNull();
+    now = 34 * MIN;
+    expect(pool.peekWarmSession(at.threadId, at.harnessKey)).toBeNull();
+  });
+
+  test('a session is kept as long as its provider probably caches it, and never under 10 minutes', async () => {
+    const MIN = 60_000;
+    const keptFor = async (providerId: string, modelId: string, usedAgo = 0): Promise<number> => {
+      const start = 1_700_000_000_000;
+      let now = start;
+      const pool = new HarnessPool({ now: () => now });
+      const counter = new TokenCounter();
+      const compiler = new HandoffCompiler({
+        astLedger: new AstWorkingSetLedger({ tokenCounter: counter }),
+        tokenCounter: counter,
+        harnessPool: pool,
+        now: () => now,
+      });
+      const source = { route: 'acp', harnessId: 'opencode', providerId, modelId } as const;
+      await compiler.compile({
+        packetId: 'pkt-keep',
+        threadId: 't-keep',
+        rows: makeRows().map((row) => ({ ...row, createdAt: start - usedAgo })),
+        source,
+        target: { ...CLAUDE, providerId: 'anthropic' },
+        sourceSessionId: 'sess-real',
+        worktreeRoot: RT_REPO,
+        gitExec: fakeSwitchGit({ head: SHA_A }),
+      });
+      const key = buildHarnessKey(source);
+      let kept = 0;
+      while (pool.peekWarmSession('t-keep', key)) {
+        kept += 1;
+        now = start + kept * MIN;
+      }
+      return kept;
+    };
+    expect(await keptFor('anthropic', 'claude-sonnet-5')).toBe(10);
+    expect(await keptFor('openai', 'gpt-5.5')).toBe(25);
+    expect(await keptFor('deepseek', 'deepseek-chat')).toBe(12 * 60);
+    // The cache has been ageing since the last use, not since the switch.
+    expect(await keptFor('openai', 'gpt-5.5', 10 * MIN)).toBe(15);
+    expect(await keptFor('openai', 'gpt-5.5', 60 * MIN)).toBe(10);
   });
 
   test('concurrent switches on one thread are serialised: only one reuses the warm session', async () => {
@@ -688,6 +807,8 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       ],
       { maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS, tokenCounter },
     );
+    expect(chronological).toContain('Use Redis');
+    expect(chronological).toContain('Use Postgres instead');
     expect(chronological.indexOf('Use Redis')).toBeLessThan(
       chronological.indexOf('Use Postgres instead'),
     );
@@ -728,6 +849,19 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       '### Pinned Goal\nDo not use Redis',
     );
     expect(kept.map((p) => p.id)).toEqual(['p2', 'p3']);
+
+    // Indentation is part of the text: YAML with another structure is another instruction.
+    const goal = 'outer:\n inner:\n  flag: true';
+    const pin = (id: string, target: string) =>
+      ({ id, threadId: 't', kind: 'message', target, tokenCount: 2, createdAt: 1 }) as const;
+    const text = (itemId: string, body: string) =>
+      ({ itemId, seq: '1', kind: 'turn', role: 'user', text: body }) as const;
+    const indented = filterUnduplicatedPins(
+      [pin('same', 'turn:1:user'), pin('other', 'turn:2:user')],
+      [text('turn:1:user', goal), text('turn:2:user', 'outer:\n inner:\nflag: true')],
+      `### Pinned Goal\n${goal}`,
+    );
+    expect(indented.map((p) => p.id)).toEqual(['other']);
 
     // Lean preflight stays capped at SNAPSHOT_TOKEN_LIMIT while full mode honors budgetTokens.
     const preflightLean = await compiler.preflight({
@@ -811,6 +945,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
         prefixHash: 'h',
         lastActiveAt: 1,
         switchedAwayAt: 1,
+        cachedUntil: 0,
       },
       deltaDiffText: hugeDiff,
     });

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BUILTIN_HARNESS_MANIFESTS, BUILTIN_PROVIDERS } from '@usagii/shared';
+import { PROVIDERS_WITHOUT_MARK, SAME_VENDOR } from '../src/assets/provider-icons/models-dev-icons';
 import {
   getHarnessCliCommands,
   getHarnessIconSpec,
@@ -30,7 +31,9 @@ const UNSAFE_PATTERNS: readonly { readonly name: string; readonly pattern: RegEx
 
 describe('provider icon catalog', () => {
   test('covers every built-in provider from the shared catalog', () => {
-    const ids = BUILTIN_PROVIDERS.map((p) => p.providerId);
+    const ids = BUILTIN_PROVIDERS.map((p) => p.providerId).filter(
+      (id) => !PROVIDERS_WITHOUT_MARK.has(id),
+    );
     expect(Object.keys(PROVIDER_ICON_CATALOG).sort()).toEqual(ids.sort());
   });
 
@@ -87,6 +90,8 @@ describe('provider icon catalog', () => {
       'stepfun-step-plan',
       'stepfun-step-plan-cn',
       'baidu-cn',
+      ...Object.keys(SAME_VENDOR),
+      ...PROVIDERS_WITHOUT_MARK,
     ]);
     expect(PROVIDER_ICON_CATALOG.shisa?.assetPath).toBe('jouzu.svg');
     expect(PROVIDER_ICON_CATALOG['vercel-token-pass']?.assetPath).toBe('vercel.svg');
@@ -98,6 +103,7 @@ describe('provider icon catalog', () => {
     expect(PROVIDER_ICON_CATALOG['ollama-cloud']?.assetPath).toBe('ollama.svg');
     expect(PROVIDER_ICON_CATALOG['stepfun-step-plan']?.assetPath).toBe('stepfun.svg');
     expect(PROVIDER_ICON_CATALOG['baidu-cn']?.assetPath).toBe('baidu.svg');
+    expect(PROVIDER_ICON_CATALOG['moonshotai-cn']?.assetPath).toBe('kimi.svg');
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);

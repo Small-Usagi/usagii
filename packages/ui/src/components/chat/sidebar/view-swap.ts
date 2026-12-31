@@ -11,6 +11,12 @@ export function createViewSwap(element: () => HTMLElement | undefined) {
     const el = element();
     const token = ++swapToken;
     if (!el || !canAnimate(el)) {
+      if (el) {
+        // An exit that still runs would leave the list invisible: its enter no longer comes.
+        stopMotion(el);
+        el.style.removeProperty('opacity');
+        el.style.removeProperty('transform');
+      }
       apply();
       return;
     }

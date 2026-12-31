@@ -221,10 +221,17 @@ const MUSE_ELSEWHERE: EndpointRecipe = {
 };
 
 /** The vendor's own key, for a harness that picks the model itself. */
-const ownKey = (providerId: string, env: EndpointRecipe['env']): CustomEndpointMapping => ({
+const ownKey = (
+  providerId: string,
+  env: EndpointRecipe['env'],
+  more: Pick<EndpointRecipe, 'modelOption'> = {},
+): CustomEndpointMapping => ({
   styles: [],
-  providers: { [providerId]: { env } },
+  providers: { [providerId]: { env, ...more } },
 });
+
+/** The same option its own sign-in uses; "default" leaves the choice to the harness. */
+const ACP_MODEL = { modelOption: { configId: 'model', value: '{model}' } } as const;
 
 /** A key of the CodeBuddy account, which WorkBuddy shares. Unlike another vendor's key it needs no address. */
 const codeBuddyAccount = (site: Record<string, string> = {}): EndpointRecipe => ({
@@ -354,7 +361,7 @@ export const HARNESS_KEY_RECIPES = {
       'openai-responses': junie('OpenAIResponses', '{responsesUrl}'),
       anthropic: junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
     }),
-    providers: { junie: { env: { JUNIE_API_KEY: '{apiKey}' } } },
+    providers: { junie: { env: { JUNIE_API_KEY: '{apiKey}' }, ...ACP_MODEL } },
   },
   'deepseek-harness': {
     ...piFormats(deepSeekHarness),
@@ -388,7 +395,7 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
-  'factory-droid': ownKey('factory', { FACTORY_API_KEY: '{apiKey}' }),
+  'factory-droid': ownKey('factory', { FACTORY_API_KEY: '{apiKey}' }, ACP_MODEL),
   // The address is set too: a project's `.env` could name another one. The file wins over the user's own choice.
   blackbox: {
     styles: [],
@@ -408,6 +415,6 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
-  amp: ownKey('amp', { AMP_API_KEY: '{apiKey}' }),
+  amp: ownKey('amp', { AMP_API_KEY: '{apiKey}' }, ACP_MODEL),
   qoder: ownKey('qoder', { QODER_PERSONAL_ACCESS_TOKEN: '{apiKey}' }),
 } satisfies Record<string, CustomEndpointMapping>;

@@ -27,3 +27,18 @@ export const messagePartDescriptorSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 export type MessagePartDescriptor = z.infer<typeof messagePartDescriptorSchema>;
+
+export const hydratedMessagePartSchema = z.strictObject({
+  ordinal: safeNonnegative,
+  kind: z.enum(['text', 'image', 'forge_ref']),
+  text: z.string().max(USER_TURN_PROMPT_MAX_BYTES).optional(),
+  digest: digestHex.optional(),
+  mediaType: blobMediaTypeSchema.optional(),
+  width: z.int().min(1).max(16_384).optional(),
+  height: z.int().min(1).max(16_384).optional(),
+  label: utf8Bytes(1, 256).optional(),
+  refId: itemId.optional(),
+  resourceKind: z.enum(['issue', 'pr']).optional(),
+  denied: z.boolean().optional(),
+});
+export type HydratedMessagePart = z.infer<typeof hydratedMessagePartSchema>;

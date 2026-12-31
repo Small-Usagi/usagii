@@ -1,4 +1,3 @@
-import { registerCustomTheme } from '@pierre/diffs';
 import { createSyncedSignal } from './sync-signal';
 
 /** Maximum line length tokenized by Shiki before falling back to plain text for that line. */
@@ -334,43 +333,6 @@ export function resolveSyntaxThemeSpec(
   };
 }
 
-const registeredPierreThemes = new Set<string>();
-
-/**
- * Registers a custom VS Code TextMate theme with `@pierre/diffs` once per unique
- * `shikiThemeName` so both the Shiki worker and `<PierreFileView />` resolve identical colors.
- */
-export function ensurePierreThemeRegistered(spec: SyntaxThemeSpec): void {
-  const reg = spec.registration;
-  if (!reg) return;
-  if (registeredPierreThemes.has(spec.shikiThemeName)) return;
-  registeredPierreThemes.add(spec.shikiThemeName);
-  registerCustomTheme(
-    spec.shikiThemeName,
-    async () => ({
-      name: reg.name,
-      type: reg.type,
-      colors: { ...reg.colors },
-      tokenColors: reg.tokenColors.map((rule) => ({
-        ...(rule.name !== undefined ? { name: rule.name } : {}),
-        ...(rule.scope !== undefined
-          ? { scope: typeof rule.scope === 'string' ? rule.scope : [...rule.scope] }
-          : {}),
-        settings: {
-          ...(rule.settings.foreground !== undefined
-            ? { foreground: rule.settings.foreground }
-            : {}),
-          ...(rule.settings.background !== undefined
-            ? { background: rule.settings.background }
-            : {}),
-          ...(rule.settings.fontStyle !== undefined ? { fontStyle: rule.settings.fontStyle } : {}),
-        },
-      })),
-    }),
-    'textmate',
-  );
-}
-
 let themeRevision = 0;
 const [activeSyntaxTheme, setActiveSyntaxTheme] = createSyncedSignal<SyntaxThemeSpec>(
   buildBuiltinSyntaxTheme('light', 'light', 0),
@@ -405,7 +367,6 @@ export function setActiveSyntaxThemeFromResolved(
   }
   themeRevision += 1;
   const next = resolveSyntaxThemeSpec(source, themeRevision);
-  ensurePierreThemeRegistered(next);
   setActiveSyntaxTheme(next);
   return next;
 }

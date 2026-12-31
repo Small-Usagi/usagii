@@ -3,6 +3,7 @@ import type { JSX } from '@solidjs/web';
 import {
   API_FORMAT_RE,
   type EndpointModel,
+  MAX_LIST_MODELS,
   type ProviderApiStyle,
   type ProviderRecord,
   providerBindingsOf,
@@ -310,7 +311,7 @@ export const endpointTemplate = (
   modelsPath: customModelsPath(account.record),
   models: accountModels(session, account)
     .filter((model) => !model.fromPlan && model.on)
-    .slice(0, 256)
+    .slice(0, MAX_LIST_MODELS)
     .map(toEndpointModel),
   harnesses: providerBindingsOf(account.record),
 });

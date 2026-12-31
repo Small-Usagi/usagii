@@ -50,7 +50,7 @@ Every turn, thought segment, tool call, full tool output (inline up to 16 KiB, o
 While an agent turn is actively streaming, you don't have to wait for it to finish to give follow-up instructions:
 
 - **Queue (`queue`):** Buffers your follow-up message to run automatically as soon as the current turn completes.
-- **Steer (`steer`):** Sends a mid-flight course correction for the active run.
+- **Steer (`steer`):** Corrects the active run. As soon as the agent finishes the step it is on, it gets your message and carries on from there. A message with an attachment waits until the turn is done.
 - Pending items appear as quiet dashed rows inside the top of the composer box, above where you type, where you can promote, edit, or cancel them.
 
 ### Checkpoint Code Rewind (`/rewind`)

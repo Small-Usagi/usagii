@@ -25,8 +25,8 @@ interface Split {
 
 /**
  * One list of sessions in the sessions pane, cut to the "Sessions per list" setting. The rest folds out under it
- * with the accordion timing, behind a "Show 5 more" / "Show less" row. While it is open no session moves
- * between the two parts, so picking one does not make it jump.
+ * with the accordion timing, behind a "Show 5 more" / "Show less" row. While it is open, picking a session
+ * does not move it between the two parts; only the sort order does, so the list always reads in order.
  */
 export function LimitedThreadList(props: LimitedThreadListProps): JSX.Element {
   const t = usePrimitiveTranslate();

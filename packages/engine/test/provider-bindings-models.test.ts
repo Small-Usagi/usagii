@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PROTOCOL_VERSION, providerBindingsOf } from '@usagii/shared';
+import { MAX_LIST_MODELS, PROTOCOL_VERSION, providerBindingsOf } from '@usagii/shared';
 import { HarnessRegistry } from '../src/acp/registry';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
@@ -369,9 +369,9 @@ describe('provider multi-harness bindings and model add/remove', () => {
     ).toBe(true);
   });
 
-  test('adding a 257th model rejects with model_limit_reached without writing a route', async () => {
+  test('adding a model to a full endpoint rejects with model_limit_reached without writing a route', async () => {
     const { providers } = await setup();
-    const models = Array.from({ length: 256 }, (_, i) => ({ modelId: `model-${i}` }));
+    const models = Array.from({ length: MAX_LIST_MODELS }, (_, i) => ({ modelId: `model-${i}` }));
     const created = await providers.handleCommand(
       pcmd('provider.upsert', {
         displayName: 'Full Endpoint',
@@ -385,7 +385,7 @@ describe('provider multi-harness bindings and model add/remove', () => {
     const id = created.payload.provider.providerId;
 
     const overflow = await providers.handleCommand(
-      pcmd('provider.model.add', { providerId: id, modelId: 'model-256' }),
+      pcmd('provider.model.add', { providerId: id, modelId: 'one-more' }),
     );
     expect(overflow.type).toBe('error');
     if (overflow.type !== 'error') throw new Error('expected error');
@@ -393,9 +393,9 @@ describe('provider multi-harness bindings and model add/remove', () => {
 
     const roster = await providers.handleCommand(pcmd('provider.roster.get', {}));
     if (roster.type !== 'provider.roster') throw new Error('expected roster');
-    expect(
-      roster.payload.models.some((m) => m.providerId === id && m.modelId === 'model-256'),
-    ).toBe(false);
+    expect(roster.payload.models.some((m) => m.providerId === id && m.modelId === 'one-more')).toBe(
+      false,
+    );
   });
 
   test('migration v19 migrates v18 explicit deletions non-destructively while preserving discovery-retired user overrides', async () => {

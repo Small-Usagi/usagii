@@ -64,6 +64,25 @@ const RESPONSES_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'xiaomi',
   'ollama',
   'lmstudio',
+  // By models.dev, for all or nearly all of their models.
+  'abliteratedllm',
+  'alibaba-token-plan',
+  'alibaba-token-plan-cn',
+  'baseten',
+  'isoquant',
+  'kimi-code-plan-cn',
+  'modelscope',
+  'moonshotai-cn',
+  'munito',
+  'munito-eu',
+  'nebius',
+  'nodecode',
+  'primalabs',
+  'refuseless',
+  'sakana',
+  'venice',
+  'xiaomi-token-plan-ams',
+  'zhipuai-coding-plan',
 ]);
 
 /** Which providers a harness can use: every one that speaks `styles`, and the ones named in `providers`. */

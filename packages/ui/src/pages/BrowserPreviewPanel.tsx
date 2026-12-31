@@ -2,7 +2,6 @@ import type { JSX } from '@solidjs/web';
 import type { DeviceState } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
 import { BrowserOverflowMenu } from '../features/browser/BrowserOverflowMenu';
-import { BrowserTabStrip } from '../features/browser/BrowserTabStrip';
 import { BrowserToolbar } from '../features/browser/BrowserToolbar';
 import { DeviceEmulationBar } from '../features/browser/DeviceEmulationBar';
 import { FindBar } from '../features/browser/FindBar';
@@ -71,8 +70,6 @@ export interface BrowserPreviewChrome {
   readonly annotator?: BrowserAnnotator;
   /** Optional Tier 1 menu & parked-tab single-frame refresh IPC. */
   readonly overlayIpc?: import('../lib/engine-ipc/browser-overlay').BrowserOverlayIpc;
-  readonly hideTabStrip?: boolean;
-  readonly hideNewTabButton?: boolean;
   readonly onOpenFind: () => void;
   readonly onCloseFind: () => void;
   readonly onReady?: (api: { readonly focusAddress: () => void }) => void;
@@ -221,13 +218,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   const b = (id: string, params?: Record<string, string>): string =>
     t(key(`preview.browser.${id}`), params);
 
-  const tabStripLabels = createMemo(() => ({
-    tabList: b('tabList'),
-    newTab: b('newTab'),
-    closeTab: (title: string) => b('closeTab', { title }),
-    loading: b('loading'),
-    untitled: b('untitled'),
-  }));
   const toolbarLabels = createMemo(() => ({
     back: b('back'),
     forward: b('forward'),
@@ -645,13 +635,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       <Show when={props.chrome}>
         {(chrome) => (
           <div ref={chromeRef} data-browser-chrome="true" class="shrink-0 flex flex-col">
-            <Show when={!chrome().hideTabStrip}>
-              <BrowserTabStrip
-                session={chrome().session}
-                labels={tabStripLabels()}
-                hideNewTabButton={chrome().hideNewTabButton}
-              />
-            </Show>
             <BrowserToolbar
               session={chrome().session}
               history={chrome().history}

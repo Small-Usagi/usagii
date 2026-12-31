@@ -7,6 +7,8 @@ export const OPENROUTER_PROVIDER_ID = 'openrouter';
  * per-launch overlay. Every replaced or removed copy is zeroed.
  */
 export class ProviderKeyStore {
+  /** A key arrived; it can be read from here on. */
+  onSet: (providerId: string) => void = () => undefined;
   private readonly keys = new Map<string, Uint8Array>();
 
   /** Stores a copy of `bytes` for `providerId`, zeroing any previous key. */
@@ -16,6 +18,7 @@ export class ProviderKeyStore {
     // A fresh Uint8Array copies; Buffer#slice would alias the caller's memory, which the private
     // channel zeroes right after this call.
     this.keys.set(providerId, new Uint8Array(bytes));
+    this.onSet(providerId);
     return true;
   }
 

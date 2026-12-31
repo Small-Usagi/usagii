@@ -630,7 +630,7 @@ impl Supervisor {
 
     /// [`Self::request_host_frame`] over a connection of its own. A webview request may be waiting for this
     /// very answer while it holds the shared connection, so sharing it would deadlock. Pushes read here are
-    /// dropped: the other connections deliver them.
+    /// dropped: the other connections deliver them. An error for an unreadable frame has another id.
     pub(crate) async fn request_side_frame(
         &self,
         raw_json: &str,
@@ -645,7 +645,7 @@ impl Supervisor {
             .await
             .map_err(SupervisorError::Pipe)?;
         while let Some((line, env)) = client.read_line().await.map_err(SupervisorError::Pipe)? {
-            if env.id == request_id {
+            if env.id == request_id || env.kind == "error" {
                 return Ok(line);
             }
         }

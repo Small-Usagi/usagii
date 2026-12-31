@@ -8,7 +8,7 @@ import {
   type ThemeSnapshot,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { CATALOGS, createI18n, translate } from '../src/i18n/catalog';
+import { createI18n, translate } from '../src/i18n/catalog';
 import type { CatalogKey, SupportedLocale } from '../src/i18n/types';
 import { AppRpcContext, createAppRpc } from '../src/lib/app-rpc';
 import {
@@ -31,6 +31,7 @@ import {
   type ResolvedAppearance,
   resolveEffectiveAppearance,
 } from '../src/theme/media-queries';
+import { CATALOGS } from './helpers/catalogs';
 import { flushMacrotasks } from './helpers/timing';
 
 const PANEL_MODULE = '../src/pages/AppearancePanel';
@@ -1166,6 +1167,34 @@ describe('GeneralPanel', () => {
     await settle();
     expect(view.ipc.count('updateSettings')).toBe(2);
     expect(view.getByRole('switch', { name }).getAttribute('aria-checked')).not.toBe(before);
+  });
+
+  test('two retries during one scan both save', async () => {
+    const toasts = render(() => <GlassToastHost />);
+    const view = await mount({ page: 'general' });
+    const names = [
+      tr('en', 'appearance.stickyUserHeader.label'),
+      tr('en', 'appearance.promptNavigator.label'),
+    ];
+    const states = () =>
+      names.map((name) => view.getByRole('switch', { name }).getAttribute('aria-checked'));
+    const before = states();
+    const retry = { name: tr('en', 'appearance.retry') };
+    for (const name of names) {
+      view.ipc.failNext('updateSettings', 'engine_unavailable');
+      fireEvent.click(view.getByRole('switch', { name }));
+      await settle();
+    }
+    const buttons = toasts.getAllByRole('button', retry);
+    expect(buttons).toHaveLength(2);
+    const release = view.ipc.hold('scanThemes');
+    void view.session.rescan();
+    for (const button of buttons) fireEvent.click(button);
+    release();
+    await settle();
+    await settle();
+    expect(view.ipc.count('updateSettings')).toBe(4);
+    expect(states()).toEqual(before.map((on) => (on === 'true' ? 'false' : 'true')));
   });
 
   test('Retry keeps the slot a scanned theme was picked for', async () => {
