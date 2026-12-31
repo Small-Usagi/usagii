@@ -9,6 +9,7 @@ import {
   type HarnessSessionConfigEntry,
   type Message,
   type SubagentProfile,
+  type ToolPermissionRule,
 } from '@usagii/shared';
 import type { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { dialectForHarness } from '../src/acp/dialects';
@@ -123,6 +124,8 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     readonly envOverride?: boolean;
     /** Real git repo root: uses the built-in git worktree lifecycle instead of the fake seam. */
     readonly realRepo?: string;
+    /** The permission rules as they are when asked. */
+    readonly permissionRules?: () => readonly ToolPermissionRule[];
     /** Fake hook command executor (never spawns a shell). */
     readonly hookExecutor?: HookCommandExecutor;
     /** Replaces the default child script. */
@@ -211,6 +214,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       subagentOrchestrator: orchestrator,
       subagentBridgePipeName: pipeName,
       subagentBridgeEnvOverride: options?.envOverride ?? false,
+      ...(options?.permissionRules ? { permissionRulesLoader: options.permissionRules } : {}),
       ...(options?.realRepo
         ? {}
         : {
@@ -592,6 +596,41 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       const run = await settledRun(updates, res.runId);
       expect(run?.status).toBe('completed');
       expect(await pendingApprovals()).toEqual([]);
+    });
+
+    test('a /spawn: child follows the permission rules, as they are when it starts', async () => {
+      const rule = (decision: 'deny' | 'allow'): ToolPermissionRule => ({
+        id: decision,
+        scope: 'user',
+        decision,
+        matcher: 'Edit',
+      });
+      let rules = [rule('deny')];
+      const answers: string[] = [];
+      const { chat, threadId, updates, launchParent, pendingApprovals } = await setup({
+        permissionRules: () => rules,
+        childScript: async function* (input) {
+          for await (const event of editingChild(input)) {
+            if (event.kind === 'text') answers.push(event.text);
+            yield event;
+          }
+        },
+      });
+      for (const permission of ['full', 'ask'] as const) {
+        await (await launchParent(permission)).finishParent();
+        for (const decision of ['deny', 'allow'] as const) {
+          rules = [rule(decision)];
+          const res = payloadOf(
+            await chat.handleCommand(
+              cmd('subagent.dispatch', { threadId, profileId: 'implement', task: 'Edit a.ts' }),
+            ),
+            'subagent.dispatch.result',
+          );
+          await settledRun(updates, res.runId);
+          expect(await pendingApprovals()).toEqual([]);
+        }
+      }
+      expect(answers).toEqual(['reject_once', 'allow_once', 'reject_once', 'allow_once']);
     });
 
     test('an active full-permission dispatch does not auto-approve a later write dispatch after the thread moves to ask', async () => {

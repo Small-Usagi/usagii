@@ -644,6 +644,7 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
           asked.push(request.title);
           return { decision: 'allow_once', reason: 'user_decision' };
         },
+        evaluateRules: () => ({ decision: null, rule: null }),
         cancelAllPending: () => undefined,
       } as unknown as ApprovalPolicyEngine,
     });
@@ -697,6 +698,43 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     expect(asked).toHaveLength(before);
     await callback('fs/write_text_file', write, signal);
     expect(asked).toHaveLength(before + 1);
+    await adapter.dispose();
+  });
+
+  test('a yes in the harness never lifts a rule that denies the write itself', async () => {
+    const root = tempDir('usagii-yes-then-deny-');
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'ask',
+      // Such as a role that may edit files but not create them.
+      toolPolicy: (call) => (call.toolName === 'fs/write_text_file' ? 'deny' : 'inherit'),
+    });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-yes-then-deny',
+      approvals,
+    });
+    const callback = callbackOf(adapter);
+    const signal = new AbortController().signal;
+    const path = join(root, 'a.txt');
+    const asked = callback(
+      'session/request_permission',
+      {
+        sessionId: 's',
+        toolCall: { toolCallId: 'w', title: 'Write', kind: 'other', rawInput: { file_path: path } },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      },
+      signal,
+    );
+    await settle();
+    const [card] = approvals.listPending();
+    approvals.resolveRequest(card?.requestId ?? '', 'allow_once');
+    expect(await asked).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } });
+    await callback('fs/write_text_file', { sessionId: 's', path, content: 'hi' }, signal).catch(
+      () => undefined,
+    );
+    expect(existsSync(path)).toBe(false);
     await adapter.dispose();
   });
 

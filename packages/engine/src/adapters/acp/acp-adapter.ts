@@ -43,7 +43,7 @@ import { addHarnessAccount, requireSeparateAccount } from '../../profiles/harnes
 import {
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
-} from '../../security/permission-rules';
+} from '../../security/acp-permission-call';
 import type { MaybeSpillToolOutputResult } from '../../tools/artifact-spiller';
 import type {
   AdapterCapabilities,
@@ -564,12 +564,17 @@ export class AcpAdapter implements AdapterContract {
           if (gate.blocked) return false;
         }
         if (signal?.aborted) return false;
-        // The harness already asked about this very command or file (CodeBuddy does); one yes covers it once.
+        const permissionCall = {
+          toolName: toolKey,
+          argument: subject ?? detail ?? null,
+          worktreeRoot: options.worktreeRoot,
+          ...(gateOptions?.opaqueSubject ? { opaque: true } : {}),
+        };
+        // The harness already asked about this very one (CodeBuddy does): its yes covers it once, but lifts no `deny`.
         if (subject && this.approvedCalls.delete(callKey(kind, options.worktreeRoot, subject))) {
-          return true;
+          return this.options.approvals.evaluateRules(permissionCall).decision !== 'deny';
         }
-        // A harness cancel (the RPC signal) dismisses this request's own card at once, so it never
-        // waits for the user or the timeout while holding a terminal slot.
+        // A harness cancel (the RPC signal) dismisses this request's own card at once, so it frees its terminal slot.
         let pendingRequestId: string | null = null;
         const onAbort = (): void => {
           if (pendingRequestId) this.options.approvals.cancelRequest(pendingRequestId, 'stop');
@@ -587,12 +592,7 @@ export class AcpAdapter implements AdapterContract {
                 detail ? `: ${detail}` : ''
               }`,
               toolKind: kind === 'fs.write' ? 'edit' : 'execute',
-              permissionCall: {
-                toolName: toolKey,
-                argument: subject ?? detail ?? null,
-                worktreeRoot: options.worktreeRoot,
-                ...(gateOptions?.opaqueSubject ? { opaque: true } : {}),
-              },
+              permissionCall,
             },
             {
               onRequested: (rec) => {

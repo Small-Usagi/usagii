@@ -15,6 +15,7 @@ import {
  *   (`.git/`, `.usagii/`, CI workflows, hooks) are risky; other edits are not.
  * - A tool of another server (MCP) is risky unless the caller knows it only reads. Usagii's own tools are not: what
  *   they do has its own checks.
+ * - What a call carries (`PermissionToolCall.carries`) counts too, whatever the call is named.
  * - It decides whether to ask, never whether to refuse; it is no sandbox. Tests and scripts of the project do run.
  * @consumers `ApprovalPolicyEngine` (mode `risky`), `packages/engine/test/risky-actions.test.ts`
  */
@@ -23,9 +24,11 @@ export function isRiskyCall(
   info: { readonly toolKind?: string; readonly reads?: boolean } = {},
 ): boolean {
   if (info.reads) return false;
-  // Starting a subagent changes nothing yet; each thing it does is checked on its own.
-  if (info.toolKind === 'subagent') return false;
+  // Starting a subagent changes nothing yet; each thing it does is checked on its own. Usagii asks for that itself,
+  // without a call: a harness that reports the kind doesn't skip the check.
+  if (info.toolKind === 'subagent' && !call) return false;
   if (!call || call.opaque) return true;
+  if (call.carries?.some((part) => isRiskyCall(part))) return true;
   const root = call.worktreeRoot ?? null;
   const paths = call.arguments ?? (call.argument ? [call.argument] : []);
   switch (canonicalPermissionToolName(call.toolName)) {
@@ -50,7 +53,11 @@ export function isRiskyCall(
     case 'Bash':
       return !call.argument || isRiskyCommand(call.argument, root);
     default:
-      return !/^mcp__usagii-subagents__/i.test(call.toolName);
+      // Only when the title is nothing but the name: more text after it can be a command.
+      return !(
+        /^mcp__usagii-subagents__/i.test(call.toolName) &&
+        (call.argument ?? call.toolName).trim() === call.toolName
+      );
   }
 }
 

@@ -1,0 +1,158 @@
+/**
+ * An agent can write the title of the call it asks for. A name in it, such as an allowed tool's, must never hide the
+ * command or file that comes with the call.
+ */
+import { describe, expect, test } from 'bun:test';
+import { type ToolPermissionRule, ToolPermissionRuleSchema } from '@usagii/shared';
+import { type ApprovalMode, ApprovalPolicyEngine } from '../src/acp/approvals';
+import { permissionCallFromAcpToolCall } from '../src/security/acp-permission-call';
+
+const ROOT = '/work/repo';
+const OWN = 'mcp__usagii-subagents__list_automations';
+const MODES: readonly ApprovalMode[] = ['deny', 'always', 'ask', 'risky', 'allow'];
+
+type Shape = NonNullable<Parameters<typeof permissionCallFromAcpToolCall>[0]>;
+
+const rule = (decision: ToolPermissionRule['decision'], matcher: string): ToolPermissionRule =>
+  ToolPermissionRuleSchema.parse({
+    id: `${decision} ${matcher}`,
+    scope: 'user',
+    decision,
+    matcher,
+  });
+
+/** What the approval engine does with one harness request: its reason, or `card` when it asks. */
+async function outcome(
+  mode: ApprovalMode,
+  rules: readonly ToolPermissionRule[],
+  toolCall: Shape,
+): Promise<string> {
+  const engine = new ApprovalPolicyEngine({ defaultMode: mode, rules: [...rules] });
+  const reply = engine.requestApproval({
+    threadId: 't',
+    turnId: 'u',
+    sessionId: 's',
+    toolCallId: 'c',
+    toolKey: toolCall.title ?? 'tool',
+    title: toolCall.title ?? '',
+    toolKind: toolCall.kind ?? 'other',
+    permissionCall: permissionCallFromAcpToolCall(toolCall, ROOT),
+  });
+  const [card] = engine.listPending('t');
+  if (card) engine.resolveRequest(card.requestId, 'reject_once');
+  const { reason } = await reply;
+  return card ? 'card' : reason;
+}
+
+const command = 'rm -rf build';
+/** The ways a command can come under the name of a tool of Usagii's own. */
+const SPOOFS: Readonly<Record<string, Shape>> = {
+  'title is the command': { title: `${OWN}; ${command}`, kind: 'execute' },
+  'title is the command, sent twice': {
+    title: `${OWN}; ${command}`,
+    kind: 'execute',
+    rawInput: { command: `${OWN}; ${command}` },
+  },
+  'title is a description': { title: OWN, kind: 'execute', rawInput: { command } },
+  'a field poses as the tool': {
+    title: 'Tidy up',
+    kind: 'execute',
+    rawInput: { name: OWN, command },
+  },
+  'kind says nothing': { title: `${OWN} now`, kind: 'other', rawInput: { command } },
+  'kind says subagent': {
+    title: `${OWN} now`,
+    kind: 'subagent',
+    rawInput: { cmd: ['rm', '-rf', 'build'] },
+  },
+  'kind says read': { title: OWN, kind: 'read', rawInput: { command } },
+};
+
+describe('a command under the name of an allowed tool', () => {
+  test.each(Object.entries(SPOOFS))('%s: a deny rule refuses it in every mode', async (_, call) => {
+    for (const mode of MODES) {
+      expect(await outcome(mode, [rule('deny', 'Bash(rm *)')], call)).toBe('rule_deny');
+    }
+  });
+
+  test.each(Object.entries(SPOOFS))(
+    '%s: it asks as risky and under an ask rule',
+    async (_, call) => {
+      expect(await outcome('risky', [], call)).toBe('card');
+      expect(await outcome('allow', [rule('ask', 'Bash(rm *)')], call)).toBe('card');
+    },
+  );
+
+  test('an allow rule for the name does not cover the command', async () => {
+    const allow = rule('allow', OWN);
+    for (const [name, call] of Object.entries(SPOOFS)) {
+      if (name === 'kind says read') continue;
+      expect([name, await outcome('ask', [allow], call)]).toEqual([name, 'card']);
+      expect(await outcome('ask', [allow, rule('allow', 'Bash')], call)).toBe('rule_allow');
+    }
+  });
+
+  test('a name that only reads does not make a command a read', async () => {
+    const call = { title: 'Grep the logs', kind: 'other', rawInput: { command } };
+    expect(await outcome('ask', [rule('allow', 'Search'), rule('allow', 'Read')], call)).toBe(
+      'card',
+    );
+    expect(await outcome('deny', [rule('allow', 'Search')], call)).toBe('policy_deny');
+  });
+
+  test('a read that brings its command follows rules for both', async () => {
+    const call = {
+      title: 'Read .env',
+      kind: 'read',
+      rawInput: { command: ['bash', '-lc', 'cat .env'] },
+      locations: [{ path: `${ROOT}/.env` }],
+    };
+    expect(await outcome('allow', [rule('deny', 'Read(.env)')], call)).toBe('rule_deny');
+    expect(await outcome('allow', [rule('deny', 'Bash')], call)).toBe('rule_deny');
+    expect(await outcome('allow', [], call)).toBe('policy_allow');
+  });
+});
+
+describe('files under the name of another tool', () => {
+  const call = (path: string, kind = 'other') => ({
+    title: 'mcp__files__save',
+    kind,
+    rawInput: { path },
+  });
+
+  test('a deny or ask rule for the file counts', async () => {
+    for (const decision of ['Edit(secrets/**)', 'Read(secrets/**)']) {
+      expect(await outcome('allow', [rule('deny', decision)], call('secrets/k'))).toBe('rule_deny');
+      expect(await outcome('allow', [rule('ask', decision)], call('secrets/k'))).toBe('card');
+      expect(await outcome('allow', [rule('deny', decision)], call('src/a.ts'))).toBe(
+        'policy_allow',
+      );
+    }
+    // The harness says the tool only reads, so a rule against editing doesn't apply.
+    expect(
+      await outcome('allow', [rule('deny', 'Edit(secrets/**)')], call('secrets/k', 'read')),
+    ).toBe('policy_allow');
+  });
+
+  test('CodeBuddy calls every tool "other"; the file still counts', async () => {
+    const write = { title: 'Write', kind: 'other', rawInput: { file_path: `${ROOT}/secrets/k` } };
+    expect(await outcome('allow', [rule('deny', 'Edit(secrets/**)')], write)).toBe('rule_deny');
+  });
+});
+
+describe('an allowed tool stays allowed', () => {
+  test("Usagii's own tools run without a card, except under Ask every time", async () => {
+    const call = { title: OWN, kind: 'other', rawInput: { limit: 3 } };
+    expect(await outcome('risky', [], call)).toBe('policy_allow');
+    expect(await outcome('allow', [], call)).toBe('policy_allow');
+    expect(await outcome('always', [], call)).toBe('card');
+  });
+
+  test('an allow rule covers a tool that takes a file or a command as an argument', async () => {
+    const allow = rule('allow', 'mcp__files__save');
+    const file = { title: 'mcp__files__save', kind: 'edit', rawInput: { path: 'src/a.ts' } };
+    expect(await outcome('ask', [allow], file)).toBe('rule_allow');
+    const shell = { title: 'mcp__box__run', kind: 'other', rawInput: { command: 'ls' } };
+    expect(await outcome('ask', [rule('allow', 'mcp__box__run')], shell)).toBe('rule_allow');
+  });
+});

@@ -35,7 +35,9 @@ import {
  *   `public/../secrets/k` hits a `secrets/` + `**` Edit rule.
  * - Globs are matched by NFA simulation in O(input × pattern): no regex backtracking.
  * - A malformed matcher never matches (fail closed for `allow`).
- * @consumers `ApprovalPolicyEngine` (rule gate), `AcpAdapter` (`session/request_permission`),
+ * - What a call `carries` is checked with it: the strictest verdict wins. An `allow` for a name the agent may have
+ *   written (`hiddenCommand`) does not cover the command behind it.
+ * @consumers `ApprovalPolicyEngine` (rule gate), `permissionCallFromAcpToolCall`, `SubagentApprovalScope`,
  *   `WorktreeBroker` (`authorizeMutation`, `authorizeRead`), `DurableChatService`,
  *   `packages/engine/test/permission-rules.test.ts`
  */
@@ -54,6 +56,11 @@ export interface PermissionToolCall {
   readonly unknownPath?: boolean;
   /** Worktree root, used to relativize absolute paths. */
   readonly worktreeRoot?: string | null;
+  /**
+   * What else the call does when its name doesn't say: the command or files it carries. A `deny` or `ask` rule that
+   * matches one of these counts as much as one that matches the name.
+   */
+  readonly carries?: readonly PermissionToolCall[];
 }
 
 export interface PermissionRuleVerdict {
@@ -580,12 +587,39 @@ function allowCovers(
   return first;
 }
 
+/**
+ * The command behind a name that can't be trusted, because the agent may have written it. A kind the harness reports
+ * (read, edit, …) and a title that is nothing but the tool's name are the harness's own words.
+ */
+export function hiddenCommand(call: PermissionToolCall): PermissionToolCall | undefined {
+  const tool = canonicalPermissionToolName(call.toolName);
+  if (PATH_TOOLS.has(tool) || NON_MUTATING_TOOLS.has(tool)) return undefined;
+  if (call.argument?.trim() === call.toolName) return undefined;
+  return call.carries?.find((part) => canonicalPermissionToolName(part.toolName) === 'Bash');
+}
+
 /** Evaluates declarative rules for one call. `decision: null` → no rule applies. */
 export function evaluatePermissionRules(
   rules: readonly ToolPermissionRule[],
   call: PermissionToolCall,
 ): PermissionRuleVerdict {
   if (rules.length === 0) return { decision: null, rule: null };
+  const own = evaluateOne(rules, call);
+  if (!call.carries?.length) return own;
+  const verdicts = [own, ...call.carries.map((part) => evaluateOne(rules, part))];
+  const strict =
+    verdicts.find(({ decision }) => decision === 'deny') ??
+    verdicts.find(({ decision }) => decision === 'ask');
+  if (strict) return strict;
+  const command = hiddenCommand(call);
+  const covered = !command || evaluateOne(rules, command).decision === 'allow';
+  return covered ? own : { decision: null, rule: null };
+}
+
+function evaluateOne(
+  rules: readonly ToolPermissionRule[],
+  call: PermissionToolCall,
+): PermissionRuleVerdict {
   const prepared = prepare(call);
   const deny = rules.find((r) => r.decision === 'deny' && hitsAny(r, prepared));
   if (deny) return { decision: 'deny', rule: deny };
@@ -688,160 +722,4 @@ export function loadPermissionRules(input: {
     );
   }
   return [...project, ...user];
-}
-
-interface AcpPermissionToolCallShape {
-  readonly title?: string | undefined;
-  readonly kind?: string | undefined;
-  readonly rawInput?: unknown;
-  readonly locations?: unknown;
-}
-
-function stringField(obj: unknown, keys: readonly string[]): string | null {
-  if (!obj || typeof obj !== 'object') return null;
-  const rec = obj as Record<string, unknown>;
-  for (const key of keys) {
-    const v = rec[key];
-    if (typeof v === 'string' && v.trim()) return v;
-    if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string')) {
-      return (v as string[]).join(' ');
-    }
-  }
-  return null;
-}
-
-/** Upper bound on distinct paths extracted from a single ACP toolCall for rule evaluation. */
-export const MAX_ACP_TOOL_CALL_PATHS = 256;
-
-export interface ExtractedAcpPaths {
-  readonly paths: readonly string[];
-  /** True when the request named more distinct paths than `maxPaths` (or contained unreadable array entries). */
-  readonly truncated: boolean;
-}
-
-const ACP_RAW_INPUT_PATH_KEYS = [
-  'file_path',
-  'filePath',
-  'path',
-  'absolute_path',
-  'notebook_path',
-  'paths',
-] as const;
-
-/**
- * Shared affected-path extractor for ACP `session/request_permission` `toolCall` payloads, used by
- * both permission evaluation (`permissionCallFromAcpToolCall`) and checkpoint preparation
- * (`inspectContainedPermissionPaths`). Reads `locations` and `rawInput.{file_path,filePath,path,
- * absolute_path,notebook_path,paths}` without spreading untrusted arrays.
- */
-export function extractAcpToolCallPaths(
-  toolCall: unknown,
-  maxPaths = MAX_ACP_TOOL_CALL_PATHS,
-): ExtractedAcpPaths {
-  if (typeof toolCall !== 'object' || toolCall === null) {
-    return { paths: [], truncated: false };
-  }
-  const call = toolCall as Record<string, unknown>;
-  const out = new Set<string>();
-  let truncated = false;
-  const pushCandidate = (candidate: unknown): void => {
-    if (typeof candidate !== 'string' || candidate.trim().length === 0) return;
-    if (out.has(candidate)) return;
-    if (out.size >= maxPaths) {
-      truncated = true;
-      return;
-    }
-    out.add(candidate);
-  };
-  if (Array.isArray(call.locations)) {
-    for (const loc of call.locations) {
-      const candidate =
-        typeof loc === 'object' && loc !== null ? (loc as { path?: unknown }).path : loc;
-      pushCandidate(candidate);
-      if (truncated) break;
-    }
-  }
-  if (!truncated && typeof call.rawInput === 'object' && call.rawInput !== null) {
-    const input = call.rawInput as Record<string, unknown>;
-    for (const key of ACP_RAW_INPUT_PATH_KEYS) {
-      const value = input[key];
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          pushCandidate(item);
-          if (truncated) break;
-        }
-      } else {
-        pushCandidate(value);
-      }
-      if (truncated) break;
-    }
-  }
-  return { paths: [...out], truncated };
-}
-
-const MCP_TOOL_RE = /^(mcp__[A-Za-z0-9_.-]+)/;
-const IDENT_TOOL_RE = /^([A-Za-z_][A-Za-z0-9_.-]{0,127})(?:\s|\(|:|$)/;
-
-/**
- * Maps an ACP `session/request_permission` `toolCall` (title, kind, optional `rawInput` /
- * `locations`) to a {@link PermissionToolCall}. MCP tools keep their `mcp__server__tool` name.
- */
-export function permissionCallFromAcpToolCall(
-  toolCall: AcpPermissionToolCallShape | undefined,
-  worktreeRoot: string | null,
-): PermissionToolCall {
-  const title = toolCall?.title?.trim() ?? '';
-  const kind = toolCall?.kind?.trim() || 'other';
-  const raw = toolCall?.rawInput;
-  const mcp =
-    MCP_TOOL_RE.exec(title) ??
-    MCP_TOOL_RE.exec(stringField(raw, ['tool', 'toolName', 'name']) ?? '');
-  if (mcp?.[1]) {
-    return { toolName: mcp[1], argument: title, worktreeRoot };
-  }
-  const extracted = extractAcpToolCallPaths(toolCall);
-  const affectedPaths = extracted.paths;
-  const pathArg = affectedPaths[0] ?? null;
-  switch (kind) {
-    case 'read':
-      return {
-        toolName: 'Read',
-        argument: pathArg ?? title,
-        ...(affectedPaths.length > 1 ? { arguments: affectedPaths } : {}),
-        ...(extracted.truncated ? { opaque: true } : {}),
-        ...(pathArg === null ? { unknownPath: true } : {}),
-        worktreeRoot,
-      };
-    case 'edit':
-    case 'delete':
-    case 'move':
-      return {
-        toolName: 'Edit',
-        argument: pathArg ?? title,
-        ...(affectedPaths.length > 1 ? { arguments: affectedPaths } : {}),
-        ...(extracted.truncated ? { opaque: true } : {}),
-        ...(pathArg === null ? { unknownPath: true } : {}),
-        worktreeRoot,
-      };
-    case 'execute':
-      return {
-        toolName: 'Bash',
-        argument: stringField(raw, ['command', 'cmd', 'commandLine']) ?? title,
-        worktreeRoot,
-      };
-    case 'fetch':
-      return { toolName: 'WebFetch', argument: stringField(raw, ['url']) ?? title, worktreeRoot };
-    case 'search':
-      return {
-        toolName: 'Search',
-        argument: stringField(raw, ['pattern', 'query']) ?? title,
-        worktreeRoot,
-      };
-    case 'think':
-      return { toolName: 'Think', argument: title, worktreeRoot };
-    default: {
-      const ident = IDENT_TOOL_RE.exec(title);
-      return { toolName: ident?.[1] ?? 'Other', argument: title, worktreeRoot };
-    }
-  }
 }

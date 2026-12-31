@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { claudeToolRules } from '../src/acp/claude-rules';
-import { permissionCallFromAcpToolCall } from '../src/security/permission-rules';
+import { permissionCallFromAcpToolCall } from '../src/security/acp-permission-call';
 import { isRiskyCall, isRiskyCommand } from '../src/security/risky-actions';
 
 const ROOT = 'C:\\work\\repo';

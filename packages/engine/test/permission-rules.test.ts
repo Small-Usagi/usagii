@@ -9,12 +9,12 @@ import {
   ToolPermissionRuleSchema,
 } from '@usagii/shared';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
+import { permissionCallFromAcpToolCall } from '../src/security/acp-permission-call';
 import {
   canonicalPermissionToolName,
   evaluatePermissionRules,
   isMutatingPermissionTool,
   loadPermissionRules,
-  permissionCallFromAcpToolCall,
   splitShellSegments,
 } from '../src/security/permission-rules';
 
