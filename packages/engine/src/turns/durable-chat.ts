@@ -2539,7 +2539,7 @@ export class DurableChatService implements ContextChatDelegate {
 
   /**
    * Built-in composer sources for `threadId`'s worktree (files, folders, symbols, git diff, skills,
-   * `#thread` handoff slices, `@` targets). Built per expanding send; read-only.
+   * `@thread:` handoff slices, agents). Built per expanding send; read-only.
    */
   private composerSkills?: (root: string | null) => Promise<readonly ComposerSkill[]>;
   private agentSkills?: (root: string | null, harnessId: string | null) => Promise<string>;
@@ -2595,7 +2595,7 @@ export class DurableChatService implements ContextChatDelegate {
       threadId: threadId ?? '',
       root,
       ...(skills ? { skills } : {}),
-      // Linux-form WSL roots need the distro for the Windows Git route (`!diff` would be empty).
+      // Linux-form WSL roots need the distro for the Windows Git route (`@diff` would be empty).
       ...(binding?.distro ? { distro: binding.distro } : {}),
       tokenCounter: this.tokenCounter,
       handoffCompiler: this.handoffCompiler,
@@ -5073,7 +5073,7 @@ export class DurableChatService implements ContextChatDelegate {
           ? this.activeTurns.get(msg.payload.threadId)
           : undefined;
         // What the user submitted, kept for queue replay and `queue.*` responses. Client-supplied
-        // `!file` / `!terminal` content is masked here, so it never persists or replays raw.
+        // `@file:` / `@terminal` content is masked here, so it never persists or replays raw.
         let submittedPayload = msg.payload;
         if (msg.payload.prompt.includes('<context ')) {
           const sanitized = sanitizeUserTurnEnvelope(msg.payload.prompt, {

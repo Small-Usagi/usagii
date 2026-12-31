@@ -9,15 +9,14 @@ import { aggregateSkills } from '../skills/skill-aggregator';
 import {
   ComposerMentionResolver,
   type ComposerSkill,
-  createDiffSources,
   createFileSource,
   createFolderSource,
   createListSource,
   createSkillSource,
   createSymbolSource,
   createThreadSource,
-  type DiffProvider,
 } from './mention-resolver';
+import { createDiffSources, type DiffProvider } from './workspace-sources';
 
 const DIFF_MAX_BYTES = 256 * 1024;
 /**
@@ -78,10 +77,10 @@ export function createGitDiffProvider(input: {
 /**
  * @primitive createDefaultComposerResolver
  * @invariants
- * - Binds the built-in sources for one thread/worktree: `@agent` (subagent profiles), `@harness`
- *   (`@codex`/`@claude`/`@gemini`), `$skill` (`SkillAggregator`, scanned lazily once), `#thread`
- *   (`< 400`-token `HandoffCompiler` slice), `!file`/`!folder` (ripgrep, realpath-contained),
- *   `!symbol` (`AstWorkingSetLedger`), `!diff`/`!staged`/`!commit`/`!branch` (git `DiffProvider`).
+ * - Binds the built-in sources for one thread/worktree: `@agent:` (subagent profiles and the execution
+ *   targets codex / claude / gemini), `$skill` (`SkillAggregator`, scanned lazily once), `@thread:`
+ *   (`< 400`-token `HandoffCompiler` slice), `@file:`/`@folder:` (ripgrep, realpath-contained),
+ *   `@symbol:` (`AstWorkingSetLedger`), `@diff`/`@staged`/`@commit:`/`@branch:` (git `DiffProvider`).
  * - Without a worktree root only the root-independent sources are bound.
  * - Read-only: never writes to the worktree or the database.
  * @consumers `DurableChatService` (`thread.send` envelope expansion), `packages/engine/test/composer-grammar-queue.test.ts`
@@ -106,6 +105,7 @@ export function createDefaultComposerResolver(input: {
   resolver.register(
     createListSource({
       prefix: '@',
+      scope: 'agent',
       kind: 'agent',
       label: 'Subagents',
       items: () => DEFAULT_SUBAGENT_PROFILES,
@@ -116,6 +116,7 @@ export function createDefaultComposerResolver(input: {
   resolver.register(
     createListSource({
       prefix: '@',
+      scope: 'agent',
       kind: 'harness',
       label: 'Execution targets',
       items: () => COMPOSER_HARNESS_TARGETS,

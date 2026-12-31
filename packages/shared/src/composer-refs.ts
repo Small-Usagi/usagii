@@ -60,6 +60,13 @@ export const composerMentionKindSchema = z.enum([
 ]);
 export type ComposerMentionKind = z.infer<typeof composerMentionKindSchema>;
 
+/** The prefix a chip of this kind is written with today. */
+export function composerPrefixForKind(kind: string): ComposerTriggerPrefix {
+  if (kind === 'skill' || kind === 'rule') return '$';
+  if (kind === 'snippet') return '#';
+  return kind === 'command' || kind === 'workflow' || kind === 'spawn' ? '/' : '@';
+}
+
 const AT_KINDS: ReadonlySet<string> = new Set(COMPOSER_TRIGGER_KINDS['@']);
 
 /**

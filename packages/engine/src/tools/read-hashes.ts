@@ -185,7 +185,7 @@ function canonicalReadPath(filePath: string, worktreeRoot: string | undefined): 
  * - Stats are numbers only (no paths, no content), counted on commit.
  * - Never put a result where a program expects file bytes (ACP `fs/read_text_file`, `fs.read`): a
  *   read-modify-write there would save a receipt over the file.
- * @consumers `dedupeAttachedFiles` (`!file` attachments on ACP turns), `createScriptHostBindings`
+ * @consumers `dedupeAttachedFiles` (`@file:` attachments on ACP turns), `createScriptHostBindings`
  *   (`fs.readDelta`), `DurableChatService` (invalidation), `packages/engine/test/read-hashes.test.ts`
  */
 export class SessionReadHashTracker {

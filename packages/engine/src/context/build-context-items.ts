@@ -1,6 +1,5 @@
-import { type ContextItem, decodeComposerRefArg, parseUserTurnEnvelope } from '@usagii/shared';
+import { type ContextItem, fileRefPath, parseUserTurnEnvelope } from '@usagii/shared';
 import type { HandoffSourceRow as Row } from '../acp/handoff';
-import { FILE_REF_PREFIX } from '../composer/attachment-read-dedupe';
 import { resolveRowPin } from '../db/event-metadata';
 import { toolField, toolText } from './context-item-text';
 import {
@@ -132,9 +131,7 @@ export function buildContextItems(input: {
         label: part.label,
         tokens: countTokens(part.content),
         text: part.content,
-        paths: part.ref.startsWith(FILE_REF_PREFIX)
-          ? [decodeComposerRefArg(part.ref.slice(FILE_REF_PREFIX.length))]
-          : [],
+        paths: [fileRefPath(part.ref) ?? []].flat(),
       }));
       const partTokens = attached.reduce((sum, part) => sum + part.tokens, 0);
       add(
