@@ -37,6 +37,7 @@ import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/tra
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import { groupTurnIds } from './compaction-text';
+import { EARLIER_MESSAGES_MAX_TOKENS, earlierMessages } from './earlier-messages';
 import {
   extractWarmDeltaSummary,
   filterUnduplicatedPins,
@@ -54,6 +55,7 @@ import {
   SNAPSHOT_TOKEN_LIMIT,
 } from './snapshot-builder';
 import { normalizeSha, renderSwitchDelta } from './switch-delta';
+import { truncateToTokenLimit } from './switch-helpers';
 import { inferProviderFamily, type TokenCounter } from './tokenizer';
 
 export interface RouteEndpointIdentity {
@@ -203,31 +205,6 @@ const THREAD_SLICE_LINE_MAX_TOKENS = 120;
 
 async function sha256Hex(canonical: string): Promise<string> {
   return new Bun.CryptoHasher('sha256').update(canonical).digest('hex');
-}
-
-const groupTurnIdsInOrder = groupTurnIds;
-
-function truncateToTokenLimit(
-  text: string,
-  maxTokens: number,
-  tokenCounter: TokenCounter,
-  targetFamily?: string,
-): string {
-  const cleaned = redactSensitiveText(text).trim();
-  if (!cleaned) return '';
-  if (tokenCounter.countTokens(cleaned, targetFamily) <= maxTokens) return cleaned;
-  let lo = 0;
-  let hi = cleaned.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    const candidate = `${cleaned.slice(0, mid).trimEnd()}...`;
-    if (tokenCounter.countTokens(candidate, targetFamily) <= maxTokens) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return lo > 0 ? `${cleaned.slice(0, lo).trimEnd()}...` : '';
 }
 
 function isPreflightInput(input: CompileSwitchInput): boolean {
@@ -494,7 +471,7 @@ export class HandoffCompiler {
       input.latestCheckpoint ?? null,
       inferProviderFamily(input.target),
     );
-    const turnCount = groupTurnIdsInOrder(input.rows).length;
+    const turnCount = groupTurnIds(input.rows).length;
 
     return {
       threadId: input.threadId,
@@ -517,7 +494,7 @@ export class HandoffCompiler {
     checkpoint: CompactionCheckpointRecord | null,
     targetFamily = 'openai',
   ): number {
-    const turnIds = groupTurnIdsInOrder(rows);
+    const turnIds = groupTurnIds(rows);
     const checkpointIdx = checkpoint?.upToTurnId ? turnIds.indexOf(checkpoint.upToTurnId) : -1;
     const cutoffEnd = Math.max(0, turnIds.length - VERBATIM_RECENT_TURNS);
     if (cutoffEnd <= checkpointIdx + 1) return 0;
@@ -619,12 +596,25 @@ export class HandoffCompiler {
     const gitInput = { worktreeRoot: input.worktreeRoot, distro: input.distro, gitExec };
     const recordsPool = !isPreflight && !input.skipPoolUpdate && Boolean(this.options.harnessPool);
     const needsBase = recordsPool && input.preSwitchSha === undefined;
+    const listEarlier = (shown: ReadonlySet<string>, maxTokens: number): string =>
+      earlierMessages({
+        rows: input.rows,
+        items: rawItems,
+        shown,
+        maxTokens,
+        counter: this.options.tokenCounter,
+        targetFamily,
+      });
     const recordPoolSwitch = async (
       targetSessionId: string,
       targetPrefixHash: string,
       captured?: string | null,
     ): Promise<string | null> => {
-      if (!recordsPool || !this.options.harnessPool) return null;
+      if (isPreflight || input.skipPoolUpdate) return null;
+      this.options.onCrossHarnessSwitch?.(input.threadId);
+      if (!this.options.harnessPool) return null;
+      const lastUsed = input.rows.at(-1)?.createdAt;
+      const cacheAge = lastUsed === undefined ? 0 : Math.max(0, this.now() - lastUsed);
       const sha =
         input.preSwitchSha !== undefined
           ? normalizeSha(input.preSwitchSha)
@@ -637,6 +627,7 @@ export class HandoffCompiler {
         sessionId: input.sourceSessionId,
         prefixHash,
         preSwitchSha: sha,
+        cacheMsLeft: this.resolveCachePolicy(input.source).ttlMs - cacheAge,
       });
       this.options.harnessPool.markWarm({
         threadId: input.threadId,
@@ -662,7 +653,9 @@ export class HandoffCompiler {
         presetInstructions: input.presetInstructions,
       });
 
-      const wrappedReplay = `<session_context_replay mode="full" source="${input.source.harnessId ?? input.source.route}" target="${input.target.harnessId ?? input.target.route}">\n${fullPacket.renderedReplay}\n</session_context_replay>`;
+      const shown = new Set(fullPacket.items.map((item) => item.itemId));
+      const earlier = listEarlier(shown, EARLIER_MESSAGES_MAX_TOKENS);
+      const wrappedReplay = `<session_context_replay mode="full" source="${input.source.harnessId ?? input.source.route}" target="${input.target.harnessId ?? input.target.route}">\n${[fullPacket.renderedReplay, earlier].filter(Boolean).join('\n\n')}\n</session_context_replay>`;
       const estimatedTokens = this.options.tokenCounter.countTokens(wrappedReplay, targetFamily);
       const packetJsonObj = JSON.parse(fullPacket.packetJson) as Record<string, unknown>;
       packetJsonObj.renderedReplay = wrappedReplay;
@@ -677,9 +670,6 @@ export class HandoffCompiler {
         `warm-${targetKey}-${input.packetId}`,
         prefixHash,
       );
-      if (!isPreflight && !input.skipPoolUpdate) {
-        this.options.onCrossHarnessSwitch?.(input.threadId);
-      }
 
       return {
         transitionKind,
@@ -835,10 +825,6 @@ export class HandoffCompiler {
         packetJson,
       };
 
-      if (!isPreflight && !input.skipPoolUpdate) {
-        this.options.onCrossHarnessSwitch?.(input.threadId);
-      }
-
       return {
         transitionKind,
         strategy: 'warm-session-delta',
@@ -888,7 +874,7 @@ export class HandoffCompiler {
       maxTokens: Math.min(Math.floor(leanBudget * 0.55), SNAPSHOT_TOKEN_LIMIT),
     });
 
-    const turnIds = groupTurnIdsInOrder(input.rows);
+    const turnIds = groupTurnIds(input.rows);
     const pins = input.pins ?? [];
     const pinnedIds = new Set(
       pins.filter((pin) => pin.kind === 'message').map((pin) => pin.target),
@@ -909,11 +895,13 @@ export class HandoffCompiler {
     };
     let snapshotText = snapshot.markdown;
     let discoveryNote = input.mcpDiscoveryNote ?? (mcpGate?.discoveryNote || undefined);
+    let earlier = '';
     const render = (items: readonly HandoffReplayItem[]): string => {
       const sections = [
         snapshotText,
         pinnedTextFor(snapshotText),
         discoveryNote ? `### Deferred MCP Tools\n${discoveryNote}` : '',
+        earlier,
         items.length ? `### Recent Verbatim Turns\n${renderReplayItems(items)}` : '',
       ].filter(Boolean);
       return `<session_context_replay mode="lean" source="${input.source.harnessId ?? input.source.route}" target="${input.target.harnessId ?? input.target.route}">\n${sections.join('\n\n')}\n</session_context_replay>`;
@@ -931,6 +919,7 @@ export class HandoffCompiler {
     }
     const pinnedText = pinnedTextFor(snapshotText);
     let recentItems: HandoffReplayItem[] = [];
+    const earlierMax = Math.min(EARLIER_MESSAGES_MAX_TOKENS, Math.floor(leanBudget / 8));
     const latestTurnId = turnIds.at(-1);
     for (const turnId of turnIds.slice(-VERBATIM_RECENT_TURNS).reverse()) {
       const turnItems = rawItems
@@ -945,7 +934,9 @@ export class HandoffCompiler {
           return turnId === latestTurnId ? verbatim : pruneStaleToolSummary(verbatim);
         });
       const candidate = [...turnItems, ...recentItems];
-      if (this.options.tokenCounter.countTokens(render(candidate), targetFamily) > leanBudget) {
+      // Older turns leave room for the list of what was left out.
+      const room = turnId === latestTurnId ? leanBudget : leanBudget - earlierMax;
+      if (this.options.tokenCounter.countTokens(render(candidate), targetFamily) > room) {
         continue;
       }
       recentItems = candidate;
@@ -957,6 +948,8 @@ export class HandoffCompiler {
       .filter((item) => !selectedIds.has(item.itemId))
       .map((item) => item.itemId);
 
+    const used = this.options.tokenCounter.countTokens(render(recentItems), targetFamily);
+    earlier = listEarlier(selectedIds, Math.min(earlierMax, leanBudget - used - 4));
     const renderedReplay = render(recentItems);
     const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
     const tokensSaved = Math.max(0, rawHistoryTokens - estimatedTokens);
@@ -1053,10 +1046,6 @@ export class HandoffCompiler {
       contextMessages,
       packetJson,
     };
-
-    if (!isPreflight && !input.skipPoolUpdate) {
-      this.options.onCrossHarnessSwitch?.(input.threadId);
-    }
 
     return {
       transitionKind,

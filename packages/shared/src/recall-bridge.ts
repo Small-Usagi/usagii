@@ -10,10 +10,14 @@ import { z } from 'zod';
 export const RECALL_BRIDGE_TOOL_NAMES = ['recall_thread_history', 'search_artifact'] as const;
 export type RecallBridgeToolName = (typeof RECALL_BRIDGE_TOOL_NAMES)[number];
 
-/** What an agent sends: words to look for, the number a stub names, or nothing for the newest. */
+/**
+ * What an agent sends: words to look for, the number a stub or an earlier result names (with the
+ * `offset` to go on from), or nothing for the newest.
+ */
 export const recallArgumentsSchema = z.strictObject({
   query: z.string().max(1_024).optional(),
   eventId: z.int().positive().optional(),
+  offset: z.int().nonnegative().optional(),
 });
 
 /** What an agent sends when searching a spilled tool output artifact. */

@@ -215,6 +215,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
+import { offerLookupCommand } from '../lookup/lookup-command';
 import { applyTurnMcpConfigFile } from '../mcp/config-file';
 import type { McpAsk, McpService, McpTurn, McpTurnInput, McpTurnServer } from '../mcp/service';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
@@ -236,9 +237,10 @@ import {
 } from '../orchestrator/repo-agents';
 import { formatSideChatQuoteBlock } from '../orchestrator/sidechat-tool-schemas';
 import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
+import { assertSubagentRan, isSubagentWork } from '../orchestrator/subagent-attempt';
 import {
   applySubagentEndpoint,
-  resolveSubagentCandidate,
+  subagentCandidateResolver,
   subagentModelCandidates,
   withPlanModelOption,
 } from '../orchestrator/subagent-endpoint';
@@ -331,6 +333,7 @@ import {
   rewindUndoReply,
   type ThreadRewindResult,
 } from './rewind/rewind-reply';
+import { steerAfterStep, takeSteer } from './steer-turn';
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
@@ -535,6 +538,7 @@ export interface DurableChatOptions {
     readonly onApprovedPermissionCancelled?: AcpAdapterOptions['onApprovedPermissionCancelled'];
     readonly interceptToolCall?: AcpAdapterOptions['interceptToolCall'];
     readonly preparePrompt?: AcpAdapterOptions['preparePrompt'];
+    readonly projectEnv?: Readonly<Record<string, string>>;
     readonly onElicitation?: AcpAdapterOptions['onElicitation'];
     readonly asksItself?: AcpAdapterOptions['asksItself'];
     readonly mcpServers?: readonly AcpMcpServerEntry[];
@@ -4412,22 +4416,21 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mode: SendQueueMode;
     readonly metadata?: Readonly<Record<string, unknown>>;
   }): { readonly accepted: boolean; readonly position: number; readonly mode: SendQueueMode } {
-    return this.turnQueueController.enqueue({
-      id: input.id,
-      threadId: input.threadId,
-      prompt: input.prompt,
-      mode: input.mode,
-      ...(input.metadata ? { metadata: input.metadata } : {}),
-    });
+    return this.turnQueueController.enqueue(input);
   }
 
   /**
    * Promotes a buffered `'queue'` follow-up to `'steer'` so it injects at the next tool boundary.
-   * Refused (false, no mutation) on an idle thread: steer notes are not persisted and never
-   * auto-dispatch, so promoting there would strand the item or leak it into an unrelated turn.
+   * Its prompt hooks run now, as for any steer. Refused (false, no mutation) on an idle thread.
    */
-  promoteQueuedTurnToSteer(threadId: string, itemId: string): boolean {
-    return this.turnQueueController.promoteToSteer(threadId, itemId);
+  async promoteQueuedTurnToSteer(threadId: string, itemId: string): Promise<boolean> {
+    const queued = this.turnQueue.list(threadId).queue.find((item) => item.id === itemId);
+    const turn = this.activeTurns.get(threadId);
+    if (!queued || !turn || !this.isTurnActive(threadId)) return false;
+    const { effective } = await this.applyPromptHooks(queued.prompt, threadId);
+    // Meant for that turn: when another one runs by now, it stays queued.
+    if (this.activeTurns.get(threadId) !== turn) return false;
+    return this.turnQueueController.promoteToSteer(threadId, itemId, effective);
   }
 
   /** Cancels a buffered `'steer'` or `'queue'` follow-up for `threadId`. */
@@ -6687,14 +6690,15 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'queue.promote': {
-        const changed = this.promoteQueuedTurnToSteer(msg.payload.threadId, msg.payload.itemId);
+        const { threadId, itemId } = msg.payload;
+        const changed = await this.promoteQueuedTurnToSteer(threadId, itemId);
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'queue.items',
           payload: {
-            threadId: msg.payload.threadId,
-            items: this.serializeQueueItems(msg.payload.threadId),
+            threadId,
+            items: this.serializeQueueItems(threadId),
             changed,
           },
         };
@@ -8009,38 +8013,31 @@ export class DurableChatService implements ContextChatDelegate {
 
     await this.ensureRegistryHydrated();
     // A child without a provider of its own runs on the harness's CLI login, so a disabled vendor
-    // subscription blocks its harness here too. An unreadable provider list blocks every
-    // subscription harness (fail closed); other harnesses are unaffected.
-    let disabledSubscriptions: ReadonlySet<string> | 'unreadable';
-    try {
-      disabledSubscriptions = await this.readDisabledSubscriptions();
-    } catch {
-      disabledSubscriptions = 'unreadable';
-    }
+    // subscription blocks its harness here too.
     const candidateDeps = {
       parentHarnessId: bridge.parentHarnessId,
       parentProviderId: bridge.parentProviderId,
       parentModelId: bridge.parentModelId,
       distro: bridge.distro,
-      disabledSubscriptions,
+      readDisabledSubscriptions: this.readDisabledSubscriptions.bind(this),
       isDualAuthProvider,
       isSubscriptionHarnessDisabled: DurableChatService.isSubscriptionHarnessDisabled,
       resolvePlanPartner: this.resolvePlanPartner.bind(this),
       resolveEndpoint: this.resolveEndpoint.bind(this),
       resolveLaunch: this.resolveLaunch.bind(this),
     };
-    const resolveCandidate = (ref: ReturnType<typeof subagentModelCandidates>[number]) =>
-      resolveSubagentCandidate(candidateDeps, ref);
     const childMode = isWriteRole
       ? approvalModeForPermission(bridge.permission, this.approvalMode)
       : 'deny';
-    const candidates = (await Promise.all(subagentModelCandidates(profile).map(resolveCandidate)))
-      .flat()
-      .filter(({ launch }) => mayRunUnasked(launch, childMode));
+    const resolveCandidate = subagentCandidateResolver(candidateDeps, (launch) =>
+      mayRunUnasked(launch, childMode),
+    );
+    const refs = subagentModelCandidates(profile);
+    const candidates = (await Promise.all(refs.map(resolveCandidate))).flat();
     if (candidates.length === 0) {
       const tried = [
         ...new Set(
-          subagentModelCandidates(profile).map((ref) =>
+          refs.map((ref) =>
             isSubagentInheritHarnessId(ref.harnessId) ? bridge.parentHarnessId : ref.harnessId,
           ),
         ),
@@ -8280,6 +8277,7 @@ export class DurableChatService implements ContextChatDelegate {
           }
           const childRoot = ctx.worktreePath ?? bridge.worktreeRoot;
           const readOnlyChild = ctx.route.sandboxPolicy === 'read-only';
+          let sawWork = false;
           // Write roles route approvals through the PARENT turn's engine (ask => parent approval,
           // full => allow) with collision-free ids. Read-only roles refuse every mutation; a
           // non-mutating call follows the profile's explicit tool policy (`allow` allows, `ask`
@@ -8306,6 +8304,7 @@ export class DurableChatService implements ContextChatDelegate {
                   reason: `${request.toolKey} prompts the user directly; subagents must ask the parent agent instead`,
                 });
               }
+              sawWork = true; // A write or command may ask here without a tool call in the stream.
               return ctx.hooks.beforeToolCall(subagentToolLabel(request.toolKind, request.title), {
                 callId: request.toolCallId,
                 toolTitle: request.title,
@@ -8400,7 +8399,6 @@ export class DurableChatService implements ContextChatDelegate {
           activeChildAdapter = childAdapter;
           let chunks: string[] = [];
           let completedTools = 0;
-          let sawEvent = false;
           let hookRefusal: string | undefined;
           const calls = new Map<
             string,
@@ -8428,7 +8426,7 @@ export class DurableChatService implements ContextChatDelegate {
                     mcpServers: [],
                   },
                 )) {
-                  if (ev.kind !== 'unknown_update' && ev.kind !== 'session_info') sawEvent = true;
+                  if (isSubagentWork(ev)) sawWork = true;
                   if (ctx.signal.aborted) break;
                   if (ev.kind === 'text') {
                     chunks.push(ev.text);
@@ -8473,13 +8471,13 @@ export class DurableChatService implements ContextChatDelegate {
                     if (known) recordMutation(known.name, ev.paths ?? known.paths);
                   }
                 }
-              } catch (startErr) {
-                const attemptErr: unknown = startErr;
+                if (!sawWork && !ctx.signal.aborted) await assertSubagentRan(childAdapter);
+              } catch (attemptErr) {
                 // Every relaunch below starts a new process with the task, so re-read the switches
                 // first: saving Off does not abort a run, and the role may have been switched off
                 // while the failed attempt was starting. The abort check stays after the await.
                 const mayRelaunch = async (): Promise<boolean> => {
-                  if (sawEvent || ctx.signal.aborted) return false;
+                  if (sawWork || ctx.signal.aborted) return false;
                   if (
                     !(await this.isSubagentLaunchAuthorized(input.profileId, bridge.worktreeRoot))
                   ) {
@@ -8490,17 +8488,18 @@ export class DurableChatService implements ContextChatDelegate {
                   }
                   return !ctx.signal.aborted;
                 };
-                // Next fallback model: only when this one failed before producing anything. Tear
-                // the failed adapter down first, so the switches are re-read after that await and
-                // immediately before the next adapter is built. Headless one-shot CLIs (e.g.
-                // `agy -p`) are not used as an automatic read-only fallback because they lack
-                // verified read-only enforcement and live tool/approval checks.
-                const next = candidates[attempt + 1];
-                if (next !== undefined && !sawEvent && !ctx.signal.aborted) {
+                // Next backup model: only when this one failed before doing anything. Tear the failed
+                // adapter down first, so the switches are re-read right before the next one is built.
+                // Never a headless one-shot CLI (`agy -p`): no verified read-only or approval checks.
+                let next: (typeof candidates)[number] | undefined;
+                if (attempt + 1 < candidates.length && !sawWork && !ctx.signal.aborted) {
                   await disposeChildAdapter(childAdapter, true);
+                  while (!next && ++attempt < candidates.length) {
+                    const known = candidates[attempt];
+                    if (known) [next] = await resolveCandidate(known.ref);
+                  }
                 }
                 if (next !== undefined && (await mayRelaunch())) {
-                  attempt += 1;
                   childAdapter = makeChildAdapter(next);
                   activeChildAdapter = childAdapter;
                   chunks = [];
@@ -9284,21 +9283,21 @@ export class DurableChatService implements ContextChatDelegate {
       (await this.worker
         .contextOp<number>('countEphemeralArtifacts', { threadId })
         .catch(() => 0)) > 0;
+    const startedLate = async (): Promise<boolean> => {
+      if (pendingHandoff ?? contextCheckpoint) return true;
+      const at = { principalId: this.principalId, threadId };
+      if (this.agentSessions.isLive(threadId)) return false;
+      return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
+    };
+    // Without MCP only the chat lookup is offered, as a command (`offerLookupCommand`).
     const textTools: readonly TextBridgeToolName[] = subagentGate
       ? [
           ...((await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])) ?? []),
-          ...(await this.threadRecall.tools(
-            threadId,
-            async () => {
-              if (pendingHandoff ?? contextCheckpoint) return true;
-              const at = { principalId: this.principalId, threadId };
-              if (this.agentSessions.isLive(threadId)) return false;
-              return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
-            },
-            includeArtifactSearch,
-          )),
+          ...(await this.threadRecall.tools(threadId, startedLate, includeArtifactSearch)),
         ]
-      : [];
+      : route === 'acp' && bridgeAvailable
+        ? await this.threadRecall.tools(threadId, startedLate)
+        : [];
     const allowedGate =
       subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
     const project: ProjectLaunch | undefined =
@@ -9329,7 +9328,8 @@ export class DurableChatService implements ContextChatDelegate {
       contextCheckpoint,
       ...(project ? { project } : {}),
       agent,
-      ...(allowedGate ? { subagentGate: allowedGate, browserTools, textTools } : {}),
+      textTools,
+      ...(allowedGate ? { subagentGate: allowedGate, browserTools } : {}),
     };
   }
 
@@ -9675,6 +9675,7 @@ export class DurableChatService implements ContextChatDelegate {
     /** Turn number shown in attachment receipts; loaded only for prompts with attachments. */
     let turnOrdinal: number | null = null;
     let subagentBridgeToken: string | null = null;
+    let lookup: ReturnType<typeof offerLookupCommand> = null;
     let effectiveMcpServers: readonly AcpMcpServerEntry[] | undefined = input.mcpServers;
     const toolTurns: McpTurn[] = [];
     const { agent } = input;
@@ -9771,8 +9772,18 @@ export class DurableChatService implements ContextChatDelegate {
         maxParallel: input.subagentGate?.maxParallel ?? SUBAGENT_MAX_PARALLEL,
         mintToken: () => randomBytes(32).toString('hex'),
       });
-      if (withBridge.token !== undefined) {
-        subagentBridgeToken = withBridge.token;
+      lookup = input.subagentGate
+        ? null
+        : offerLookupCommand({
+            tools: input.textTools,
+            pipeName: this.subagentBridgePipeName,
+            harnessId: input.launch.manifest.harnessId,
+            folder: this.endpointFolder,
+            wslEngine: input.distro ? wslEngine : null,
+            envs: [this.acpBaseEnv ?? process.env, input.project?.env],
+          });
+      subagentBridgeToken = withBridge.token ?? lookup?.token ?? null;
+      if (subagentBridgeToken !== null) {
         const genUiSet = new Set<string>(GENUI_BRIDGE_MCP_TOOL_NAMES);
         const sideChatSet = new Set<string>(SIDECHAT_BRIDGE_MCP_TOOL_NAMES);
         const genUiTools = (withBridge.tools ?? []).filter((t) => genUiSet.has(t));
@@ -9932,13 +9943,16 @@ export class DurableChatService implements ContextChatDelegate {
       // Runs once the receiving session is known. The journaled prompt keeps the full attachments.
       const preparePrompt: NonNullable<AcpAdapterOptions['preparePrompt']> = (request) => {
         this.readHashTracker.bindContext(input.threadId, request.sessionId, request.resumed);
-        if (turnOrdinal === null) return { prompt: request.prompt };
+        const toldAlready = request.resumed && !input.pendingHandoff;
+        const prompt =
+          lookup && !toldAlready ? `${lookup.note}\n\n${request.prompt}` : request.prompt;
+        if (turnOrdinal === null) return { prompt };
         const deduped = dedupeAttachedFiles({
           tracker: this.readHashTracker,
           threadId: input.threadId,
           turnId: turnOrdinal,
           worktreeRoot: root,
-          prompt: request.prompt,
+          prompt,
         });
         return { prompt: deduped.prompt, onDelivered: deduped.commit };
       };
@@ -10014,57 +10028,43 @@ export class DurableChatService implements ContextChatDelegate {
       const onResumeFallback: AcpAdapterOptions['onResumeFallback'] = isWarmDeltaResume
         ? compileWarmFallback
         : undefined;
-      const { settings: contextSettings, env: projectEnv } = input.project ?? {
-        settings: DEFAULT_CONTEXT_SETTINGS,
-        env: {},
-      };
+      const contextSettings = input.project?.settings ?? DEFAULT_CONTEXT_SETTINGS;
+      const projectEnv = { ...input.project?.env, ...lookup?.env };
       const asksItself = (title: string): boolean =>
         toolTurns.some((turn) => turn.asksItself(title)) ||
-        (subagentBridgeToken !== null && bridgeToolAsksItself(title, policy));
+        (withBridge.token !== undefined && bridgeToolAsksItself(title, policy));
       const sessionMeta = claudeToolRules(
         input.launch.manifest.harnessId,
         agent.toolPolicies,
         controls?.permission === 'always',
       );
+      const adapterInput = {
+        launch,
+        threadId: input.threadId,
+        worktreeRoot: root,
+        approvals,
+        distro: input.distro,
+        projectEnv,
+        ...(endpointEnv ? { endpointEnv } : {}),
+        ...(resumeSessionId ? { resumeSessionId } : {}),
+        ...(onResumeFallback ? { onResumeFallback } : {}),
+        onFileTouch,
+        onBeforeWrite,
+        ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
+        ...permissionHooks,
+        interceptToolCall,
+        preparePrompt,
+        onElicitation,
+        ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
+        asksItself,
+      };
       adapter = this.acpAdapterFactory
-        ? this.acpAdapterFactory({
-            launch,
-            threadId: input.threadId,
-            worktreeRoot: root,
-            approvals,
-            distro: input.distro,
-            ...(endpointEnv ? { endpointEnv } : {}),
-            ...(resumeSessionId ? { resumeSessionId } : {}),
-            ...(onResumeFallback ? { onResumeFallback } : {}),
-            onFileTouch,
-            onBeforeWrite,
-            ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
-            ...permissionHooks,
-            interceptToolCall,
-            preparePrompt,
-            onElicitation,
-            ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            asksItself,
-          })
+        ? this.acpAdapterFactory(adapterInput)
         : new AcpAdapter({
-            launch,
+            ...adapterInput,
             dialect: dialectForHarness(input.launch.manifest.harnessId),
-            worktreeRoot: root,
-            threadId: input.threadId,
-            approvals,
             baseEnv: this.acpBaseEnv,
             ...(this.processRunner ? { processRunner: this.processRunner } : {}),
-            distro: input.distro,
-            ...(endpointEnv ? { endpointEnv } : {}),
-            projectEnv,
-            ...(resumeSessionId ? { resumeSessionId } : {}),
-            ...(onResumeFallback ? { onResumeFallback } : {}),
-            onFileTouch,
-            onBeforeWrite,
-            ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
-            ...permissionHooks,
-            interceptToolCall,
-            preparePrompt,
             onTerminalStarted: (term) => this.backgroundCommands.track(input.threadId, term),
             collapsePassingChecks: () => contextSettings.collapsePassingChecks,
             ...(input.textTools?.includes('search_artifact')
@@ -10083,9 +10083,6 @@ export class DurableChatService implements ContextChatDelegate {
                   },
                 }
               : {}),
-            onElicitation,
-            ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            asksItself,
             ...(sessionMeta ? { sessionMeta } : {}),
           });
     } else {
@@ -10197,6 +10194,7 @@ export class DurableChatService implements ContextChatDelegate {
       let needsReview = false;
       let usage: { inputCount: number; outputCount: number } | null = null;
       let usageReported = false;
+      let contextInput = 0;
       let hadAcpFailure = false;
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
       let contextMeasurement: CompactionMeasurement | undefined;
@@ -10437,6 +10435,13 @@ export class DurableChatService implements ContextChatDelegate {
           active.thoughtTailBytes = nextThoughtTail.tailBytes;
           this.displayController.push(`${input.turnId}:thought`, text);
         };
+        const { threadId, turnId } = input;
+        const steered = {
+          queue: this.turnQueueController,
+          threadId,
+          turnId,
+          record: pushThoughtText,
+        };
 
         const genUiBlockAccum = new Map<
           string,
@@ -10667,8 +10672,7 @@ export class DurableChatService implements ContextChatDelegate {
                 }
               : {}),
             isCrossProviderSwitch: Boolean(input.pendingHandoff),
-            drainSteerNotes: () =>
-              this.turnQueueController.atToolBoundary(input.threadId, { turnId: input.turnId }),
+            drainSteerNotes: () => takeSteer(steered),
           },
         )) {
           if (this.pendingAgentTitles.has(input.threadId)) {
@@ -10796,24 +10800,8 @@ export class DurableChatService implements ContextChatDelegate {
                 ...(ev.description ? { description: ev.description } : {}),
               },
             });
-            if (ev.status === 'completed' && this.turnQueue.hasSteerNotes(input.threadId)) {
-              const steerText = this.turnQueueController.atToolBoundary(input.threadId, {
-                turnId: input.turnId,
-                toolCallId: ev.toolCallId,
-              });
-              if (steerText) {
-                const steerKey = `steer:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
-                await this.worker.acpOp('appendAcpEvent', {
-                  principalId: this.principalId,
-                  threadId: input.threadId,
-                  turnId: input.turnId,
-                  presetId: input.presetId,
-                  kind: 'thought.delta',
-                  eventId: `ev-${steerKey}`,
-                  idempotencyKey: steerKey,
-                  payload: { sessionId: ev.sessionId, text: `\n${steerText}\n` },
-                });
-              }
+            if (ev.status === 'completed' || ev.status === 'failed') {
+              steerAfterStep(adapter, steered, ev.toolCallId);
             }
           } else if (ev.kind === 'plan') {
             const idKey = `pl:${input.turnId.slice(0, 24)}:${ev.ordinal}`;
@@ -10876,6 +10864,7 @@ export class DurableChatService implements ContextChatDelegate {
               };
         if (settled.usage.provenance === 'reported') {
           usageReported = true;
+          contextInput = settled.usage.contextTokens ?? settled.usage.inputTokens;
           this.handoffCompiler.reconcileUsageEvent({
             threadId: input.threadId,
             endpoint: cacheEndpoint,
@@ -11107,12 +11096,12 @@ export class DurableChatService implements ContextChatDelegate {
               prefixHash: prefixFingerprint,
             });
           }
-          if (contextMeasurement && usage && usageReported && usage.inputCount > 0) {
+          if (contextMeasurement && contextInput > 0) {
             contextMeasurement = {
               ...contextMeasurement,
-              contextTokens: Math.max(contextMeasurement.contextTokens, usage.inputCount),
+              contextTokens: Math.max(contextMeasurement.contextTokens, contextInput),
             };
-            contextUsage.reconcile(usage.inputCount);
+            contextUsage.reconcile(contextInput);
           }
           void this.compactor
             .maybeCompact(input.threadId, contextMeasurement)

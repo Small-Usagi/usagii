@@ -28,7 +28,7 @@ Switching in the middle of a task can be slow and expensive. The next harness st
   </picture>
 </p>
 
-Usagii hands over a short **Summary** instead: the goal, the plan, the changed files and the last messages. It stays under 2,000 tokens unless you pinned more than that. Usagii builds it on your PC without asking a model, so it works even when the last harness has hit its limit. Most harnesses can also look up older messages when they need them.
+Usagii hands over a short **Summary** instead: the goal, the plan, the changed files and the last messages. It stays under 2,000 tokens unless you pinned more than that. Usagii builds it on your PC without asking a model, so it works even when the last harness has hit its limit. When a chat doesn't fit, the harness also gets a short list of your earlier messages, and it can look them up when it needs them.
 
 <p align="center">
   <picture>
@@ -39,7 +39,7 @@ Usagii hands over a short **Summary** instead: the goal, the plan, the changed f
 
 **Switching is quick.** In a project of 2,700 files and a chat of 200 turns, the handoff is ready in 1.1 seconds. Then the new harness only has to start.
 
-**Going back is light.** Return within 10 minutes and the first harness usually picks up its own session. It gets only what changed while it was away.
+**Going back is light.** Return while the provider probably still has the chat cached, and the first harness usually picks up its own session. It gets only what changed while it was away. That works for at least 10 minutes, and longer with some providers.
 
 **Need the exact wording?** Choose **Full history** to send the messages themselves, up to a limit. The newest are kept first, and long ones may be shortened. In the chat above that is 12,400 tokens.
 
@@ -90,7 +90,7 @@ You don't have to configure each harness again. Usagii hands these to the one yo
 | **Commands** | Save a prompt and send it with `/`. |
 | **Rules** | Your project's `AGENTS.md`. Rules for all projects go in `.usagii\AGENTS.md` in your user folder. |
 | **Agents** | Ways of working you pick for a chat. **Build** writes code and **Ask** only answers. Make your own with its instructions, model and permissions. |
-| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. Give a role up to four backup models, even from other harnesses, for when its own model isn't available. |
+| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. Give a role up to four backup models, even from other harnesses, for when its own model isn't available or its harness fails to start. |
 
 Plugins bundle commands and skills. Most harnesses get all of this. A few don't take MCP servers or subagents from Usagii yet, and the [guide](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers) says how each one works.
 

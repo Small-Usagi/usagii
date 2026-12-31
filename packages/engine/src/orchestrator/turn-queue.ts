@@ -292,14 +292,14 @@ export class TurnQueue {
    * Promotes a buffered `'queue'` item to `'steer'` so it injects at the next tool-call boundary.
    * Returns `true` if the item was found in `'queue'` and promoted.
    */
-  promoteToSteer(threadId: string, itemId: string): boolean {
+  promoteToSteer(threadId: string, itemId: string, prompt?: string): boolean {
     const entry = this.threads.get(threadId);
     if (!entry) return false;
     const idx = entry.queue.findIndex((item) => item.id === itemId);
     if (idx < 0) return false;
     const [item] = entry.queue.splice(idx, 1);
     if (!item) return false;
-    entry.steer.push({ ...item, mode: 'steer' });
+    entry.steer.push({ ...item, prompt: prompt ?? item.prompt, mode: 'steer' });
     this.persist((p) => p.delete(item.id));
     this.notify(threadId);
     return true;

@@ -18,7 +18,7 @@ Usagii is a local-first desktop workspace for AI coding agents. It runs 47 built
 
 ## Positioning
 
-Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens unless pinned context is larger, built locally with zero LLM calls) with lookup of earlier messages (for harnesses that take MCP servers) and **`Full history`** replay on demand — plus short notes for files attached again, passing-log collapse, and 20 provider prompt-cache policies.
+Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens unless pinned context is larger, built locally with zero LLM calls) with lookup of earlier messages (a tool, or the command `usagii-lookup` for harnesses that take no MCP servers) and **`Full history`** replay on demand — plus short notes for files attached again, passing-log collapse, and 20 provider prompt-cache policies.
 
 ## Operating Context
 

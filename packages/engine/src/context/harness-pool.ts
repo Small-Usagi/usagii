@@ -3,7 +3,8 @@
  * @invariants
  * - Bounds warm harness sessions per thread to `maxWarm` (`1..2`, default `2`) with deterministic LRU eviction and idle TTL reaping.
  * - Tracks `preSwitchSha` (the switch base: a commit of the tracked files as they were, or `HEAD`: `captureSwitchBase`) per `(threadId, harnessKey)` so an `A -> B -> A` round-trip can inject a diff-only delta (changes since the base + `<=300`-token summary) without resetting `A`'s server-side prompt cache.
- * - `getWarmSession` refreshes LRU order and idle time; `peekWarmSession` is read-only (for previews).
+ * - A session is kept for `idleTtlMs`, or longer when `recordSwitchAway` was told the provider's prompt cache lasts longer (`cacheMsLeft`): until then going back costs little, and after it a new session with a Summary costs less.
+ * - `getWarmSession` refreshes LRU order and idle time, but not the end of the provider's cache; `peekWarmSession` is read-only (for previews).
  * - Eviction invokes any registered `onEvict` cleanup hook without throwing back into the hot switch path.
  * @consumers `HandoffCompiler`, `DurableChatService`, `packages/engine/test/handoff-compiler.test.ts`
  */
@@ -19,6 +20,8 @@ export interface WarmHarnessSession {
   readonly preSwitchSha: string | null;
   readonly lastActiveAt: number;
   readonly switchedAwayAt: number | null;
+  /** Until when the provider probably keeps the prompt cache of its last use; `0` when unknown. */
+  readonly cachedUntil: number;
 }
 
 export interface HarnessPoolOptions {
@@ -83,9 +86,14 @@ export class HarnessPool {
     }
   }
 
+  /** Looking a session up counts as activity, but doesn't refresh the provider's cache. */
+  private keptUntil(session: WarmHarnessSession): number {
+    return Math.max(session.lastActiveAt + this.idleTtlMs, session.cachedUntil);
+  }
+
   /** Reaps warm sessions whose idle duration exceeded `idleTtlMs`. */
   pruneExpired(threadId?: string): number {
-    const cutoff = this.now() - this.idleTtlMs;
+    const now = this.now();
     let evicted = 0;
     const targets =
       threadId !== undefined
@@ -97,7 +105,7 @@ export class HarnessPool {
 
     for (const [tid, map] of targets) {
       for (const [key, session] of map) {
-        if (session.lastActiveAt <= cutoff) {
+        if (this.keptUntil(session) <= now) {
           map.delete(key);
           this.notifyEvict(session);
           evicted += 1;
@@ -129,6 +137,7 @@ export class HarnessPool {
         input.preSwitchSha !== undefined ? input.preSwitchSha : (existing?.preSwitchSha ?? null),
       lastActiveAt: ts,
       switchedAwayAt: existing?.switchedAwayAt ?? null,
+      cachedUntil: existing?.cachedUntil ?? 0,
     };
     map.delete(input.harnessKey);
     map.set(input.harnessKey, record);
@@ -150,6 +159,8 @@ export class HarnessPool {
     readonly sessionId?: string;
     readonly prefixHash?: string | null;
     readonly preSwitchSha: string | null;
+    /** How much longer the provider probably keeps the session's prompt cache. */
+    readonly cacheMsLeft?: number;
   }): WarmHarnessSession {
     this.pruneExpired(input.threadId);
     const map = this.getThreadMap(input.threadId);
@@ -163,6 +174,7 @@ export class HarnessPool {
       preSwitchSha: input.preSwitchSha,
       lastActiveAt: ts,
       switchedAwayAt: ts,
+      cachedUntil: ts + (input.cacheMsLeft ?? 0),
     };
     map.delete(input.harnessKey);
     map.set(input.harnessKey, record);
@@ -200,7 +212,7 @@ export class HarnessPool {
   peekWarmSession(threadId: string, harnessKey: string): WarmHarnessSession | null {
     const session = this.byThread.get(threadId)?.get(harnessKey);
     if (!session) return null;
-    return session.lastActiveAt <= this.now() - this.idleTtlMs ? null : session;
+    return this.keptUntil(session) <= this.now() ? null : session;
   }
 
   /** Evicts a single warm harness session. */

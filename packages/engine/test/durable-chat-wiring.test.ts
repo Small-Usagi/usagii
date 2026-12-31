@@ -26,6 +26,9 @@ interface Captured {
   turnId: string;
   interceptToolCall?: AcpAdapterOptions['interceptToolCall'];
   onBeforeWrite?: AcpAdapterOptions['onBeforeWrite'];
+  images?: TurnInput['images'];
+  /** What reached it during the turn. */
+  steered: string[];
 }
 
 class GatedAdapter implements AdapterContract {
@@ -34,7 +37,17 @@ class GatedAdapter implements AdapterContract {
     private readonly gate: Promise<void>,
     private readonly behaviour: 'ok' | 'fail',
     private readonly duringTurn?: (record: Captured) => Promise<void> | void,
-  ) {}
+    steers = false,
+  ) {
+    if (!steers) return;
+    this.steer = (take) => {
+      const text = take();
+      if (text) record.steered.push(text);
+      return true;
+    };
+  }
+
+  readonly steer?: AdapterContract['steer'];
 
   async probe() {
     return {
@@ -54,10 +67,18 @@ class GatedAdapter implements AdapterContract {
     const { record, gate, behaviour, duringTurn } = this;
     record.prompt = turn.prompt;
     record.turnId = turn.turnId;
+    record.images = turn.images;
     return (async function* () {
       yield { kind: 'text', text: 'ok', tokenIndex: 0 } as AdapterEvent;
       await duringTurn?.(record);
       await gate;
+      yield {
+        kind: 'tool_call_update',
+        sessionId: 's',
+        toolCallId: 'tool',
+        ordinal: 1,
+        status: 'completed',
+      } as AdapterEvent;
       if (behaviour === 'fail') throw new Error('peer crashed');
       yield { kind: 'done', reason: 'completed' } as AdapterEvent;
     })();
@@ -113,6 +134,7 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       behaviour?: 'ok' | 'fail';
       gate?: Promise<void>;
       duringTurn?: (r: Captured) => Promise<void> | void;
+      steers?: boolean;
     }>,
     existing?: { dir: string; worker: SqliteWorkerClient },
   ) {
@@ -141,6 +163,7 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
         const record: Captured = {
           prompt: '',
           turnId: '',
+          steered: [],
           interceptToolCall: input.interceptToolCall,
           onBeforeWrite: input.onBeforeWrite,
         };
@@ -150,6 +173,7 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
           step.gate ?? Promise.resolve(),
           step.behaviour ?? 'ok',
           step.duringTurn,
+          step.steers,
         );
       },
     });
@@ -300,8 +324,114 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
     await send(threadId, 'then this', { queueMode: 'queue' });
     release();
     await waitFor(() => captured.length === 3 && idle(chat), 'follow-ups dispatched');
-    // The steer note never hit a tool boundary, so it runs first, then the queued follow-up.
+    // This harness can't be steered, so the note runs first, then the queued follow-up.
     expect(captured.map((c) => c.prompt)).toEqual(['first', 'steer me', 'then this']);
+  });
+
+  test('a steer reaches the running harness; one with an attachment waits for its own turn', async () => {
+    for (const attached of [false, true]) {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      const { chat, captured, send, dir } = await setup([{ gate, steers: true }, {}]);
+      const threadId = await newThread(chat);
+      accepted(await send(threadId, 'first'));
+      await waitFor(() => captured.length === 1, 'first turn started');
+      const image = { mediaType: 'image/png', width: 1, height: 1 } as const;
+      const contentBase64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const { digest } = new DiskBlobStore(join(dir, 'blobs')).put({ ...image, contentBase64 });
+      const parts = [
+        { kind: 'text', text: 'steer me' },
+        { kind: 'image', digest, ...image, label: 'a.png' },
+      ];
+      accepted(
+        await send(threadId, 'steer me', { queueMode: 'steer', ...(attached ? { parts } : {}) }),
+      );
+      release();
+      const turns = attached ? 2 : 1;
+      await waitFor(() => captured.length === turns && idle(chat), 'idle');
+      expect(captured[0]?.steered).toEqual(attached ? [] : ['[Mid-stream steer 1]: steer me']);
+      const open = cmd('thread.open', { threadId, afterSeq: null, limit: 64 });
+      const { rows } = (await chat.handleCommand(open)).payload as {
+        rows: { kind: string; payloadJson?: string }[];
+      };
+      const thoughts = rows.filter((row) => row.kind === 'thought.range');
+      expect(thoughts.some((row) => row.payloadJson?.includes('steer me'))).toBe(!attached);
+      if (!attached) continue;
+      expect(captured[1]?.prompt).toContain('steer me');
+      expect(captured[1]?.images?.map((sent) => sent.dataBase64)).toEqual([contentBase64]);
+    }
+  });
+
+  test('a queued message made a steer goes through the prompt hooks first', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { chat, captured, send } = await setup([{ gate, steers: true }, {}]);
+    const host = new ExtensionHost();
+    host.registerHook({
+      pluginId: 'rule',
+      point: 'input.receive',
+      handler: (p) =>
+        p.text === 'forbidden'
+          ? { decision: 'block', reason: 'no' }
+          : { decision: 'replace', payload: { text: p.text.toUpperCase(), context: [] } },
+    });
+    chat.setExtensionHost(host);
+    const threadId = await newThread(chat);
+    accepted(await send(threadId, 'first'));
+    await waitFor(() => captured.length === 1, 'first turn started');
+    for (const prompt of ['fine', 'forbidden']) {
+      chat.enqueueMidStreamTurn({ id: `q-${prompt}`, threadId, prompt, mode: 'queue' });
+    }
+    const promote = (itemId: string) =>
+      chat.handleCommand(cmd('queue.promote', { threadId, itemId }));
+    expect((await promote('q-fine')).payload).toMatchObject({ changed: true });
+    expect((await promote('q-forbidden')).payload).toMatchObject({ code: 'prompt_blocked' });
+    chat.cancelQueuedTurn(threadId, 'q-forbidden');
+    release();
+    await waitFor(() => idle(chat), 'idle');
+    expect(captured[0]?.steered).toEqual(['[Mid-stream steer 1]: FINE']);
+  });
+
+  test('a queued message made a steer stays queued when its turn ends during the hooks', async () => {
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const { chat, captured, send } = await setup([
+      { gate: gates[0]?.promise, steers: true },
+      { gate: gates[1]?.promise, steers: true },
+      {},
+    ]);
+    const hook = Promise.withResolvers<void>();
+    let slow = true;
+    const host = new ExtensionHost();
+    host.registerHook({
+      pluginId: 'slow',
+      point: 'input.receive',
+      handler: async (p) => {
+        if (p.text === 'later' && slow) await hook.promise;
+        return { decision: 'continue' } as never;
+      },
+    });
+    chat.setExtensionHost(host);
+    const threadId = await newThread(chat);
+    accepted(await send(threadId, 'first'));
+    await waitFor(() => captured.length === 1, 'first turn started');
+    await send(threadId, 'second', { queueMode: 'queue' });
+    await send(threadId, 'later', { queueMode: 'queue' });
+    const itemId = chat.listQueuedTurns(threadId).queue[1]?.id;
+    const promoted = chat.handleCommand(cmd('queue.promote', { threadId, itemId }));
+    gates[0]?.resolve();
+    await waitFor(() => captured[1]?.prompt === 'second', 'second turn started');
+    slow = false;
+    hook.resolve();
+    expect((await promoted).payload).toMatchObject({ changed: false });
+    gates[1]?.resolve();
+    await waitFor(() => captured.length === 3 && idle(chat), 'all done');
+    expect(captured[1]?.steered).toEqual([]);
+    expect(captured[2]?.prompt).toBe('later');
   });
 
   test('queued follow-ups survive an engine restart and resume when the idle thread is opened', async () => {

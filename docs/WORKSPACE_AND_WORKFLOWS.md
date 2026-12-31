@@ -50,7 +50,7 @@ Every turn, thought segment, tool call, full tool output (inline up to 16 KiB, o
 While an agent turn is actively streaming, you don't have to wait for it to finish to give follow-up instructions:
 
 - **Queue (`queue`):** Buffers your follow-up message to run automatically as soon as the current turn completes.
-- **Steer (`steer`):** Sends a mid-flight course correction for the active run.
+- **Steer (`steer`):** Corrects the active run. As soon as the agent finishes the step it is on, it gets your message and carries on from there. A message with an attachment waits until the turn is done.
 - Pending items appear as quiet dashed rows inside the top of the composer box, above where you type, where you can promote, edit, or cancel them.
 
 ### Checkpoint Code Rewind (`/rewind`)
@@ -98,7 +98,7 @@ Usagii supports parallel, role-based subagents (`Settings → Subagents`) and a 
 - **On by Default & Concurrency:** Enabled by default (`enableSubagents: true`); turn it off with **Use subagents** in Settings > Subagents. Supports 1–4 concurrent workers.
 - **Per-Role Switch:** Each role has its own **Use this role** switch (on by default). A switched-off role stays saved and editable, but the agent is refused (`profile_disabled`) if it asks for it and its `/spawn:<role>` command is hidden. With every role off, turns get no `spawn_subagent` tool.
 - **Profiles & Roles:** Configure a role with its model, allowed canonical tools, sandbox/approval policy, custom instructions, and lifecycle hooks.
-- **Backup models:** Give a role up to 4, in order. Each can use another harness and provider. Usagii skips a model it can't use, for example because its provider is turned off, and takes the next one. When a harness starts and then fails, the subagent fails too; its backup models are not tried. The main chat has no backup models; you switch there yourself.
+- **Backup models:** Give a role up to 4, in order. Each can use another harness and provider. Usagii skips a model it can't use, for example because its provider is turned off, and takes the next one. It does the same when a harness quits, needs a sign-in or reports an error before it has done anything. Once the harness has written something or used a tool, a failure ends the subagent, so no work is done twice. The main chat has no backup models; you switch there yourself.
 - **Explicit Invocation:** Trigger a specific role directly from the composer with `/spawn:<role> <prompt>`.
 - **Repo Agent & Hook Import:** Import agent definitions and hooks directly from `.usagii/agents` (canonical) as well as `.claude/agents`, `.opencode/agent`, `.gemini/agents`, and `.cursor/agents` with conflict previews.
 

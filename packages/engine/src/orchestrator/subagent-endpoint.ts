@@ -117,8 +117,7 @@ function canUseEndpoint(
  * - `default`, the harness itself and its own plan are that login ({@link isOwnLogin}); it runs
  *   unless its plan is off. The vendor's API provider (`anthropic` on Claude Code) is a separate
  *   choice.
- * @consumers `DurableChatService.runSubagentForParent`,
- *   `packages/engine/test/subagent-endpoint.test.ts`
+ * @consumers `subagentCandidateResolver`, `packages/engine/test/subagent-endpoint.test.ts`
  */
 export async function resolveSubagentCandidate(
   deps: SubagentCandidateDeps,
@@ -161,6 +160,29 @@ export async function resolveSubagentCandidate(
   } catch {
     return [];
   }
+}
+
+/**
+ * @primitive subagentCandidateResolver
+ * @invariants
+ * - Reads which plans and providers are off each time it is called, so call it again right before a
+ *   backup model launches: the user may have switched its provider off while the first model ran.
+ * - An unreadable list blocks every harness that runs on a plan. Other harnesses are unaffected.
+ * @consumers `DurableChatService.runSubagentForParent`
+ */
+export function subagentCandidateResolver(
+  deps: Omit<SubagentCandidateDeps, 'disabledSubscriptions'> & {
+    readonly readDisabledSubscriptions: () => Promise<ReadonlySet<string>>;
+  },
+  mayRun: (launch: LaunchResolution) => boolean,
+) {
+  return async (ref: ReturnType<typeof subagentModelCandidates>[number]) => {
+    const disabledSubscriptions = await deps
+      .readDisabledSubscriptions()
+      .catch(() => 'unreadable' as const);
+    const found = await resolveSubagentCandidate({ ...deps, disabledSubscriptions }, ref);
+    return found.filter(({ launch }) => mayRun(launch)).map((candidate) => ({ ...candidate, ref }));
+  };
 }
 
 export function applySubagentEndpoint(

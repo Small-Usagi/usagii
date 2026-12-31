@@ -34,6 +34,7 @@ import { ENGINE_VERSION } from './hello';
 import { PrivateKeyPipeServer } from './ipc/private-key-server';
 import { SkillsImportService } from './ipc/skills-import-service';
 import { acquireEngineLock, EngineLockError } from './lock';
+import { runLookupCommand } from './lookup/lookup-line';
 import { ExtensibilityService } from './m8/service';
 import { QualificationService } from './m10/service';
 import { MCP_RELAY_PIPE_SUFFIX, McpRelayServer, runMcpRelay } from './mcp/relay';
@@ -73,12 +74,10 @@ function sha256Hex(value: string): string {
 
 async function main(): Promise<void> {
   const args = parseEngineArgs(process.argv.slice(2));
-  if (args.version) {
-    console.log(ENGINE_VERSION);
-    return;
-  }
+  if (args.version) return console.log(ENGINE_VERSION);
   if (args.mcpSpawnBridge) return runMcpSpawnBridge();
   if (args.mcpRelay) return runMcpRelay();
+  if (args.lookup) return runLookupCommand(args.lookup);
   if (args.aiderAcp) return runAiderBridge({ command: args.aiderAcp });
 
   const pipeName = args.pipeName ?? readEnvWithLegacy('USAGII_PIPE_NAME');

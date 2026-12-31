@@ -4,6 +4,7 @@ import { TokenCounter } from '../context/tokenizer';
 import { blockedPromptParts, recallAllowedSql } from '../db/context-exclusion-store';
 import { visibleTurnSql } from '../db/visible-turns';
 import type { SemanticUiTool } from '../genui/catalog-compiler';
+import { clipToMatch, maskRecallText, RECALL_NOTE_TOKENS, wholeCharacter } from './recall-page';
 
 export const RECALL_THREAD_HISTORY_TOOL_NAME = 'recall_thread_history' as const;
 export const RECALL_THREAD_HISTORY_MAX_TOKENS = 800;
@@ -17,17 +18,21 @@ export const RECALL_THREAD_HISTORY_TOOL_SCHEMA = Object.freeze({
   function: Object.freeze({
     name: RECALL_THREAD_HISTORY_TOOL_NAME,
     description:
-      'Looks up earlier parts of this chat that are no longer in your context, by words or by the event_id a stub names (<=800 tokens).',
+      'Finds earlier parts of this chat that are no longer in your context, by words, or one item in full by event_id (<=800 tokens).',
     parameters: Object.freeze({
       type: 'object' as const,
       properties: Object.freeze({
         query: Object.freeze({
           type: 'string',
-          description: 'Words to look for.',
+          description: 'Words to find.',
         }),
         eventId: Object.freeze({
           type: 'integer',
-          description: 'The event_id from a stub.',
+          description: 'From a stub or result.',
+        }),
+        offset: Object.freeze({
+          type: 'integer',
+          description: 'Where to go on.',
         }),
       }),
       additionalProperties: false,
@@ -39,7 +44,6 @@ export interface RecallThreadHistoryInput {
   readonly db: Database;
   readonly threadId: string;
   readonly query?: string;
-  readonly eventId?: number;
   readonly maxTokens?: number;
   readonly tokenCounter?: TokenCounter;
 }
@@ -124,7 +128,7 @@ function summarizeEventPayload(
     if (typeof parsed.text === 'string') return { text: parsed.text };
     const inlineOutput =
       typeof parsed.output === 'string' && parsed.output.trim().length > 0
-        ? `\n${parsed.output.slice(0, 4_000)}`
+        ? `\n${parsed.output}`
         : '';
     const refObj =
       !inlineOutput && parsed.outputRef && typeof parsed.outputRef === 'object'
@@ -198,11 +202,102 @@ function truncateToMaxTokens(text: string, maxTokens: number, counter: TokenCoun
   return lo > 0 ? `${text.slice(0, lo).trimEnd()}...` : '';
 }
 
+const EVENT_COLUMNS = 'e.seq, e.event_id, e.turn_id, e.kind, e.payload_json, e.created_at';
+/** A reply and its thoughts are stored in pieces as they stream in. */
+const STREAMED_KINDS: ReadonlySet<string> = new Set(['text.range', 'thought.range']);
+
+function rowHeader(row: RawRecallRow): string {
+  return `[event_id=${row.seq} kind=${row.kind}${row.turn_id ? ` turn=${row.turn_id}` : ''}]`;
+}
+
+function recallAllowed(db: Database): string {
+  return `${visibleTurnSql(db, 'e.turn_id')} AND ${recallAllowedSql(db, 'e')}`;
+}
+
+/** The pieces of the reply (or thoughts) `row` belongs to, in order. */
+function streamedPieces(db: Database, threadId: string, row: RawRecallRow): RawRecallRow[] {
+  return db
+    .query<RawRecallRow, [string, string | null, string]>(
+      `SELECT ${EVENT_COLUMNS} FROM event_log e
+       WHERE e.thread_id = ?1 AND e.turn_id = ?2 AND e.kind = ?3 AND ${recallAllowed(db)}
+       ORDER BY e.seq`,
+    )
+    .all(threadId, row.turn_id, row.kind);
+}
+
+const joinPieces = (pieces: readonly RawRecallRow[]): string =>
+  pieces.map((piece) => summarizeEventPayload(piece.kind, piece.payload_json).text).join('');
+
+/**
+ * The masked text `row` belongs to, and where its own part stands. A piece of a reply is taken from
+ * the whole reply, as `readRecallEvent` reads it: masked apart, half of a secret that two pieces
+ * share would show, and it would shift the offsets.
+ */
+function maskedHit(db: Database, threadId: string, row: RawRecallRow, own: string) {
+  if (!row.turn_id || !STREAMED_KINDS.has(row.kind)) {
+    const text = maskRecallText(own);
+    return { text, start: 0, end: text.length };
+  }
+  const pieces = streamedPieces(db, threadId, row);
+  const text = maskRecallText(joinPieces(pieces));
+  // Up to where both read the same: a secret that is still open there is masked only in `text`.
+  const at = (upTo: readonly RawRecallRow[]): number => {
+    const before = maskRecallText(joinPieces(upTo));
+    let same = 0;
+    while (same < before.length && before[same] === text[same]) same++;
+    return wholeCharacter(text, same);
+  };
+  const end = at(pieces.filter((piece) => piece.seq <= row.seq));
+  return { text, start: Math.min(end, at(pieces.filter((piece) => piece.seq < row.seq))), end };
+}
+
+export interface RecallEvent {
+  readonly header: string;
+  /** All of it, not masked yet. */
+  readonly text: string;
+  /** A tool output too large for the journal; it follows `text`. */
+  readonly outputRef?: { readonly digest: string };
+}
+
+/**
+ * @primitive readRecallEvent
+ * @invariants
+ * - All of the message, reply or tool result an `event_id` belongs to. A reply is stored in pieces;
+ *   the number of any piece gives the whole reply, so offsets into it mean the same for each.
+ * - `null` for another chat's event, a rewound turn and an item pruned with `block_recall`. A
+ *   message with a blocked part has a stub there, and no `outputRef`.
+ * @consumers `ContextStore`, `ThreadRecall`
+ */
+export function readRecallEvent(input: {
+  readonly db: Database;
+  readonly threadId: string;
+  readonly eventId: number;
+}): RecallEvent | null {
+  const { db, threadId, eventId } = input;
+  const row = db
+    .query<RawRecallRow, [string, number]>(
+      `SELECT ${EVENT_COLUMNS} FROM event_log e
+       WHERE e.thread_id = ?1 AND e.seq = ?2 AND ${recallAllowed(db)}`,
+    )
+    .get(threadId, eventId);
+  if (!row) return null;
+  const header = rowHeader(row);
+  if (row.turn_id && STREAMED_KINDS.has(row.kind)) {
+    return { header, text: joinPieces(streamedPieces(db, threadId, row)) };
+  }
+  const { text, outputRef } = summarizeEventPayload(row.kind, row.payload_json);
+  const parts = blockedPromptParts(db, threadId).get(row.event_id);
+  if (parts) return { header, text: withoutBlocked(text, row.seq, parts) };
+  return { header, text, ...(outputRef ? { outputRef: { digest: outputRef.digest } } : {}) };
+}
+
 /**
  * @primitive recallThreadHistory
  * @invariants
  * - Queries `bun:sqlite` `event_log` / `event_log_fts` scoped strictly to `threadId` in `<1 ms`.
  * - Caps returned payload strictly at `<= 800` `gpt-tokenizer` tokens (never blows out the active window).
+ * - A hit that does not fit shows the part around the match, and names the `eventId` and `offset`
+ *   that go on from there. Its text is masked before it is cut.
  * - Supports full Unicode (including non-Latin scripts) in FTS5 and escapes `%`/`_`/`\` in LIKE fallback.
  * - Leaves out turns a rewind took back and items the user pruned with `block_recall`; a blocked part
  *   of a message is replaced by its stub, or the whole message when that part can't be found in it.
@@ -217,19 +312,9 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
     Math.max(32, Math.floor(input.maxTokens ?? RECALL_THREAD_HISTORY_MAX_TOKENS)),
   );
 
-  const allowed = `${visibleTurnSql(input.db, 'e.turn_id')} AND ${recallAllowedSql(input.db, 'e')}`;
+  const allowed = recallAllowed(input.db);
   let rows: RawRecallRow[] = [];
-  if (input.eventId !== undefined && Number.isSafeInteger(input.eventId) && input.eventId > 0) {
-    const row = input.db
-      .query<RawRecallRow, [string, number]>(
-        `SELECT e.seq, e.event_id, e.turn_id, e.kind, e.payload_json, e.created_at
-         FROM event_log e
-         WHERE e.thread_id = ?1 AND e.seq = ?2 AND ${allowed}
-         LIMIT 1`,
-      )
-      .get(input.threadId, input.eventId);
-    if (row) rows = [row];
-  } else if (input.query && input.query.trim().length > 0) {
+  if (input.query && input.query.trim().length > 0) {
     const trimmedQuery = input.query.trim();
     const ftsQuery = buildSafeFtsQuery(trimmedQuery);
     if (hasEventLogFts(input.db)) {
@@ -285,8 +370,10 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
     const parts = blockedParts.get(row.event_id);
     const summarized = summarizeEventPayload(row.kind, row.payload_json);
     const rawExcerpt = parts ? withoutBlocked(summarized.text, row.seq, parts) : summarized.text;
-    const prefix = `[event_id=${row.seq} kind=${row.kind}${row.turn_id ? ` turn=${row.turn_id}` : ''}] `;
-    const fullLine = `${prefix}${rawExcerpt}`;
+    const prefix = `${rowHeader(row)} `;
+    const hit = maskedHit(input.db, input.threadId, row, rawExcerpt);
+    const ownText = hit.text.slice(hit.start, hit.end);
+    const fullLine = `${prefix}${ownText}`;
     const lineTokens = counter.countTokens(fullLine);
 
     if (usedTokens + lineTokens <= maxTokens) {
@@ -297,7 +384,7 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
         turnId: row.turn_id,
         kind: row.kind,
         createdAt: row.created_at,
-        excerpt: rawExcerpt,
+        excerpt: ownText,
       });
       if (!parts && summarized.outputRef) {
         outputRefs.push({ eventId: row.seq, ...summarized.outputRef });
@@ -306,17 +393,21 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
     }
 
     const remaining = maxTokens - usedTokens;
-    if (remaining > 16) {
-      const clipped = truncateToMaxTokens(fullLine, remaining, counter);
-      if (clipped) {
-        lines.push(clipped);
+    const room = remaining - counter.countTokens(prefix) - RECALL_NOTE_TOKENS;
+    if (room > 16) {
+      const { from, end } = clipToMatch(hit.text, hit.start, input.query ?? '', room, counter);
+      const excerpt = hit.text.slice(from, end);
+      if (excerpt) {
+        lines.push(
+          `${prefix}${from > 0 ? '...' : ''}${excerpt}...\n[Cut. For more, pass eventId=${row.seq} and offset=${end}.]`,
+        );
         usedTokens = counter.countTokens(lines.join('\n'));
         hits.push({
           eventId: row.seq,
           turnId: row.turn_id,
           kind: row.kind,
           createdAt: row.created_at,
-          excerpt: clipped.slice(prefix.length),
+          excerpt,
         });
         if (!parts && summarized.outputRef) {
           outputRefs.push({ eventId: row.seq, ...summarized.outputRef });

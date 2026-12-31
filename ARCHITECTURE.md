@@ -90,7 +90,7 @@ Smaller engine folders are named after the one thing they do, such as `wsl/`, `p
 
 - One engine runs per user. It may use ES2026 and Bun APIs.
 - SQLite is written by one worker. The event journal is the record of a chat, and handoffs are built from it.
-- A Summary stays under 2,000 tokens (`SNAPSHOT_TOKEN_LIMIT` in `src/context/snapshot-builder.ts`) and is made without calling a model. Pins are never cut, so a chat with more pinned than that goes over the limit. A harness that returns within 10 minutes gets only the changes, without the pins.
+- A Summary stays under 2,000 tokens (`SNAPSHOT_TOKEN_LIMIT` in `src/context/snapshot-builder.ts`) and is made without calling a model. Pins are never cut, so a chat with more pinned than that goes over the limit. A harness that returns in time gets only the changes, without the pins. In time means while the provider probably still has its session cached, and never less than 10 minutes (`src/context/harness-pool.ts`).
 - Tool output over 16 KiB is stored on disk by `src/blobs/` and referenced from the journal. If saving it fails, the journal keeps the whole output.
 - Tests that start real processes are named `*.integration.test.ts` and run one at a time.
 

@@ -3,6 +3,27 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Improved
+
+- **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
+  read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the
+  start of the message.
+- **Go back to a harness later.** Going back continues the harness's own session for as long as the provider probably
+  still has it cached: about 25 minutes with OpenAI and hours with DeepSeek, and never less than the 10 minutes it was.
+- **Handoffs list what they leave out.** When a chat doesn't fit in a Summary or Full history, the next harness gets a
+  short list of your earlier messages, so it knows what it can look up.
+- **Every harness can look up older messages.** Aider, Devin, Jouzu, Perch AI and Step Code take no tools from Usagii, so
+  they had no lookup. Now they get it as a command, `usagii-lookup`.
+
+### Fixed
+
+- **Steer reaches the agent.** A message sent with Steer was shown in the chat, but the agent never got it. Now it gets the
+  message after the step it is on, and carries on from there.
+- **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
+  before it has done anything, the next backup model gets the task. Before, the subagent just failed.
+
 ## 0.1.0 - 2026-12-30
 
 ### New

@@ -1,6 +1,8 @@
 import type { HandoffSourceRow } from '../acp/handoff';
 import type { SqliteWorkerClient } from '../db/worker-client';
+import { redactSensitiveText } from '../preview/trace-redaction';
 import { computeAgentInstructionsKey } from './handoff-helpers';
+import type { TokenCounter } from './tokenizer';
 
 /** Resolves the active source preset, instruction key, and skill paths for switch/preflight checks. */
 export async function resolveSwitchSourceAgent(input: {
@@ -57,4 +59,28 @@ export async function resolveStaticInstructionSections(input: {
     if (skill) sections.push(skill);
   }
   return sections.join('\n\n');
+}
+
+/** The start of `text` that fits in `maxTokens`, with secrets masked and `...` where it was cut. */
+export function truncateToTokenLimit(
+  text: string,
+  maxTokens: number,
+  tokenCounter: TokenCounter,
+  targetFamily?: string,
+): string {
+  const cleaned = redactSensitiveText(text).trim();
+  if (!cleaned) return '';
+  if (tokenCounter.countTokens(cleaned, targetFamily) <= maxTokens) return cleaned;
+  let lo = 0;
+  let hi = cleaned.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = `${cleaned.slice(0, mid).trimEnd()}...`;
+    if (tokenCounter.countTokens(candidate, targetFamily) <= maxTokens) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo > 0 ? `${cleaned.slice(0, lo).trimEnd()}...` : '';
 }

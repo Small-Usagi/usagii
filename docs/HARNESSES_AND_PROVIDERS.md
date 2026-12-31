@@ -168,6 +168,7 @@ Aider has no ACP, so Usagii's engine speaks it (`packages/engine/src/bridges`) a
 - The conversation is kept in Aider's own history file, in the temporary folder.
 - Its cache is left out of git through the repository's `.git/info/exclude`; no `.gitignore` is changed.
 - There are no subagents, browser tools or MCP servers from Usagii, and no pictures. Aider inside WSL is not supported.
+- To look up older messages, Aider answers with only a `usagii-lookup` line. Usagii looks it up and runs Aider once more with the result.
 
 `step-code` has **Set up** too: it runs StepFun's PowerShell installer in a terminal and then `step login`. Usagii finds it in `%USERPROFILE%\.stepcode\bin` without a restart. Usagii doesn't ask it whether it is signed in, because it also works with a key or with models set up in Step Code. The installer was read, not run.
 
@@ -196,6 +197,8 @@ Add a server once in **Settings > MCP servers**. Usagii gives it to a harness in
 For servers added there, the harness connects to Usagii's relay in both cases, so it never sees a server's address, key or sign-in.
 
 Usagii also asks each installed harness what it accepts. Devin, Jouzu, Perch AI and Step Code start without your servers, and get them as soon as their version says over ACP that it takes them. Aider has no MCP support, so its chats go without.
+
+These five can still look up older messages of their chat. Usagii gives them the command `usagii-lookup` for it, which reaches only that chat and stops working when the turn ends. It was tested with stand-in programs, not with the real harnesses.
 
 ### Custom ACP Harnesses
 
