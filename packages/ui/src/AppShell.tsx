@@ -179,7 +179,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
   const previewTabStripLabels = createMemo(() => ({
     tabList: i18n.t('preview.browser.tabList'),
-    newTab: i18n.t('preview.browser.newTab'),
     closeTab: (title: string) => i18n.t('preview.browser.closeTab', { title }),
     loading: i18n.t('preview.browser.loading'),
     untitled: i18n.t('shell.view.browser'),
@@ -464,8 +463,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                                 <LazyBrowserTabStrip
                                   session={paneSession}
                                   labels={previewTabStripLabels()}
-                                  embedded
-                                  hideNewTabButton
                                   tabMenu={shellLayout.browserTabMenu(pane.id)}
                                   onLastTabClosed={() =>
                                     shellLayout.handleCloseRightTab(pane.id, activeTab.id)

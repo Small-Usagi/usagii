@@ -1,7 +1,7 @@
 // S11.25 pins BrowserTabStrip({ session: PreviewTabSession, labels: BrowserTabStripLabels })
 // for S11.29. PreviewTabSession is the result of createPreviewTabSession. The parent
 // resolves all labels so the strip does not import catalog keys:
-// BrowserTabStripLabels = { tabList: string; newTab: string; closeTab: (title: string) => string;
+// BrowserTabStripLabels = { tabList: string; closeTab: (title: string) => string;
 // loading: string; untitled: string }.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
@@ -12,7 +12,6 @@ import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
 
 const labels = {
   tabList: 'プレビューのタブ',
-  newTab: 'タブを追加',
   closeTab: (title: string) => `「${title}」を閉じる`,
   loading: 'ページを読み込み中',
   untitled: '無題のページ',
@@ -200,10 +199,10 @@ describe('BrowserTabStrip', () => {
     expect(hasLoadingIndicator(second())).toBe(true);
   });
 
-  test('opens DuckDuckGo from the named new-tab control and switches tabs on click', async () => {
-    const { view, list, session, fake, opened } = await renderStrip([snapshot(0)]);
+  test('shows a tab opened elsewhere and switches tabs on click', async () => {
+    const { list, session, fake, opened } = await renderStrip([snapshot(0)]);
 
-    fireEvent.click(view.getByRole('button', { name: labels.newTab }));
+    await session.openTab();
     await waitFor(() => expect(session.activeTabId()).toBe(opened.tabId));
     expect(fake.calls.filter(({ cmd }) => cmd === 'tab_open')).toEqual([
       { cmd: 'tab_open', args: { url: 'https://duckduckgo.com/' } },

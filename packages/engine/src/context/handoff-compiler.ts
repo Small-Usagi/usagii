@@ -25,7 +25,7 @@ import {
 } from '../acp/handoff';
 import type { ContextMessage } from '../adapters/contract';
 import type { LocalCache } from '../cache/local-cache';
-import { captureSwitchBase, diffSinceSwitch, type SwitchGitInput } from '../checkpoints/switch-git';
+import { captureSwitchBase } from '../checkpoints/switch-git';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import {
   assembleStaticSystemPrefix,
@@ -54,7 +54,8 @@ import {
   SemanticSnapshotBuilder,
   SNAPSHOT_TOKEN_LIMIT,
 } from './snapshot-builder';
-import { normalizeSha } from './switch-helpers';
+import { normalizeSha, renderSwitchDelta } from './switch-delta';
+import { truncateToTokenLimit } from './switch-helpers';
 import { inferProviderFamily, type TokenCounter } from './tokenizer';
 
 export interface RouteEndpointIdentity {
@@ -201,70 +202,13 @@ export const WARM_DELTA_SUMMARY_MAX_TOKENS = 300;
 export const THREAD_SLICE_MAX_TOKENS = 399;
 /** Per-line cap inside a thread slice so one long reply cannot crowd out the rest. */
 const THREAD_SLICE_LINE_MAX_TOKENS = 120;
-/** Untracked paths listed in a warm delta (names only); more are summarised as a count. */
-const WARM_DELTA_MAX_UNTRACKED = 50;
-/** Byte cap for the round-trip diff; larger diffs are cut at a line boundary and marked. */
-const WARM_DELTA_DIFF_MAX_BYTES = 48 * 1024;
 
 async function sha256Hex(canonical: string): Promise<string> {
   return new Bun.CryptoHasher('sha256').update(canonical).digest('hex');
 }
 
-function truncateToTokenLimit(
-  text: string,
-  maxTokens: number,
-  tokenCounter: TokenCounter,
-  targetFamily?: string,
-): string {
-  const cleaned = redactSensitiveText(text).trim();
-  if (!cleaned) return '';
-  if (tokenCounter.countTokens(cleaned, targetFamily) <= maxTokens) return cleaned;
-  let lo = 0;
-  let hi = cleaned.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    const candidate = `${cleaned.slice(0, mid).trimEnd()}...`;
-    if (tokenCounter.countTokens(candidate, targetFamily) <= maxTokens) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return lo > 0 ? `${cleaned.slice(0, lo).trimEnd()}...` : '';
-}
-
 function isPreflightInput(input: CompileSwitchInput): boolean {
   return input.packetId === 'preflight' && input.recordCacheSavings === false;
-}
-
-/**
- * Changes since the switch base (committed + uncommitted tracked edits), plus the names of
- * untracked files. Returns `null` when git cannot produce it, so the caller falls back to a full
- * snapshot instead of an empty delta.
- */
-async function renderSwitchDelta(
-  input: SwitchGitInput & { readonly preSwitchSha: string },
-): Promise<string | null> {
-  const base = normalizeSha(input.preSwitchSha);
-  if (!base) return null;
-  const delta = await diffSinceSwitch({ ...input, base, maxBytes: WARM_DELTA_DIFF_MAX_BYTES });
-  if (!delta) return null;
-  const parts: string[] = [];
-  const diff = delta.text.trim();
-  if (diff) parts.push(diff);
-  if (delta.truncated) {
-    parts.push(
-      `[diff truncated at ${WARM_DELTA_DIFF_MAX_BYTES / 1024} KB; run \`git diff ${base}\` for the rest]`,
-    );
-  }
-  if (delta.untracked.length > 0) {
-    const shown = delta.untracked.slice(0, WARM_DELTA_MAX_UNTRACKED);
-    const more = delta.untracked.length - shown.length;
-    parts.push(
-      `Untracked files (may predate the switch):\n${shown.map((n) => `- ${n}`).join('\n')}${more > 0 ? `\n- ... and ${more} more` : ''}`,
-    );
-  }
-  return redactSensitiveText(parts.join('\n\n'));
 }
 
 /** @primitive HandoffCompiler
@@ -649,6 +593,9 @@ export class HandoffCompiler {
     const sourceKey = buildHarnessKey(input.source);
     const targetKey = buildHarnessKey(input.target);
 
+    const gitInput = { worktreeRoot: input.worktreeRoot, distro: input.distro, gitExec };
+    const recordsPool = !isPreflight && !input.skipPoolUpdate && Boolean(this.options.harnessPool);
+    const needsBase = recordsPool && input.preSwitchSha === undefined;
     const listEarlier = (shown: ReadonlySet<string>, maxTokens: number): string =>
       earlierMessages({
         rows: input.rows,
@@ -661,6 +608,7 @@ export class HandoffCompiler {
     const recordPoolSwitch = async (
       targetSessionId: string,
       targetPrefixHash: string,
+      captured?: string | null,
     ): Promise<string | null> => {
       if (isPreflight || input.skipPoolUpdate) return null;
       this.options.onCrossHarnessSwitch?.(input.threadId);
@@ -670,11 +618,9 @@ export class HandoffCompiler {
       const sha =
         input.preSwitchSha !== undefined
           ? normalizeSha(input.preSwitchSha)
-          : await captureSwitchBase({
-              worktreeRoot: input.worktreeRoot,
-              distro: input.distro,
-              gitExec,
-            });
+          : captured !== undefined
+            ? captured
+            : await captureSwitchBase(gitInput);
       this.options.harnessPool.recordSwitchAway({
         threadId: input.threadId,
         harnessKey: sourceKey,
@@ -760,18 +706,21 @@ export class HandoffCompiler {
             ? this.options.harnessPool?.peekWarmSession(input.threadId, targetKey)
             : this.options.harnessPool?.getWarmSession(input.threadId, targetKey)) ?? null);
 
-    const { worktreeRoot, distro } = input;
-    const base = warmTarget?.preSwitchSha;
-    const warmRawDiff =
-      warmTarget && input.deltaDiffText !== undefined
-        ? redactSensitiveText(input.deltaDiffText).trim()
-        : base
-          ? await renderSwitchDelta({ worktreeRoot, distro, preSwitchSha: base, gitExec })
+    const warmDelta = !warmTarget
+      ? null
+      : input.deltaDiffText !== undefined
+        ? { text: redactSensitiveText(input.deltaDiffText).trim(), nextBase: null }
+        : warmTarget.preSwitchSha
+          ? await renderSwitchDelta({
+              ...gitInput,
+              preSwitchSha: warmTarget.preSwitchSha,
+              withNextBase: needsBase,
+            })
           : null;
 
-    if (warmTarget && warmRawDiff !== null) {
+    if (warmTarget && warmDelta) {
       const preSwitchSha = warmTarget.preSwitchSha;
-      const rawDiff = warmRawDiff;
+      const rawDiff = warmDelta.text;
 
       const boundedSummary =
         input.sourceSummary !== undefined
@@ -832,7 +781,8 @@ export class HandoffCompiler {
         }),
       );
 
-      await recordPoolSwitch(warmTarget.sessionId, preservedPrefixHash);
+      const captured = warmDelta.nextBase ?? undefined;
+      await recordPoolSwitch(warmTarget.sessionId, preservedPrefixHash, captured);
 
       const packetJson = JSON.stringify({
         packetId: input.packetId,
@@ -903,6 +853,8 @@ export class HandoffCompiler {
     }
 
     // Cold cross-harness switch (`A -> B`): Semantic Snapshot + Do Not Retry + stripped MCP stub + recent turns.
+    // The switch base is captured while the snapshot is built; it never rejects.
+    const capturedBase = needsBase ? captureSwitchBase(gitInput) : undefined;
     const snapshot = await this.snapshotBuilder.build({
       threadId: input.threadId,
       pins: input.pins,
@@ -1022,6 +974,7 @@ export class HandoffCompiler {
     const recordedPreSwitchSha = await recordPoolSwitch(
       `warm-${targetKey}-${input.packetId}`,
       prefixHash,
+      await capturedBase,
     );
 
     const tokens: ContextTokenBreakdown = {
