@@ -17,7 +17,6 @@ const byId = (id: string) => {
 describe('kit composer trigger pages', () => {
   test('documents the composer trigger components and the command list', () => {
     expect(composerTriggerDocs.map((doc) => doc.id)).toEqual([
-      'context-tabs-mock',
       'composer-trigger-popover',
       'composer-attach-menu',
       'composer-arguments-bar',
@@ -97,8 +96,10 @@ describe('kit composer trigger pages', () => {
     expect(view.queryByText(/^Picked/)).toBeNull();
   });
 
-  test('the @ tabs mockup switches with Tab, keeps the typed text and attaches with Enter', async () => {
-    const view = render(() => byId('context-tabs-mock').playground());
+  test('the @ tabs demo switches with Tab, keeps the typed text and attaches with Enter', async () => {
+    const example = byId('composer-trigger-popover').examples?.[0];
+    if (!example) throw new Error('missing example');
+    const view = render(() => example.render());
     const field = view.getByRole('textbox') as HTMLInputElement;
     const refs = () =>
       [...document.body.querySelectorAll('[data-trigger-menu="@"]')]

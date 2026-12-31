@@ -2,9 +2,11 @@ import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import type { CatalogKey } from '../../i18n/types';
 import { CommandGroup, CommandItem, CommandList, CommandRoot } from '../../primitives/command';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { MentionCandidate, MentionPrefix } from '../../registries/mentionRegistry';
+import { CONTEXT_TABS, type ContextTab } from './context-tabs';
 import { formatTokenBadge } from './trigger-controller';
 
 export interface ComposerTriggerPopoverProps {
@@ -15,8 +17,9 @@ export interface ComposerTriggerPopoverProps {
   readonly anchorEl: () => HTMLElement | undefined;
   /** Default `up`, over the composer. */
   readonly placement?: 'up' | 'down';
-  /** A row above the list. Only the `@` tabs mockup in the kit uses it. */
-  readonly tabs?: JSX.Element;
+  /** The chosen tab of the `@` menu; `null` or left out for a menu without tabs. */
+  readonly tab?: ContextTab | null;
+  readonly onTab?: (tab: ContextTab) => void;
   readonly onHover: (index: number) => void;
   readonly onPick: (candidate: MentionCandidate) => void;
   readonly onClose: () => void;
@@ -59,8 +62,10 @@ const rowHint = (row: MentionCandidate): string | undefined =>
  *   right-aligned detail and `[· 1.2k tok]` cost badge.
  * - Rows show names (a session's title, a commit's subject), never the reference that is inserted.
  *   Only a row for a kind of context shows what to type for it, as its detail.
- * - No `<CommandEmpty />`: it only opens with candidates, and an empty fallback flashed while
- *   rows re-registered. Rows never animate in: `.ura-cmp-trigger-menu
+ * - No `<CommandEmpty />`: an empty fallback flashed while rows re-registered. Without tabs it only opens with
+ *   candidates; a tab that has nothing says so in a plain line.
+ * - The tabs are a `<SegmentedControl />` that filters this one list, not a tab strip with panels.
+ *   Rows never animate in: `.ura-cmp-trigger-menu
  *   .ura-command-item[role="option"] { animation: none }` overrides the popover row cascade from
  *   the parent (no class on `<CommandItem />`), because every search returns fresh candidate
  *   objects and `<For>` remounts each row.
@@ -92,7 +97,27 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
       anchorEl={props.anchorEl}
     >
       <div class="ura-cmp-trigger-menu" data-trigger-menu={props.prefix ?? ''}>
-        {props.tabs}
+        <Show when={props.tab}>
+          {(tab) => (
+            // The message keeps the focus, so typing goes on after a click.
+            <div
+              class="ura-cmp-trigger-tabs"
+              ref={(el) => el.addEventListener('mousedown', (event) => event.preventDefault())}
+            >
+              <SegmentedControl
+                ariaLabel={t('composer.trigger.tabs')}
+                look="pill"
+                compact
+                options={CONTEXT_TABS.map((value) => ({
+                  value,
+                  label: t(`composer.trigger.tab.${value}`),
+                }))}
+                value={tab()}
+                onChange={(next) => props.onTab?.(next)}
+              />
+            </div>
+          )}
+        </Show>
         <CommandRoot
           id={TRIGGER_MENU_ID}
           label={t('composer.trigger.label')}
@@ -161,6 +186,9 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
                   </CommandItem>
                 )}
               </For>
+              <Show when={props.candidates.length === 0}>
+                <p class="ura-cmp-trigger-empty">{t('composer.trigger.empty')}</p>
+              </Show>
             </CommandGroup>
           </CommandList>
         </CommandRoot>
@@ -173,6 +201,12 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
             <kbd>↵</kbd>
             {t('composer.trigger.kb.insert')}
           </span>
+          <Show when={props.tab}>
+            <span>
+              <kbd>Tab</kbd>
+              {t('composer.trigger.kb.tab')}
+            </span>
+          </Show>
           <span>
             <kbd>Esc</kbd>
             {t('slash.kb.close')}

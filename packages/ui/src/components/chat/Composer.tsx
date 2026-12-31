@@ -436,17 +436,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     text: () => activeSegment()?.part.text ?? '',
     caret: () => activeSegment()?.caret ?? 0,
     // Draft text before the caret's segment: an opening fence there still makes the trigger code.
-    precedingText: () => {
-      const seg = activeSegment();
-      if (!seg) return '';
-      return draft()
-        .parts.slice(0, seg.index)
+    precedingText: () =>
+      draft()
+        .parts.slice(0, activeSegment()?.index ?? 0)
         .map((p) => (p.kind === 'text' ? p.text : p.kind === 'mention' ? p.ref : ' '))
-        .join('');
-    },
+        .join(''),
     excludePrefixes: ['/'],
-    // `!npm i @scope/pkg` and `!echo $HOME` are shell text.
-    paused: () => shellCommand() !== null,
+    paused: () => shellCommand() !== null, // `!npm i @scope/pkg` and `!echo $HOME` are shell text.
+    contextTabs: true,
   });
   /** Puts the caret into a text segment once the DOM has caught up with the draft. */
   const focusSegment = (partId: string, offset: number, end = offset): void => {
@@ -1426,10 +1423,12 @@ export function Composer(props: ComposerProps): JSX.Element {
           prefix={triggers.active()?.prefix ?? null}
           candidates={triggers.candidates()}
           activeIndex={triggers.activeIndex()}
+          tab={triggers.tab()}
+          onTab={triggers.setTab}
           anchorEl={() => composerShell}
           onHover={triggers.setActiveIndex}
           onPick={pickTrigger}
-          onClose={() => triggers.dismiss()}
+          onClose={triggers.dismiss}
         />
         {/* Queued follow-ups: an inset list at the top of the box, above where you type. */}
         <Show when={props.queuedFollowUps}>{(queue) => <QueuedFollowUpStrip {...queue()} />}</Show>

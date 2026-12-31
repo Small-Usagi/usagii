@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import {
   parseUserTurnEnvelope,
   type QueuedFollowUpItem,
@@ -437,6 +437,127 @@ describe('createComposerTriggerController', () => {
     dispose();
   });
 
+  describe('tabs of the @ menu', () => {
+    function withTabs(initial: string) {
+      const registry = createMentionProviderRegistry();
+      bindComposerMentionProviders(registry, {
+        agents: () => [{ id: 'explore', name: 'Explorer' }],
+        threads: () => [{ threadId: 't-1', title: 'Auth plan' }],
+        searchProject: async (kind, query) =>
+          (kind === 'file' ? ['src/auth.ts', 'src/main.ts'] : ['src']).filter((p) =>
+            p.includes(query),
+          ),
+        hasGitRepo: () => true,
+        skills: async () => [{ name: 'tdd' }],
+      });
+      const [text, setText] = createSignal(initial);
+      let dispose!: () => void;
+      const menu = createRoot((d) => {
+        dispose = d;
+        return createComposerTriggerController({
+          registry: () => registry,
+          text,
+          caret: () => text().length,
+          contextTabs: true,
+        });
+      });
+      const press = async (key: string, init: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent('keydown', { key, cancelable: true, ...init });
+        const result = menu.handleKey(event);
+        await tick();
+        return { result, event };
+      };
+      const type = async (next: string) => {
+        setText(next);
+        await tick();
+      };
+      const refs = () => menu.candidates().map((row) => row.ref);
+      return { menu, press, type, refs, dispose };
+    }
+
+    test('Tab and Shift+Tab go round the tabs, and Enter attaches from the open one', async () => {
+      const h = withTabs('see @');
+      await tick();
+      expect(h.menu.tab()).toBe('all');
+      const { event } = await h.press('Tab');
+      expect(event.defaultPrevented).toBe(true);
+      expect(h.menu.tab()).toBe('files');
+      expect(h.refs()).toEqual(['@file:src/auth.ts', '@file:src/main.ts', '@folder:src']);
+      await h.press('Tab');
+      expect(h.refs()).toEqual(['@diff', '@staged']);
+      await h.press('Tab', { shiftKey: true });
+      await h.press('Tab', { shiftKey: true });
+      expect(h.menu.tab()).toBe('all');
+      await h.press('Tab', { shiftKey: true });
+      expect(h.menu.tab()).toBe('sessions');
+      expect((await h.press('Enter')).result).toMatchObject({
+        type: 'pick',
+        candidate: { ref: '@thread:t-1' },
+      });
+      h.dispose();
+    });
+
+    test('a chosen tab filters what is typed and stays open when it has nothing', async () => {
+      const h = withTabs('@');
+      await tick();
+      h.menu.setTab('agents');
+      await h.type('@expl');
+      expect(h.refs()).toEqual(['@agent:explore']);
+      await h.type('@explx');
+      expect(h.menu.open()).toBe(true);
+      expect(h.refs()).toEqual([]);
+      // Nothing to pick, so Enter is left to the message, and the arrows to the caret.
+      expect((await h.press('Enter')).result.type).toBe('none');
+      expect((await h.press('ArrowDown')).result.type).toBe('none');
+      await h.press('Escape');
+      expect(h.menu.open()).toBe(false);
+      h.dispose();
+    });
+
+    test('a typed scope opens its tab, also over an earlier choice', async () => {
+      const h = withTabs('@file:au');
+      await tick();
+      expect(h.menu.tab()).toBe('files');
+      expect(h.refs()).toEqual(['@file:src/auth.ts']);
+      // Another tab searches for the words after the scope.
+      h.menu.setTab('sessions');
+      await tick();
+      expect(h.refs()).toEqual(['@thread:t-1']);
+      await h.type('@');
+      expect(h.menu.tab()).toBe('sessions');
+      await h.type('@file:');
+      expect(h.menu.tab()).toBe('files');
+      expect(h.refs()).toEqual(['@file:src/auth.ts', '@file:src/main.ts']);
+      h.dispose();
+    });
+
+    test('a new @ starts at All, and other menus have no tabs', async () => {
+      const h = withTabs('@');
+      await tick();
+      h.menu.setTab('changes');
+      await h.type('@ and @');
+      expect(h.menu.tab()).toBe('all');
+      h.menu.setTab('changes');
+      await h.type('');
+      await h.type('@');
+      expect(h.menu.tab()).toBe('all');
+      await h.type('$td');
+      expect(h.menu.tab()).toBeNull();
+      expect((await h.press('Tab')).result.type).toBe('pick');
+      h.dispose();
+    });
+
+    test('Enter waits while the next tab is still loading', async () => {
+      const h = withTabs('@');
+      await tick();
+      h.menu.setTab('files');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      expect(h.menu.handleKey(enter).type).toBe('handled');
+      expect(enter.defaultPrevented).toBe(true);
+      h.dispose();
+    });
+  });
+
   test('excluded prefixes never open', async () => {
     const h = withController('/rew');
     await tick();
@@ -705,6 +826,43 @@ describe('custom /commands and the arguments bar', () => {
     expect(applyArgumentDefaults(withDefault, { dir: '' })).toEqual({ dir: 'src' });
     expect(applyArgumentDefaults(withDefault, { dir: 'lib' })).toEqual({ dir: 'lib' });
   });
+});
+
+test('the tabs of the @ menu switch on a click without taking the focus, and an empty tab says so', async () => {
+  const chosen: string[] = [];
+  const i18n = createI18n('en');
+  render(() => (
+    <PrimitiveI18nProvider i18n={i18n}>
+      <ComposerTriggerPopover
+        open
+        prefix="@"
+        candidates={[]}
+        activeIndex={0}
+        tab="sessions"
+        onTab={(tab) => chosen.push(tab)}
+        anchorEl={() => document.body}
+        onHover={() => undefined}
+        onPick={() => undefined}
+        onClose={() => undefined}
+      />
+    </PrimitiveI18nProvider>
+  ));
+  const tabs = within(await screen.findByRole('group', { name: 'Kind of context' }));
+  expect(tabs.getAllByRole('button').map((tab) => tab.textContent)).toEqual([
+    'All',
+    'Files',
+    'Changes',
+    'Running',
+    'Agents',
+    'Sessions',
+  ]);
+  expect(tabs.getByRole('button', { name: 'Sessions' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Nothing here')).toBeTruthy();
+  const changes = tabs.getByRole('button', { name: 'Changes' });
+  // A canceled mousedown leaves the focus where it was.
+  expect(fireEvent.mouseDown(changes)).toBe(false);
+  fireEvent.click(changes);
+  expect(chosen).toEqual(['changes']);
 });
 
 test('the question before a command runs shows each shell command whole and answers yes or no', () => {

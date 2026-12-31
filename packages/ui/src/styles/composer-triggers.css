@@ -181,6 +181,36 @@
   padding: var(--ura-space-1_5) var(--ura-space-2) 2px;
 }
 
+/* Tabs of the `@` menu, above its list. */
+.ura-cmp-trigger-tabs {
+  padding-bottom: var(--ura-space-1);
+}
+
+/* Japanese labels differ too much in length for equal columns: each takes its own width, and the chosen one carries
+   the fill that otherwise glides behind it. */
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-track {
+  grid-template-columns: repeat(var(--ura-seg-count, 1), auto);
+}
+
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-indicator {
+  display: none;
+}
+
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-btn {
+  padding-inline: var(--ura-space-1_5);
+}
+
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-btn[aria-pressed="true"] {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-cmp-trigger-empty {
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
 /* `[@diff · 1.2k tok]` cost badge: 9999px mono pill. */
 .ura-cmp-token-badge {
   display: inline-flex;

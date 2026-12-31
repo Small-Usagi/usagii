@@ -25,9 +25,8 @@ import {
 import type { MentionCandidate, MentionPrefix } from '../../../registries/mentionRegistry';
 import type { SlashCommandArgumentSpec } from '../../../registries/slashCommandRegistry';
 import type { ComponentDocEntry } from '../types';
-import { contextTabsMockDoc } from './contextTabsMock';
+import { contextTabsExamples, contextTabsProp } from './contextTabsDemo';
 
-/* Sample rows for each composer trigger that opens a menu. */
 type MenuPrefix = Exclude<MentionPrefix, '!'>;
 const SAMPLE_CANDIDATES: Readonly<Record<MenuPrefix, readonly MentionCandidate[]>> = {
   '@': [
@@ -419,7 +418,6 @@ function CommandPaletteDemo(): JSX.Element {
 }
 
 export const composerTriggerDocs: readonly ComponentDocEntry[] = [
-  contextTabsMockDoc,
   {
     id: 'composer-trigger-popover',
     name: 'ComposerTriggerPopover',
@@ -459,6 +457,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
         type: '() => HTMLElement | undefined',
         description: 'The composer shell; the menu opens above it.',
       },
+      contextTabsProp,
       {
         name: 'onHover / onPick / onClose',
         type: 'handlers',
@@ -466,6 +465,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       },
     ],
     playground: () => <TriggerPopoverDemo />,
+    examples: contextTabsExamples,
     keywords: ['mention', 'trigger', 'at', 'slash', 'hash', 'snippet', 'skill', 'composer'],
   },
   {

@@ -11,6 +11,7 @@ import type {
   MentionPrefix,
   MentionProviderRegistry,
 } from '../../registries/mentionRegistry';
+import { type ContextTab, nextContextTab, searchContextTab, tabOfQuery } from './context-tabs';
 
 /** What a key press resolved to; the composer applies picks to its draft. */
 export type TriggerKeyResult =
@@ -33,6 +34,8 @@ export interface ComposerTriggerControllerOptions {
   readonly excludePrefixes?: readonly MentionPrefix[];
   /** While true nothing opens, because the draft is something else than a message (a `!cmd`). */
   readonly paused?: Accessor<boolean>;
+  /** Gives the `@` menu its tabs; `Tab` then switches them, and only Enter picks there. */
+  readonly contextTabs?: boolean;
   readonly limit?: number;
 }
 
@@ -47,20 +50,25 @@ export interface ComposerTriggerController {
    * Stale rows stay visible to avoid flicker but can never be picked.
    */
   readonly stale: Accessor<boolean>;
+  /** The tab the `@` menu shows, or `null` for a menu without tabs. */
+  readonly tab: Accessor<ContextTab | null>;
+  setTab(tab: ContextTab): void;
   setActiveIndex(index: number): void;
   /** `Esc`: closes the popover until the text changes, never deleting text. */
   dismiss(): void;
-  /** Keyboard handling while open (↑/↓ select, Enter/Tab pick, Esc dismiss). */
+  /** Keyboard handling while open (↑/↓ select, Enter/Tab pick, Esc dismiss; Tab and Shift+Tab switch tabs). */
   handleKey(event: KeyboardEvent): TriggerKeyResult;
 }
 
 /**
- * Reactive controller for the `@`, `$`, `#` and `!` trigger popovers (and any prefix not
+ * Reactive controller for the `@`, `$` and `#` trigger popovers (and any prefix not
  * excluded). Uses the shared grammar (`findActiveTrigger`) so word-boundary and code-fence
  * suppression match the engine exactly, and queries the `MentionProviderRegistry` with a sequence
  * guard so a slow provider never overwrites newer results. A full-width IME prefix (`＠ex`) reports
  * its ASCII prefix at the same `start`, so a pick replaces the full-width character too. The
  * composer's editor does not sync text during IME composition, so nothing fires mid-composition.
+ * With `contextTabs` the `@` menu has tabs (`context-tabs.ts`). Until one is chosen it follows what is typed:
+ * `@file:` is in Files. A choice holds while more words are typed, and ends with the trigger or a newly typed scope.
  */
 function keyOf(t: ActiveComposerTrigger): string {
   return `${t.prefix}${t.start}:${t.query}`;
@@ -100,6 +108,20 @@ export function createComposerTriggerController(
   const [resultsFor, setResultsFor] = createSyncedSignal<string | null>(null);
   const [activeIndex, setActiveIndex] = createSyncedSignal(0);
   const [dismissedFor, setDismissedFor] = createSyncedSignal<string | null>(null);
+  /** The tab chosen for the open `@` menu; `null` until one is, and again once another scope is typed. */
+  const [chosenTab, setChosenTab] = createSyncedSignal<ContextTab | null>(null);
+  const tab = (): ContextTab | null => {
+    const trigger = active();
+    if (!options.contextTabs || trigger?.prefix !== '@') return null;
+    return chosenTab() ?? tabOfQuery(trigger.query) ?? 'all';
+  };
+  /** Which search the rows belong to: the trigger, and the tab when one was chosen. */
+  const searchKey = (): string | null => {
+    const trigger = active();
+    return trigger && `${keyOf(trigger)}\n${chosenTab() ?? ''}`;
+  };
+  /** The `@` the choice was made for, and the scope typed there. */
+  let tabFor: { readonly start: number; readonly scope: ContextTab | null } | null = null;
   let seq = 0;
   let disposed = false;
   onCleanup(() => {
@@ -107,8 +129,8 @@ export function createComposerTriggerController(
   });
 
   createEffect(
-    () => [active(), options.registry()] as const,
-    ([trigger, registry]) => {
+    () => [active(), options.registry(), chosenTab(), searchKey()] as const,
+    ([trigger, registry, chosen, search]) => {
       const mine = ++seq;
       setActiveIndex(0);
       if (!trigger) {
@@ -118,22 +140,36 @@ export function createComposerTriggerController(
         // dismissal was keyed by `prefix start:query` alone, so a dismissed `@0:` (Esc or an outside
         // click; a window blur no longer dismisses) kept every later `@` typed at the start closed.
         setDismissedFor(null);
+        tabFor = null;
+        setChosenTab(null);
         return;
       }
+      const scope = tabOfQuery(trigger.query);
+      if (tabFor && (tabFor.start !== trigger.start || (scope && scope !== tabFor.scope))) {
+        // Another `@`, or a scope typed since: the choice was for what stood there before. This runs again.
+        tabFor = null;
+        setChosenTab(null);
+        return;
+      }
+      if (tabFor && !scope) tabFor = { start: trigger.start, scope: null };
       const key = keyOf(trigger);
       // A dismissal only holds for the trigger it was made on.
       setDismissedFor((prev) => (prev === key ? prev : null));
-      void registry
-        .search(trigger.prefix, trigger.query, options.limit ?? 50)
-        .then((rows) => {
+      const limit = options.limit ?? 50;
+      const rows =
+        chosen !== null && trigger.prefix === '@'
+          ? searchContextTab(registry, chosen, trigger.query, limit)
+          : registry.search(trigger.prefix, trigger.query, limit);
+      void rows
+        .then((found) => {
           if (disposed || mine !== seq) return;
-          setCandidates(rows);
-          setResultsFor(key);
+          setCandidates(found);
+          setResultsFor(search);
         })
         .catch(() => {
           if (disposed || mine !== seq) return;
           setCandidates([]);
-          setResultsFor(key);
+          setResultsFor(search);
         });
     },
   );
@@ -142,9 +178,18 @@ export function createComposerTriggerController(
     const t = active();
     return t ? keyOf(t) : null;
   };
-  const stale = (): boolean => resultsFor() !== dismissKey();
+  const stale = (): boolean => resultsFor() !== searchKey();
+  // A chosen tab stays open when it has nothing, so that the next one is still a key away.
   const open = (): boolean =>
-    active() !== null && candidates().length > 0 && dismissedFor() !== dismissKey();
+    active() !== null &&
+    (candidates().length > 0 || chosenTab() !== null) &&
+    dismissedFor() !== dismissKey();
+  const setTab = (next: ContextTab): void => {
+    const trigger = active();
+    if (!trigger || tab() === null) return;
+    tabFor = { start: trigger.start, scope: tabOfQuery(trigger.query) };
+    setChosenTab(next);
+  };
 
   return {
     active,
@@ -152,14 +197,22 @@ export function createComposerTriggerController(
     activeIndex,
     open,
     stale,
+    tab,
+    setTab,
     setActiveIndex,
     dismiss() {
       setDismissedFor(dismissKey());
     },
     handleKey(event) {
       if (!open()) return { type: 'none' };
+      const shown = tab();
+      if (shown && event.key === 'Tab' && !(event.altKey || event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        setTab(nextContextTab(shown, event.shiftKey ? -1 : 1));
+        return { type: 'handled' };
+      }
       const count = candidates().length;
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (count > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault();
         const step = event.key === 'ArrowDown' ? 1 : -1;
         setActiveIndex((i) => (i + step + count) % count);
@@ -172,10 +225,10 @@ export function createComposerTriggerController(
       }
       if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.altKey) {
         const candidate = candidates()[activeIndex()];
-        if (!candidate) return { type: 'none' };
+        if (!candidate && !stale()) return { type: 'none' };
         event.preventDefault();
         // Rows from the previous query (`@file:src` while `@diff` is searching) are never picked.
-        if (candidate.disabled || stale()) return { type: 'handled' };
+        if (!candidate || candidate.disabled || stale()) return { type: 'handled' };
         return { type: 'pick', candidate };
       }
       return { type: 'none' };
