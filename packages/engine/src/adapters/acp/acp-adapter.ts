@@ -85,6 +85,7 @@ import {
   questionsToElicitation,
   readNativeAnswers,
 } from './native-questions';
+import { AcpSteering, addUsage } from './steering';
 
 /**
  * @primitive AcpAdapter
@@ -523,6 +524,7 @@ export class AcpAdapter implements AdapterContract {
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
   private readonly announcedTools = new Map<string, { title: string; kind: string }>();
   private turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
+  private readonly steering = new AcpSteering(() => this.sendCancel());
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
 
@@ -727,6 +729,7 @@ export class AcpAdapter implements AdapterContract {
     this.turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
     this.announcedTools.clear();
     this.approvedCalls.clear();
+    this.steering.reset();
     const queue = new AsyncEventQueue<AdapterEvent>();
     this.eventQueue = queue;
 
@@ -826,26 +829,41 @@ export class AcpAdapter implements AdapterContract {
             ? { timeoutMs: null, idleTimeoutMs: this.options.requestTimeoutMs }
             : { timeoutMs: 15 * 60_000, idleTimeoutMs: 120_000 };
         this.promptSent = true;
-        let promptResult = await this.peer.request<unknown>(
-          'session/prompt',
-          {
-            sessionId: this.activeSessionId,
-            prompt: [
-              { type: 'text', text: combinedPrompt },
-              ...(this.imagesSupported ? images : []).map((image) => ({
-                type: 'image',
-                mimeType: image.mediaType,
-                data: image.dataBase64,
-              })),
-            ],
-          },
-          promptTimeoutOptions,
-        );
+        const peer = this.peer;
+        const sessionId = this.activeSessionId;
+        const send = (params: Record<string, unknown>) =>
+          this.steering.run(() =>
+            peer.request<unknown>('session/prompt', { sessionId, ...params }, promptTimeoutOptions),
+          );
+        const promptResult = await send({
+          prompt: [
+            { type: 'text', text: combinedPrompt },
+            ...(this.imagesSupported ? images : []).map((image) => ({
+              type: 'image',
+              mimeType: image.mediaType,
+              data: image.dataBase64,
+            })),
+          ],
+        });
 
         const refusal = refusalError(promptResult);
         if (refusal) throw refusal;
         this.usageReport = extractUsageReport(promptResult);
         let stopReason = stopReasonOf(promptResult);
+        const goOn = async (text: string, extra?: Record<string, unknown>) => {
+          const result = await send({ prompt: [{ type: 'text', text }], ...extra });
+          const refused = refusalError(result);
+          if (refused) throw refused;
+          this.usageReport = addUsage(this.usageReport, extractUsageReport(result));
+          stopReason = stopReasonOf(result);
+        };
+        const goOnSteered = async () => {
+          for (let text = this.steering.next(); text !== null; text = this.steering.next()) {
+            if (this.stopRequested) return;
+            await goOn(text);
+          }
+        };
+        await goOnSteered();
 
         if (
           !this.stopRequested &&
@@ -856,43 +874,8 @@ export class AcpAdapter implements AdapterContract {
             toolCallCount: this.turnActivity.toolCallCount,
           })
         ) {
-          promptResult = await this.peer.request<unknown>(
-            'session/prompt',
-            {
-              sessionId: this.activeSessionId,
-              prompt: [{ type: 'text', text: THINKING_EXHAUSTION_NUDGE_PROMPT }],
-              reasoningEffort: 'low',
-            },
-            promptTimeoutOptions,
-          );
-          const recoveryUsage = extractUsageReport(promptResult);
-          if (recoveryUsage.provenance === 'reported') {
-            this.usageReport =
-              this.usageReport.provenance === 'reported'
-                ? {
-                    inputTokens: this.usageReport.inputTokens + recoveryUsage.inputTokens,
-                    outputTokens: this.usageReport.outputTokens + recoveryUsage.outputTokens,
-                    ...(this.usageReport.cacheReadTokens !== undefined ||
-                    recoveryUsage.cacheReadTokens !== undefined
-                      ? {
-                          cacheReadTokens:
-                            (this.usageReport.cacheReadTokens ?? 0) +
-                            (recoveryUsage.cacheReadTokens ?? 0),
-                        }
-                      : {}),
-                    ...(this.usageReport.cacheWriteTokens !== undefined ||
-                    recoveryUsage.cacheWriteTokens !== undefined
-                      ? {
-                          cacheWriteTokens:
-                            (this.usageReport.cacheWriteTokens ?? 0) +
-                            (recoveryUsage.cacheWriteTokens ?? 0),
-                        }
-                      : {}),
-                    provenance: 'reported',
-                  }
-                : recoveryUsage;
-          }
-          stopReason = stopReasonOf(promptResult);
+          await goOn(THINKING_EXHAUSTION_NUDGE_PROMPT, { reasoningEffort: 'low' });
+          await goOnSteered();
         }
 
         const outcome =
@@ -945,6 +928,19 @@ export class AcpAdapter implements AdapterContract {
     return queue;
   }
 
+  private sendCancel(): void {
+    if (!this.peer || !this.activeSessionId) return;
+    void this.peer
+      .notify('session/cancel', { sessionId: this.activeSessionId })
+      .catch(() => undefined);
+  }
+
+  /** See `AdapterContract.steer`. */
+  steer(take: () => string | null): string | null {
+    const asking = this.options.approvals.listPending(this.options.threadId).length > 0;
+    return this.stopRequested || asking ? null : this.steering.steer(take);
+  }
+
   async requestStop(): Promise<StopStatus> {
     if (this.settled) {
       return { stopped: false, reason: 'already_done' };
@@ -952,11 +948,7 @@ export class AcpAdapter implements AdapterContract {
     this.stopRequested = true;
     this.options.approvals.cancelAllPending('stop');
 
-    if (this.peer && this.activeSessionId) {
-      void this.peer
-        .notify('session/cancel', { sessionId: this.activeSessionId })
-        .catch(() => undefined);
-    }
+    this.sendCancel();
     this.peer?.close();
     await this.teardownProcess();
     return { stopped: true, reason: 'requested' };
@@ -1224,6 +1216,7 @@ export class AcpAdapter implements AdapterContract {
           const mappedParams = this.applyDialectUpdate(params);
           const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
           if (!ev) return;
+          this.steering.track(ev);
           if (ev.kind === 'tool_call') {
             this.announcedTools.set(ev.toolCallId, { title: ev.title, kind: ev.toolKind });
             this.turnActivity.toolCallCount += 1;

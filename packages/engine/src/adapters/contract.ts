@@ -191,6 +191,12 @@ export interface AdapterContract {
    */
   setSessionTitle?(title: string): Promise<boolean>;
   /**
+   * Gives the running agent a message from the user, in the same turn. Calls `take` for it only
+   * when it can go out now, and returns it then. Without this method, or on `null`, the message
+   * stays queued and starts the next turn.
+   */
+  steer?(take: () => string | null): string | null;
+  /**
    * Whether the latest `start()` got as far as sending its prompt. `false` after a stop while the
    * session was still opening: that session holds neither the prompt nor a handoff.
    */

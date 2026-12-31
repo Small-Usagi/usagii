@@ -89,6 +89,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **Steer reaches the agent.** A message sent with Steer was shown in the chat, but the agent never got it. Now it gets the
+  message after the step it is on, and carries on from there.
 - **Computer Use stays in its window.** Clicks and typing go only to the window you allowed, and nothing more happens
   after you stop it.
 - **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the

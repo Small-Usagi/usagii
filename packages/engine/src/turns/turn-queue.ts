@@ -45,6 +45,11 @@ export function serializeQueuedFollowUps(queue: TurnQueue, threadId: string): Qu
   ];
 }
 
+function hasAttachments(item: QueuedTurnInput): boolean {
+  const parts = (item.metadata?.payload as { parts?: unknown } | null | undefined)?.parts;
+  return Array.isArray(parts) && parts.some((part) => part?.kind !== 'text');
+}
+
 export interface TurnQueueControllerOptions {
   /** Shared buffer (defaults to a fresh in-memory `TurnQueue`). */
   readonly queue?: TurnQueue;
@@ -68,7 +73,8 @@ export interface TurnQueueControllerOptions {
  * - Thin policy layer over the single per-thread `TurnQueue` buffer (no second queue): `'steer'`
  *   notes inject into the ACTIVE turn at its next tool boundary (`atToolBoundary`), `'queue'`
  *   follow-ups buffer FIFO and auto-dispatch one at a time when the active turn settles
- *   (`onTurnSettled`). Neither mode aborts the stream or touches the static system prefix.
+ *   (`onTurnSettled`). Neither mode ends the turn or touches the static system prefix.
+ * - A steer note with attachments is never injected: it starts the next turn, with all of them.
  * - `enqueue('steer')` on an idle thread is downgraded to `'queue'` and `promoteToSteer` on an idle
  *   thread is refused, so a steer note can never strand or leak into an unrelated later turn.
  * - Turn end: an explicit stop clears everything; otherwise un-injected steer notes move to the
@@ -140,10 +146,10 @@ export class TurnQueueController {
     return result;
   }
 
-  /** Moves a queued follow-up to the steer channel. Refused (`false`) on an idle thread. */
-  promoteToSteer(threadId: string, itemId: string): boolean {
+  /** Moves a queued follow-up to the steer channel, as `prompt` if given. Refused (`false`) on an idle thread. */
+  promoteToSteer(threadId: string, itemId: string, prompt?: string): boolean {
     if (!this.options.isTurnActive(threadId)) return false;
-    const changed = this.queue.promoteToSteer(threadId, itemId);
+    const changed = this.queue.promoteToSteer(threadId, itemId, prompt);
     if (changed) this.emitUpdate(threadId, 'promoted');
     return changed;
   }
@@ -165,6 +171,8 @@ export class TurnQueueController {
     context: { readonly turnId: string; readonly toolCallId?: string },
   ): string | null {
     if (!this.queue.hasSteerNotes(threadId)) return null;
+    // Attachments only go out with a turn of their own.
+    if (this.queue.list(threadId).steer.some(hasAttachments)) return null;
     const notes = this.queue.drainSteerNotes(threadId);
     const text = this.queue.formatSteerBoundaryInjection(notes);
     if (notes.length > 0) {

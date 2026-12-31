@@ -4412,22 +4412,18 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mode: SendQueueMode;
     readonly metadata?: Readonly<Record<string, unknown>>;
   }): { readonly accepted: boolean; readonly position: number; readonly mode: SendQueueMode } {
-    return this.turnQueueController.enqueue({
-      id: input.id,
-      threadId: input.threadId,
-      prompt: input.prompt,
-      mode: input.mode,
-      ...(input.metadata ? { metadata: input.metadata } : {}),
-    });
+    return this.turnQueueController.enqueue(input);
   }
 
   /**
    * Promotes a buffered `'queue'` follow-up to `'steer'` so it injects at the next tool boundary.
-   * Refused (false, no mutation) on an idle thread: steer notes are not persisted and never
-   * auto-dispatch, so promoting there would strand the item or leak it into an unrelated turn.
+   * Its prompt hooks run now, as for any steer. Refused (false, no mutation) on an idle thread.
    */
-  promoteQueuedTurnToSteer(threadId: string, itemId: string): boolean {
-    return this.turnQueueController.promoteToSteer(threadId, itemId);
+  async promoteQueuedTurnToSteer(threadId: string, itemId: string): Promise<boolean> {
+    const queued = this.turnQueue.list(threadId).queue.find((item) => item.id === itemId);
+    if (!queued || !this.isTurnActive(threadId)) return false;
+    const { effective } = await this.applyPromptHooks(queued.prompt, threadId);
+    return this.turnQueueController.promoteToSteer(threadId, itemId, effective);
   }
 
   /** Cancels a buffered `'steer'` or `'queue'` follow-up for `threadId`. */
@@ -6687,14 +6683,15 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'queue.promote': {
-        const changed = this.promoteQueuedTurnToSteer(msg.payload.threadId, msg.payload.itemId);
+        const { threadId, itemId } = msg.payload;
+        const changed = await this.promoteQueuedTurnToSteer(threadId, itemId);
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'queue.items',
           payload: {
-            threadId: msg.payload.threadId,
-            items: this.serializeQueueItems(msg.payload.threadId),
+            threadId,
+            items: this.serializeQueueItems(threadId),
             changed,
           },
         };
@@ -10796,11 +10793,11 @@ export class DurableChatService implements ContextChatDelegate {
                 ...(ev.description ? { description: ev.description } : {}),
               },
             });
-            if (ev.status === 'completed' && this.turnQueue.hasSteerNotes(input.threadId)) {
-              const steerText = this.turnQueueController.atToolBoundary(input.threadId, {
-                turnId: input.turnId,
-                toolCallId: ev.toolCallId,
-              });
+            if (ev.status === 'completed' || ev.status === 'failed') {
+              const at = { turnId: input.turnId, toolCallId: ev.toolCallId };
+              const steerText = adapter.steer?.(() =>
+                this.turnQueueController.atToolBoundary(input.threadId, at),
+              );
               if (steerText) {
                 const steerKey = `steer:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
                 await this.worker.acpOp('appendAcpEvent', {
