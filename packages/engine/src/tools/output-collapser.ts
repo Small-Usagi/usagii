@@ -5,7 +5,7 @@
  * - Collapses verbose `exitCode === 0` test/typecheck/lint check outputs (`bun test`, `tsc`, `biome check`,
  *   `oxlint`, `vitest`, `jest`, `pytest`, `cargo test`, `go test`, `dotnet test`,
  *   `npm`/`pnpm`/`yarn` `test`, `typecheck` and `lint`) into a concise 1-line receipt.
- * - Leaves a line alone whose exit code may not be the check's, such as `npm test; true`.
+ * - Leaves a line alone whose exit code may not be the check's, such as `npm test; true` or `! npm test`.
  * - Preserves `exitCode !== 0` outputs verbatim so failure stack traces and compiler diagnostics are never lost.
  * @consumers `WorktreeBroker`, `DurableChatService`, `context-handoff.test.ts`
  */
@@ -34,6 +34,9 @@ function shellLine(command: string, args: readonly string[]): string {
   return line.replace(isCmd ? /"[^"]*"/g : /"[^"]*"|'[^']*'/g, withoutOperators);
 }
 
+/** `! npm test` ends with 0 when the tests fail. */
+const NEGATED_RE = /(?:^|[\s"'(])(?:!|not)(?=[\s"'(])/i;
+
 /**
  * Whether the exit code of the line is that of a check: `npm test; true` and `npm test | tail` end
  * with 0 when the tests fail. Only a `cd`, or another check with `&&`, may come first.
@@ -42,7 +45,9 @@ function isCheck(line: string): boolean {
   const parts = line.replace(/\d?>&\d/g, '').split(/(&&|\|\||[;|&\n])/);
   return parts.every((part, i) => {
     if (i % 2 === 1) return part === '&&' || part === ';';
-    if (CHECK_COMMAND_RE.test(part)) return i === parts.length - 1 || parts[i + 1] === '&&';
+    const at = part.search(CHECK_COMMAND_RE);
+    if (NEGATED_RE.test(at < 0 ? part : part.slice(0, at))) return false;
+    if (at >= 0) return i === parts.length - 1 || parts[i + 1] === '&&';
     return i < parts.length - 1 && /(?:^|\s|["'])(?:cd|Set-Location)\s/i.test(part);
   });
 }

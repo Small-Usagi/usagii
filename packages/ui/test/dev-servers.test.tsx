@@ -43,7 +43,7 @@ function setup(
 ) {
   let thread = openThread;
   const failStops = new Set<string>();
-  let failLists = false;
+  let failLists: string | true | null = null;
   const calls: string[] = [];
   const opened: { url: string; options: OpenBrowserPreviewOptions }[] = [];
   const asked: string[] = [];
@@ -55,7 +55,7 @@ function setup(
     ipc: {
       listDevServers: async ({ worktreePath, distro }) => {
         calls.push(`list ${worktreePath}${distro ? ` in ${distro}` : ''}`);
-        if (failLists) throw new Error('no answer');
+        if (failLists === true || failLists === worktreePath) throw new Error('no answer');
         return { worktreePath, targets: [WEB] };
       },
       launchDevServer: async ({ worktreePath, targetId, threadId, distro }) => {
@@ -131,8 +131,8 @@ function setup(
     failLaunches: () => {
       failLaunch = true;
     },
-    failLists: () => {
-      failLists = true;
+    failLists: (only: string | true = true) => {
+      failLists = only;
     },
     openChat: (id: string) => {
       thread = id;
@@ -315,6 +315,33 @@ describe('dev server store', () => {
     calls.length = 0;
     await startAgain?.();
     expect(calls).toEqual(['launch /repo for chat-1']);
+  });
+
+  test('stop all also stops a first start that is still on its way', async () => {
+    const { store, calls, waits } = setup();
+    await store.refresh('/repo');
+    const gate = Promise.withResolvers<void>();
+    waits.launch = gate.promise;
+    const started = store.launch('web');
+    await settle();
+    const { startAgain, failed } = await store.stopAll();
+    expect(failed).toBe(false);
+    gate.resolve();
+    await started;
+    expect(calls.at(-1)).toBe('stop /repo');
+    expect(store.find('/repo', 'web')?.status).toBe('idle');
+    calls.length = 0;
+    await startAgain?.();
+    expect(calls).toEqual(['launch /repo for chat-1']);
+    expect(store.find('/repo', 'web')?.status).toBe('running');
+  });
+
+  test('a start that failed is not one to stop', async () => {
+    const { store, failLaunches } = setup();
+    await store.refresh('/repo');
+    failLaunches();
+    await store.launch('web').catch(() => undefined);
+    expect((await store.stopAll()).startAgain).toBeNull();
   });
 
   test('a start that overtakes a restart cleans up after both when neither works', async () => {
@@ -518,6 +545,15 @@ describe('drawer', () => {
     await settle();
     expect(view.queryByText('No dev servers found')).toBeNull();
     expect(view.getByText('Could not look for dev servers')).toBeTruthy();
+  });
+
+  test('a list that is missing a project says so', async () => {
+    const { show, failLists } = setup(['/repo', '/other']);
+    failLists('/other');
+    const view = show(() => <DevServersDrawer />);
+    await settle();
+    expect(names(view.container)).toEqual(['Ready to start', 'repo']);
+    expect(view.getByRole('status').textContent).toContain('Some projects could not be checked');
   });
 
   test('a row opens onto its session and command; a crash opens it by itself', async () => {

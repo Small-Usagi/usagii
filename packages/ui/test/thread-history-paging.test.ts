@@ -25,6 +25,8 @@ function createPagedEngine(turnCount: number) {
   let gate: Promise<void> | undefined;
   let failures = 0;
   let afterOpen: (() => void) | undefined;
+  /** Turns whose parts were not saved yet when their rows were read. */
+  const late = new Set<string>();
 
   const add = (threadId: string, kind: string, n: number, payload: object): void => {
     seq += 1;
@@ -86,7 +88,7 @@ function createPagedEngine(turnCount: number) {
         ...(page.withParts
           ? {
               turnParts: rows
-                .filter((r) => r.kind === 'turn.started')
+                .filter((r) => r.kind === 'turn.started' && !late.has(r.turnId ?? ''))
                 .map((r) => ({
                   turnId: r.turnId ?? '',
                   parts: [{ ordinal: 0, kind: 'text' as const, text: 'part' }],
@@ -100,13 +102,14 @@ function createPagedEngine(turnCount: number) {
     },
     async getMessageParts(_threadId, id) {
       partRequests.push(id);
-      return [];
+      return late.has(id) ? [{ ordinal: 0, kind: 'text' as const, text: 'late part' }] : [];
     },
   };
   return {
     ipc,
     opens,
     partRequests,
+    late,
     add,
     addTurn,
     /** Holds back older pages until the returned function is called. */
@@ -206,6 +209,17 @@ describe('reading a long thread', () => {
     expect(engine.opens).toHaveLength(1);
     expect(engine.opens[0]?.[1]).not.toBeNull();
     expect(engine.opens[0]?.[4]?.resume).toBe(true);
+  });
+
+  test('parts saved after their turn was read come with the next read, also when a turn follows', async () => {
+    const engine = createPagedEngine(3);
+    engine.late.add(turnId(3));
+    const session = start(engine);
+    await session.selectThread(A);
+    engine.addTurn(A, 4);
+    await session.selectThread(A);
+    expect(engine.partRequests).toEqual([turnId(3)]);
+    expect(session.activeThread()?.turns[2]?.parts).toHaveLength(1);
   });
 
   test('a read that finds nothing new leaves the shown thread as it is', async () => {

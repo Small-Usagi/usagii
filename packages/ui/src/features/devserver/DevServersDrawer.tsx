@@ -239,6 +239,11 @@ export function DevServersDrawer(): JSX.Element {
           description={t(looked() === 'all' ? 'devserver.empty.text' : 'devserver.unread.text')}
         />
       </Show>
+      <Show when={looked() === 'some' && items().length > 0}>
+        <p class="ura-dev-note" role="status">
+          {t('devserver.unread.some')}
+        </p>
+      </Show>
       <ul class="ura-dev-rows" ref={flip}>
         <For each={items()} keyed={keyOf}>
           {(item) => (
