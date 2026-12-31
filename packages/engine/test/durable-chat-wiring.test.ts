@@ -353,6 +353,12 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       const turns = attached ? 2 : 1;
       await waitFor(() => captured.length === turns && idle(chat), 'idle');
       expect(captured[0]?.steered).toEqual(attached ? [] : ['[Mid-stream steer 1]: steer me']);
+      const open = cmd('thread.open', { threadId, afterSeq: null, limit: 64 });
+      const { rows } = (await chat.handleCommand(open)).payload as {
+        rows: { kind: string; payloadJson?: string }[];
+      };
+      const thoughts = rows.filter((row) => row.kind === 'thought.range');
+      expect(thoughts.some((row) => row.payloadJson?.includes('steer me'))).toBe(!attached);
       if (!attached) continue;
       expect(captured[1]?.prompt).toContain('steer me');
       expect(captured[1]?.images?.map((sent) => sent.dataBase64)).toEqual([contentBase64]);

@@ -331,7 +331,7 @@ import {
   rewindUndoReply,
   type ThreadRewindResult,
 } from './rewind/rewind-reply';
-import { steerAfterStep } from './steer-turn';
+import { steerAfterStep, takeSteer } from './steer-turn';
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
@@ -10439,6 +10439,13 @@ export class DurableChatService implements ContextChatDelegate {
           active.thoughtTailBytes = nextThoughtTail.tailBytes;
           this.displayController.push(`${input.turnId}:thought`, text);
         };
+        const { threadId, turnId } = input;
+        const steered = {
+          queue: this.turnQueueController,
+          threadId,
+          turnId,
+          record: pushThoughtText,
+        };
 
         const genUiBlockAccum = new Map<
           string,
@@ -10669,8 +10676,7 @@ export class DurableChatService implements ContextChatDelegate {
                 }
               : {}),
             isCrossProviderSwitch: Boolean(input.pendingHandoff),
-            drainSteerNotes: () =>
-              this.turnQueueController.atToolBoundary(input.threadId, { turnId: input.turnId }),
+            drainSteerNotes: () => takeSteer(steered),
           },
         )) {
           if (this.pendingAgentTitles.has(input.threadId)) {
@@ -10799,14 +10805,7 @@ export class DurableChatService implements ContextChatDelegate {
               },
             });
             if (ev.status === 'completed' || ev.status === 'failed') {
-              const { threadId, turnId, presetId } = input;
-              steerAfterStep({
-                adapter,
-                queue: this.turnQueueController,
-                worker: this.worker,
-                turn: { principalId: this.principalId, threadId, turnId, presetId },
-                step: ev,
-              });
+              steerAfterStep(adapter, steered, ev.toolCallId);
             }
           } else if (ev.kind === 'plan') {
             const idKey = `pl:${input.turnId.slice(0, 24)}:${ev.ordinal}`;

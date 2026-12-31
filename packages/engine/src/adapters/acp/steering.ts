@@ -12,7 +12,8 @@ const NOTE = 'The user sent this while you were working. Take it into account an
  *   prompt of the same session and turn. A harness that ignores the cancel gets it when its run ends.
  * - Only while a prompt runs and none of its tool calls is open, so no tool is cut off halfway.
  * - The message stays with its owner until the cancelled prompt has ended; only then `take` is called.
- *   So one that a crash or a stop overtakes is not lost, and the user can still remove it.
+ *   So one that a crash overtakes goes to the next turn, and the user can still remove it. When the
+ *   user stops the turn, it is cleared with the rest of the queue.
  * - An error the harness answers a cancelled prompt with is not the turn's: the next prompt decides.
  * @consumers `AcpAdapter`, `packages/engine/test/acp-steering.test.ts`
  */
