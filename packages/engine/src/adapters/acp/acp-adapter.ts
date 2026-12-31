@@ -471,9 +471,11 @@ export function supportedEffort(
   );
 }
 
-/** Names one command or one file, however its path is written. */
+/** Names one command or one file, however its path is written. Only a Windows drive takes `A.txt` for `a.txt`. */
 function callKey(kind: MutationKind | 'fs.read', worktreeRoot: string, subject: string): string {
-  return `${kind}:${kind === 'terminal.exec' ? subject : resolve(worktreeRoot, subject).toLowerCase()}`;
+  if (kind === 'terminal.exec') return `${kind}:${subject}`;
+  const file = resolve(worktreeRoot, subject);
+  return `${kind}:${/^[a-z]:/i.test(file) ? file.toLowerCase() : file}`;
 }
 
 interface OpenedSession {
@@ -1207,18 +1209,15 @@ export class AcpAdapter implements AdapterContract {
           if (this.loadingSession || method !== 'session/update') return;
           // Keep alive only the requests of the session this update belongs to. ACP requires
           // `sessionId` on session/update; an agent that omits it is attributed to our session.
-          const updateSessionId =
-            typeof params === 'object' &&
-            params !== null &&
-            typeof (params as { sessionId?: unknown }).sessionId === 'string'
-              ? (params as { sessionId: string }).sessionId
-              : this.activeSessionId;
+          const { sessionId } = (params ?? {}) as { sessionId?: unknown };
+          const updateSessionId = typeof sessionId === 'string' ? sessionId : this.activeSessionId;
           if (updateSessionId) this.peer?.touchIdleKey(updateSessionId);
           const mappedParams = this.applyDialectUpdate(params);
+          // Before anything can drop the update: a rule has to see its command even when the chat can't show it.
+          this.announcedTools.remember(mappedParams);
           const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
           if (!ev) return;
           this.steering.track(ev);
-          this.announcedTools.remember(mappedParams);
           if (ev.kind === 'tool_call') {
             this.promptActivity.toolCallCount += 1;
             this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);

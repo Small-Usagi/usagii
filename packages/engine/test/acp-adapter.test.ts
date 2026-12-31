@@ -95,6 +95,9 @@ async function drainAdapter(
   return events;
 }
 
+const rule = (decision: ToolPermissionRule['decision'], matcher: string): ToolPermissionRule =>
+  ToolPermissionRuleSchema.parse({ id: matcher, scope: 'user', decision, matcher });
+
 describe('AcpAdapter end-to-end against scripted mock-acp-peer', () => {
   test('probes, streams tool/plan/unknown updates, injects handoff once, and settles with reported usage', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'usagii-acp-adp-plan-'));
@@ -239,6 +242,24 @@ describe('AcpAdapter end-to-end against scripted mock-acp-peer', () => {
     const travText = travEvents.find((e) => e.kind === 'text');
     expect(travText?.kind === 'text' && travText.text).toBe('traversal_blocked');
     await travAdapter.dispose();
+  });
+
+  test('a deny rule sees a command from an update that the chat cannot show', async () => {
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'allow',
+      rules: [rule('deny', 'Bash(rm *)')],
+    });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: tempDir('usagii-acp-announced-'),
+      threadId: 'thread-announced-command',
+      approvals,
+      baseEnv: { ...process.env, MOCK_ACP_MODE: 'announced_command' },
+    });
+    const events = await drainAdapter(adapter, 'turn-announced', 'go', approvals);
+    expect(events.flatMap((e) => (e.kind === 'text' ? [e.text] : []))).toEqual(['reject_once']);
+    await adapter.dispose();
   });
 
   test('fails closed with AcpAuthRequiredError on 401 and Gemini sign-in prompt, and stops hanging peers cleanly', async () => {
@@ -627,9 +648,6 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     options: [{ optionId: 'allow', kind: 'allow_once' }],
   };
 
-  const rule = (decision: ToolPermissionRule['decision'], matcher: string): ToolPermissionRule =>
-    ToolPermissionRuleSchema.parse({ id: matcher, scope: 'user', decision, matcher });
-
   const settle = () => settleMs(15);
 
   test('a command allowed once in the harness runs here without a second question, exactly once', async () => {
@@ -955,6 +973,37 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     expect(cards).toBe(1);
     await answered('fs/read_text_file', { sessionId: 's', path });
     expect(cards).toBe(2);
+    await adapter.dispose();
+  });
+
+  test('a yes for a file covers another spelling of its name only where that is the same file', async () => {
+    const root = tempDir('usagii-read-case-');
+    for (const name of ['a.txt', 'A.txt']) writeFileSync(join(root, name), 'hi');
+    const approvals = new ApprovalPolicyEngine({ defaultMode: 'always' });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-read-case',
+      approvals,
+    });
+    const cards = async (method: string, params: unknown) => {
+      const reply = callbackOf(adapter)(method, params, new AbortController().signal);
+      reply.catch(() => undefined);
+      await settle();
+      const asked = approvals.listPending();
+      for (const card of asked) approvals.resolveRequest(card.requestId, 'allow_once');
+      await reply.catch(() => undefined);
+      return asked.length;
+    };
+    const asked = await cards('session/request_permission', {
+      sessionId: 's',
+      toolCall: { toolCallId: 'r', title: 'Read', kind: 'read', locations: [{ path: 'a.txt' }] },
+      options: [{ optionId: 'allow', kind: 'allow_once' }],
+    });
+    expect(asked).toBe(1);
+    const other = await cards('fs/read_text_file', { sessionId: 's', path: join(root, 'A.txt') });
+    expect(other).toBe(process.platform === 'win32' ? 0 : 1);
     await adapter.dispose();
   });
 
