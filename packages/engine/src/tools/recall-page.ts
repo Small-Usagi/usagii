@@ -38,13 +38,14 @@ function fittingLength(text: string, maxTokens: number, counter: TokenCounter): 
 
 /** Where the words of `query` stand in `text`: all of them together, else the longest one. */
 function matchIndex(text: string, query: string): number {
-  const inText = text.toLowerCase();
-  const wanted = query.trim().toLowerCase();
-  const together = wanted ? inText.indexOf(wanted) : -1;
+  // Not through `toLowerCase`: it makes some letters longer, which would shift the position.
+  const find = (what: string) => text.search(new RegExp(RegExp.escape(what), 'iu'));
+  const wanted = query.trim();
+  const together = wanted ? find(wanted) : -1;
   if (together >= 0) return together;
   const words = wanted.split(/[^\p{L}\p{N}_]+/u).toSorted((a, b) => b.length - a.length);
   for (const word of words) {
-    const at = word ? inText.indexOf(word) : -1;
+    const at = word ? find(word) : -1;
     if (at >= 0) return at;
   }
   return 0;
@@ -63,7 +64,10 @@ export function clipToMatch(
   const end = fit(start);
   if (match < end) return { from: start, end };
   const from = wholeCharacter(text, Math.max(start, match - 200));
-  return { from, end: fit(from) };
+  const until = fit(from);
+  // What stands before the match may take all the room, in a script with many tokens per letter.
+  if (until < match + query.trim().length) return { from: match, end: fit(match) };
+  return { from, end: until };
 }
 
 /**
@@ -72,7 +76,7 @@ export function clipToMatch(
  * - One page of a looked-up message or output, at most `maxTokens` tokens. When there is more, its
  *   last line names the `offset` of the next page. The pages in order are the whole text.
  * - `text` must be masked already. Masking a page would miss a secret that two pages share.
- * @consumers `ThreadRecall`, `packages/engine/test/recall-page.test.ts`
+ * @consumers `ThreadRecall`, `packages/engine/test/recall-paging.test.ts`
  */
 export function recallPage(input: {
   readonly eventId: number;

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import type { AdapterEvent } from '../src/adapters/contract';
 import { TokenCounter } from '../src/context/tokenizer';
 import { SUBAGENT_BRIDGE_TOKEN_ENV } from '../src/orchestrator/mcp-spawn-bridge';
-import { recallPage } from '../src/tools/recall-page';
+import { clipToMatch, recallPage } from '../src/tools/recall-page';
 import { liveChat } from './helpers/live-chat';
 import { temps } from './helpers/snapshot-repo';
 
@@ -244,4 +244,12 @@ test('pages never split a character, and together are the whole text', () => {
     offset = Number(next[2]);
   }
   expect(out).toBe(text);
+});
+
+test('a match is found where it stands, also after letters that grow in lowercase', () => {
+  const text = `${'\u0130'.repeat(5_000)}\nWalrus (a+b)\n${'tail '.repeat(5_000)}`;
+  for (const query of ['walrus', 'walrus (a+b)', 'missing walrus']) {
+    const { from, end } = clipToMatch(text, 0, query, 200, counter);
+    expect(text.slice(from, end)).toContain('Walrus (a+b)');
+  }
 });
