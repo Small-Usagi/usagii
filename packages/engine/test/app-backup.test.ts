@@ -215,7 +215,19 @@ describe('restoring safely', () => {
     expect(restarted).toBe(1);
     expect(applyPendingRestore(dbPath, 40)).toBe(true);
     expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
+    expect(existsSync(join(dir, 'restore-pending.json.applied'))).toBe(false);
     expect(marker(dbPath)).toBe('file');
+
+    // A leftover retired marker must never replay over later edits.
+    const db = new Database(dbPath);
+    db.run("UPDATE marker SET value = 'after-restore'");
+    db.close();
+    writeFileSync(
+      join(dir, 'restore-pending.json.applied'),
+      JSON.stringify({ backupPath: join(folder, `${saved.id}.sqlite`) }),
+    );
+    expect(applyPendingRestore(dbPath, 40)).toBe(false);
+    expect(marker(dbPath)).toBe('after-restore');
   });
 
   test('refuses queued restores whose hash changed or whose schema is too new', () => {

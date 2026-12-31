@@ -89,13 +89,16 @@ function restoreSidecars(moved: readonly { readonly from: string; readonly bak: 
  *   corruption (`SQLITE_CORRUPT*` / `SQLITE_NOTADB`).
  * - Moves `-wal` and `-shm` sidecars to temporary `.restore.bak` paths before replacing `dbPath` and
  *   restores them if the rename fails, so committed WAL state is never dropped on a failed swap.
- * - Removes the pending file on completion or failure.
+ * - Retires `restore-pending.json` to `.applied` before committing `renameSync(tmp, dbPath)` so a
+ *   completed restore can never replay even if post-commit cleanup fails; removes `.bak`/`.applied`
+ *   best-effort after commit without rolling back sidecars.
  * @consumers `applyPendingRestore` (`packages/engine/src/app/backup.ts`)
  */
 export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): boolean {
   const pending = join(dirname(dbPath), PENDING_FILE);
   if (!existsSync(pending)) return false;
   const tmp = `${dbPath}.restore.tmp`;
+  const applied = `${pending}.applied`;
   const moved: Array<{ from: string; bak: string }> = [];
   try {
     const parsed = JSON.parse(readFileSync(pending, 'utf8')) as {
@@ -153,7 +156,21 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
       renameSync(sidecar, bak);
       moved.push({ from: sidecar, bak });
     }
-    renameSync(tmp, dbPath);
+    // Retire the pending request before committing so post-commit cleanup failures cannot replay it.
+    renameSync(pending, applied);
+    try {
+      renameSync(tmp, dbPath);
+    } catch (error) {
+      restoreSidecars(moved);
+      moved.length = 0;
+      if (existsSync(tmp)) rmSync(tmp, { force: true });
+      try {
+        rmSync(applied, { force: true });
+      } catch {
+        // Pending request is already retired.
+      }
+      throw error;
+    }
     for (const item of moved) {
       try {
         rmSync(item.bak, { force: true });
@@ -162,9 +179,9 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
       }
     }
     try {
-      rmSync(pending, { force: true });
+      rmSync(applied, { force: true });
     } catch {
-      console.warn('[backup] restore committed, but could not remove restore-pending.json');
+      // Pending request is already retired as `.applied` and will never replay.
     }
     return true;
   } catch {
