@@ -462,6 +462,7 @@ async function main(): Promise<void> {
       modelFacts,
       keyStore,
       processRunner,
+      inlineShell: shellRunner,
       browserAgent,
       subagents: subagentOrchestrator,
       mcp,

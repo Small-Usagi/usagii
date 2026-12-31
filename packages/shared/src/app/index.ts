@@ -45,6 +45,7 @@ import { PROJECT_EVENTS, PROJECT_METHODS, PROJECT_SETTINGS } from './project';
 import { PROVIDERS_EVENTS, PROVIDERS_METHODS, PROVIDERS_SETTINGS } from './providers';
 import { AGENT_SETTINGS_AREAS } from './settings-change';
 import { SKILLS_EVENTS, SKILLS_METHODS, SKILLS_SETTINGS } from './skills';
+import { SNIPPETS_EVENTS, SNIPPETS_METHODS, SNIPPETS_SETTINGS } from './snippets';
 import { UPDATES_EVENTS, UPDATES_METHODS, UPDATES_SETTINGS } from './updates';
 import { USAGE_EVENTS, USAGE_METHODS, USAGE_SETTINGS } from './usage';
 
@@ -130,6 +131,7 @@ export const APP_METHODS = {
   ...PROJECT_METHODS,
   ...PROVIDERS_METHODS,
   ...SKILLS_METHODS,
+  ...SNIPPETS_METHODS,
   ...UPDATES_METHODS,
   ...USAGE_METHODS,
 } as const satisfies AppMethodMap;
@@ -156,6 +158,7 @@ export const APP_EVENTS = {
   ...PROJECT_EVENTS,
   ...PROVIDERS_EVENTS,
   ...SKILLS_EVENTS,
+  ...SNIPPETS_EVENTS,
   ...UPDATES_EVENTS,
   ...USAGE_EVENTS,
 } as const satisfies AppEventMap;
@@ -181,6 +184,7 @@ export const APP_SETTINGS = {
   ...PROJECT_SETTINGS,
   ...PROVIDERS_SETTINGS,
   ...SKILLS_SETTINGS,
+  ...SNIPPETS_SETTINGS,
   ...UPDATES_SETTINGS,
   ...USAGE_SETTINGS,
 } as const satisfies AppSettingMap;

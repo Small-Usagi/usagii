@@ -337,63 +337,74 @@ export function escapesTrigger(
   return /^[a-zA-Z]/.test(next) && !(prefix === '$' && /^ARGUMENTS\b/.test(next));
 }
 
-/** Copies `text`, changing each run of backslashes outside code and `skip` with `edit`. */
-function mapBackslashRuns(
-  text: string,
-  skip: readonly TextRange[],
-  edit: (start: number, end: number) => string,
-): string {
-  const inCode = rangeCursor(codeRanges(text));
-  const inSkip = rangeCursor(skip);
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const off = inCode(i) ?? inSkip(i);
-    if (off) {
-      out += text.slice(i, off[1]);
-      i = off[1];
-    } else if (text[i] === '\\') {
-      const end = i + runLength(text, i);
-      out += edit(i, end);
-      i = end;
-    } else {
-      out += text[i];
-      i += 1;
-    }
-  }
-  return out;
-}
-
 const draftShell =
   (text: string) =>
   (index: number): boolean =>
     /^\\*$/.test(text.slice(0, index)) && parseShellSubmission(text.slice(index)) !== null;
+
+/** Where the runs of backslashes start that turn a trigger off, outside code and the chips in `skip`. */
+function activeEscapes(text: string, skip: readonly TextRange[]): number[] {
+  const inCode = rangeCursor(codeRanges(text));
+  const inSkip = rangeCursor(skip);
+  const chips = new Set(skip.map(([start]) => start));
+  const shell = draftShell(text);
+  const found: number[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const off = inCode(i) ?? inSkip(i);
+    if (off) {
+      i = off[1];
+    } else if (text[i] === '\\') {
+      const end = i + runLength(text, i);
+      if (!chips.has(end) && escapesTrigger(text, i, end, shell)) found.push(i);
+      i = end;
+    } else {
+      i += 1;
+    }
+  }
+  return found;
+}
 
 /**
  * The text a draft sends: exactly one `\` is dropped before each trigger it turned off. `skip` holds the ranges
  * of chips, whose text is already final.
  */
 export function unescapeComposerText(text: string, skip: readonly TextRange[] = []): string {
-  const chips = new Set(skip.map(([start]) => start));
-  return mapBackslashRuns(text, skip, (start, end) =>
-    text.slice(
-      !chips.has(end) && escapesTrigger(text, start, end, draftShell(text)) ? start + 1 : start,
-      end,
-    ),
-  );
+  let out = '';
+  let from = 0;
+  for (const at of activeEscapes(text, skip)) {
+    out += text.slice(from, at);
+    from = at + 1;
+  }
+  return out + text.slice(from);
 }
 
 /**
- * The reverse, for a sent message that goes back into the composer: sending it again gives the same text, and it
- * runs neither as a `!cmd` nor as a `/command`.
+ * Where a sent message needs one more `\` when it goes back into the composer, so that sending it again gives the
+ * same text and it runs neither as a `!cmd` nor as a `/command`. `skip` holds the ranges that become chips.
  */
-export function escapeComposerText(text: string): string {
-  const kept = mapBackslashRuns(
-    text,
-    [],
-    (start, end) =>
-      `${escapesTrigger(text, start, end, draftShell(text)) ? '\\' : ''}${text.slice(start, end)}`,
-  );
-  const acts = parseShellSubmission(text) !== null || /^[/／][a-zA-Z]/.test(text);
-  return acts ? `\\${kept}` : kept;
+export function composerEscapePoints(text: string, skip: readonly TextRange[] = []): number[] {
+  const runs = parseShellSubmission(text) !== null || /^[/／][a-zA-Z]/.test(text);
+  return [...(runs ? [0] : []), ...activeEscapes(text, skip)];
 }
+
+/** `text` from `start` to `end`, with a `\` put in at each of `points` ({@link composerEscapePoints}). */
+export function escapeAt(
+  text: string,
+  points: readonly number[],
+  start = 0,
+  end = text.length,
+): string {
+  let out = '';
+  let from = start;
+  for (const at of points) {
+    if (at < start || at >= end) continue;
+    out += `${text.slice(from, at)}\\`;
+    from = at;
+  }
+  return out + text.slice(from, end);
+}
+
+/** The reverse of {@link unescapeComposerText} for a message without chips. */
+export const escapeComposerText = (text: string): string =>
+  escapeAt(text, composerEscapePoints(text));

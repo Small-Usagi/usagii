@@ -167,7 +167,10 @@ function cleanLines(prompt: string): string[] {
       .replace(/\bhttps?:\/\/\S+/g, '')
       // Raw mention refs (`@file:src/a.ts`; `!file:…` in older chats): the envelope already names them.
       .replace(/(^|\s)[!@$#][a-z]+:\S+/g, '$1')
-      .replace(/(^|\s)[@!](?:diff|staged|errors|terminal|runtime|browser|checklist|pinned)\b/g, '$1')
+      .replace(
+        /(^|\s)[@!](?:diff|staged|errors|terminal|runtime|browser|checklist|pinned)\b/g,
+        '$1',
+      )
       .replace(/\[(?:image|issue|pr|file|session|browser)[ :][^\]\n]{0,200}\]/g, '')
       .replace(/`+([^`\n]+)`+/g, '$1')
       .replace(PATH_RE, '$1')

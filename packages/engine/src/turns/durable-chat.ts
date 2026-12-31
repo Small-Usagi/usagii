@@ -2562,14 +2562,19 @@ export class DurableChatService implements ContextChatDelegate {
       const { text, findings } = maskSecretsWithPlaceholders(source.content);
       return { text, tokens: this.tokenCounter.countTokens(text), secrets: findings.length };
     }
-    const resolver = this.composerMentionResolver ?? (await this.defaultComposerResolver(chat));
-    const pill = await resolver.resolve(source.ref, source.kind);
+    const pill = await this.resolveReference(chat, source.ref, source.kind);
     if (!pill?.content) return null;
     return {
       text: pill.content,
       tokens: pill.tokenCount,
       secrets: pill.secretlintWarnings.length,
     };
+  }
+
+  /** What a composer reference points at from `chat`, with secrets hidden; `null` when it is just text. */
+  async resolveReference(chat: ChatPlace, ref: string, kind?: string) {
+    const resolver = this.composerMentionResolver ?? (await this.defaultComposerResolver(chat));
+    return resolver.resolve(ref, kind);
   }
 
   private async defaultComposerResolver(chat: ChatPlace): Promise<ComposerMentionResolver> {

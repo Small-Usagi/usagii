@@ -43,6 +43,14 @@ export function fillPrompt(template: string, values: TemplateValues): string {
   );
 }
 
+/**
+ * One value for a `{{name}}` of a command file, cleaned like in {@link fillPrompt}. `undefined` for a name that is
+ * none of these.
+ */
+export function contextValue(values: TemplateValues, name: string): string | undefined {
+  return NAMES.has(name) ? clean(values[name as keyof TemplateValues] ?? '') : undefined;
+}
+
 const envName = (name: string): string =>
   `USAGII_AUTOMATION_${name.replace(/[A-Z]/g, '_$&').replaceAll('.', '_').toUpperCase()}`;
 

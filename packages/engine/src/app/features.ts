@@ -12,6 +12,7 @@ import type { SharedSettings } from '../profiles/shared-settings';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { ModelFacts } from '../providers/model-facts';
 import type { ProviderRegistryService } from '../providers/service';
+import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { DurableChatService } from '../turns/durable-chat';
 import type { WorkspaceService } from '../workspace/service';
 import { registerAgentsFeature } from './agents';
@@ -38,6 +39,7 @@ import type { AppRouter } from './router';
 import type { EngineSecretStore } from './secrets';
 import type { AppSettingsService } from './settings';
 import { registerSkillsFeature } from './skills';
+import { registerSnippetsFeature } from './snippets';
 import { registerUpdatesFeature } from './updates';
 import { registerUsageFeature } from './usage';
 
@@ -68,6 +70,8 @@ export interface AppFeatureContext {
   readonly modelFacts: ModelFacts;
   readonly keyStore: ProviderKeyStore;
   readonly processRunner: ProcessRunner;
+  /** The user's own shell commands; long outputs are kept in its store. */
+  readonly inlineShell: Pick<InlineShellRunner, 'getArtifactStore'>;
   readonly browserAgent: BrowserAgentService;
   readonly subagents: SubagentOrchestrator;
   readonly mcp: McpService;
@@ -98,6 +102,7 @@ const FEATURES: readonly ((ctx: AppFeatureContext) => AppFeatureHandle | undefin
   registerProjectFeature,
   registerProvidersFeature,
   registerSkillsFeature,
+  registerSnippetsFeature,
   registerUpdatesFeature,
   registerUsageFeature,
 ];

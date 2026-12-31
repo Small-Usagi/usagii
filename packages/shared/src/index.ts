@@ -115,15 +115,7 @@ export {
   backupSettingsSchema,
 } from './app/backup';
 export { parseChangelog, parseReleaseNotes } from './app/changelog';
-export {
-  type AppCommand,
-  appCommandSchema,
-  COMMAND_DESCRIPTION_MAX,
-  COMMAND_LIST_MAX,
-  COMMAND_NAME_PATTERN,
-  COMMAND_PROMPT_MAX,
-  RESERVED_COMMAND_NAMES,
-} from './app/commands';
+export * from './app/commands';
 export * from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export {
@@ -207,6 +199,7 @@ export {
   skillKey,
   skillTextSchema,
 } from './app/skills';
+export * from './app/snippets';
 export { isSwitchedOn, type SwitchList, switchListSchema } from './app/switches';
 export {
   UPDATE_CHANNELS,
