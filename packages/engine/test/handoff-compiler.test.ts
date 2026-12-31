@@ -632,6 +632,61 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     expect(pool.getWarmSession('t-ttl', key)).toBeNull();
   });
 
+  test('looking a session up does not make its cache last longer', () => {
+    const MIN = 60_000;
+    let now = 0;
+    const pool = new HarnessPool({ now: () => now });
+    const at = { threadId: 't-cache', harnessKey: buildHarnessKey(CLAUDE) };
+    pool.recordSwitchAway({ ...at, sessionId: 's', preSwitchSha: null, cacheMsLeft: 25 * MIN });
+    now = 24 * MIN;
+    expect(pool.getWarmSession(at.threadId, at.harnessKey)).not.toBeNull();
+    pool.markWarm({ ...at, sessionId: 's' });
+    now = 33 * MIN;
+    expect(pool.peekWarmSession(at.threadId, at.harnessKey)).not.toBeNull();
+    now = 34 * MIN;
+    expect(pool.peekWarmSession(at.threadId, at.harnessKey)).toBeNull();
+  });
+
+  test('a session is kept as long as its provider probably caches it, and never under 10 minutes', async () => {
+    const MIN = 60_000;
+    const keptFor = async (providerId: string, modelId: string, usedAgo = 0): Promise<number> => {
+      const start = 1_700_000_000_000;
+      let now = start;
+      const pool = new HarnessPool({ now: () => now });
+      const counter = new TokenCounter();
+      const compiler = new HandoffCompiler({
+        astLedger: new AstWorkingSetLedger({ tokenCounter: counter }),
+        tokenCounter: counter,
+        harnessPool: pool,
+        now: () => now,
+      });
+      const source = { route: 'acp', harnessId: 'opencode', providerId, modelId } as const;
+      await compiler.compile({
+        packetId: 'pkt-keep',
+        threadId: 't-keep',
+        rows: makeRows().map((row) => ({ ...row, createdAt: start - usedAgo })),
+        source,
+        target: { ...CLAUDE, providerId: 'anthropic' },
+        sourceSessionId: 'sess-real',
+        worktreeRoot: RT_REPO,
+        gitExec: fakeSwitchGit({ head: SHA_A }),
+      });
+      const key = buildHarnessKey(source);
+      let kept = 0;
+      while (pool.peekWarmSession('t-keep', key)) {
+        kept += 1;
+        now = start + kept * MIN;
+      }
+      return kept;
+    };
+    expect(await keptFor('anthropic', 'claude-sonnet-5')).toBe(10);
+    expect(await keptFor('openai', 'gpt-5.5')).toBe(25);
+    expect(await keptFor('deepseek', 'deepseek-chat')).toBe(12 * 60);
+    // The cache has been ageing since the last use, not since the switch.
+    expect(await keptFor('openai', 'gpt-5.5', 10 * MIN)).toBe(15);
+    expect(await keptFor('openai', 'gpt-5.5', 60 * MIN)).toBe(10);
+  });
+
   test('concurrent switches on one thread are serialised: only one reuses the warm session', async () => {
     const compiler = makeCompiler(new HarnessPool());
     await switchAway(compiler, 't-race');
@@ -890,6 +945,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
         prefixHash: 'h',
         lastActiveAt: 1,
         switchedAwayAt: 1,
+        cachedUntil: 0,
       },
       deltaDiffText: hugeDiff,
     });
