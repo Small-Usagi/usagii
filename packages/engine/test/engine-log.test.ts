@@ -47,7 +47,7 @@ test('readEngineLog redacts secrets even if an unredacted line is already on dis
 });
 
 test('installEngineLog and readEngineLog redact quoted and split-line credentials', async () => {
-  const { writeFileSync } = await import('node:fs');
+  const { readFileSync, writeFileSync } = await import('node:fs');
   dir = mkdtempSync(join(tmpdir(), 'usagii-log-quoted-'));
   const secretA = ['my', 'quoted', 'secret', 'value', '123'].join('_');
   const secretB = ['json', 'secret', 'value', '456'].join('_');
@@ -64,7 +64,7 @@ test('installEngineLog and readEngineLog redact quoted and split-line credential
     console.warn = warn;
     console.error = error;
   }
-  const written = readEngineLog(dir, 10).join('\n');
+  const written = readFileSync(join(dir, 'engine.log'), 'utf8');
   expect(written).not.toContain(secretA);
   expect(written).not.toContain(secretB);
 

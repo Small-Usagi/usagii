@@ -125,6 +125,14 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
       rmSync(pending, { force: true });
       return false;
     }
+    if (maxSchemaVersion !== undefined) {
+      const stagedVersion = schemaVersionOf(tmp);
+      if (stagedVersion === undefined || stagedVersion > maxSchemaVersion) {
+        rmSync(tmp, { force: true });
+        rmSync(pending, { force: true });
+        return false;
+      }
+    }
     // Changes the old database had not merged yet live beside it. Merge them when readable so a
     // failed swap loses nothing; tolerate checkpoint failure only for confirmed corruption.
     if (existsSync(dbPath)) {
@@ -146,8 +154,18 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
       moved.push({ from: sidecar, bak });
     }
     renameSync(tmp, dbPath);
-    for (const item of moved) rmSync(item.bak, { force: true });
-    rmSync(pending, { force: true });
+    for (const item of moved) {
+      try {
+        rmSync(item.bak, { force: true });
+      } catch {
+        // Commit already succeeded; leave old sidecars out of the database path.
+      }
+    }
+    try {
+      rmSync(pending, { force: true });
+    } catch {
+      console.warn('[backup] restore committed, but could not remove restore-pending.json');
+    }
     return true;
   } catch {
     restoreSidecars(moved);
