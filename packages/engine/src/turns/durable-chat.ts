@@ -239,7 +239,7 @@ import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spaw
 import { assertSubagentRan, isSubagentWork } from '../orchestrator/subagent-attempt';
 import {
   applySubagentEndpoint,
-  resolveSubagentCandidate,
+  subagentCandidateResolver,
   subagentModelCandidates,
   withPlanModelOption,
 } from '../orchestrator/subagent-endpoint';
@@ -8010,38 +8010,31 @@ export class DurableChatService implements ContextChatDelegate {
 
     await this.ensureRegistryHydrated();
     // A child without a provider of its own runs on the harness's CLI login, so a disabled vendor
-    // subscription blocks its harness here too. An unreadable provider list blocks every
-    // subscription harness (fail closed); other harnesses are unaffected.
-    let disabledSubscriptions: ReadonlySet<string> | 'unreadable';
-    try {
-      disabledSubscriptions = await this.readDisabledSubscriptions();
-    } catch {
-      disabledSubscriptions = 'unreadable';
-    }
+    // subscription blocks its harness here too.
     const candidateDeps = {
       parentHarnessId: bridge.parentHarnessId,
       parentProviderId: bridge.parentProviderId,
       parentModelId: bridge.parentModelId,
       distro: bridge.distro,
-      disabledSubscriptions,
+      readDisabledSubscriptions: this.readDisabledSubscriptions.bind(this),
       isDualAuthProvider,
       isSubscriptionHarnessDisabled: DurableChatService.isSubscriptionHarnessDisabled,
       resolvePlanPartner: this.resolvePlanPartner.bind(this),
       resolveEndpoint: this.resolveEndpoint.bind(this),
       resolveLaunch: this.resolveLaunch.bind(this),
     };
-    const resolveCandidate = (ref: ReturnType<typeof subagentModelCandidates>[number]) =>
-      resolveSubagentCandidate(candidateDeps, ref);
     const childMode = isWriteRole
       ? approvalModeForPermission(bridge.permission, this.approvalMode)
       : 'deny';
-    const candidates = (await Promise.all(subagentModelCandidates(profile).map(resolveCandidate)))
-      .flat()
-      .filter(({ launch }) => mayRunUnasked(launch, childMode));
+    const resolveCandidate = subagentCandidateResolver(candidateDeps, (launch) =>
+      mayRunUnasked(launch, childMode),
+    );
+    const refs = subagentModelCandidates(profile);
+    const candidates = (await Promise.all(refs.map(resolveCandidate))).flat();
     if (candidates.length === 0) {
       const tried = [
         ...new Set(
-          subagentModelCandidates(profile).map((ref) =>
+          refs.map((ref) =>
             isSubagentInheritHarnessId(ref.harnessId) ? bridge.parentHarnessId : ref.harnessId,
           ),
         ),
@@ -8495,12 +8488,15 @@ export class DurableChatService implements ContextChatDelegate {
                 // Next backup model: only when this one failed before doing anything. Tear the failed
                 // adapter down first, so the switches are re-read right before the next one is built.
                 // Never a headless one-shot CLI (`agy -p`): no verified read-only or approval checks.
-                const next = candidates[attempt + 1];
-                if (next !== undefined && !sawWork && !ctx.signal.aborted) {
+                let next: (typeof candidates)[number] | undefined;
+                if (attempt + 1 < candidates.length && !sawWork && !ctx.signal.aborted) {
                   await disposeChildAdapter(childAdapter, true);
+                  while (!next && ++attempt < candidates.length) {
+                    const known = candidates[attempt];
+                    if (known) [next] = await resolveCandidate(known.ref);
+                  }
                 }
                 if (next !== undefined && (await mayRelaunch())) {
-                  attempt += 1;
                   childAdapter = makeChildAdapter(next);
                   activeChildAdapter = childAdapter;
                   chunks = [];

@@ -755,12 +755,16 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         observedEffects: [],
         usage,
       });
-      /** Runs a role on Claude Code with Codex as its backup. */
+      let turnOff: (providerId: string) => Promise<unknown>;
+      /** Runs a role on Claude Code with backup models, on Codex unless told otherwise. */
       async function runWithBackup(
         options: Parameters<typeof setup>[0],
         roleId: 'explore' | 'implement' = 'explore',
+        backups = ['codex'],
       ) {
-        const { chat, threadId, updates, launches, launchParent } = await setup(options);
+        const { chat, worker, threadId, updates, launches, launchParent } = await setup(options);
+        turnOff = (providerId) =>
+          worker.providerOp('setProviderEnabled', { providerId, enabled: false });
         const base = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === roleId);
         if (!base) throw new Error(`missing ${roleId} profile`);
         const role = {
@@ -770,7 +774,11 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
           harnessId: 'claude-code',
           providerId: 'default',
           modelId: 'sonnet',
-          fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
+          fallbackModels: backups.map((harnessId) => ({
+            harnessId,
+            providerId: 'default',
+            modelId: 'gpt-5',
+          })),
         };
         await chat.handleCommand(
           cmd('subagents.settings.set', {
@@ -830,6 +838,32 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         });
         expect(tried).toEqual(['claude-code', 'codex']);
         expect(run?.returnEnvelope).toContain('ran on codex');
+      });
+
+      test('a backup whose plan is switched off meanwhile is skipped', async () => {
+        for (const backups of [['codex'], ['codex', 'opencode']]) {
+          const { run, tried } = await runWithBackup(
+            {
+              childScript: async function* ({ harnessId }) {
+                if (harnessId === 'claude-code') yield { kind: 'done', reason: 'stopped', usage };
+                else yield { kind: 'text', text: `ran on ${harnessId}`, tokenIndex: 0 };
+              },
+              childSettle: async (harnessId) => {
+                if (harnessId !== 'claude-code') return ended('completed');
+                await turnOff('chatgpt-subscription');
+                throw new Error('usage limit reached');
+              },
+            },
+            'implement',
+            backups,
+          );
+          const others = backups.slice(1);
+          expect(tried).toEqual(['claude-code', ...others]);
+          expect(run?.status).toBe(others.length > 0 ? 'completed' : 'failed');
+          expect(run?.returnEnvelope).toContain(
+            others.length > 0 ? 'ran on opencode' : 'usage limit reached',
+          );
+        }
       });
 
       test('a model that got the task and refused is not replaced', async () => {
