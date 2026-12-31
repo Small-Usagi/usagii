@@ -45,6 +45,19 @@ test('a file reference typed by hand stays text; an older chat keeps its chips',
   expect(show('see !file:src/a.ts', '').querySelector('[data-reference="file"]')).not.toBeNull();
 });
 
+test('an attached file is a chip in the sentence and stays code inside a code block', () => {
+  const pill: EnvelopePillInput = {
+    prefix: '@',
+    kind: 'file',
+    ref: '@file:src/a.ts',
+    label: 'src/a.ts',
+  };
+  const message = 'Read @file:src/a.ts\n```\nsee @file:src/a.ts\n```';
+  const view = show(message, serializeUserTurnEnvelope({ prompt: message, pills: [pill] }));
+  expect(view.querySelectorAll('[data-reference]')).toHaveLength(1);
+  expect(view.textContent).toEndWith('a.ts\n```\nsee @file:src/a.ts\n```');
+});
+
 test('a waiting message reads the same way', () => {
   expect(promptWithNames(prompt)).toContain('look at Fix the login, Add a test (parse)');
 });

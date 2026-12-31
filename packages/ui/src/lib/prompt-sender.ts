@@ -29,7 +29,7 @@ export interface PromptTarget {
   send(prompt: string): boolean;
   /** Puts the typed command back, unless something else was typed. */
   restore(text: string): void;
-  /** Puts a whole draft back, next to what was attached since, unless something else was typed. */
+  /** Puts a whole draft back with its undo steps, next to what was attached since, unless something else was typed. */
   putBack(was: OrderedDraftState): void;
 }
 
@@ -129,7 +129,9 @@ export function createPromptSender(chat: SenderChat): PromptSender {
             const back = was.parts.flatMap(
               (part) => now.get(part.id) ?? (attached.has(part.id) ? [] : part),
             );
-            return withParts(replaceDraftParts(prev, back), prev.parts);
+            const { undoStack, redoStack } = was;
+            const whole = withParts(replaceDraftParts(prev, back), prev.parts);
+            return { ...whole, undoStack, redoStack };
           });
         },
       };

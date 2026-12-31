@@ -217,7 +217,9 @@ describe('commands.render', () => {
   });
 
   test('long output is kept as an artifact and only its ends are sent', async () => {
-    own('log', process.platform === 'win32' ? '!`1..20000`' : '!`seq 1 20000`');
+    // PowerShell writes a list one item at a time, which is slow; joined it is one write.
+    const many = process.platform === 'win32' ? '(1..20000) -join [char]10' : 'seq 1 20000';
+    own('log', `!\`${many}\``);
     await render('log');
     const [ref] = parseUserTurnEnvelope((await waitFor('log')).prompt ?? '').refs;
     expect(ref?.content).toContain('search_artifact(artifactId=');

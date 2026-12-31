@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
+import { type Accessor, createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 import { type OrderedDraftState, replaceDraftText, undo } from '../../lib/ordered-draft';
 import type {
   SlashCommandArgumentSpec,
@@ -62,6 +62,11 @@ export function createArgumentsBar(options: {
     options.update((prev) => replaceDraftText(prev, token));
     opened = { key: options.draftKey(), parts: options.draft().parts, priorText, token };
   };
+  /** Filled-in fields of a command that failed while another draft was open, until its own is shown again. */
+  const failed = new Map<
+    string,
+    { entry: SlashCommandRegistration; fields: Record<string, string>; text: string }
+  >();
   let gone = false;
   onCleanup(() => {
     gone = true;
@@ -70,6 +75,12 @@ export function createArgumentsBar(options: {
   createEffect(options.draftKey, (key) => {
     if (lastKey !== undefined && lastKey !== key) close();
     lastKey = key;
+    const was = failed.get(key);
+    failed.delete(key);
+    // Its text went back into the draft; anything else there was typed since and stays.
+    untrack(() => {
+      if (was && draftText(options.draft()).trim() === was.text) show(was.entry, was.fields);
+    });
   });
   return {
     command,
@@ -109,8 +120,12 @@ export function createArgumentsBar(options: {
       const fields = values();
       // As one line of text, `a b` in the first field would come back as two fields.
       const reopen = (): boolean => {
-        const free = !command() && draftText(options.draft()).trim() === '';
-        if (gone || !free || options.draftKey() !== key) return false;
+        if (gone) return false;
+        if (options.draftKey() !== key) {
+          failed.set(key, { entry, fields, text });
+          return false;
+        }
+        if (command() || draftText(options.draft()).trim() !== '') return false;
         show(entry, fields);
         return true;
       };

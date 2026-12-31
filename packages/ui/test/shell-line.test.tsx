@@ -243,14 +243,18 @@ describe('`!cmd` in the composer', () => {
     unbind();
   });
 
-  test('a command no terminal took comes back into the draft', async () => {
+  test('a command no terminal took comes back into the draft, with its undo steps', async () => {
     const { box, session } = mountComposer(async () => false);
+    typeInto(box, '!bun');
     typeInto(box, '!bun test');
+    const { undoStack } = session.currentDraft();
+    expect(undoStack.length).toBeGreaterThan(0);
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(session.currentDraft().parts).toEqual([]);
     await settle();
     flush();
     expect(session.currentDraft().parts).toMatchObject([{ kind: 'text', text: '!bun test' }]);
+    expect(session.currentDraft().undoStack).toEqual(undoStack);
   });
 
   test('messages with `!` in them, several lines and code are not commands', () => {

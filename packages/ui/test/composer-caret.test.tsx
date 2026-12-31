@@ -1,12 +1,18 @@
 import './setup-dom';
 import { afterEach, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { flush } from 'solid-js';
+import { createRoot, createSignal, flush } from 'solid-js';
 import { Composer } from '../src/components/chat/Composer';
+import { createArgumentsBar } from '../src/features/composer/arguments-bar';
 import { bindComposerMentionProviders } from '../src/features/composer/bind-mention-providers';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
-import { toPlainPrompt } from '../src/lib/ordered-draft';
+import {
+  createOrderedDraft,
+  type OrderedDraftState,
+  replaceDraftText,
+  toPlainPrompt,
+} from '../src/lib/ordered-draft';
 import { createMentionProviderRegistry } from '../src/registries/mentionRegistry';
 import {
   createSlashCommandRegistry,
@@ -107,4 +113,66 @@ test('a command that was not sent opens its arguments again, each in its own fie
   expect(field().value).toBe('two words');
   // With the bar open there is something in the draft to keep.
   expect(call?.reopen?.()).toBe(false);
+});
+
+test('a command that failed while another chat was open has its fields again on the way back', () => {
+  const [key, setKey] = createSignal('a');
+  const [drafts, setDrafts] = createSignal<Record<string, OrderedDraftState>>({
+    a: createOrderedDraft(),
+    b: createOrderedDraft(),
+  });
+  const draft = () => drafts()[key()] ?? createOrderedDraft();
+  const put = (at: string, updater: (prev: OrderedDraftState) => OrderedDraftState) => {
+    setDrafts((prev) => ({ ...prev, [at]: updater(prev[at] ?? createOrderedDraft()) }));
+    flush();
+  };
+  let call: SlashCommandInvocation | undefined;
+  const bar = createRoot(() =>
+    createArgumentsBar({
+      draft,
+      draftKey: key,
+      update: (updater) => put(key(), updater),
+      clearCommandText: () => put(key(), (prev) => replaceDraftText(prev, '')),
+    }),
+  );
+  flush();
+  const submit = () => {
+    bar.openFor({
+      id: 'ship',
+      command: 'ship',
+      group: { id: 'custom', label: () => 'Custom' },
+      glyph: '/',
+      argumentsSchema: [{ name: 'title', required: true }, { name: 'area' }],
+      run: (invocation) => {
+        call = invocation;
+        return true;
+      },
+    });
+    flush();
+    bar.setValue('title', 'two words');
+    flush();
+    bar.submit();
+    flush();
+  };
+  const go = (to: string) => {
+    setKey(to);
+    flush();
+  };
+  submit();
+  go('b');
+  expect(call?.reopen?.()).toBe(false);
+  put('a', (prev) => replaceDraftText(prev, call?.text ?? ''));
+  expect(bar.command()).toBeNull();
+  go('a');
+  expect(bar.values().title).toBe('two words');
+  bar.cancel();
+  flush();
+  // Something else typed there since is kept, without the bar.
+  submit();
+  go('b');
+  call?.reopen?.();
+  put('a', (prev) => replaceDraftText(prev, 'other words'));
+  go('a');
+  expect(bar.command()).toBeNull();
+  expect(toPlainPrompt(draft())).toBe('other words');
 });
