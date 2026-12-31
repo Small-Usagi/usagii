@@ -58,9 +58,9 @@ You don't have to configure each CLI again. Usagii hands these to the one you pi
 | **Commands** | Save a prompt and send it with `/`. |
 | **Rules** | Your `AGENTS.md`, for one project or for all of them. |
 | **Agents** | Ways of working you pick for a chat. **Build** writes code and **Ask** only answers. Make your own with its instructions, model and permissions. |
-| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. Give a role up to four backup models, even from other CLIs, in case its model can't start. |
+| **Subagents** | Helpers for parts of a task, each with its own role. They can run checks by themselves as they work. Give a role up to four backup models, even from other CLIs, for when its own model isn't available. |
 
-Plugins bundle commands and skills. The [guide](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers) says how each CLI gets your MCP servers.
+Plugins bundle commands and skills. Most CLIs get all of this. A few don't take MCP servers or subagents from Usagii yet, and the [guide](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers) says how each one works.
 
 ## Switch CLIs without starting over
 
@@ -77,8 +77,8 @@ Plugins bundle commands and skills. The [guide](docs/HARNESSES_AND_PROVIDERS.md#
 
 You choose what the next CLI gets:
 
-- **Summary** (default): the goal, plan, changed files and last messages, in under 2,000 tokens. Usagii builds it on your PC without asking a model, so it works even when the last CLI has hit its limit. The next one can look up older messages when it needs them.
-- **Full history**: the messages themselves, newest first, up to a limit. Use it when the exact wording matters.
+- **Summary** (default): the goal, plan, changed files and last messages, in under 2,000 tokens unless you pinned more than that. Usagii builds it on your PC without asking a model, so it works even when the last CLI has hit its limit. The next one can look up older messages when it needs them.
+- **Full history**: the messages themselves, up to a limit. The newest are kept first, and long ones may be shortened. Use it when the exact wording matters.
 
 <p align="center">
   <picture>

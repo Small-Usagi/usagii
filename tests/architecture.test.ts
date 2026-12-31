@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
-const IGNORED = new Set(['node_modules', 'coverage']);
+/** `conductor` is local-only and not in Git. */
+const IGNORED = new Set(['node_modules', 'coverage', 'conductor']);
 
 /** Visible directories directly under `path` (dot-folders and generated folders excluded). */
 function folders(path: string): string[] {

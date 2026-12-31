@@ -11,7 +11,7 @@ Usagii enforces a strict, type-checked separation (`packages/shared/src/auth.ts`
 | Route | Used For | How Credentials Are Handled |
 | :--- | :--- | :--- |
 | **`OfficialBinaryRoute`** | Consumer subscriptions (e.g., Claude Pro/Max, ChatGPT Plus/Pro, Gemini CLI, GitHub Copilot, Antigravity, Cursor) | Authentication stays **100% inside the official vendor CLI binary**. Usagii spawns the binary you installed and never reads, scrapes, stores, or proxies subscription OAuth tokens or cookies. Harness `envAllowlist` rules explicitly reject secret-like environment variable names. |
-| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, Meta Muse, DeepSeek, OpenRouter, xAI, Mistral, Groq, custom OpenAI/Anthropic-compatible endpoints) | API keys are entered via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), passed over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Keys are never written to SQLite, logs, or standard IPC frames. |
+| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, Meta Muse, DeepSeek, OpenRouter, xAI, Mistral, Groq, custom OpenAI/Anthropic-compatible endpoints) | API keys are typed into a password field in Settings, sent to the desktop host through a dedicated Tauri command (`provider_key_store`), stored in the Windows Credential Manager (`keyring`), and passed to the engine over a one-shot binary private pipe. Keys are never written to SQLite, logs, or the engine's standard IPC frames. |
 
 Local providers (such as **Ollama** and **LM Studio**) run over local HTTP endpoints with no external credentials required.
 

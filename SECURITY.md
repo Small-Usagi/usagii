@@ -23,7 +23,8 @@ Usagii is designed around strict process, credential, and UI isolation boundarie
 
 1. **Locked Auth Boundary (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`):**
    - Consumer subscriptions are authenticated exclusively inside the official installed vendor CLI binary. Usagii never reads, scrapes, stores, or proxies vendor OAuth/session credentials, and harness `envAllowlist` rules explicitly reject secret-like environment variable names.
-   - Direct API keys are collected through the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW` in `src-tauri/src/native_key_prompt.rs`), transmitted over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Key buffers are wiped with volatile writes (never optimized away), and the UTF-16 dialog output is decoded straight into a pre-sized byte buffer, so no intermediate `String` copy of the key is left in freed memory.
+   - Direct API keys are typed into a password field in Settings, so a key is in the WebView's memory while you enter it. It goes to the desktop host through a dedicated Tauri command (`provider_key_store` in `src-tauri/src/commands/secrets.rs`), which only the main window may call. The host stores it in the Windows Credential Manager (`keyring`), hands it to the engine over a one-shot binary private pipe, and wipes its key buffers with volatile writes (never optimized away).
+   - The native Win32 masked credential dialog (`src-tauri/src/native_key_prompt.rs`) is used for `SecretInput` in chats, not for provider keys.
 2. **No Secrets in IPC, SQLite, or Logs:**
    - Standard NDJSON IPC frames, the SQLite event journal, and telemetry/diagnostic surfaces are schema-checked (`packages/shared/src/`) to reject credential fields.
 3. **Strict IPC Validation:**

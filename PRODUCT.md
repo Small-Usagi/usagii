@@ -18,7 +18,7 @@ Usagii is a local-first desktop workspace for AI coding agents. It runs 47 codin
 
 ## Positioning
 
-Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens, built locally with zero LLM calls) with lookup of earlier messages and **`Full history`** replay on demand — plus delta file reads, passing-log collapse, and 20 provider prompt-cache policies.
+Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens unless pinned context is larger, built locally with zero LLM calls) with lookup of earlier messages and **`Full history`** replay on demand — plus delta file reads, passing-log collapse, and 20 provider prompt-cache policies.
 
 ## Operating Context
 
@@ -26,8 +26,8 @@ Long desktop coding sessions with a main chat column, up to two right split pane
 
 ## Capabilities and Constraints
 
-- **Locked auth boundary:** Consumer subscriptions stay exclusively inside official installed vendor CLIs (`OfficialBinaryRoute`); Usagii never scrapes, stores, or proxies vendor OAuth tokens or cookies. Direct API keys enter via the native Win32 masked credential dialog and are stored in the OS keychain (`DirectApiKeyRoute`).
-- **One setup for every harness:** MCP servers, skills, slash commands, `AGENTS.md` rules, agents (Build, Ask and your own) and subagent roles are set up once and reach whichever harness runs the chat.
+- **Locked auth boundary:** Consumer subscriptions stay exclusively inside official installed vendor CLIs (`OfficialBinaryRoute`); Usagii never scrapes, stores, or proxies vendor OAuth tokens or cookies. Direct API keys are typed into a password field in Settings, go to the desktop host through a dedicated command and are stored in Windows Credential Manager (`DirectApiKeyRoute`).
+- **One setup for every harness:** MCP servers, skills, slash commands, `AGENTS.md` rules, agents (Build, Ask and your own) and subagent roles are set up once and reach whichever harness runs the chat. A few harnesses do not take MCP servers or subagents from Usagii; see [MCP servers](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers).
 - **Generative UI:** Agents can answer with forms, choices, charts, tables and diagrams.
 - **Usage:** Shows what is left of each plan or prepaid credit that reports it. Nothing is estimated.
 - **Workspace profiles:** Isolated profiles separate CLI logins, API keys, MCP secrets, browser cookies, and usage stats while letting users share projects or settings when desired.
@@ -55,7 +55,7 @@ Only reproducible local engine benchmarks (`bun scripts/readme-bench.ts`, `bun r
 ## Product Principles
 
 1. **One durable record across harnesses:** Never lose context, approvals, or evidence on a mid-thread switch.
-2. **Respect vendor boundaries:** Official binaries own subscription auth; secrets never touch IPC, SQLite, or logs.
+2. **Respect vendor boundaries:** Official binaries own subscription auth; API keys stay out of the engine's IPC messages, SQLite and logs.
 3. **Daily-driver reliability first:** Sub-second abort, crash recovery, checkpoint `/rewind`, and accessibility are core features, not polish.
 4. **Fast to operate:** Dense, calm, scannable working surfaces over decoration.
 

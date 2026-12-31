@@ -1,4 +1,5 @@
-blank_issues_enabled: false
+# The app's report links (packages/ui/src/lib/report-link.ts) fill in a blank issue.
+blank_issues_enabled: true
 contact_links:
   - name: Security Vulnerability
     url: https://github.com/Small-Usagi/usagii/security/advisories/new

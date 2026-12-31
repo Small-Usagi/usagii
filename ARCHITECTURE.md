@@ -28,7 +28,7 @@ Usagii is a desktop app made of three local processes: a Rust host (Tauri v2), a
 
 - **Contracts live in one place.** `packages/shared/` holds the IPC protocol, Zod schemas and sign-in routes that the engine and interface share.
 - **The engine enforces the rules.** The host checks only the message envelope (`src-tauri/src/protocol.rs`). The engine runs every payload through `decodeMessage` before a handler sees it.
-- **Two sign-in routes never mix.** Plans stay inside the vendor's CLI (`OfficialBinaryRoute`). API keys go from a native Windows dialog through the one-shot pipe into Windows Credential Manager (`DirectApiKeyRoute`), never through normal IPC, SQLite or logs. See [`SECURITY.md`](SECURITY.md).
+- **Two sign-in routes never mix.** Plans stay inside the vendor's CLI (`OfficialBinaryRoute`). API keys go from a password field in Settings through a dedicated Tauri command (`provider_key_store`) to the desktop host, which saves them in Windows Credential Manager and hands them to the engine over a one-shot pipe (`DirectApiKeyRoute`). They are never in the engine's IPC messages, SQLite or logs. See [`SECURITY.md`](SECURITY.md).
 
 ## Where things are
 
@@ -90,8 +90,8 @@ Smaller engine folders are named after the one thing they do, such as `wsl/`, `p
 
 - One engine runs per user. It may use ES2026 and Bun APIs.
 - SQLite is written by one worker. The event journal is the record of a chat, and handoffs are built from it.
-- A Summary stays under 2,000 tokens (`SNAPSHOT_TOKEN_LIMIT` in `src/context/snapshot-builder.ts`) and is made without calling a model.
-- Tool output over 16 KiB is stored in `src/blobs/` and referenced from the journal.
+- A Summary stays under 2,000 tokens (`SNAPSHOT_TOKEN_LIMIT` in `src/context/snapshot-builder.ts`) and is made without calling a model. Pins are never cut, so a chat with more pinned than that goes over the limit.
+- Tool output over 16 KiB is stored on disk by `src/blobs/` and referenced from the journal. If saving it fails, the journal keeps the whole output.
 - Tests that start real processes are named `*.integration.test.ts` and run one at a time.
 
 ### `packages/ui/` (`@usagii/ui`)

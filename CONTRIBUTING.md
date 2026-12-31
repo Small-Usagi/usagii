@@ -75,7 +75,7 @@ Usagii enforces several strict invariants in CI and tests. Please review them be
 ### 3. Locked Auth & Security Boundary
 
 - **Never harvest, scrape, store, or proxy vendor subscription OAuth tokens.** Consumer subscriptions must only run through official installed vendor CLI binaries (`OfficialBinaryRoute`).
-- Never send secret values (API keys, tokens, credentials) over standard IPC frames, SQLite event journals, or logs. Direct API keys enter via the native Win32 credential prompt and are stored in the OS keychain (`DirectApiKeyRoute`).
+- Never send secret values (API keys, tokens, credentials) over standard IPC frames, SQLite event journals, or logs. Direct API keys go from the password field in Settings to the desktop host through their own Tauri command and are stored in Windows Credential Manager (`DirectApiKeyRoute`).
 - Keep `packages/shared/fixtures/protocol-v1.json`, `packages/shared/src/`, and `src-tauri/src/protocol.rs` in strict 3-way parity when changing IPC frames. Payload rules live only in the Zod schemas; add accepted and rejected examples to `packages/shared/fixtures/request-payloads-v1.jsonl`.
 
 ### 4. Living Documentation Gates
@@ -89,7 +89,7 @@ Usagii enforces several strict invariants in CI and tests. Please review them be
 ## Pull Request Process
 
 1. **Branch from `dev` and target `dev`.** Name topic branches `feat/<slug>`, `fix/<slug>`, `bug/<slug>`, `chore/<slug>`, `refactor/<slug>`, `docs/<slug>`, or `test/<slug>` and open the PR against `dev` (CI rejects other branch prefixes; `main` only accepts `dev` -> `main` release promotions).
-2. **Keep PRs focused.** One feature, fix, or refactor per pull request. For large changes or UI redesigns, open an issue first to discuss the approach. See [`ARCHITECTURE.md`](ARCHITECTURE.md#project-structure) and [`AGENTS.md`](AGENTS.md#project-structure) for where new modules and tests belong.
+2. **Keep PRs focused.** One feature, fix, or refactor per pull request. For large changes or UI redesigns, open an issue first to discuss the approach. See [`ARCHITECTURE.md`](ARCHITECTURE.md#where-things-are) and [`AGENTS.md`](AGENTS.md#project-structure) for where new modules and tests belong.
 3. **Write tests.** Add or update unit/integration tests for new behavior and regression tests for bug fixes.
 4. **Check localization.** User-facing UI strings should be added across all four locales (`en`, `ja`, `zh-Hans`, `zh-Hant`) in `packages/ui/src/i18n/`.
 5. **Clean commit messages & release notes.** Conventional prefixes (`feat(ui): ...`, `fix(engine): ...`, `docs: ...`, `chore: ...`) are encouraged. For user-facing changes, add an entry under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md) (format in [`docs/RELEASING.md`](docs/RELEASING.md#release-notes)).
