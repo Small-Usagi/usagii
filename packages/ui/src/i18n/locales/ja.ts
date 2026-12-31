@@ -1226,7 +1226,6 @@ export const JA_CATALOG = {
   'preview.error.browserCrashLoop':
     'このタブはクラッシュを繰り返したため、再起動を停止しました。このタブを閉じて、新しいタブを開いてください。',
   'preview.browser.tabList': 'プレビュータブ',
-  'preview.browser.newTab': '新しいタブ',
   'preview.browser.closeTab': '{title} を閉じる',
   'preview.browser.loading': '読み込み中',
   'preview.browser.untitled': '無題',

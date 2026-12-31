@@ -1203,7 +1203,6 @@ export const EN_CATALOG = {
   'preview.error.browserCrashLoop':
     'This tab keeps crashing, so it was not restarted again. Close it and open a new tab.',
   'preview.browser.tabList': 'Preview tabs',
-  'preview.browser.newTab': 'New tab',
   'preview.browser.closeTab': 'Close {title}',
   'preview.browser.loading': 'Loading',
   'preview.browser.untitled': 'Untitled',
