@@ -5,7 +5,7 @@ import { cn } from '../../lib/cn';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
 import { FadeTruncate } from '../../primitives/controls/FadeTruncate';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
-import { Globe, Plus, X } from '../../primitives/icon';
+import { Globe, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
 import { SpinnerIcon } from '../../primitives/shared-icons';
 import { PaneTabMenu, type PaneTabMenuActions } from '../../primitives/tabs/PaneTabMenu';
@@ -18,18 +18,19 @@ type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 
 export interface BrowserTabStripLabels {
   readonly tabList: string;
-  readonly newTab: string;
   readonly closeTab: (title: string) => string;
   readonly loading: string;
   readonly untitled: string;
 }
 
-/** Renders the tab session with manual keyboard activation. */
+/**
+ * The browser's own tabs, shown in the pane header while the browser is the only thing in the pane.
+ * One of the two tab strips a feature may own (AGENTS.md rule 2). Arrow keys move the focus only;
+ * Enter or Space switches.
+ */
 export function BrowserTabStrip(props: {
   readonly session: PreviewTabSession;
   readonly labels: BrowserTabStripLabels;
-  readonly embedded?: boolean;
-  readonly hideNewTabButton?: boolean;
   readonly tabMenu?: PaneTabMenuActions;
   readonly onLastTabClosed?: () => void;
 }): JSX.Element {
@@ -39,7 +40,6 @@ export function BrowserTabStrip(props: {
     exitTo: 'translateY(100%)',
     fade: false,
   });
-  const rowFlipRef = createFlipList({ spring: 'popover' });
   const [menu, setMenu] = createSignal<{
     readonly tabId: string;
     readonly anchorEl: HTMLElement;
@@ -103,18 +103,8 @@ export function BrowserTabStrip(props: {
   }
 
   return (
-    <div
-      ref={rowFlipRef}
-      class={
-        props.embedded
-          ? 'ura-browser-tab-strip relative flex min-w-0 h-full shrink items-stretch gap-1 font-ui select-none'
-          : // TODO(primitives): this standalone (non-embedded) strip is a feature-owned tab strip, which
-            // AGENTS.md rule 2 forbids; migrate it to <PaneTabBar /> and keep only the embedded variant here.
-            'ura-browser-tab-strip ura-pane-tab-bar relative flex min-w-0 items-center gap-1 ura-divider-b pl-1 pr-1.5 font-ui select-none'
-      }
-    >
-      {/* Not flex-1: the list hugs its tabs so the new-tab button sits right after the last one,
-          and only shrinks (and scrolls) once the row is full, pinning the button at the edge. */}
+    <div class="ura-browser-tab-strip relative flex min-w-0 h-full shrink items-stretch gap-1 font-ui select-none">
+      {/* Not flex-1: the list hugs its tabs, and only shrinks (and scrolls) once the row is full. */}
       <div
         ref={(el) => {
           setTabListEl(el);
@@ -213,19 +203,6 @@ export function BrowserTabStrip(props: {
           }}
         </For>
       </div>
-      <Show when={!props.hideNewTabButton}>
-        <span data-flip-item class="inline-flex shrink-0">
-          <UnstyledButton
-            type="button"
-            aria-label={props.labels.newTab}
-            title={props.labels.newTab}
-            variant="pane-bar-icon"
-            onClick={() => void props.session.openTab()}
-          >
-            <Plus aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
-          </UnstyledButton>
-        </span>
-      </Show>
       <Show when={menu()}>
         {(state) => (
           <PaneTabMenu
@@ -238,9 +215,6 @@ export function BrowserTabStrip(props: {
             onDismiss={() => setMenu(null)}
           />
         )}
-      </Show>
-      <Show when={!props.embedded}>
-        <div class="flex-1 self-stretch min-w-0" />
       </Show>
     </div>
   );

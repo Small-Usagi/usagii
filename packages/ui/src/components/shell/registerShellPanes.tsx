@@ -326,9 +326,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
                 get findOpen() {
                   return previewFindOpen();
                 },
-                // Hosted in a PaneTabBar-backed pane, so the view never draws a second tab strip.
-                hideTabStrip: true,
-                hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),
                 onCloseFind: () => setPreviewFindOpen(false),
                 onReady: (api) => {
@@ -366,9 +363,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
                 get findOpen() {
                   return previewFindOpen();
                 },
-                // Hosted in a PaneTabBar-backed pane, so the view never draws a second tab strip.
-                hideTabStrip: true,
-                hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),
                 onCloseFind: () => setPreviewFindOpen(false),
                 onReady: (api) => {

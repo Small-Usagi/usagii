@@ -10,7 +10,13 @@ export const RABBIT_PATH =
 /** Smallest circle around {@link MOON_PATH}. */
 export const MOON = { x: 243, top: 357, bottom: 673, radius: 158 } as const;
 
-/** The word "usagii" with its underline, at the size of the source artwork. */
+/**
+ * The word "usagii" with its underline, at the size of the source artwork.
+ *
+ * @primitive WordmarkArtwork
+ * @invariants Shapes only: the `<svg>` around it sets the size, and `.ura-app-logo-*` the colors.
+ * @consumers `<AppLogo />`
+ */
 export function WordmarkArtwork(): JSX.Element {
   return (
     <>
