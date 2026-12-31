@@ -133,6 +133,7 @@ export class CommandFileStore {
       ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
       ...(parsed.group ? { group: parsed.group } : {}),
       origin: 'own',
+      file: `~/.usagii/commands/${name}.md`,
       revision: digest(raw),
     };
   }
@@ -228,6 +229,7 @@ export function attachCommands(
         description: command.description.slice(0, COMMAND_DESCRIPTION_MAX),
         template: normalizeCommandTemplate(command.prompt, []),
         origin: 'plugin' as const,
+        file: command.pluginId,
       }));
     return [...projectCommands, ...ownCommands, ...fromPlugins].slice(0, COMMAND_LIST_MAX);
   };

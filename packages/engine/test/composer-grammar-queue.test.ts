@@ -779,7 +779,14 @@ describe('slash command discovery limits', () => {
 
       expect(
         loadSlashCommands({ worktreeRoot: root, userHomeDir: root, maxFileBytes: 32 }),
-      ).toEqual([{ name: 'review-frontend:check', source: 'workflow', template }]);
+      ).toEqual([
+        {
+          name: 'review-frontend:check',
+          source: 'workflow',
+          template,
+          file: '.usagii/workflows/review/frontend/check.md',
+        },
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

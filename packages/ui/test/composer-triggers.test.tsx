@@ -183,7 +183,7 @@ describe('MentionProviderRegistry trigger providers', () => {
     const rows = [...view.baseElement.querySelectorAll('[role="option"]')].map(
       (row) => row.textContent,
     );
-    expect(rows).toEqual(['@Fix the login', '@Files@file']);
+    expect(rows).toEqual(['Fix the login', 'Files@file']);
   });
 
   test('`$` lists skills only, `#` snippets only, and a snippet resolves to its text', async () => {
@@ -878,11 +878,19 @@ test('the question before a command runs shows each shell command whole and answ
   const i18n = createI18n('en');
   render(() => (
     <PrimitiveI18nProvider i18n={i18n}>
-      <CommandApprovalDialog commands={commands} onAnswer={(run) => answers.push(run)} />
+      <CommandApprovalDialog
+        asked={{ commands, origin: 'project', file: '.usagii/commands/build.md' }}
+        onAnswer={(run) => answers.push(run)}
+      />
     </PrimitiveI18nProvider>
   ));
   expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(commands);
-  fireEvent.click(screen.getByRole('button', { name: i18n.t('slash.run.cancel') }));
+  expect(screen.getByText('.usagii/commands/build.md').parentElement?.textContent).toBe(
+    'From this project: .usagii/commands/build.md',
+  );
+  const cancel = screen.getByRole('button', { name: i18n.t('slash.run.cancel') });
+  expect(cancel.hasAttribute('data-modal-focus')).toBe(true);
+  fireEvent.click(cancel);
   fireEvent.click(screen.getByRole('button', { name: i18n.t('slash.run.confirm') }));
   expect(answers).toEqual([false, true]);
 });

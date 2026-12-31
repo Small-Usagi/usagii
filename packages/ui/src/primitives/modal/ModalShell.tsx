@@ -63,6 +63,7 @@ const SPLIT_FRAME_STYLE: JSX.CSSProperties = {
  * - Retained exit: `open={false}` closes the Kobalte dialog at once (focus trap, `aria-hidden` outside, outside-pointer blocking and dismissal all release), while `forceMount` keeps the same backdrop and frame mounted, inert and non hit-testable, until `animateOriginBloom` (frame) and the backdrop fade settle. Reopening mid-exit reverses on the same elements; a generation guard stops a stale exit from unmounting them. Without WAAPI or under instant motion the exit settles synchronously.
  * - Closing never leaves a visual overlay after the native-view bridge releases.
  * - The close control is always the 32×32 icon-only pill beside the title (never a text pill). `children` is optional, so a confirm dialog is title + description + `footer` actions with no empty body.
+ * - The focus starts on the element of the body with `data-modal-focus` (the safe answer of a question), else on the first control.
  * - Enforces `size` (`sm | md | lg | xl | palette`) and `dismissible` guard via CSS classes (zero raw literals).
  * - `layout: 'split'` keeps the dialog title for assistive tech only (visually hidden), floats the single close at the frame's top-right over the body's own page header, bounds the split frame via `--ura-modal-split-frame-width` / `--ura-modal-split-frame-height` (while `.ura-modal-positioner` uses `--ura-modal-gutter`), and gives the body the whole frame edge to edge (it owns padding, headings and scrolling); `default` keeps the visible header and padded, scrollable wrapper.
  * - `layout: 'flush'` keeps the visible, padded header and the width of `size`, and gives the body the rest edge to edge: it owns its padding, panes and scrolling.
@@ -278,6 +279,12 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
                   ? SPLIT_FRAME_STYLE
                   : undefined
             }
+            onOpenAutoFocus={(event) => {
+              const first = frameEl()?.querySelector<HTMLElement>('[data-modal-focus]');
+              if (!first) return;
+              event.preventDefault();
+              first.focus();
+            }}
             // An exiting frame stays Kobalte's top dismissable layer until it unmounts; it must never re-close.
             onEscapeKeyDown={(event) => {
               if (!props.open || !dismissible()) {

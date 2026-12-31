@@ -302,20 +302,20 @@ describe('`!cmd` in the composer', () => {
       session.updateCurrentDraft(() => createOrderedDraft(text));
       flush();
       expect(draftShellCommand(session.currentDraft())).toBeNull();
-      expect(box.hasAttribute('data-shell-hint')).toBe(false);
+      expect(box.hasAttribute('data-shell')).toBe(false);
     }
     expect(ran).toEqual([]);
   });
 
-  test('the hint shows only for a shell line, and no menu opens in it', async () => {
+  test('the box looks like a terminal only for a shell line, and no menu opens in it', async () => {
     const { box, view } = mountComposer(() => undefined);
     typeInto(box, '!npm i @');
     await settle();
     flush();
-    expect(box.getAttribute('data-shell-hint')).toBe('Enter runs this in the terminal');
+    expect(box.getAttribute('data-shell')).toBe('true');
     expect(view.baseElement.querySelector('[role="listbox"]')).toBeNull();
     typeInto(box, 'npm i');
-    expect(box.hasAttribute('data-shell-hint')).toBe(false);
+    expect(box.hasAttribute('data-shell')).toBe(false);
   });
 
   test('a file from the picker is its path too', () => {
@@ -438,7 +438,7 @@ describe('a file name in a shell line never runs', () => {
     expect(words('a\nb')).toEqual([null, null, null, null]);
   });
 
-  test('the quoting follows the terminal, and what cannot be written says so and runs nothing', async () => {
+  test('the quoting follows the terminal, and what cannot be written runs nothing', async () => {
     const cat: ShellLine = (shell) => {
       const word = shellWord("it's.txt", shell);
       return word && `cat ${word}`;
@@ -447,21 +447,18 @@ describe('a file name in a shell line never runs', () => {
       const { port, typed } = terminals([
         { id: 't', envKind: 'windows', exited: false, root: '/repo', ...terminal },
       ]);
-      let refused = 0;
-      const ran = await runner(port, { refused: () => (refused += 1) })(cat);
-      return { ran, refused, typed: typed.map(([, text]) => text) };
+      const ran = await runner(port)(cat);
+      return { ran, typed: typed.map(([, text]) => text) };
     };
     expect(await run({ profile: 'pwsh' })).toEqual({
       ran: true,
-      refused: 0,
       typed: ["cat 'it''s.txt'\r"],
     });
     expect(await run({ envKind: 'wsl' })).toEqual({
       ran: true,
-      refused: 0,
       typed: ["cat 'it'\\''s.txt'\n"],
     });
-    expect(await run({})).toEqual({ ran: false, refused: 1, typed: [] });
+    expect(await run({})).toEqual({ ran: false, typed: [] });
   });
 });
 
@@ -470,7 +467,7 @@ test('`/sh` is gone from the menu, the settings list and every language; code ru
   expect(USAGII_COMMANDS.some(({ name }) => name === 'sh')).toBe(false);
   for (const locale of [EN_CATALOG, JA_CATALOG, ZH_HANS_CATALOG, ZH_HANT_CATALOG]) {
     expect(Object.keys(locale)).not.toContain('slash.sh.description');
-    expect(Object.keys(locale)).toContain('chat.composer.shellHint');
+    expect(Object.keys(locale)).toContain('chat.composer.shellRun');
   }
   expect(typeof InlineShellCard).toBe('function');
 });

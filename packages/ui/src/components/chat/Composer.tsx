@@ -33,7 +33,6 @@ import {
   QueuedFollowUpStrip,
   type QueuedFollowUpStripProps,
 } from '../../features/composer/QueuedFollowUpStrip';
-import { draftShellCommand } from '../../features/composer/shell-draft';
 import { slashArgumentHint } from '../../features/composer/slash-arg-hint';
 import {
   applyScopeCandidate,
@@ -46,6 +45,7 @@ import {
   type GenUiQuotedReference,
   GenUiReferenceChips,
 } from '../../features/genui';
+import { bytesToBase64 } from '../../lib/bytes-to-base64';
 import type { ChatSession } from '../../lib/chat-session';
 import type { ClipboardErrorWatcher } from '../../lib/clipboard-error-watcher';
 import type { ContextSession } from '../../lib/context-session';
@@ -89,8 +89,6 @@ import { runShellLine, type ShellLine } from '../../lib/shell-line';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import { usagiiSlashGroup } from '../../lib/usagii-commands';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { InlineAlert } from '../../primitives/controls';
-import { Button } from '../../primitives/controls/Button';
 import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
 import { EllipsisCircle } from '../../primitives/icon';
@@ -113,6 +111,12 @@ import { ComposerContextMeter } from './composer/ComposerContextMeter';
 import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
 import { ComposerSendButton } from './composer/ComposerSendButton';
+import {
+  ComposerShellAlert,
+  ComposerShellTarget,
+  createComposerShell,
+} from './composer/composer-shell';
+import { composerMarks, createEditorMarks } from './composer/editor-marks';
 import { GithubChipMenu } from './composer/GithubChipMenu';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
@@ -129,6 +133,7 @@ import {
 } from './composer/index';
 import { CHIP_ATTR, selectInPart } from './composer/inline-editor-dom';
 import { MentionChipPopover } from './composer/MentionChipPopover';
+import { NoHarnessNotice } from './composer/NoHarnessNotice';
 import { permissionIcon, permissionOptions } from './composer/permission-options';
 import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/SlashCommandMenu';
 
@@ -186,8 +191,6 @@ export interface ComposerProps {
   readonly clipboardError?: ClipboardErrorWatcher;
 }
 
-/** Picker row for "let the harness use its own default"; sent as no modelId. */
-
 /** Ctrl+T belongs to the browser while focus is inside the preview pane (spec Q4). */
 function focusInBrowserPane(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-split-tab="preview"]') !== null;
@@ -195,14 +198,6 @@ function focusInBrowserPane(target: EventTarget | null): boolean {
 
 /** Largest local image the composer uploads (the engine's `blob.put` cap, 16 MiB). */
 const MAX_LOCAL_IMAGE_BYTES = 16 * 1024 * 1024;
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i] ?? 0);
-  }
-  return btoa(binary);
-}
 
 function formatReplayTokens(tokens: number): string {
   if (tokens >= 1000) {
@@ -406,10 +401,14 @@ export function Composer(props: ComposerProps): JSX.Element {
   let composerShell: HTMLDivElement | undefined;
 
   // ---- `!cmd`: a shell line for the terminal, never a message ----
-  const shellCommand = createMemo(() => draftShellCommand(draft()));
-  /** Runs the draft's `!cmd`. Returns true when it was one; attachments stay in the draft. */
-  const runShellCommand = (): boolean =>
-    runShellDraft(props.session, props.onShellCommand ?? runShellLine);
+  const messageBox = (): HTMLElement | null | undefined =>
+    composerShell?.querySelector<HTMLElement>('[contenteditable="true"]');
+  const shell = createComposerShell({
+    draft,
+    update: (updater) => props.session.updateCurrentDraft(updater),
+    focusMessage: () => focusMessageBox(),
+    run: () => runShellDraft(props.session, props.onShellCommand ?? runShellLine),
+  });
 
   // ---- `@` `$` `#` popovers (the `/` menu above owns `/`) ----
   const mentionRegistry = (): MentionProviderRegistry =>
@@ -434,11 +433,14 @@ export function Composer(props: ComposerProps): JSX.Element {
         .map((p) => (p.kind === 'text' ? p.text : p.kind === 'mention' ? p.ref : ' '))
         .join(''),
     excludePrefixes: ['/'],
-    paused: () => shellCommand() !== null, // `!npm i @scope/pkg` and `!echo $HOME` are shell text.
+    paused: shell.active, // `!npm i @scope/pkg` and `!echo $HOME` are shell text.
     contextTabs: true,
+    retype: (text) => retypeTrigger(text),
   });
-  const messageBox = (): HTMLElement | null | undefined =>
-    composerShell?.querySelector<HTMLElement>('[contenteditable="true"]');
+  createEditorMarks(messageBox, () => {
+    const trigger = triggers.tab() ? triggers.active() : null;
+    return composerMarks(draft(), shell, trigger, activeSegment()?.part.id);
+  });
   /** Puts the caret into a text segment, or selects a part of it, once the box shows the draft. */
   const focusSegment = (partId: string, offset: number, end = offset): void => {
     requestAnimationFrame(() => {
@@ -568,16 +570,23 @@ export function Composer(props: ComposerProps): JSX.Element {
     const part = openMentionPart();
     return part?.github ? part : undefined;
   };
+  /** Puts other text where the open menu's trigger is. */
+  const retypeTrigger = (ref: string): void => {
+    const seg = activeSegment();
+    const trigger = triggers.active();
+    if (!seg || !trigger) return;
+    const next = applyScopeCandidate(seg.part.text, trigger, seg.caret, { ref });
+    props.session.updateCurrentDraft((prev) => setTextPart(prev, seg.part.id, next.text));
+    setActivePos({ partIndex: seg.index, offset: next.caret });
+    focusSegment(seg.part.id, next.caret);
+  };
   /** Applies a popover pick: scope rows drill in, snippets expand inline, the rest become pills. */
   const pickTrigger = (candidate: MentionCandidate): void => {
     const seg = activeSegment();
     const trigger = triggers.active();
     if (!seg || !trigger || candidate.disabled || triggers.stale()) return;
     if (candidate.scope) {
-      const next = applyScopeCandidate(seg.part.text, trigger, seg.caret, candidate);
-      props.session.updateCurrentDraft((prev) => setTextPart(prev, seg.part.id, next.text));
-      setActivePos({ partIndex: seg.index, offset: next.caret });
-      focusSegment(seg.part.id, next.caret);
+      retypeTrigger(candidate.ref);
       return;
     }
     if (candidate.kind === 'snippet') {
@@ -748,7 +757,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   // In-flight guard: Enter key-repeat or a double click must not enqueue the same text twice.
   const [midStreamSending, setMidStreamSending] = createSignal(false);
   const sendMidStreamDraft = async (mode: SendQueueMode): Promise<void> => {
-    if (runShellCommand()) return;
+    if (shell.run()) return;
     // The send button and Enter share this path, so `/rewind` is caught here too.
     if (isRewindCommand() && props.onRewindTurn) {
       runRewindCommand();
@@ -825,7 +834,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     return true;
   };
   const sendDraft = async () => {
-    if (runShellCommand()) return;
+    if (shell.run()) return;
     if (isRewindCommand() && runRewindCommand()) return;
     if (runRegisteredCommand()) return;
     const activeThreadId = props.session.activeThreadId();
@@ -1100,7 +1109,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     // The other OS's modifier (Ctrl on macOS, Meta elsewhere) is not a shortcut, and never sends.
     const strayMod = !mod && (event.ctrlKey || event.metaKey);
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !strayMod) {
-      if (runShellCommand()) {
+      if (shell.run()) {
         event.preventDefault();
         return;
       }
@@ -1365,26 +1374,8 @@ export function Composer(props: ComposerProps): JSX.Element {
 
       {props.docked}
 
-      {/* No usable harness: a docked notice attached above the composer, never inside the input. */}
       <Show when={noHarnessEnabled()}>
-        <div class="ura-chat-column ura-chat-composer-dock">
-          <InlineAlert
-            tone="warning"
-            variant="docked"
-            message={t('chat.composer.noHarnesses')}
-            action={
-              props.models?.onOpenHarnesses ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => props.models?.onOpenHarnesses?.()}
-                >
-                  {t('providers.binding.openHarnesses')}
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
+        <NoHarnessNotice onOpenHarnesses={props.models?.onOpenHarnesses} />
       </Show>
 
       <Show when={props.clipboardError}>
@@ -1406,6 +1397,8 @@ export function Composer(props: ComposerProps): JSX.Element {
         )}
       </Show>
 
+      <ComposerShellAlert shell={shell} />
+
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}
       <div class="ura-chat-column ura-chat-composer-shell" ref={(el) => (composerShell = el)}>
         <FileDropHint show={draggingFiles()} label={t('chat.composer.dropFiles')} />
@@ -1414,8 +1407,10 @@ export function Composer(props: ComposerProps): JSX.Element {
           prefix={triggers.active()?.prefix ?? null}
           candidates={triggers.candidates()}
           activeIndex={triggers.activeIndex()}
+          query={triggers.active()?.query}
           tab={triggers.tab()}
           onTab={triggers.setTab}
+          onNarrow={triggers.narrow}
           anchorEl={() => composerShell}
           onHover={triggers.setActiveIndex}
           onPick={pickTrigger}
@@ -1457,7 +1452,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
-          shellHint={shellCommand() ? t('chat.composer.shellHint') : undefined}
+          shellLine={shell.active()}
           argHint={slashArgumentHint(slashRegistry(), draft().parts, argsBar.command() !== null)}
           onUnwrapMention={unwrapMention}
           onOpenAnnotation={setOpenAnnotation}
@@ -1556,7 +1551,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           )}
         </Show>
 
-        <div class="ura-chat-composer-toolbar">
+        <div class="ura-chat-composer-toolbar" data-shell={shell.active() ? 'true' : undefined}>
           {/* Left: pill dock (attach, permissions, colored agent mode). */}
           <div class="ura-chat-composer-actions ura-cmp-dock">
             {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: Solid 2.0 uses lowercase tabindex={-1} */}
@@ -1639,6 +1634,9 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
 
           <div class="ura-chat-composer-controls">
+            <Show when={shell.active()}>
+              <ComposerShellTarget target={shell.target()} />
+            </Show>
             <ModelEffortCapsule
               harnesses={pickerHarnesses()}
               activeHarnessId={pickerTabId()}
@@ -1685,6 +1683,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             <MicButton dictation={dictation} />
 
             <ComposerSendButton
+              shellLine={shell.active() ? { refused: shell.refusal() !== null } : undefined}
               activeOpenTurnId={activeOpenTurn()?.turnId ?? null}
               isAcpUnavailable={isAcpUnavailable()}
               canSendCurrent={canSendCurrent()}

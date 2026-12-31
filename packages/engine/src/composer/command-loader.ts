@@ -29,6 +29,11 @@ export interface LoadCommandsOptions {
   readonly includeUserRoots?: boolean;
 }
 
+/** A command with its file, from the project or home folder it is in. */
+export interface LoadedSlashCommand extends SlashCommandDef {
+  readonly file: string;
+}
+
 const DEFAULT_MAX_COMMAND_BYTES = 64 * 1024;
 const MAX_COMMANDS = 512;
 const MAX_DEPTH = 3;
@@ -217,8 +222,8 @@ function* templateFiles(dir: string, maxBytes: number): Generator<TemplateFile> 
  *   `$name` placeholders come back as `{{arguments}}` and `{{name}}`.
  * @consumers `ComposerMentionResolver` (`/` index), `packages/engine/test/composer-grammar-queue.test.ts`
  */
-export function loadSlashCommands(options: LoadCommandsOptions = {}): SlashCommandDef[] {
-  const byName = new Map<string, SlashCommandDef>();
+export function loadSlashCommands(options: LoadCommandsOptions = {}): LoadedSlashCommand[] {
+  const byName = new Map<string, LoadedSlashCommand>();
   for (const root of resolveCommandRoots(options)) {
     for (const { parts, raw } of templateFiles(
       root.dir,
@@ -239,7 +244,11 @@ export function loadSlashCommands(options: LoadCommandsOptions = {}): SlashComma
         ...(parsed.group ? { group: parsed.group } : {}),
         ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
       });
-      if (candidate.success) byName.set(key, candidate.data);
+      if (candidate.success) {
+        const folderOf = root.source === 'workflow' ? 'workflows' : 'commands';
+        const file = `.usagii/${folderOf}/${parts.join('/')}.md`;
+        byName.set(key, { ...candidate.data, file });
+      }
     }
   }
   return [...byName.values()];

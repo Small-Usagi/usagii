@@ -84,15 +84,22 @@
   white-space: pre;
 }
 
-/* Where a typed `!cmd` goes. Out of the flow, so it never moves the text or makes the box taller. */
-.ura-chat-inline-editor[data-shell-hint]::after {
-  content: attr(data-shell-hint);
-  position: absolute;
-  margin-inline-start: var(--ura-space-3);
-  pointer-events: none;
-  color: var(--ura-fg-muted);
-  white-space: pre;
+/* A `!cmd` is text for the terminal, and looks like it. */
+.ura-chat-inline-editor[data-shell="true"] {
+  font-family: var(--ura-font-code);
+  font-size: 13px;
 }
-.ura-chat-inline-editor[data-shell-hint] {
-  overflow-x: clip;
+
+/* Typed text that acts: the `!` of a shell line, or a category such as `@folder:` (`editor-marks.ts`). */
+::highlight(ura-composer-sign) {
+  color: var(--ura-accent-fg);
+}
+
+/* The file that keeps a `!cmd` from running; the notice above the composer says why. */
+.ura-chat-inline-chip[data-refused] .ura-chat-ref-chip-label > span:last-child {
+  text-decoration: underline wavy var(--ura-safety-warning-fg) 1px;
+  text-underline-offset: 2px;
+  /* Room for the line, which the cut-off of long names would hide. */
+  margin-block-end: -4px;
+  padding-block-end: 4px;
 }

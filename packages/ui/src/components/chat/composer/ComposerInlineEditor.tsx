@@ -35,9 +35,10 @@ export interface ComposerInlineEditorProps {
   readonly onActivePosChange: (pos: DraftPosition) => void;
   readonly onPaste: (ev: ClipboardEvent, pos: DraftPosition) => void;
   readonly onKeyDown: (ev: KeyboardEvent) => void;
-  /** Ghost text after the caret: a typed `/command`'s arguments still to fill, or where a `!cmd` goes. */
+  /** Ghost text after the caret: a typed `/command`'s arguments still to fill. */
   readonly argHint?: string | undefined;
-  readonly shellHint?: string | undefined;
+  /** The draft is a `!cmd` for the terminal. */
+  readonly shellLine?: boolean;
   /** Combobox wiring for the `/` command menu. */
   readonly commandMenu?: {
     readonly open: boolean;
@@ -538,8 +539,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         aria-label={t('chat.composer.label')}
         data-placeholder={t('chat.composer.placeholder')}
         data-arg-hint={props.argHint}
-        data-shell-hint={props.shellHint}
-        spellcheck={true}
+        data-shell={props.shellLine ? 'true' : undefined}
+        spellcheck={!props.shellLine}
         onFocus={onFocus}
         onMouseUp={reportCaret}
         onKeyUp={reportCaret}
@@ -623,7 +624,6 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         <span data-icon="browser">
           <Globe class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>
-
         <span data-icon="image">
           <Image class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>
