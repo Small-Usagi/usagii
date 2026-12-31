@@ -1,4 +1,4 @@
-# Uraura Component Library & UI Reference
+# Usagii Component Library & UI Reference
 
 > **Living catalog of every UI primitive, control, layout host, registry, chat component, inline block, and GenUI macro in `packages/ui/src/`.**
 >
@@ -26,7 +26,7 @@
 
 ## 1. Design Foundations & Tokens
 
-All UI components consume `--ura-*` CSS custom properties defined in `packages/ui/src/styles/tokens.css` and bridged to Tailwind utilities in `packages/ui/src/styles/theme.css`. **Zero hardcoded hex/rgb values in `.tsx`** (enforced by `packages/ui/test/no-raw-literals.test.ts`).
+All UI components consume `--ura-*` CSS custom properties defined in `packages/ui/src/styles/tokens.css` and bridged to Tailwind utilities in `packages/ui/src/styles/theme.css`. **Zero hardcoded hex/rgb values in `.tsx`** (enforced by `scripts/check-ui-tokens.ts` and `@shadcn/lint` in `oxlint.config.ts`).
 
 ### 1.1 Surfaces & Palette
 
@@ -34,7 +34,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
 |---|---|---|---|---|
 | Recessed Shell | `--ura-bg-surface` | `#F3F1EC` | `#0D0C0E` | Outer chrome, `56px` ActivityRail, titlebar |
 | Elevated Canvas | `--ura-bg-canvas` | `#FCFBF9` | `#131214` | Main chat, split panes, bottom drawer (`16px` radius, `1px` border, zero shadow) |
-| Elevated Card | `--ura-bg-elevated` | `#FFFFFF` | `#1D1C20` | Raised cards, active tabs, pills on recessed surfaces |
+| Elevated Card | `--ura-bg-elevated` | `#FFFFFF` | `#1a191d` | Raised cards, active tabs, pills on recessed surfaces |
 | Subtle Surface | `--ura-bg-subtle` | `#F7F5F0` | `#17161A` | Recessed wells, inset sections, table headers |
 | Frosted Surface | `--ura-surface-frosted-bg` | `#FCFBF9ED` | `#131214EF` | `blur(16px)` sheets & backdrops |
 | Glass Floating | `--ura-glass-floating-bg` | `#FCFBF98F` | `#17161A8A` | `blur(24px) saturate(120%/125%)` popovers & menus |
@@ -47,14 +47,14 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
 
 | Group | Tokens | Light | Dark | Notes |
 |---|---|---|---|---|
-| **Honey-Gold Accent** | `--ura-accent-solid` / `-hover` / `-on-solid` / `-fg` / `-subtle` / `-blush` | `#E5A31A` / `#D19110` / `#1B1508` / `#784A00` / `#FDF2D6` / `#E26D5C` | `#F5C451` / `#F8D273` / `#191408` / `#F5C451` / `#2B2416` / `#F29B89` | Primary CTA, active rings, brand emphasis |
+| **Honey-Gold Accent** | `--ura-accent-solid` / `-hover` / `-on-solid` / `-fg` / `-subtle` | `#E5A31A` / `#D19110` / `#1B1508` / `#784A00` / `#FDF2D6` | `#F5C451` / `#F8D273` / `#191408` / `#F5C451` / `#2B2416` | Primary CTA, active rings, brand emphasis |
 | **Success** | `--ura-status-success-{bg,fg,border}` | `#E8F5EE` / `#146C43` / `#1E8A56` | `#11251B` / `#4ADE80` / `#299D69` | Diff additions, healthy quota, pass badges |
 | **Info** | `--ura-status-info-{bg,fg,border}` | `#EAF2FB` / `#1B5EA6` / `#2D7CD1` | `#111E2F` / `#60A5FA` / `#3B82CE` | Informational banners, progress bars |
 | **Locked Safety (Warning)** | `--ura-safety-warning-{bg,fg,border}` | `#FCF0D9D9` / `#6E4300` / `#B06A0A` | `#2B1F08D9` / `#FBBF24` / `#C9951F` | Locked WCAG-AA; custom themes cannot weaken |
 | **Locked Safety (Error)** | `--ura-safety-error-{bg,fg,border,solid,on-solid}` | `#FBE9E6D9` / `#8C1D1D` / `#C93B3B` / `#C93B3B` / `#FFFFFF` | `#391E20D9` / `#F87171` / `#D45454` / `#F87171` / `#141312` | Destructive actions, error alerts |
 | **Locked Safety (Elevated)** | `--ura-safety-elevated-{bg,fg,border}` | `#F3E8FDD9` / `#59208A` / `#7B35B8` | `#28153BD9` / `#D6ADFF` / `#A86EE6` | Elevated permission / privilege gates |
 | **Locked Focus Ring** | `--ura-safety-focus-ring` | `#9E6600` | `#F5C451` | `2px` width, `2px` offset (`--ura-focus-ring-*`) |
-| **Role Tints (8)** | `--ura-role-{honey,sky,emerald,violet,coral,amber,rose,slate}-{bg,fg,dot}` | Pastel bg + AA fg + dot | Deep tinted bg + bright fg + dot | Subagent/role tags, category chips (not yet themeable — see [Drift #11](#11-consistency--drift-audit)) |
+| **Role Tints (8)** | `--ura-role-{honey,sky,emerald,violet,coral,amber,rose,slate}-{bg,fg,dot}` | Pastel bg + AA fg + dot | Deep tinted bg + bright fg + dot | Subagent/role tags, category chips (fixed palette — see [Drift #9](#11-consistency--drift-audit)) |
 
 ### 1.3 Radii Grammar (Concentric 4-Step + Pill Scale)
 
@@ -74,7 +74,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
 - **Motion Curves & Springs:**
   - Runtime springs (`packages/ui/src/primitives/motion/springs.ts`, published as `--ura-spring-<name>` + `-duration`):
     `snappy` (`220ms`, bounce `0.14`), `popover` (`300ms`, `0.18`), `soft` (`300ms`, `0.08`), `pane` (`380ms`, `0`), `expand` (`340ms`, `0`), `exit` (`240ms`, `0`).
-  - CSS easings (`index.css`): `--ura-ease-expo-out` (`cubic-bezier(0.16, 1, 0.3, 1)`), `--ura-ease-spring-tactile`, `--ura-ease-spring-soft`, `--ura-ease-spring-expressive`, `--ura-ease-snap-in`, `--ura-ease-whip`.
+  - CSS easings (`theme.css`): `--ura-ease-expo-out` (`cubic-bezier(0.16, 1, 0.3, 1)`), `--ura-ease-spring-tactile`, `--ura-ease-spring-soft`, `--ura-ease-spring-expressive`, `--ura-ease-snap-in`, `--ura-ease-whip`.
   - Origin Bloom (`bloom.ts`): opacity + scale from `scale(0.9)` on the `popover` spring (`300ms`, bounce `0.18`) / `150ms` close `[0.7, 0, 0.84, 0]`; glass roots rest at `scale: var(--ura-glass-rest-scale)` so the backdrop-filter never snaps when the spring reaches identity.
   - Accordions (`Collapse.tsx`): `ACCORDION_OPEN_DURATION_MS = 480ms` / `CLOSE = 360ms`, `cubic-bezier(0.16, 1, 0.3, 1)`.
   - Press micro-interaction: `--ura-press-scale: 0.96` (`80ms`). Reduced motion (`[data-reduced-motion="true"]` / `prefers-reduced-motion: reduce`) collapses durations to `0ms` and press scale to `1`.
@@ -169,7 +169,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `ErrorBoundaryCard` | `primitives/controls/ErrorBoundaryCard.tsx` | `name?`, `title?`, `layout?: 'card' \| 'surface'`, `retryLabel?`, `onReset?` | Standardized Solid `<Errored>` fallback surface. |
 | `WebView2Surface` | `primitives/webview-surface/WebView2Surface.tsx` | `mode: WebView2SurfaceMode`, `viewportInset`, `liveBloomCutout`, `insetTransformOrigin` | Native WebView2 host with screencast fallback & cutout syncing. |
 | `WebViewPopoverBackdrop` | `primitives/webview-surface/WebViewPopoverBackdrop.tsx` | `BackdropRect`, `computeInnerBackdropStyle`, `createClonedBackdropBitmap` | Cloned backdrop bitmap for frosted popovers over WebView2. |
-| `OverlayBoundsRegistry` | `primitives/overlay/OverlayBoundsRegistry.ts` | `registerOverlayBounds`, `registerSurfaceBounds`, `getSurfaceIntersection` | Tracks popover/surface geometry for WebView2 cutouts. *(Missing `@primitive` header)* |
+| `OverlayBoundsRegistry` | `primitives/overlay/OverlayBoundsRegistry.ts` | `registerOverlayBounds`, `registerSurfaceBounds`, `getSurfaceIntersection` | Tracks popover/surface geometry for WebView2 cutouts. |
 | `modal-overlay-bridge` | `primitives/modal/modal-overlay-bridge.ts` | `setModalOverlayActive`, `setPopoverOverlayActive`, `getOverlappingPopoverCutouts` | Global bridge coordinating native WebView2 visibility. *(Missing `@primitive` header)* |
 
 ---
@@ -204,7 +204,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `RadioRowList` | `primitives/controls/RadioRowList.tsx` | `label`, `options: RadioRowOption[]` (`id`, `label`, `description?`, `disabledReason?`), `value`, `quiet`, `onChange` | Stacked `8px` radio rows with inline disabled reasons. |
 | `CheckboxRowList` | `primitives/controls/CheckboxRowList.tsx` | `label`, `options: CheckboxRowOption[]` (`id`, `label`, `description?`, `disabledReason?`), `value: string[]`, `onChange(next, id, checked)` | Stacked `8px` multi-select rows with a trailing check; picked rows fill amber. |
 | `DetentSlider` | `primitives/controls/DetentSlider.tsx` | `ariaLabel`, `options: DetentOption[]` (`≥2`), `value?`, `unsetLabel?`, `tone?: 'default'\|'low'\|'medium'\|'high'\|'xhigh'\|'max'`, `sparkles?`, `hideTicks?`, `onChange` | Magnetic detent slider with effort gradient fills, hover preview when unset & breakaway physics. |
-| `RangeSlider` | `primitives/controls/RangeSlider.tsx` | `ariaLabel`, `value`, `min? (0)`, `max? (100)`, `step? (1)`, `label?`, `valueText?` (a pill over the track; without a `label`, plain text beside it), `onChange` | Continuous numeric range slider. *(⚠️ `docs/PRIMITIVES.md:169` still claims none exists!)* |
+| `RangeSlider` | `primitives/controls/RangeSlider.tsx` | `ariaLabel`, `value`, `min? (0)`, `max? (100)`, `step? (1)`, `label?`, `valueText?` (a pill over the track; without a `label`, plain text beside it), `onChange` | Continuous numeric range slider. |
 | `NumberStepper` | `primitives/controls/NumberStepper.tsx` | `ariaLabel`, `value`, `min`, `max`, `step? (1)`, `unit?`, `size? (md)`, `defaultValue?`, `onChange` | Increment/decrement stepper with optional reset-to-default button. |
 | `DatePicker` | `primitives/controls/DatePicker.tsx` | Date value, `min`, `displayValue`, `size? (md)`, `onChange` | Calendar popover date selector; `lg` is a headline with day arrows. |
 | `TimeField` | `primitives/controls/TimeField.tsx` | `value` (`HH:mm`), `ariaLabel`, `hourLabel`, `minuteLabel`, `size? (md)`, `stepMinutes? (30)`, `onChange` | Hour and minute with arrow buttons that step the time. |
@@ -249,7 +249,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `ReorderList` | `primitives/reorder/ReorderList.tsx` | `ReorderListProps`, `ReorderItemRenderContext` | Drag-to-reorder list with FLIP animation. |
 | `SmartScrollArea` | `primitives/controls/SmartScrollArea.tsx` | Children, scroll props | `.smart-scroll` container (`3px` pill thumb hidden at edges / outside hover). |
 | `FloatingScrollbar` | `primitives/controls/FloatingScrollbar.tsx` | `viewport`, `watch?` | The floating thumb that `SmartScrollArea` wraps; use it directly only over a scroller that already exists (session list, model menu, composer box, background tasks). |
-| `Icon` + `icons.tsx` | `primitives/icon/{Icon,icons}.tsx` | `IconProps` (`opticalOffset`), ~110 semantic icons (`Activity`, `ArrowUp`, `ChevronDown`, `History`, `TextWrap`, …) | Unified `2px` stroke icon system (`--ura-icon-stroke`). |
+| `Icon` + `icons.tsx` | `primitives/icon/{Icon,icons}.tsx` | `IconProps` (`opticalOffset`), 197 exported semantic icons (`Activity`, `ArrowUp`, `ChevronDown`, `History`, `TextWrap`, …) | Unified `2px` stroke icon system (`--ura-icon-stroke`). |
 
 ---
 
@@ -260,7 +260,7 @@ All `motion/mini` imports are strictly confined to `packages/ui/src/primitives/m
 | Primitive / Utility | Path | Contract |
 |---|---|---|
 | `Collapse` | `primitives/motion/Collapse.tsx` | Smooth height accordion (`ACCORDION_OPEN_DURATION_MS = 480`, `CLOSE = 360`, `cubic-bezier(0.16, 1, 0.3, 1)`). |
-| `OrbitalIconSpinner` | `primitives/motion/OrbitalIconSpinner.tsx` | Orbiting spinner wrapping `<Lightbulb />` for live thinking indicators (no yellow circle). |
+| `OrbitalIconSpinner` | `primitives/motion/OrbitalIconSpinner.tsx` | Orbiting spinner wrapping `<BrainIcon />` for live thinking indicators (no yellow circle). |
 | `Presence` | `primitives/motion/RetainedPresence.tsx` | Retains unmounting DOM until exit animation finishes. |
 | `StreamingText` | `primitives/motion/StreamingText.tsx` | Token-by-token streaming text reveal (`--ura-stream-token-enter: 240ms`). |
 | `springs.ts` | `primitives/motion/springs.ts` | `SPRING_PRESETS` (`snappy`, `popover`, `soft`, `pane`, `expand`, `exit`), `installSpringTokens`. |
@@ -284,7 +284,7 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 | `slashCommandRegistry` | `slashCommandRegistry.ts` | ✅ Yes | `{ id, command, group, description?, detail?, glyph?, tone?, acceptsArgs?, argumentsSchema?, disabled?, hidden?, matchPrefix?, run? }`; a command with `argumentsSchema` opens `ComposerArgumentsBar` |
 | `mentionProviderRegistry` | `mentionRegistry.ts` | ✅ Yes | `{ prefix, kind, mode: 'named'\|'scoped'\|'single', label, search, resolve? }` across the triggers: `@` files, context, agents and sessions (`@file:`, `@folder:`, `@symbol:`, `@diff`, `@staged`, `@commit:`, `@branch:`, `@terminal`, `@agent:`, `@thread:`), `/` commands, `$` skills, `#` snippets; `!` lists nothing. Git and file sources are secret-masked on resolve. |
 | `usageMeterRegistry` | `usageMeterRegistry.ts` | ✅ Yes | `{ id, providerId, label, sourceKind: 'quota'\|'credit', meter }` |
-| `terminalProfileRegistry` | `terminalProfileRegistry.ts` | ❌ **No** *(direct path import)* | `{ id, label, icon? }` |
+| `createTerminalProfileRegistry` / `TerminalProfileRegistry` | `terminalProfileRegistry.ts` | ✅ Yes | `{ id, label, icon? }` |
 
 ---
 
@@ -317,7 +317,7 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 
 ### 10.3 GenUI / OpenUI Macro Library (`features/genui/openui-library.tsx`, `id: 'usagii-genui'`)
 
-Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-solid/`). **52 components are registered**: the original 23, the live controls and read-outs in `openui-live-controls.tsx`, `Segmented`, `Calculator`, `BarChart` and `LineChart`, and `MockCanvas` with its 16 `Mock*` parts (`mock-primitives.tsx`). Live controls bind to a `$variable` and update as you edit. Every timeline widget also takes optional `accent`, `tone`, `variant` (`default\|subtle\|elevated\|outline`), `density`, `striped` and `bordered`, applied by `GenUiStyleScope` (`timeline-style.tsx`) to that widget only:
+Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-solid/`). **53 components are registered** (36 explicit entries including `MockHtmlView` plus 17 legacy `Mock*` entries in `LEGACY_MOCK_OPENUI_COMPONENTS`): the original 23, the live controls and read-outs in `openui-live-controls.tsx`, `Segmented`, `Calculator`, `BarChart`, `LineChart`, `MockHtmlView`, and `MockCanvas` with its 16 `Mock*` parts (`mock-primitives.tsx`). Live controls bind to a `$variable` and update as you edit. Every timeline widget also takes optional `accent`, `tone`, `variant` (`default\|subtle\|elevated\|outline`), `density`, `striped` and `bordered`, applied by `GenUiStyleScope` (`timeline-style.tsx`) to that widget only:
 
 | Category | Registered Macros |
 |---|---|
@@ -350,7 +350,7 @@ These are the inconsistencies found across `packages/ui/src/` and `docs/`, and w
 | **4** | Low (open) | **Specialized badge CSS classes alongside canonical `<Badge />`** | Canonical `<Badge />` (`primitives/display/Badge.tsx`, 7 tones incl. `accent`, `xs\|sm`, borderless `subtle\|solid`, `pill\|square`); 9 specialized classes remain: `.ura-sa-badge`, `.ura-tool-icon-badge`, `.ura-git-menu-badge`, `.ura-media-badge`, `.ura-ctx-folder-badge`, `.ura-ctx-diff-hunk-badge`, `.ura-cmp-token-badge`, `.ura-checkpoint-badge`, `.ura-cg-badge` | Move them onto `<Badge />` after a kit mockup, since the swap changes how they look (AGENTS §6); `.ura-inline-badge` stays for markdown HTML output. |
 | **5** | ✅ Resolved | **Consolidated concentric 4-step (+ pill) radius scale** (`row 8px`, `control 12px`, `floating 14px`, `panel 16px`, `pill 9999px`) | `tokens.css`, `index.css`, `theme-tokens.ts`, `cn.ts`, `scripts/check-ui-tokens.ts` | Enforced by `bun run check:ui-tokens` (zero role-based `.rounded-floating` overrides or `20px–24px` radii). |
 | **6** | ✅ Resolved | **Undocumented primitives** | `FloatingScrollbar`, `Tabs`, `Menu`, `Sheet`, `List`, `VirtualList`, `shared.tsx` and `types.ts` now carry `@primitive` / `@invariants` / `@consumers` headers (the controls already did), and `docs/PRIMITIVES.md` lists them at their new paths | Keep a header on every new public primitive (AGENTS §5.2). |
-| **7** | ✅ Resolved | **Barrel omissions forcing direct path imports** | `registries/index.ts` now exports `createTerminalProfileRegistry` (with its types) and `SettingsGroup`; `primitives/tabs/index.ts` exports `VerticalTabList` | Import them from the barrels. |
+| **7** | ✅ Resolved | **Barrel omissions forcing direct path imports** | `registries/index.ts` now exports `createTerminalProfileRegistry` (with `type TerminalProfileRegistry`; `SettingsGroup` remains in `settingsRegistry.ts`); `primitives/tabs/index.ts` exports `VerticalTabList` | Import them from the barrels. |
 | **8** | ✅ Resolved | **Registry union drift** (runtime kinds relying on `(string & {})` escape hatch) | Each kind type is now its built-in list (`BUILT_IN_PANE_KINDS`, `BUILT_IN_BOTTOM_PANE_KINDS`, `BUILT_IN_DRAWER_IDS`, `BUILT_IN_MODAL_IDS`, `BUILT_IN_INLINE_BLOCK_KINDS`) plus `(string & {})` for plugins; the lists gained `git-graph`, `auto-verify-receipt`, `inline_shell_run`, the rail's `threads`, `explorer`, `git`, `automation` and the modals `confirm-rewind`, `github-attach`, `import-chats`, `profile-busy`, `engine-reconnecting` | Enforced by `packages/ui/test/registry-kind-drift.test.ts`, which fails when the shell or a block registers a kind its list leaves out. |
 | **9** | ✅ Resolved | **Theme token reachability** | All 68 themeable colour tokens are in `COLOR_TOKEN_VARS`; `--ura-accent-blush` is pruned; `adjustForContrast` and `deriveAaSafetyColors` (`packages/shared/src/contrast.ts`) clamp the recolourable safety tokens to WCAG AA (4.5:1 text, 3:1 border and focus) | Fixed palettes stay out of themes on purpose: composer `--ura-cmp-*`, Catppuccin file icons `--ura-ctp-*`, effort fills, and terminal ANSI `--ura-term-*` (mapping VS Code `terminal.ansi*` would be a new feature). |
 | **10** | ✅ Resolved | **Doc contradictions & stale metadata** | `docs/PRIMITIVES.md` documents `RangeSlider` and `36px` pane tabs and no longer quotes a bloom scale (the code's is `BLOOM_FROM_SCALE = 0.9`); `genui-component-redesign.md` says SolidJS `2.0`; about 450 mis-encoded characters in `docs/PRIMITIVES.md` (`â€”` for —, `â†’` for →) repaired | `docs/design/usagi-duo-palette.json` keeps its pre-`--ura-` names because it is the user-supplied colour reference, not a token file. |

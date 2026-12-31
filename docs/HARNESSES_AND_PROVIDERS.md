@@ -153,7 +153,7 @@ Freepi's first command line, `free-pi-cli`, is not a harness: it only runs in a 
 
 Blackbox CLI is installed from Blackbox's npm package, last updated in January 2026. It uses what `blackbox configure` saved, or a **Blackbox AI** key from **Settings → Providers**. It was set up from the package's code; the program has not been run with Usagii.
 
-Usagii can't install `cursor-agent`; it works once installed by hand.
+Usagii can't install `cursor-agent` on Windows; it works once installed by hand (in WSL, **Settings → Harnesses → Browse** runs Cursor's install script).
 
 `hermes` has **Set up**: it runs Hermes's PowerShell installer in a terminal, which ends with Hermes's own setup. Usagii finds it in `%LOCALAPPDATA%\hermes\bin` without a restart. The installer was read, not run.
 
@@ -248,7 +248,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **OpenCode Zen**'s free models work only in OpenCode.
   - **Xiaomi MiMo** is pay as you go; its keys differ from Token Plan keys.
   - **Nous Portal** bills a key by use, apart from what a plan includes.
-- **Keys for one harness:** a **WorkBuddy** key works in CodeBuddy, which is WorkBuddy's own command line; WorkBuddy has no other model API. International and China keys have an entry each. Keys for **Factory**, **Amp**, **Qoder** and **Junie** work in their own harness, which picks the model. A **Blackbox AI** key works in Blackbox CLI.
+- **Keys for one harness:** a **WorkBuddy** key works in CodeBuddy, which is WorkBuddy's own command line; WorkBuddy has no other model API. International and China keys have an entry each. Keys for **Factory**, **Amp**, and **Junie** work in their own harness with models passed through Usagii (`ACP_MODEL`); **Qoder** picks the model itself. A **Blackbox AI** key works in Blackbox CLI.
 - **Accounts that sign in through their harness:** Kiro, Devin, Augment Code (Auggie) and Perch AI. **Sign in** on their page opens the harness's own sign-in in the terminal. Switching one off also stops its harness. fx has no account of its own: `fx login` connects Vercel AI Gateway, Google, ChatGPT or Grok.
 - RouterPlus, Numes and Xiaomi MiMo check a key when it is saved. The other entries of the key points above are saved without a test.
 - **Services with an address per country.** A key works only in the country it was made in.
@@ -283,13 +283,13 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | Command Code | Command Code | Also works with its own sign-in |
 | Aider | Every OpenAI-style and Anthropic-style provider | Needs a key; the user's own `.aider.conf.yml` still applies |
 | Blackbox CLI | Blackbox AI | Also works with what `blackbox configure` saved |
-| Factory Droid, Amp, Qoder | Factory, Amp and Qoder, each its own | Also work with their own sign-in; the harness picks the model |
+| Factory Droid, Amp, Qoder | Factory, Amp and Qoder, each its own | Also work with their own sign-in; Factory and Amp accept models from Usagii (`ACP_MODEL`), while Qoder picks the model itself |
 | Muse Code | Meta, and the same as Codex | Only speaks OpenAI's Responses API |
 | Gemini CLI | Google | Only speaks Google's own API. Has a home folder of its own in these chats, because a saved Google sign-in would win over the key |
 
-Claude Code, Codex, Autohand Code and everything below Autohand Code except Aider keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Devin, Auggie, Kiro, Perch and Antigravity only run on their own account, and fx is untested, so they take no key.
+Claude Code, Codex, Autohand Code and everything below Autohand Code except Aider keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Devin, Auggie, Kiro, Perch, Jouzu and Antigravity only run on their own account, and fx is untested, so they take no key.
 
-The others have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. The manifest says so with `requiresVendorLogin`; the check then reports `auth_required` with `endpointOnly`. Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
+The others have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. Their manifests set `requiresVendorLogin` without built-in `models` (`runsOnKeysOnly`); when `authState` is `unknown`, the check reports `auth_required` with `endpointOnly`. (Claude Code and Codex also set `requiresVendorLogin: true`, but keep their Sign in button because they declare built-in `models`.) Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
 
 The key is only ever in the environment of that one process. Some harnesses also need a settings file; it is in `harness-settings` next to the profile's database and holds the address and the model, never the key.
 - **Staged Edits:** Provider and endpoint forms use a floating `StickyActionBar` save bar with an unsaved-changes leave guard (`Discard` / `Stay` / `Save & Continue`).

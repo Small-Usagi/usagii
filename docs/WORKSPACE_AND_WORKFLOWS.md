@@ -11,7 +11,7 @@ Usagii enforces a calm, predictable layout cap:
 - **Activity Rail (`56px`) & Thread Sidebar:** Switch projects/worktrees, filter/sort threads, and search across your local history using multilingual FTS5 search (`en`, `ja`, `zh-Hans`, `zh-Hant`).
 - **Main Chat Canvas:** The primary elevated card holding your active conversation, thought trails, tool call accordions, inline approvals/questions, and composer.
 - **Up to 2 Right Split Panes (`MAX_RIGHT_PANES = 2`):** Open at most two concurrent right panes (`1 Main Chat + up to 2 Right Panes = 3 Total Panes max`), side by side. Right-click a tab to move it to the left or right pane or to close all tabs of its pane; the collapse button folds one pane away with its tabs kept, and the titlebar panel button brings it back. Each pane has a shared closable tab bar (`+` menu to spawn views), drag-resizable gutters, an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`), and auto-collapses when its last tab closes.
-  - Available split-pane views: **Browser Preview**, **Terminal**, **Side Chat**, **Subagent Side Chat**, **Git**, **Git History**, **File Explorer**, and **Context Items**.
+  - Available split-pane views: **Browser**, **Browser Preview**, **Terminal**, **Side Chat**, **Subagent Side Chat**, **Git**, **Git History**, **File Explorer**, **Context Items**, **Compaction Summary**, and **New Tab** (clicking `+` opens a New Tab directly, and its launcher offers **Browser**, Terminal, Side Chat, Git, and Git History; the rest open contextually).
 - **Bottom Drawer (`Ctrl+\``):** A vertical drag-resizable drawer (`140px` min height, `65%` max height) docked strictly inside the Main Chat column so it never cuts underneath right split panes. Hosts interactive PTY terminals (PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL). A message that starts with `!` runs there as a command.
 - **Command Palette & Auto-Port Dev Server Pill:** Jump between sessions, panes, and actions from the command palette, and track auto-detected project dev servers directly from the workspace header pill.
 
@@ -39,7 +39,7 @@ Every turn, thought segment, tool call, full tool output (inline up to 16 KiB, o
 - **In-Place Compaction Summary:** Compaction dividers expand inline into a full-width panel showing who wrote the summary, the token delta, and quick actions to copy or open beside the chat. While compacting, the live row opens automatically as text streams in unless folded.
 - **Model Persistence:** Selecting a model in the composer automatically persists it as the default for new sessions.
 - **Per-Turn Controls:** Configure model, reasoning effort, and permissions (**Ask every time**, **Ask on writes**, **Ask on risky actions** or **Full access**) directly from the composer (`docs/specs/composer-model-effort-permissions.md`).
-- **Single-Model Generative UI:** Streams interactive `Diagram`, `Table`, `Choice`, `Form`, `Tabs`, and `KeyValueCard` blocks via RFC 6902 patches, automatically adapting to model capability tiers (`frontier-spec`, `guided-tools`, `markdown-only`).
+- **Single-Model Generative UI:** Streams 17 interactive block types (`Diagram`, `Table`, `Choice`, `Form`, `Tabs`, `KeyValueCard`, `Steps`, `StatusCards`, `ArchitectureStack`, `MetricBars`, `StatRow`, `Chart`, `InfoCardGrid`, `MediaCards`, `CodeSnippet`, `SecretInput`, and `PagedPrompt`) via RFC 6902 patches, automatically adapting to model capability tiers (`frontier-spec`, `guided-tools`, `markdown-only`).
 
 ---
 
