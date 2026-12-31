@@ -188,7 +188,7 @@ The lookup, the folders, the relay, hook commands and terminals were run in a re
 
 ### MCP Servers
 
-Add a server once in **Settings > MCP**. Usagii gives it to a harness in one of two ways:
+Add a server once in **Settings > MCP servers**. Usagii gives it to a harness in one of two ways:
 
 - **Over ACP**, when the chat starts. Most harnesses work this way.
 - **Through a config file** that Usagii writes for the chat and passes along, for a harness that only reads servers from a file. Auggie works this way today (`mcpConfigFlag` in its manifest).
@@ -216,14 +216,14 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 - **Enable / Disable Providers:** Toggle providers without losing their saved configuration or model lists. Disabled providers are automatically excluded from turn routing and background compaction fallbacks.
 - **Custom Endpoints:** Add any remote or local endpoint and pick its **API format** (below), probe available models, or add/remove model IDs persistently.
 - **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables, CLI args or a settings file) strictly to that launched process.
-- **API format:** what the address understands. **OpenAI Chat Completions** is the usual one; **OpenAI Responses** is the only one Codex and Muse Code speak; **Anthropic Messages** is Claude's. **Custom** takes the format's name as Pi, Oh My Pi, DeepSeek Harness and Step Code write it, such as `google-generative-ai`; it works only in those four, its address is used as typed, and its key can't be tested. Usagii never converts between formats. Built-in providers that document both OpenAI formats work in harnesses for either.
+- **API format:** what the address understands. **OpenAI Chat Completions** is the usual one; **OpenAI Responses** is the only one Codex and Muse Code speak; **Anthropic Messages** is Claude's. **Custom** takes the format's name as Pi, Oh My Pi, DeepSeek Harness, Step Code and Typo write it, such as `google-generative-ai`; it works only in those five, its address is used as typed, and its key can't be tested. Usagii never converts between formats. Built-in providers that document both OpenAI formats work in harnesses for either.
 - **Which key works where (`acceptsProvider`):** Most harnesses take every provider that speaks an API style. Some take only the providers they name, and the keys in `HARNESS_ONLY_PROVIDER_IDS` work nowhere but in their vendor's own harness. **Use this key in** on a provider's page lists exactly the installed harnesses that can use it.
 - **Model lists:** Usagii reads the models of every connected provider when it starts and every six hours after that. **Find models** on a provider's page does it right away. The list comes from the provider itself. A custom endpoint is asked at its models path and then at the usual ones, such as `/models` and `/v1/models`. If it has none, or doesn't answer the first time, Usagii uses [models.dev](https://models.dev), a public list that can name models your key can't use. Factory, Amp, Junie and WorkBuddy keys get the models their own agent names, so that agent has to be installed. GitLab Duo, IBM Bob, Stakpak and Qoder choose the model themselves.
 - **Providers from models.dev:** 242 more services take a key, among them Together AI, Cerebras, SambaNova, Cohere, Venice, Nebius, Scaleway, OVHcloud and Volcengine. Their names, addresses and marks come from models.dev as of December 30, 2026; none was tried with a real key, and Usagii hasn't checked who runs them. A key is saved without a test. The addresses ship with Usagii, so a key never goes to an address that was downloaded later.
 - **Gateways:** Shisa AI (the API behind Jouzu), NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy and Entrim each serve many makers' models with one key. CCode's API takes only the keys of its paid plans. Deploy documents no model list, so three of its models ship with Usagii and a key is saved without a test. Their addresses come from their documentation; none was tried with a real key.
 - **More gateways and plans:** ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, InferX, NanoGPT, Herogpu (called ZeroGPU until late 2026), Tencent TokenHub, FastRouter, Perplexity, SubQ, Wafer and Charm Hyper work the same way, and so does Zhipu AI, the mainland China service of the company behind Z.ai. A few things differ:
   - **Vercel Token Pass** uses the AI Gateway's address and keys and offers only the models the pass covers. Vercel bills the gateway's credits once the pass is used up, unless the key is restricted to the pass.
-  - **Xiaomi Token Plan** has an entry each for China and Singapore, because a key works only on its own region's address.
+  - **Xiaomi Token Plan** has an entry each for China, Singapore and Europe, because a key works only on its own region's address.
   - **Tencent Coding Plan** is no longer sold; the entry is for keys that still run, and it offers only Tencent's **Auto** model. Tencent allows its **Token Plan** in AI tools only and may block a key used by scripts.
   - **Perplexity** is its Orchestrator API, which has many makers' models and tools. The Sonar API can't call tools.
   - A key is saved without a test for Vercel, NanoGPT, Herogpu, FastRouter, Wafer, Charm Hyper and the Tencent plans: they have no address that checks one.
@@ -263,7 +263,8 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |
-| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Agnes AI, Alibaba Qwen (China and Hong Kong), CoralBricks, DigitalOcean, Modal, DeepInfra, MartLLM, Baidu Qianfan outside China, RouterPlus, OpenDesign, Kilo Gateway, Command Code, OpenCode Zen, Xiaomi MiMo, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
+| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Agnes AI, Alibaba Qwen (China and Hong Kong), CoralBricks, DigitalOcean, Modal, DeepInfra, MartLLM, Baidu Qianfan outside China, RouterPlus, OpenDesign, Kilo Gateway, Command Code, OpenCode Zen, Xiaomi MiMo, Ollama, LM Studio, and 21 of the services from models.dev | Chat Completions endpoints never worked in Codex and are no longer offered |
+| Claude Code | Every Anthropic-style provider | |
 | Crow CLI, Poolside | Every OpenAI-style provider | |
 | VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
 | Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |
@@ -273,7 +274,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | GitLab Duo | GitLab | An access token for gitlab.com with the `api` scope; Duo picks the model |
 | IBM Bob | IBM Bob | Asks to accept IBM's license in the first chat; it picks the model |
 | Autohand Code | Autohand | Also works with its own sign-in |
-| Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe, Qwen Code, Junie, Hermes, Grok Build, DeepSeek Harness, Step Code, Typo | Every OpenAI-style and Anthropic-style provider | Pi, Hermes, Grok Build (except with an xAI key) and DeepSeek Harness (except with a DeepSeek key) don't load the user's own settings in these chats. Hermes starts slowly and installs a package on the first message to an Anthropic-style provider; that message fails |
+| OpenCode, Crush, Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe, Qwen Code, Junie, Hermes, Grok Build, DeepSeek Harness, Step Code, Typo | Every OpenAI-style and Anthropic-style provider | Pi, Hermes, Crush, Step Code, Typo, Grok Build (except with an xAI key) and DeepSeek Harness (except with a DeepSeek key) don't load the user's own settings in these chats. Hermes starts slowly and installs a package on the first message to an Anthropic-style provider; that message fails |
 | Kimi Code | Every OpenAI-style and Anthropic-style provider | |
 | CodeBuddy | Every OpenAI-style provider, WorkBuddy | |
 | Command Code | Command Code | Also works with its own sign-in |
@@ -283,7 +284,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | Muse Code | Meta, and the same as Codex | Only speaks OpenAI's Responses API |
 | Gemini CLI | Google | Only speaks Google's own API. Has a home folder of its own in these chats, because a saved Google sign-in would win over the key |
 
-Autohand Code and everything below it keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Devin, Auggie, Kiro, Perch and Antigravity only run on their own account, and fx is untested, so they take no key.
+Claude Code, Codex, Autohand Code and everything below Autohand Code except Aider keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Devin, Auggie, Kiro, Perch and Antigravity only run on their own account, and fx is untested, so they take no key.
 
 The others have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. The manifest says so with `requiresVendorLogin`; the check then reports `auth_required` with `endpointOnly`. Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
 

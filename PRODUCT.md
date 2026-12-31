@@ -18,11 +18,11 @@ Usagii is a local-first desktop workspace for AI coding agents. It runs 47 built
 
 ## Positioning
 
-Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens unless pinned context is larger, built locally with zero LLM calls) with lookup of earlier messages (for harnesses that take MCP servers) and **`Full history`** replay on demand — plus delta file reads, passing-log collapse, and 20 provider prompt-cache policies.
+Coding agent tools are siloed per vendor: switching harness or model mid-refactor means starting a blank chat or dumping tens of thousands of raw tokens. Usagii stores canonical session history locally in SQLite and compiles compact **`Summary` handoffs** (under 2,000 tokens unless pinned context is larger, built locally with zero LLM calls) with lookup of earlier messages (for harnesses that take MCP servers) and **`Full history`** replay on demand — plus short notes for files attached again, passing-log collapse, and 20 provider prompt-cache policies.
 
 ## Operating Context
 
-Long desktop coding sessions with a main chat column, up to two right split panes (browser, Git diff, file explorer, dev servers, terminal), and a docked bottom terminal drawer open side by side. Tabs and whole panes can move to their own window, except browser tabs. Settings is opened on demand with grouped vertical navigation on the left, then closed to return to the workspace.
+Long desktop coding sessions with a main chat column, up to two right split panes (browser, Git diff, file explorer, side chat, terminal), and a docked bottom terminal drawer open side by side. Tabs and whole panes can move to their own window, except browser tabs. Settings is opened on demand with grouped vertical navigation on the left, then closed to return to the workspace.
 
 ## Capabilities and Constraints
 
@@ -37,10 +37,10 @@ Long desktop coding sessions with a main chat column, up to two right split pane
 - **WebView2 overlay coordination:** Native WebView2 browser panes park off-screen with live screencast under `<ModalHost />` modals and cut `SetWindowRgn` holes under `<GlassPopover />` popovers so web content never clips over app chrome.
 - **Settings sections:**
   - *App:* General, Profiles, Notifications, Keybindings, Appearance
-  - *Workspace:* Browser, Computer, Project
+  - *Workspace:* Browser, Computer use, Project
   - *AI & orchestration:* Providers, Harnesses, Context & Cache, Agents, Subagents, Usage
-  - *Extensions:* Integrations, MCP, Skills, Commands, Plugins
-  - *System:* Recovery & Updates, About (plus Diagnostics in development builds only)
+  - *Extensions:* Integrations, MCP servers, Skills, Commands, Plugins
+  - *System:* Updates & Backup, About
 - **Extensibility roadmap:** Custom Mods (`MOD_API_VERSION = 1`, versioned API + safe-mode boot) are planned for `v0.1.1`.
 
 ## Brand Commitments
