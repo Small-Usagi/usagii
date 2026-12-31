@@ -262,7 +262,7 @@ export function commandPlaces(
       };
     },
     attachment: async (chat, ref) => {
-      const pill = await ctx.chat.resolveReference(chat, ref);
+      const pill = await (await ctx.chat.composerResolver(chat)).resolve(ref);
       // The send reads it again, so the message only names it.
       return pill && { prefix: pill.prefix, kind: pill.kind, ref: pill.ref, label: pill.label };
     },

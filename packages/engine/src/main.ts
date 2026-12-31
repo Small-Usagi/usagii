@@ -502,6 +502,5 @@ async function main(): Promise<void> {
 
 void main();
 
-// Production runtime composition is exported for the single in-process entry;
-// main above starts it with the existing CLI/env defaults.
+// Exported for the single in-process entry; main above starts it with the CLI/env defaults.
 export { startEngineRuntime } from './runtime';
