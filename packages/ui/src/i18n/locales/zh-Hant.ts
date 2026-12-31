@@ -1178,7 +1178,6 @@ export const ZH_HANT_CATALOG = {
   'preview.error.invalidUrl': '請輸入有效的本機預覽 HTTP 或 HTTPS 網址。',
   'preview.error.browserCrashLoop': '此分頁反覆當機，已停止自動重新啟動。請關閉它並開啟新分頁。',
   'preview.browser.tabList': '預覽分頁',
-  'preview.browser.newTab': '新增分頁',
   'preview.browser.closeTab': '關閉 {title}',
   'preview.browser.loading': '載入中',
   'preview.browser.untitled': '未命名',
