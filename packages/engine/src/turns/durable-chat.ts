@@ -10432,11 +10432,10 @@ export class DurableChatService implements ContextChatDelegate {
           active.thoughtTailBytes = nextThoughtTail.tailBytes;
           this.displayController.push(`${input.turnId}:thought`, text);
         };
-        const { threadId, turnId } = input;
         const steered = {
           queue: this.turnQueueController,
-          threadId,
-          turnId,
+          threadId: input.threadId,
+          turnId: input.turnId,
           record: pushThoughtText,
         };
 
@@ -10672,6 +10671,7 @@ export class DurableChatService implements ContextChatDelegate {
             drainSteerNotes: () => takeSteer(steered),
           },
         )) {
+          await flushes.beforeEvent(ev.kind);
           if (this.pendingAgentTitles.has(input.threadId)) {
             void this.forwardTitleToAgent(input.threadId, adapter);
           }

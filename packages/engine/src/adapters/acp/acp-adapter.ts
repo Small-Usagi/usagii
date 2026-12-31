@@ -85,6 +85,7 @@ import {
   questionsToElicitation,
   readNativeAnswers,
 } from './native-questions';
+import { createPromptKeepAlive } from './prompt-keepalive';
 import { AcpSteering, addUsage } from './steering';
 
 /**
@@ -525,6 +526,7 @@ export class AcpAdapter implements AdapterContract {
   private readonly announcedTools = new Map<string, { title: string; kind: string }>();
   private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   private readonly steering = new AcpSteering(() => this.sendCancel());
+  private readonly keepAlive = createPromptKeepAlive(this.steering);
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
 
@@ -823,17 +825,13 @@ export class AcpAdapter implements AdapterContract {
         }
         const combinedPrompt = promptParts.join('\n\n');
 
-        const promptTimeoutOptions =
-          this.options.requestTimeoutMs !== undefined
-            ? { timeoutMs: null, idleTimeoutMs: this.options.requestTimeoutMs }
-            : { timeoutMs: 15 * 60_000, idleTimeoutMs: 120_000 };
         this.promptSent = true;
         const peer = this.peer;
         const sessionId = this.activeSessionId;
         const send = async (params: Record<string, unknown>) => {
           this.promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
           const result = await this.steering.run(() =>
-            peer.request<unknown>('session/prompt', { sessionId, ...params }, promptTimeoutOptions),
+            this.keepAlive.prompt(peer, { sessionId, ...params }, this.options.requestTimeoutMs),
           );
           const refusal = refusalError(result);
           if (refusal) throw refusal;
@@ -1233,7 +1231,8 @@ export class AcpAdapter implements AdapterContract {
             this.signInBlocked = true;
           }
         },
-        onRequest: (method, params, ctx) => this.handleClientCallback(method, params, ctx.signal),
+        onRequest: (method, params, ctx) =>
+          this.keepAlive.request(this.handleClientCallback(method, params, ctx.signal)),
       },
       {
         requestTimeoutMs: this.options.requestTimeoutMs ?? 30_000,

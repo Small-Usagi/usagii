@@ -76,6 +76,9 @@ export function createSliceWriter(
   };
 }
 
+/** Events whose place among each other the chat shows. Updates change something already in its place. */
+const ORDERED_KINDS = new Set(['text', 'thought', 'tool_call', 'approval_requested']);
+
 /** Waits before the last flush of a turn is tried again. */
 const LAST_FLUSH_RETRY_MS = [50, 250];
 
@@ -84,6 +87,8 @@ const LAST_FLUSH_RETRY_MS = [50, 250];
  * @invariants
  * - Runs one flush at a time, in order. One that fails rejects for its caller only; the next still runs.
  * - `flushLast` tries again a few times, because nothing flushes after it.
+ * - `beforeEvent` stores what was streamed before anything of another kind goes on, so the saved order is the order
+ *   things happened in and a tool call never lands in the middle of a sentence.
  * @consumers `DurableChatService`
  */
 export function createFlushQueue(flushOnce: () => Promise<void>) {
@@ -103,5 +108,13 @@ export function createFlushQueue(flushOnce: () => Promise<void>) {
     }
     return flush();
   };
-  return { flush, flushLast };
+  let streaming: string | undefined;
+  const beforeEvent = async (kind: string): Promise<void> => {
+    if (!ORDERED_KINDS.has(kind) || kind === streaming) return;
+    const unsaved = streaming !== undefined;
+    streaming = kind === 'text' || kind === 'thought' ? kind : undefined;
+    // A failed write is repeated by the next flush; the event itself must not be lost over it.
+    if (unsaved) await flush().catch(() => undefined);
+  };
+  return { flush, flushLast, beforeEvent };
 }

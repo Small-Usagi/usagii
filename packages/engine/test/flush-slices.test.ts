@@ -145,4 +145,42 @@ describe('createFlushQueue', () => {
     failures = 3;
     await expect(queue.flushLast()).rejects.toThrow('no');
   });
+
+  test('stores streamed text before something of another kind goes on', async () => {
+    const saved: string[] = [];
+    let unsaved = '';
+    const queue = createFlushQueue(async () => {
+      if (unsaved) saved.push(unsaved);
+      unsaved = '';
+    });
+    for (const [kind, text] of [
+      ['thought', 'The user'],
+      ['thought', ' wants a fix.'],
+      ['tool_call_update', ''],
+      ['tool_call', '[tool]'],
+      ['tool_call', '[tool]'],
+      ['text', 'On it.'],
+      ['thought', 'Now the tests.'],
+    ] as const) {
+      await queue.beforeEvent(kind);
+      if (kind === 'tool_call') saved.push(text);
+      else unsaved += text;
+    }
+    await queue.flush();
+    expect(saved).toEqual([
+      'The user wants a fix.',
+      '[tool]',
+      '[tool]',
+      'On it.',
+      'Now the tests.',
+    ]);
+  });
+
+  test('an event is not lost when the text before it cannot be stored yet', async () => {
+    const queue = createFlushQueue(async () => {
+      throw new Error('no');
+    });
+    await queue.beforeEvent('text');
+    await queue.beforeEvent('tool_call');
+  });
 });
