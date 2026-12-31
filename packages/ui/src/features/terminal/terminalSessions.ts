@@ -10,6 +10,7 @@ import {
   type ScreenFactory,
   type TerminalScreen,
 } from './screen';
+import { createStartingTerminal } from './starting-terminal';
 import { applyModifiers, keySequence } from './terminal-keys';
 import { observeThemeChanges, readTerminalFont, readTerminalTheme } from './xtermTheme';
 
@@ -262,8 +263,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     }
   }
 
-  let starting: { readonly root: string | null; readonly done: Promise<string | null> } | null =
-    null;
+  const starting = createStartingTerminal();
   const here = (): TerminalPlace => ({ cwd: options.cwd(), distro: options.distro?.() });
 
   /**
@@ -277,15 +277,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
   ): Promise<string | null> {
     const at = place ?? here();
     const opening = open(profile, at, own);
-    if (!own) return opening;
-    const mine = {
-      root: at.cwd,
-      done: opening.finally(() => {
-        if (starting === mine) starting = null;
-      }),
-    };
-    starting = mine;
-    return mine.done;
+    return own ? starting.track(at.cwd, opening) : opening;
   }
 
   async function open(
@@ -356,7 +348,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
 
   /** A first terminal in a project (the open one): whoever asks while one starts there gets the same one. */
   const ensure = (place = here()): Promise<string | null> =>
-    starting?.root === place.cwd ? starting.done : create(null, place, true);
+    starting.in(place.cwd) ?? create(null, place, true);
 
   /**
    * Attaches an externally spawned engine PTY (e.g. a DevServerManager managed process) as a
@@ -475,8 +467,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     place: here,
     create,
     ensure,
-    /** The project's own terminal that is starting in `root`, if any. */
-    starting: (root: string | null) => (starting?.root === root ? starting.done : null),
+    starting: starting.in,
     attach,
     close,
     refreshProfiles,

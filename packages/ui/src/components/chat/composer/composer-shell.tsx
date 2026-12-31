@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { TERMINAL_PROFILE_IDS } from '@usagii/shared';
-import { type Accessor, createMemo, Show } from 'solid-js';
+import { type Accessor, createEffect, createMemo, Show } from 'solid-js';
 import {
   draftShellCommand,
   type ShellRefusal,
@@ -11,7 +11,11 @@ import { type ShellTarget, shellTarget } from '../../../lib/shell-line';
 import { InlineAlert } from '../../../primitives/controls';
 import { Button } from '../../../primitives/controls/Button';
 import { Terminal } from '../../../primitives/icon';
-import { type PrimitiveTranslateFn, usePrimitiveTranslate } from '../../../primitives/shared';
+import {
+  type PrimitiveTranslateFn,
+  spawnToast,
+  usePrimitiveTranslate,
+} from '../../../primitives/shared';
 
 /** "PowerShell 7", or "New terminal" while there is none. */
 function terminalName(t: PrimitiveTranslateFn, target: ShellTarget | null): string {
@@ -32,14 +36,25 @@ export function createComposerShell(options: {
   readonly draft: Accessor<OrderedDraftState>;
   readonly update: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
   readonly focusMessage: () => void;
-  readonly run: () => boolean;
+  readonly run: (onLost: (command: string) => void) => boolean;
+  /** Closes what the composer hides while the draft is a `!cmd`. */
+  readonly closeMenus: () => void;
 }) {
+  const t = usePrimitiveTranslate();
   const active = createMemo(() => draftShellCommand(options.draft()) !== null);
   const target = createMemo(() => (active() ? shellTarget() : null));
   const refusal = createMemo<ShellRefusal | null>(() =>
     active() ? shellRefusal(options.draft(), target()?.family ?? null) : null,
   );
   let alert: HTMLElement | undefined;
+  createEffect(active, (on) => {
+    if (on) options.closeMenus();
+  });
+  // The draft holds other words by now, so nothing in the composer would say it.
+  const lost = (command: string): void => {
+    const short = command.length > 80 ? `${command.slice(0, 80)}…` : command;
+    spawnToast('error', t('chat.composer.shellNotRun', { command: short }));
+  };
   return {
     active,
     target,
@@ -49,7 +64,7 @@ export function createComposerShell(options: {
     },
     /** Runs the draft's `!cmd`. True when it was one, also when it had to stop. */
     run(): boolean {
-      if (!refusal()) return options.run();
+      if (!refusal()) return options.run(lost);
       alert?.querySelector('button')?.focus();
       return true;
     },

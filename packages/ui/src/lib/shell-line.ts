@@ -24,7 +24,7 @@ export interface ShellLineOptions {
     readonly active: () => ShellTerminal | undefined;
     /** The open worktree; without a folder, terminals start in the home folder. */
     readonly place: () => TerminalPlace;
-    /** The first terminal of a worktree while it is still starting. */
+    /** The worktree's own terminal while it is still starting. Reactive. */
     readonly starting: (root: string | null) => Promise<string | null> | null;
     /** Opens a terminal in a worktree and selects it, once for all who ask; `null` when that failed. */
     readonly ensure: (place: TerminalPlace) => Promise<string | null>;
@@ -79,12 +79,19 @@ function terminalOf(
   return fits(active) ? active : terminals.sessions().find(fits);
 }
 
+/** The terminal a line sent now goes to; none while one is starting there, since the line waits for that one. */
+const nextTerminal = (
+  terminals: Pick<ShellTerminals, 'active' | 'sessions' | 'starting'>,
+  root: string | null,
+): ShellTerminal | undefined =>
+  terminals.starting(root) ? undefined : terminalOf(terminals, root);
+
 /** Reads {@link ShellTarget} from the terminals that are open. Reactive, and opens nothing. */
 export function shellTargetOf(
-  terminals: Pick<ShellTerminals, 'active' | 'sessions' | 'place'>,
+  terminals: Pick<ShellTerminals, 'active' | 'sessions' | 'place' | 'starting'>,
 ): ShellTarget {
   const { cwd } = terminals.place();
-  const terminal = terminalOf(terminals, cwd);
+  const terminal = nextTerminal(terminals, cwd);
   return {
     profile: terminal?.profile ?? null,
     // The engine says which environment it is once the terminal runs.
@@ -116,7 +123,7 @@ export function createShellLineRunner(
   const type = async (line: ShellLine, place: TerminalPlace): Promise<boolean> => {
     const bare = line('unknown') === '';
     // The drawer opens a first terminal by itself; that one is used, not a second one.
-    let id = terminals.starting(place.cwd) ? undefined : terminalOf(terminals, place.cwd)?.id;
+    let id = nextTerminal(terminals, place.cwd)?.id;
     if (id === undefined) {
       id = (await terminals.ensure(place)) ?? undefined;
       if (id === undefined) return bare;

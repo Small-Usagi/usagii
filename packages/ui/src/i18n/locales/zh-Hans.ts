@@ -654,6 +654,7 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.shellRefused.unknown':
     '此终端没有说明它运行的是哪种 Shell，因此无法安全处理此文件名。',
   'chat.composer.shellRefused.quotes': '此文件名需要自己的引号，但前面的文字让它无法加上。',
+  'chat.composer.shellNotRun': '“{command}”没有运行：终端无法接收它。',
   'chat.composer.shellRemoveFile': '移除文件',
   'chat.composer.presetLabel': '智能体预设',
   'chat.composer.mode.label': '代理模式',

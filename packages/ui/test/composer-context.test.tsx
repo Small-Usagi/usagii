@@ -168,6 +168,19 @@ describe('the `@` menu', () => {
     expect(screen.queryByRole('tooltip')?.getAttribute('data-state')).not.toBe('open');
   });
 
+  test('a scroll cancels the path of the row the pointer was on', async () => {
+    mountMenu(candidates);
+    const [file] = await screen.findAllByRole('option');
+    if (!file) throw new Error('no rows');
+    fireEvent.pointerMove(file);
+    fireEvent.scroll(file.parentElement as HTMLElement);
+    await wait(450);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerMove(file);
+    await wait(450);
+    expect(screen.getByRole('tooltip').textContent).toBe('docs/login.md');
+  });
+
   test('says what found nothing', () => {
     mountMenu([], 'zzz');
     expect(screen.getByText('No match for “zzz”.')).toBeTruthy();
@@ -190,12 +203,15 @@ describe('a `!cmd` in the composer', () => {
       exited: false,
       root: '/repo',
     };
-    const at = (sessions: (typeof own)[]) =>
+    const at = (sessions: (typeof own)[], opening = false) =>
       shellTargetOf({
         sessions: () => sessions,
         active: () => sessions[0],
         place: () => ({ cwd: '/repo' }),
+        starting: () => (opening ? Promise.resolve('b') : null),
       });
+    // The line waits for a terminal that is starting, also when another one is selected.
+    expect(at([own], true)).toMatchObject({ isNew: true, profile: null, family: null });
     expect(at([own])).toEqual({ profile: 'cmd', family: 'cmd', isNew: false, cwd: '/repo' });
     for (const other of [
       { ...own, exited: true },

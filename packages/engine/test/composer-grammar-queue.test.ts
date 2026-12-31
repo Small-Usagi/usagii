@@ -563,10 +563,16 @@ describe('ComposerMentionResolver indexing', () => {
         '---\ndescription: Review a PR\narguments:\n  - name: number\n    required: true\n---\nReview PR #$number: $ARGUMENTS\n',
       );
       writeFileSync(join(root, '.usagii', 'commands', 'ship.md'), 'Ship it');
+      writeFileSync(join(root, '.usagii', 'commands', 'review', 'Loud.MD'), 'LOUD');
       const cmds = loadSlashCommands({ worktreeRoot: root, userHomeDir: join(root, 'nohome') });
       const pr = cmds.find((c) => c.name === 'review:pr');
       expect(pr).toMatchObject({ source: 'custom', description: 'Review a PR' });
       expect(pr?.argumentsSchema).toEqual([{ name: 'number', required: true }]);
+      expect(pr?.file).toBe('.usagii/commands/review/pr.md');
+      // As it is on disk, where the case can matter.
+      expect(cmds.find((c) => c.name === 'review:Loud')?.file).toBe(
+        '.usagii/commands/review/Loud.MD',
+      );
       expect(cmds.find((c) => c.name === 'ship')?.template).toBe('Ship it');
       expect(parseCommandFrontmatter('---\narguments: [a, b]\n---\nx').arguments).toEqual([
         { name: 'a' },

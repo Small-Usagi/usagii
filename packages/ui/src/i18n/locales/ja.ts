@@ -686,6 +686,8 @@ export const JA_CATALOG = {
     'このターミナルのシェルの種類が分からないため、このファイル名を安全に渡せません。',
   'chat.composer.shellRefused.quotes':
     'このファイル名には専用の引用符が必要ですが、前の文字列のせいで付けられません。',
+  'chat.composer.shellNotRun':
+    '「{command}」は実行されませんでした。ターミナルが受け取れませんでした。',
   'chat.composer.shellRemoveFile': 'ファイルを外す',
   'chat.composer.presetLabel': 'エージェントプリセット',
   'chat.composer.mode.label': 'エージェントモード',

@@ -656,6 +656,7 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.shellRefused.unknown':
     '此終端機沒有說明它執行的是哪種 Shell，因此無法安全處理此檔案名稱。',
   'chat.composer.shellRefused.quotes': '此檔案名稱需要自己的引號，但前面的文字讓它無法加上。',
+  'chat.composer.shellNotRun': '「{command}」沒有執行：終端機無法接收它。',
   'chat.composer.shellRemoveFile': '移除檔案',
   'chat.composer.presetLabel': '代理人預設',
   'chat.composer.mode.label': '代理人模式',

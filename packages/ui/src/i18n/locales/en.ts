@@ -674,6 +674,7 @@ export const EN_CATALOG = {
     'This terminal hasn’t said which shell it runs, so it can’t take this file name safely.',
   'chat.composer.shellRefused.quotes':
     'This file name needs quotes of its own, and the text in front of it doesn’t leave room for them.',
+  'chat.composer.shellNotRun': '“{command}” didn’t run: the terminal couldn’t take it.',
   'chat.composer.shellRemoveFile': 'Remove file',
   'chat.composer.presetLabel': 'Agent preset',
   'chat.composer.mode.label': 'Agent mode',

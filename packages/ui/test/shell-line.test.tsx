@@ -34,6 +34,9 @@ import {
 } from '../src/lib/shell-line';
 import { USAGII_COMMANDS } from '../src/lib/usagii-commands';
 import { BottomDrawerHost } from '../src/primitives/bottom-drawer/BottomDrawerHost';
+import { HotkeyScope, HotkeysProvider } from '../src/primitives/hotkeys';
+import { GlobalToastStack } from '../src/primitives/shared';
+import { appHotkeys } from '../src/registries/appHotkeys';
 import { createBottomPaneRegistry } from '../src/registries/bottomPaneRegistry';
 import {
   createSlashCommandRegistry,
@@ -117,11 +120,16 @@ function mountComposer(onShellCommand?: (line: ShellLine) => unknown) {
     }),
   );
   const view = render(() => (
-    <Composer
-      session={session}
-      slashCommands={createSlashCommandRegistry()}
-      {...(onShellCommand ? { onShellCommand } : {})}
-    />
+    <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={{ platform: 'windows' }}>
+      <HotkeyScope scope="composer">
+        <Composer
+          session={session}
+          slashCommands={createSlashCommandRegistry()}
+          {...(onShellCommand ? { onShellCommand } : {})}
+        />
+        <GlobalToastStack />
+      </HotkeyScope>
+    </HotkeysProvider>
   ));
   flush();
   const box = view.getByLabelText('Message composer');
@@ -258,6 +266,46 @@ describe('`!cmd` in the composer', () => {
     flush();
     expect(session.currentDraft().parts).toMatchObject([{ kind: 'text', text: '!bun test' }]);
     expect(session.currentDraft().undoStack).toEqual(undoStack);
+  });
+
+  test('a command that fails after new words were typed says so, and the words stay', async () => {
+    let answer = (_ran: boolean): void => undefined;
+    const { box, session, view } = mountComposer(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    typeInto(box, '!bun test');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    typeInto(box, 'new words');
+    answer(false);
+    await settle();
+    flush();
+    expect(toPlainPrompt(session.currentDraft())).toBe('new words');
+    expect(view.baseElement.textContent).toContain('“!bun test” didn’t run');
+  });
+
+  test('the effort shortcut opens nothing while its button is hidden', async () => {
+    const { box, view } = mountComposer(() => undefined);
+    const slider = () => view.baseElement.querySelector('[role="slider"]');
+    const press = async () => {
+      fireEvent.keyDown(box, { key: 't', code: 'KeyT', ctrlKey: true });
+      fireEvent.keyUp(box, { key: 't', code: 'KeyT', ctrlKey: true });
+      await settle();
+      flush();
+    };
+    typeInto(box, '!echo ok');
+    await press();
+    expect(slider()).toBeNull();
+    typeInto(box, 'hello');
+    await press();
+    expect(slider()).not.toBeNull();
+    // One that is open closes when a command comes back into the draft.
+    typeInto(box, '!echo ok');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    flush();
+    expect(slider()).toBeNull();
   });
 
   test('two commands that both fail can both be had back', async () => {

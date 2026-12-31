@@ -407,7 +407,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     draft,
     update: (updater) => props.session.updateCurrentDraft(updater),
     focusMessage: () => focusMessageBox(),
-    run: () => runShellDraft(props.session, props.onShellCommand ?? runShellLine),
+    run: (lost) => runShellDraft(props.session, props.onShellCommand ?? runShellLine, lost),
+    closeMenus: () => [setPickerOpen, setEffortOpen].forEach((set) => void set(false)),
   });
 
   // ---- `@` `$` `#` popovers (the `/` menu above owns `/`) ----
@@ -1019,7 +1020,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         setEffortOpen(true);
       }
     },
-    () => ({ enabled: !effortDisabled() }),
+    () => ({ enabled: !effortDisabled() && !shell.active() }),
   );
 
   // Modifier-hold indicator for steer-vs-queue hint (widget affordance, not a command hotkey).
@@ -1691,9 +1692,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               effectiveMidStreamMode={effectiveMidStreamMode()}
               defaultMidStreamMode={defaultMidStreamMode()}
               midStreamSending={midStreamSending()}
-              onSendDraft={() => {
-                void sendDraft();
-              }}
+              onSendDraft={() => void sendDraft()}
               onStopActiveTurn={(turnId) => {
                 void props.session.stopActiveTurn(turnId);
               }}

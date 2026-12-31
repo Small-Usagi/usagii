@@ -29,6 +29,7 @@ export function createRowPathTip(options: {
   let menu: HTMLElement | undefined;
   /** The row the pointer is on or an arrow key went to. */
   let target: string | null = null;
+  let byPointer = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
@@ -41,6 +42,7 @@ export function createRowPathTip(options: {
     if (id === target) return;
     hide();
     target = id;
+    byPointer = delay === HOVER_DELAY_MS;
     const text = pathOf(options.rows().find((row) => row.id === id));
     if (!text) return;
     timer = setTimeout(() => {
@@ -84,9 +86,10 @@ export function createRowPathTip(options: {
         { capture: true },
       );
       el.addEventListener('pointerleave', hide);
-      // An arrow key can scroll the list itself: that must not cancel the wait it started.
+      // A scroll moves the rows from under the pointer. An arrow key can scroll the list itself, which must not cancel
+      // the wait it started.
       const onScroll = (): void => {
-        if (shown()) hide();
+        if (shown() || byPointer) hide();
       };
       el.addEventListener('scroll', onScroll, { capture: true, passive: true });
     },
