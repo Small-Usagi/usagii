@@ -413,6 +413,10 @@
   justify-self: end;
 }
 
+.ura-set-cards .ura-action-card-trailing:not(:has(button, input)) {
+  pointer-events: none;
+}
+
 .ura-set-cards .ura-action-card-split > .ura-action-card-footer {
   grid-column: 2;
   align-self: end;
@@ -421,13 +425,20 @@
   border: 0;
 }
 
-.ura-set-cards .ura-choice-card-description {
+.ura-set-cards :is(.ura-choice-card-description, .ura-action-card-add-desc) {
   font-family: var(--ura-font-ui);
   color: var(--ura-fg-secondary);
 }
 
 .ura-set-cards [data-error="true"] .ura-choice-card-description {
   color: var(--ura-safety-error-fg);
+}
+
+/* A long list that comes in bit by bit: cards out of view cost nothing. The margin keeps room for the focus ring. */
+.ura-set-cards .ura-action-grid-item:not([data-flip-item]) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--ura-action-card-tall-height);
+  overflow-clip-margin: 6px;
 }
 
 .ura-set-card-harnesses {
@@ -461,15 +472,10 @@
   max-width: 100%;
 }
 
-.ura-set-cards .ura-action-card-add-desc {
-  color: var(--ura-fg-secondary);
-}
-
 [data-reduced-motion="true"] .ura-set-cards .ura-action-card-split {
   transition: none;
 }
 
-/* Every page slides in the way the theme gallery does. */
 /* Every page and sub-page comes in the same way: the page body's own child is new each time. */
 .ura-index-sheet-body > *,
 .ura-set-page-in {
@@ -870,7 +876,10 @@
 
 /* ---------- Harnesses ---------- */
 
+/* The name is the button; its hit area is the whole row, under the row's other controls. */
 .ura-set-harness-list .ura-harness-row-head {
+  position: relative;
+  justify-content: flex-start;
   min-height: calc(56px * var(--ura-density-scale, 1));
   padding-block: calc(var(--ura-space-2) * var(--ura-density-scale, 1));
 }
@@ -897,12 +906,6 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-}
-
-/* The name is the button; its hit area is the whole row, under the row's other controls. */
-.ura-set-harness-list .ura-harness-row-head {
-  position: relative;
-  justify-content: flex-start;
 }
 
 .ura-set-harness-name {
@@ -964,6 +967,7 @@
   color: var(--ura-fg-secondary);
 }
 
+/* Details line up with the harness name above them. */
 .ura-set-harness-detail {
   display: flex;
   flex-wrap: wrap;
@@ -971,6 +975,7 @@
   justify-content: space-between;
   gap: var(--ura-space-3);
   padding: var(--ura-space-4);
+  padding-inline-start: calc(var(--ura-space-4) + 32px + var(--ura-space-3));
 }
 
 .ura-set-harness-detail > .ura-set-row-actions {
@@ -999,11 +1004,6 @@
 
 .ura-set-harness-facts code {
   font-family: var(--ura-font-code);
-}
-
-/* Details line up with the harness name above them. */
-.ura-set-harness-detail {
-  padding-inline-start: calc(var(--ura-space-4) + 32px + var(--ura-space-3));
 }
 
 .ura-set-harness-detail[data-indent="wide"] {

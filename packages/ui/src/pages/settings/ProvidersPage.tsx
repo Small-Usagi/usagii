@@ -4,7 +4,6 @@
  */
 import type { JSX } from '@solidjs/web';
 import {
-  BUILTIN_PROVIDERS,
   matchesProviderSearch,
   type ProviderRecord,
   providerBindingsOf,
@@ -32,6 +31,7 @@ import { createFlipList } from '../../primitives/motion';
 import { useIndexSubpage } from '../../primitives/tabs';
 import { endpointError } from '../CustomEndpoints';
 import { ProviderLogo } from '../ProvidersPanel';
+import { countAccounts } from './providers/account-counts';
 import { BrowseProviders, MoreProviders } from './providers/BrowseProviders';
 import { ProviderDetail } from './providers/ProviderDetail';
 import { EndpointForm, type EndpointTemplate, endpointTemplate } from './providers/ProviderForms';
@@ -52,27 +52,10 @@ import {
 import { createCards } from './shared/cards';
 import { ListHead } from './shared/ItemList';
 import { CardSkeleton } from './shared/Skeletons';
+import { readSet, writeSet } from './shared/stored-set';
 
 const ADDED_KEY = 'usagii.providers.added.v1';
 const REMOVED_KEY = 'usagii.providers.removed.v1';
-
-function readSet(key: string): ReadonlySet<string> {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]');
-    return new Set(
-      Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
-function writeSet(key: string, ids: ReadonlySet<string>): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify([...ids]));
-  } catch {
-    // Storage unavailable: the list still works for this session.
-  }
-}
 
 type View =
   | { readonly kind: 'list' }
@@ -125,6 +108,8 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
     return added().has(account.id) || account.record.hasKey || planConnected(session, account);
   };
   const mine = createMemo(() => accounts().filter(isMine));
+  const known = createMemo(() => new Set(accounts().map((account) => account.id)));
+  const counts = createMemo(() => countAccounts(mine()));
   const setListed = (id: string, listed: boolean): void => {
     const nextAdded = new Set(added());
     const nextRemoved = new Set(removed());
@@ -296,8 +281,8 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
       <Match when={view().kind === 'browse'}>
         <BrowseProviders
           session={session}
-          known={new Set(accounts().map((account) => account.id))}
-          accounts={(id) => mineWith(mine(), id)}
+          known={known()}
+          accounts={(id) => counts()(id)}
           onOpen={(id) => openFromCatalogue(id, BROWSE)}
           onMore={() => setView(MORE)}
           onCustom={() => setView({ kind: 'custom', back: BROWSE })}
@@ -306,8 +291,8 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
       <Match when={view().kind === 'more'}>
         <MoreProviders
           session={session}
-          known={new Set(accounts().map((account) => account.id))}
-          accounts={(id) => mineWith(mine(), id)}
+          known={known()}
+          accounts={(id) => counts()(id)}
           onOpen={(id) => openFromCatalogue(id, MORE)}
           onCustom={() => setView({ kind: 'custom', back: MORE })}
         />
@@ -357,16 +342,6 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
       </Match>
     </Switcher>
   );
-}
-
-/** How many entries the user has with a vendor: its own, and endpoints on the same address. */
-function mineWith(mine: readonly Account[], id: string): number {
-  const vendor = BUILTIN_PROVIDERS.find((record) => record.providerId === id);
-  return mine.filter(
-    (account) =>
-      account.id === id ||
-      (account.kind === 'custom' && account.record.baseUrl === vendor?.baseUrl),
-  ).length;
 }
 
 /* ---------- Provider cards ---------- */

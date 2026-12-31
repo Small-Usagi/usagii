@@ -17,6 +17,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Improved
 
+- **Remove any harness.** Every harness in Settings has a bin. For one you installed yourself it only takes it off the
+  list. The program stays, and Browse puts it back.
+- **More providers opens faster.** The full list no longer stalls the window when it opens. It has a card of its own in
+  Add provider, and Ollama and LM Studio are in there or under Local.
 - **One sign for each thing.** `@` attaches files, changes, terminal output, agents and sessions, `$` skills and `#`
   snippets. Put a `\` in front to type a sign as plain text. Older chats and drafts still open.
 - **Tabs in the `@` menu.** Files, changes, running things, agents and sessions each have one. Tab goes to the next, and

@@ -28,6 +28,9 @@ export function HarnessDetailPage(props: {
   readonly summary?: HarnessSummary;
   readonly distro: string;
   readonly installs: HarnessInstalls;
+  readonly onInstall: (id: string) => void;
+  /** Set when it is installed but was taken off the Harnesses page. */
+  readonly onAdd?: () => void;
   readonly onGuide: (row: HarnessRow, distro: string) => void;
   readonly onRunCommand?: (command: string, distro?: string) => void;
   readonly openLink?: (url: string) => void | Promise<boolean | void>;
@@ -89,6 +92,13 @@ export function HarnessDetailPage(props: {
             }
           >
             <Switcher>
+              <Match when={installed() && props.onAdd}>
+                {(add) => (
+                  <Button variant="secondary" onClick={() => add()()}>
+                    {t('harnessesPage.offList.add')}
+                  </Button>
+                )}
+              </Match>
               <Match when={guided() && !signIn()}>
                 <Button
                   variant="secondary"
@@ -114,7 +124,7 @@ export function HarnessDetailPage(props: {
                 )}
               </Match>
               <Match when={!installed() && install()}>
-                <Button variant="primary" onClick={() => props.installs.install(props.row.id)}>
+                <Button variant="primary" onClick={() => props.onInstall(props.row.id)}>
                   {t(
                     install()?.error
                       ? 'harnessesPage.install.again'
