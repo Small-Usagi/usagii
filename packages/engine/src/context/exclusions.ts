@@ -54,6 +54,12 @@ export function itemKeyOf(row: {
   }
 }
 
+/** Whether `text` is the `pruneStub` of a whole item, and if its content can still be looked up. */
+export function readPruneStub(text: string): 'recall' | 'blocked' | null {
+  if (!/^\[Pruned by user [^\]\n]*\]$/.test(text)) return null;
+  return text.includes('| event_id=') ? 'recall' : 'blocked';
+}
+
 /** The same grouping in SQL: true when event `other` belongs to the item of event `anchor`. */
 export function sameItemSql(anchor: string, other: string): string {
   const call = (alias: string): string => `json_extract(${alias}.payload_json, '$.toolCallId')`;

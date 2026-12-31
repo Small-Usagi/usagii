@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import type { HandoffSourceRow } from '../src/acp/handoff';
 import { AstWorkingSetLedger } from '../src/context/ast-ledger';
 import { EARLIER_MESSAGES_MAX_TOKENS } from '../src/context/earlier-messages';
+import { applyExclusions } from '../src/context/exclusions';
 import { HandoffCompiler } from '../src/context/handoff-compiler';
 import { TokenCounter } from '../src/context/tokenizer';
 import { SUBAGENT_BRIDGE_TOKEN_ENV } from '../src/orchestrator/mcp-spawn-bridge';
@@ -93,6 +94,35 @@ describe('the list of earlier messages in a handoff', () => {
     for (const budgetTokens of [300, 600, 1_200]) {
       expect((await handoff(chat(60), { budgetTokens })).tokens).toBeLessThanOrEqual(budgetTokens);
     }
+  });
+
+  test('a removed message is not listed, and a reply kept from lookups has no number', async () => {
+    const rows = chat(8).map((row) => ({ ...row, eventId: `ev-${row.seq}` }));
+    // The reply of turn 2 comes in two pieces.
+    rows.splice(4, 0, { ...rows[3], seq: '4', eventId: 'ev-4b' } as (typeof rows)[number]);
+    const removed = (eventId: string, recallPolicy: 'allow_recall' | 'block_recall') => ({
+      id: eventId,
+      threadId: 't-earlier',
+      eventId,
+      partKey: '',
+      state: 'active' as const,
+      recallPolicy,
+      unpinned: false,
+      tokenSavedEst: 20,
+      reason: null,
+      createdAt: 0,
+    });
+    const { list } = await handoff(
+      applyExclusions(rows, [
+        removed('ev-1', 'allow_recall'),
+        removed('ev-4', 'block_recall'),
+        removed('ev-6', 'allow_recall'),
+      ]),
+    );
+    expect(list).not.toContain('event_id=1 ');
+    expect(list).not.toContain('Pruned');
+    expect(list).toContain('- event_id=3: Question number 2');
+    expect(list).toContain('- event_id=5 (reply: event_id=6): Question number 3');
   });
 
   test('secrets are masked', async () => {
