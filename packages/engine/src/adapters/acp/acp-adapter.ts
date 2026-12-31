@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { resolve } from 'node:path';
 import { z } from 'zod';
 import {
   type ApprovalPolicyEngine,
@@ -25,7 +24,6 @@ import {
   type ProcessTreeGuard,
 } from '../../acp/transport/process-tree';
 import {
-  type MutationKind,
   resolveContainedPath,
   WorktreeBroker,
   WorktreeBrokerError,
@@ -45,6 +43,7 @@ import {
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
 } from '../../security/acp-permission-call';
+import { isMutatingPermissionTool } from '../../security/permission-rules';
 import type { MaybeSpillToolOutputResult } from '../../tools/artifact-spiller';
 import type {
   AdapterCapabilities,
@@ -57,6 +56,7 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
+import { callKey } from './call-key';
 import {
   buildAcpInitializeParams,
   buildOpenSessionExtras,
@@ -469,13 +469,6 @@ export function supportedEffort(
       .reverse()
       .find((level) => level !== undefined && values.has(level)) ?? null
   );
-}
-
-/** Names one command or one file, however its path is written. Only a Windows drive takes `A.txt` for `a.txt`. */
-function callKey(kind: MutationKind | 'fs.read', worktreeRoot: string, subject: string): string {
-  if (kind === 'terminal.exec') return `${kind}:${subject}`;
-  const file = resolve(worktreeRoot, subject);
-  return `${kind}:${/^[a-z]:/i.test(file) ? file.toLowerCase() : file}`;
 }
 
 interface OpenedSession {
@@ -1681,7 +1674,12 @@ export class AcpAdapter implements AdapterContract {
         if (typeof command === 'string') {
           this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
         } else if (
-          (toolKind === 'edit' || toolKind === 'other' || toolKind === 'read') &&
+          // A read, or a rule for a tool's name, is no yes to a write: of a kind that says nothing, only a card is.
+          (toolKind === 'edit' ||
+            toolKind === 'read' ||
+            (toolKind === 'other' &&
+              resolution.reason !== 'rule_allow' &&
+              isMutatingPermissionTool(permissionCall.toolName))) &&
           affectedPaths.length === 1 &&
           affectedPaths[0]
         ) {

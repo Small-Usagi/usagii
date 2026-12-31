@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -976,35 +976,100 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     await adapter.dispose();
   });
 
-  test('a yes for a file covers another spelling of its name only where that is the same file', async () => {
-    const root = tempDir('usagii-read-case-');
-    for (const name of ['a.txt', 'A.txt']) writeFileSync(join(root, name), 'hi');
-    const approvals = new ApprovalPolicyEngine({ defaultMode: 'always' });
+  test('an allowed read is no yes to a write of the same file', async () => {
+    const root = tempDir('usagii-read-then-write-');
+    writeFileSync(join(root, 'notes.md'), 'old');
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'ask',
+      rules: [rule('allow', 'Read'), rule('allow', 'mcp__docs__open')],
+    });
     const adapter = new AcpAdapter({
-      launch: makeMockLaunch('opencode'),
+      launch: makeMockLaunch('codebuddy-code'),
       dialect: OPENCODE_ACP_DIALECT,
       worktreeRoot: root,
-      threadId: 'thread-read-case',
+      threadId: 'thread-read-then-write',
       approvals,
     });
-    const cards = async (method: string, params: unknown) => {
+    const { announcedTools } = adapter as unknown as { announcedTools: AnnouncedToolCalls };
+    const cards = async (
+      method: string,
+      params: unknown,
+      decision: 'allow_once' | 'reject_once',
+    ) => {
       const reply = callbackOf(adapter)(method, params, new AbortController().signal);
-      reply.catch(() => undefined);
+      const done = reply.catch(() => undefined);
       await settle();
       const asked = approvals.listPending();
-      for (const card of asked) approvals.resolveRequest(card.requestId, 'allow_once');
-      await reply.catch(() => undefined);
+      for (const card of asked) approvals.resolveRequest(card.requestId, decision);
+      await done;
       return asked.length;
     };
-    const asked = await cards('session/request_permission', {
-      sessionId: 's',
-      toolCall: { toolCallId: 'r', title: 'Read', kind: 'read', locations: [{ path: 'a.txt' }] },
-      options: [{ optionId: 'allow', kind: 'allow_once' }],
-    });
-    expect(asked).toBe(1);
-    const other = await cards('fs/read_text_file', { sessionId: 's', path: join(root, 'A.txt') });
-    expect(other).toBe(process.platform === 'win32' ? 0 : 1);
+    const write = { sessionId: 's', path: join(root, 'notes.md'), content: 'new' };
+    const steps = [
+      { title: 'Read notes.md', cards: [0, 1] },
+      { title: 'mcp__docs__open', cards: [0, 1] },
+      // A card for a tool that writes still covers its one write.
+      { title: 'Write notes.md', cards: [1, 0] },
+    ];
+    for (const [index, step] of steps.entries()) {
+      const toolCallId = `call-${index}`;
+      announcedTools.set(toolCallId, {
+        title: step.title,
+        kind: 'other',
+        locations: [{ path: 'notes.md' }],
+      });
+      const request = {
+        sessionId: 's',
+        toolCall: { toolCallId },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      };
+      const asked = [
+        await cards('session/request_permission', request, 'allow_once'),
+        await cards('fs/write_text_file', write, 'reject_once'),
+      ];
+      expect([step.title, asked]).toEqual([step.title, step.cards]);
+    }
     await adapter.dispose();
+  });
+
+  test('a yes for a file covers another spelling of its name only where that is the same file', async () => {
+    const cards = async (caseSensitive: boolean) => {
+      const root = tempDir('usagii-read-case-');
+      if (caseSensitive && process.platform === 'win32') {
+        // Not every Windows can do this; then both rounds check the same thing.
+        Bun.spawnSync(['fsutil', 'file', 'setCaseSensitiveInfo', root, 'enable']);
+      }
+      for (const name of ['a.txt', 'A.txt']) writeFileSync(join(root, name), 'hi');
+      const approvals = new ApprovalPolicyEngine({ defaultMode: 'always' });
+      const adapter = new AcpAdapter({
+        launch: makeMockLaunch('opencode'),
+        dialect: OPENCODE_ACP_DIALECT,
+        worktreeRoot: root,
+        threadId: 'thread-read-case',
+        approvals,
+      });
+      const asks = async (method: string, params: unknown) => {
+        const reply = callbackOf(adapter)(method, params, new AbortController().signal);
+        await settle();
+        const asked = approvals.listPending();
+        for (const card of asked) approvals.resolveRequest(card.requestId, 'allow_once');
+        await reply;
+        return asked.length;
+      };
+      const allowed = await asks('session/request_permission', {
+        sessionId: 's',
+        toolCall: { toolCallId: 'r', title: 'Read', kind: 'read', locations: [{ path: 'a.txt' }] },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      });
+      const other = await asks('fs/read_text_file', { sessionId: 's', path: join(root, 'A.txt') });
+      await adapter.dispose();
+      return { allowed, other, files: readdirSync(root).length };
+    };
+    for (const caseSensitive of [false, true]) {
+      const { allowed, other, files } = await cards(caseSensitive);
+      expect(allowed).toBe(1);
+      expect(other).toBe(files === 2 ? 1 : 0);
+    }
   });
 
   test('AcpAdapter commits the release synchronously (a pending release promise never delays the reply)', async () => {
