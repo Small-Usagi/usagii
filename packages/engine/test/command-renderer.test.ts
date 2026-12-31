@@ -106,7 +106,8 @@ describe('commands.render', () => {
     writeFileSync(path, text);
   };
   const waitFor = async (id: string) => {
-    for (let i = 0; i < 400; i += 1) {
+    // Long: a busy Windows runner can take seconds to start one PowerShell.
+    for (let i = 0; i < 2000; i += 1) {
       const event = rendered.find((item) => item.id === id);
       if (event) return event;
       await Bun.sleep(10);
