@@ -1,5 +1,6 @@
 import type { HandoffReplayItem, HandoffSourceRow } from '../acp/handoff';
 import { maskRecallText } from '../tools/recall-page';
+import { parsePayload, readPruneStub } from './exclusions';
 import type { TokenCounter } from './tokenizer';
 
 /** Most tokens the list takes from a handoff. */
@@ -20,7 +21,8 @@ function label(text: string): string {
  *   of its reply, so the next harness knows what `recall_thread_history` can fetch.
  * - The first message and then the newest ones that fit in `maxTokens`, oldest first; it says how
  *   many more there are. Empty when nothing was left out or not even one fits.
- * - Secrets are masked. Pruned messages (their text is a stub) are not listed.
+ * - Secrets are masked. Pruned messages (their text is a stub) are not listed, and a reply that is
+ *   kept from lookups has no number.
  * @consumers `HandoffCompiler`, `packages/engine/test/earlier-messages.test.ts`
  */
 export function earlierMessages(input: {
@@ -38,16 +40,21 @@ export function earlierMessages(input: {
       item.kind === 'turn' &&
       item.role === 'user' &&
       item.text.trim() !== '' &&
-      !item.text.startsWith('[pruned ') &&
+      readPruneStub(item.text) === null &&
       !shown.has(item.itemId),
   );
   if (missing.length === 0) return '';
-  const replies = new Map<string, string>();
+  const replies = new Map<string, string | null>();
   for (const row of input.rows) {
     if (row.kind !== 'text.range' || !row.turnId) continue;
     const id = `turn:${row.turnId}:user`;
     const known = replies.get(id);
-    if (known === undefined || BigInt(row.seq) < BigInt(known)) replies.set(id, row.seq);
+    if (known === null) continue;
+    if (known !== undefined && BigInt(row.seq) >= BigInt(known)) continue;
+    // The first piece of a pruned reply holds the stub.
+    const { text } = parsePayload(row.payloadJson);
+    const blocked = typeof text === 'string' && readPruneStub(text) === 'blocked';
+    replies.set(id, blocked ? null : row.seq);
   }
   const line = (item: HandoffReplayItem): string => {
     const reply = replies.get(item.itemId);
