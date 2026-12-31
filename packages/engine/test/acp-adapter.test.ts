@@ -814,6 +814,44 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     await adapter.dispose();
   });
 
+  test('a request with only an id keeps the announced file for the checkpoint and the command as approved', async () => {
+    const root = tempDir('usagii-announced-paths-');
+    const prepared: AcpApprovedPermissionCall[] = [];
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-announced-paths',
+      approvals: new ApprovalPolicyEngine({ defaultMode: 'allow' }),
+      onBeforeApprovedPermission: (call) => {
+        prepared.push(call);
+      },
+    });
+    const { announcedTools, approvedCalls } = adapter as unknown as {
+      announcedTools: AnnouncedToolCalls;
+      approvedCalls: { readonly size: number };
+    };
+    const path = join(root, 'a.ts');
+    announcedTools.set('edit', { title: 'Edit', kind: 'edit', locations: [{ path }] });
+    announcedTools.set('run', { title: 'List', kind: 'execute', rawInput: { command: 'ls' } });
+    for (const toolCallId of ['edit', 'run']) {
+      await callbackOf(adapter)(
+        'session/request_permission',
+        {
+          sessionId: 's',
+          toolCall: { toolCallId },
+          options: [{ optionId: 'allow', kind: 'allow_once' }],
+        },
+        new AbortController().signal,
+      );
+    }
+    const paths = containedPermissionPaths(root, { locations: [{ path }] });
+    expect(paths).toHaveLength(1);
+    expect(prepared.map((call) => call.paths)).toEqual([paths, undefined]);
+    expect(approvedCalls.size).toBe(2);
+    await adapter.dispose();
+  });
+
   test('a yes in the harness never lifts a rule that denies the write itself', async () => {
     const root = tempDir('usagii-yes-then-deny-');
     const approvals = new ApprovalPolicyEngine({

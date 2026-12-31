@@ -1643,10 +1643,7 @@ export class AcpAdapter implements AdapterContract {
       if (this.stopRequested || signal.aborted) {
         return { outcome: { outcome: 'cancelled' } };
       }
-      const inspectedPaths = inspectContainedPermissionPaths(
-        this.options.worktreeRoot,
-        parsed.data.toolCall,
-      );
+      const inspectedPaths = inspectContainedPermissionPaths(this.options.worktreeRoot, call);
       const isReadOnlyKind =
         toolKind === 'read' ||
         toolKind === 'search' ||
@@ -1681,8 +1678,7 @@ export class AcpAdapter implements AdapterContract {
       }
       if (!asksItself) {
         this.commitApprovedPermission(approvedCall);
-        const command = (parsed.data.toolCall?.rawInput as { command?: unknown } | undefined)
-          ?.command;
+        const command = (call.rawInput as { command?: unknown } | undefined)?.command;
         if (typeof command === 'string') {
           this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
         } else if (
