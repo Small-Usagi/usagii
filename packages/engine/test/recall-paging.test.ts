@@ -36,6 +36,7 @@ async function chatAfter(
   type Args = { query?: string; eventId?: number; offset?: number };
   const during = async (work: (lookUp: (args: Args) => Promise<string>) => Promise<void>) => {
     let failed: unknown;
+    let ran = false;
     live.onTurn(async () => {
       const env: Record<string, string> = Object.assign(
         {},
@@ -50,6 +51,7 @@ async function chatAfter(
           expect(counter.countTokens(found.text)).toBeLessThanOrEqual(800);
           return found.text;
         });
+        ran = true;
       } catch (error) {
         failed = error;
       }
@@ -57,6 +59,7 @@ async function chatAfter(
     });
     await live.send('take over', 'gemini-cli');
     if (failed) throw failed;
+    expect(ran).toBe(true);
   };
   /** Reads an item to its end the way an agent does: by following each page's last line. */
   const readAll = async (lookUp: (args: Args) => Promise<string>, eventId: number) => {
@@ -125,6 +128,29 @@ describe('looking up something long', () => {
       expect(reply).toContain(shown + next.slice(next.indexOf('\n') + 1).slice(0, 40));
     });
     expect(live.agentTurns).toHaveLength(2);
+  });
+
+  test('a secret that two pieces share does not shift the offset of a search', async () => {
+    const parts = [
+      `${lines('first', 5)}\npassword=${'a1'.repeat(50)}`,
+      `${'b2'.repeat(50)}\n${lines('walrus', 200)}`,
+    ];
+    async function* slowly(): AsyncGenerator<AdapterEvent> {
+      for (const text of parts) {
+        yield { kind: 'text', text, tokenIndex: 0 };
+        await Bun.sleep(60);
+      }
+    }
+    const { during, readAll, seqs } = await chatAfter('hello', slowly());
+    expect(seqs('text.range').length).toBeGreaterThanOrEqual(2);
+    await during(async (lookUp) => {
+      const found = await lookUp({ query: 'walrus' });
+      const [, eventId, offset] = /eventId=(\d+) and offset=(\d+)/.exec(found) ?? [];
+      const { text } = await readAll(lookUp, Number(eventId));
+      expect(text).not.toMatch(/a1a1|b2b2/);
+      const shown = found.slice(0, found.indexOf('...\n[Cut.')).slice(-60);
+      expect(text.slice(0, Number(offset))).toEndWith(shown);
+    });
   });
 
   test('a tool output too large for the journal can be read to its end', async () => {

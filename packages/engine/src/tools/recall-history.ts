@@ -4,7 +4,7 @@ import { TokenCounter } from '../context/tokenizer';
 import { blockedPromptParts, recallAllowedSql } from '../db/context-exclusion-store';
 import { visibleTurnSql } from '../db/visible-turns';
 import type { SemanticUiTool } from '../genui/catalog-compiler';
-import { fittingLength, maskRecallText, RECALL_NOTE_TOKENS, wholeCharacter } from './recall-page';
+import { clipToMatch, maskRecallText, RECALL_NOTE_TOKENS, wholeCharacter } from './recall-page';
 
 export const RECALL_THREAD_HISTORY_TOOL_NAME = 'recall_thread_history' as const;
 export const RECALL_THREAD_HISTORY_MAX_TOKENS = 800;
@@ -268,31 +268,6 @@ export function readRecallEvent(input: {
   return { header, text, ...(outputRef ? { outputRef: { digest: outputRef.digest } } : {}) };
 }
 
-/** Where the words of `query` stand in `text`: all of them together, else the longest one. */
-function matchIndex(text: string, query: string): number {
-  const inText = text.toLowerCase();
-  const wanted = query.trim().toLowerCase();
-  const together = wanted ? inText.indexOf(wanted) : -1;
-  if (together >= 0) return together;
-  const words = wanted.split(/[^\p{L}\p{N}_]+/u).toSorted((a, b) => b.length - a.length);
-  for (const word of words) {
-    const at = word ? inText.indexOf(word) : -1;
-    if (at >= 0) return at;
-  }
-  return 0;
-}
-
-/** The part of a long text that fits, moved to the match when that comes later. */
-function clip(text: string, query: string, maxTokens: number, counter: TokenCounter) {
-  const fit = (from: number) =>
-    from + fittingLength(text.slice(from, from + 8_000), maxTokens, counter);
-  const match = matchIndex(text, query);
-  const end = fit(0);
-  if (match < end) return { from: 0, end };
-  const from = wholeCharacter(text, Math.max(0, match - 200));
-  return { from, end: fit(from) };
-}
-
 /**
  * @primitive recallThreadHistory
  * @invariants
@@ -395,17 +370,20 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
     const remaining = maxTokens - usedTokens;
     const room = remaining - counter.countTokens(prefix) - RECALL_NOTE_TOKENS;
     if (room > 16) {
-      const masked = maskRecallText(rawExcerpt);
-      const { from, end } = clip(masked, input.query ?? '', room, counter);
+      // A piece of a reply is cut from the whole reply, as `readRecallEvent` reads it: masked apart,
+      // a secret that two pieces share would shift the offset.
+      const pieces =
+        row.turn_id && STREAMED_KINDS.has(row.kind)
+          ? streamedPieces(input.db, input.threadId, row)
+          : [];
+      const earlier = joinPieces(pieces.filter((piece) => piece.seq < row.seq));
+      const masked = maskRecallText(pieces.length > 0 ? joinPieces(pieces) : rawExcerpt);
+      const start = wholeCharacter(masked, Math.min(maskRecallText(earlier).length, masked.length));
+      const { from, end } = clipToMatch(masked, start, input.query ?? '', room, counter);
       const excerpt = masked.slice(from, end);
       if (excerpt) {
-        const earlier =
-          row.turn_id && STREAMED_KINDS.has(row.kind)
-            ? streamedPieces(input.db, input.threadId, row).filter((piece) => piece.seq < row.seq)
-            : [];
-        const next = maskRecallText(joinPieces(earlier)).length + end;
         lines.push(
-          `${prefix}${from > 0 ? '...' : ''}${excerpt}...\n[Cut. For more, pass eventId=${row.seq} and offset=${next}.]`,
+          `${prefix}${from > 0 ? '...' : ''}${excerpt}...\n[Cut. For more, pass eventId=${row.seq} and offset=${end}.]`,
         );
         usedTokens = counter.countTokens(lines.join('\n'));
         hits.push({

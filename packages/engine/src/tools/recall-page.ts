@@ -18,8 +18,13 @@ export function wholeCharacter(text: string, at: number): number {
   return splits ? at - 1 : at;
 }
 
+/** The most of `text` from `from` on that one page can hold, never ending inside a character. */
+function pageWindow(text: string, from: number): string {
+  return text.slice(from, wholeCharacter(text, from + PAGE_MAX_CHARS));
+}
+
 /** How many characters from the start of `text` fit in `maxTokens`. */
-export function fittingLength(text: string, maxTokens: number, counter: TokenCounter): number {
+function fittingLength(text: string, maxTokens: number, counter: TokenCounter): number {
   if (counter.countTokens(text) <= maxTokens) return text.length;
   let lo = 0;
   let hi = text.length;
@@ -29,6 +34,36 @@ export function fittingLength(text: string, maxTokens: number, counter: TokenCou
     else hi = mid - 1;
   }
   return wholeCharacter(text, lo);
+}
+
+/** Where the words of `query` stand in `text`: all of them together, else the longest one. */
+function matchIndex(text: string, query: string): number {
+  const inText = text.toLowerCase();
+  const wanted = query.trim().toLowerCase();
+  const together = wanted ? inText.indexOf(wanted) : -1;
+  if (together >= 0) return together;
+  const words = wanted.split(/[^\p{L}\p{N}_]+/u).toSorted((a, b) => b.length - a.length);
+  for (const word of words) {
+    const at = word ? inText.indexOf(word) : -1;
+    if (at >= 0) return at;
+  }
+  return 0;
+}
+
+/** The part of a long text that fits, from `start` or from the match when that comes later. */
+export function clipToMatch(
+  text: string,
+  start: number,
+  query: string,
+  maxTokens: number,
+  counter: TokenCounter,
+) {
+  const fit = (from: number) => from + fittingLength(pageWindow(text, from), maxTokens, counter);
+  const match = start + matchIndex(text.slice(start), query);
+  const end = fit(start);
+  if (match < end) return { from: start, end };
+  const from = wholeCharacter(text, Math.max(start, match - 200));
+  return { from, end: fit(from) };
 }
 
 /**
@@ -52,7 +87,7 @@ export function recallPage(input: {
     return `${header}\n[Nothing more: it ends at character ${text.length}.]`;
   }
   const from = wholeCharacter(text, input.offset);
-  const rest = text.slice(from, wholeCharacter(text, from + PAGE_MAX_CHARS));
+  const rest = pageWindow(text, from);
   const all = `${header}\n${rest}`;
   if (from + rest.length === text.length && counter.countTokens(all) <= maxTokens) return all;
   const room = maxTokens - counter.countTokens(header) - RECALL_NOTE_TOKENS;
