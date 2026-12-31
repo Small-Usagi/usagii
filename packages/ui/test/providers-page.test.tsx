@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import type {
-  CustomProviderUpsert,
-  EndpointModel,
-  FetchModelsDiff,
-  ProviderRecord,
+import {
+  BUILTIN_PROVIDERS,
+  type CustomProviderUpsert,
+  type EndpointModel,
+  type FetchModelsDiff,
+  type ProviderRecord,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { createI18n } from '../src/i18n/catalog';
@@ -358,14 +359,40 @@ describe('ProvidersPage', () => {
     const page = mount([OPENAI, groq, local]);
     await settle();
     await page.click('button', 'Add provider');
-    expect(page.text()).toContain('On this computer');
-    await page.click('button', 'More');
+    // Local ones are not on the first page, but its Local tab finds them.
+    expect(page.text()).not.toContain('On this computer');
+    expect(page.view.queryByRole('button', { name: /^Ollama/ })).toBeNull();
+    await page.click('button', 'Local');
+    expect(page.view.getByRole('button', { name: /^Ollama/ })).toBeTruthy();
+    await page.click('button', 'All');
+    await page.click('button', /^More providers\s*2 more/);
     expect(page.view.getByRole('button', { name: /^Ollama/ })).toBeTruthy();
     expect(page.view.getByRole('button', { name: /^Groq/ })).toBeTruthy();
     expect(page.view.queryByRole('button', { name: /^OpenAI/ })).toBeNull();
     await page.click('button', 'Local');
     expect(page.view.getByRole('button', { name: /^Ollama/ })).toBeTruthy();
     expect(page.view.queryByRole('button', { name: /^Groq/ })).toBeNull();
+  });
+
+  test('More draws its first cards at once, the rest shortly after, and starts over on a search', async () => {
+    const many = BUILTIN_PROVIDERS.filter((entry) => entry.available).slice(0, 90);
+    const page = mount(many.map((entry) => ({ ...entry, hasKey: false })));
+    await settle();
+    await page.click('button', 'Add provider');
+    fireEvent.click(page.view.getByRole('button', { name: /^More providers/ }));
+    const cards = (): number =>
+      page.view.container.querySelectorAll('.ura-action-grid-item').length;
+    expect(cards()).toBe(24);
+    await Bun.sleep(400);
+    const all = cards();
+    expect(all).toBeGreaterThan(60);
+    await page.type('Search providers', 'no such provider');
+    expect(cards()).toBe(0);
+    await page.type('Search providers', '');
+    // Starts over, also after a search with too few results to need a second step.
+    expect(cards()).toBeLessThan(all / 2);
+    await Bun.sleep(400);
+    expect(cards()).toBe(all);
   });
 
   test('an account of a harness signs in and out through that harness', async () => {

@@ -48,6 +48,10 @@ export function distrosOf(harnesses: readonly HarnessSummary[]): string[] {
 export function BrowseHarnesses(props: {
   readonly rows: readonly HarnessRow[];
   readonly installs: HarnessInstalls;
+  readonly onInstall: (id: string) => void;
+  /** Installed, but the user took it off the Harnesses page. */
+  readonly isOffList: (id: string) => boolean;
+  readonly onAdd: (id: string) => void;
   readonly inWsl: readonly HarnessSummary[];
   /** The distro to show first. */
   readonly startAt: string;
@@ -63,16 +67,31 @@ export function BrowseHarnesses(props: {
   const distro = (): string => (distros().includes(picked()) ? picked() : ON_WINDOWS);
   // Fixed while the page is open, so a finished install turns into "Installed" instead of vanishing.
   // One with a guide always stays: its testers come back for the later steps and the report.
+  const offList = untrack(
+    () =>
+      new Set(
+        props.rows.filter((row) => row.installed && props.isOffList(row.id)).map((row) => row.id),
+      ),
+  );
   const listed = untrack(
     () =>
       new Set(
-        props.rows.filter((row) => !row.installed || WSL_GUIDES.has(row.id)).map((row) => row.id),
+        props.rows
+          .filter((row) => !row.installed || WSL_GUIDES.has(row.id) || offList.has(row.id))
+          .map((row) => row.id),
       ),
   );
-  /** What can be installed first, then what works here once installed by hand, then the rest. */
+  /** What was taken off the list first, then what can be installed, then what works here once installed by hand, then the rest. */
   const rank = (id: string): number =>
-    props.installs.of(id) || id in SETUP_GUIDES ? 0 : ACP_CERTIFIABLE_HARNESS_IDS.has(id) ? 1 : 2;
-  const available = (): number => [...listed].filter((id) => props.installs.of(id)).length;
+    offList.has(id)
+      ? 0
+      : props.installs.of(id) || id in SETUP_GUIDES
+        ? 1
+        : ACP_CERTIFIABLE_HARNESS_IDS.has(id)
+          ? 2
+          : 3;
+  const available = (): number =>
+    [...listed].filter((id) => props.installs.of(id) && !offList.has(id)).length;
   const hits = createMemo(() => {
     const text = query().trim().toLowerCase();
     return props.rows
@@ -89,6 +108,7 @@ export function BrowseHarnesses(props: {
       const install = () => props.installs.of(id);
       const own = () => Boolean(install()?.installed);
       const installed = () => row()?.installed || own();
+      const canAdd = () => Boolean(row()?.installed) && props.isOffList(id);
       const signIn = () => {
         const now = row();
         return now?.installed && now.statusKind === 'sign_in' && !now.usesKeys
@@ -97,6 +117,7 @@ export function BrowseHarnesses(props: {
       };
       const unavailable = () => {
         if (!props.installs.loaded()) return '';
+        if (offList.has(id)) return t('harnessesPage.install.done');
         if (WSL_GUIDES.has(id)) return t('harnessesPage.guide.row');
         if (id in SETUP_GUIDES) {
           const size = SETUP_GUIDES[id];
@@ -123,6 +144,15 @@ export function BrowseHarnesses(props: {
         leading: () => <HarnessLogo harnessId={id} compact />,
         trailing: () => (
           <Switcher>
+            <Match when={canAdd()}>
+              <Button
+                variant="secondary"
+                ariaLabel={t('harnessesPage.offList.addAria', { name })}
+                onClick={() => props.onAdd(id)}
+              >
+                {t('harnessesPage.offList.add')}
+              </Button>
+            </Match>
             <Match when={WSL_GUIDES.has(id) || (id in SETUP_GUIDES && !signIn())}>
               <GuideButton
                 name={name}
@@ -156,7 +186,7 @@ export function BrowseHarnesses(props: {
               <Button
                 variant="ghost"
                 ariaLabel={t('harnessesPage.install.ariaRow', { name })}
-                onClick={() => props.installs.install(id)}
+                onClick={() => props.onInstall(id)}
               >
                 {t(
                   install()?.error ? 'harnessesPage.install.again' : 'harnessesPage.install.button',
@@ -166,7 +196,10 @@ export function BrowseHarnesses(props: {
           </Switcher>
         ),
         footer: () => (
-          <Show when={install()} fallback={unavailable()}>
+          <Show
+            when={!canAdd() && install()}
+            fallback={canAdd() ? t('harnessesPage.offList.note') : unavailable()}
+          >
             {(state) => (
               <InstallStatus install={state()} name={name}>
                 <Switcher

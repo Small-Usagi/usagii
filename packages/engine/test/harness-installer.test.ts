@@ -112,6 +112,18 @@ test('installs a checked download, uses that copy, and removes it again', async 
   expect(readdirSync(join(root, 'agents', 'goose'))).toEqual([]);
 });
 
+test('says so when it cannot delete a copy because an install of it is running', async () => {
+  const { installer, goose } = setup();
+  installer.install('goose');
+  await installer.settled();
+  installer.install('goose');
+  await expect(installer.uninstall('goose')).rejects.toThrow('being installed');
+  await installer.settled();
+  expect(goose()?.installed).toBeTruthy();
+  await installer.uninstall('goose');
+  expect(goose()?.installed).toBeNull();
+});
+
 test('starts it the way the registry says when the built-in arguments do not work', async () => {
   const { registry, installer } = setup({ answersTo: 'serve' });
   installer.install('goose');

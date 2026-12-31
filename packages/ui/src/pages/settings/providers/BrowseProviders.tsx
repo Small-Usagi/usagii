@@ -12,19 +12,22 @@ import {
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { Badge, Button, usePrimitiveTranslate } from '../../../primitives';
-import { ActionCardGrid, ExpandingSearch } from '../../../primitives/controls';
-import { PropertyGroup, PropertyRow } from '../../../primitives/form';
-import { ChevronRight, LayoutGrid } from '../../../primitives/icon';
+import { ActionCardGrid, type ActionCardItem, ExpandingSearch } from '../../../primitives/controls';
+import { ChevronRight } from '../../../primitives/icon';
 import { createFlipList } from '../../../primitives/motion';
 import { SectionTabs } from '../../../primitives/tabs';
 import { ProviderLogo } from '../../ProvidersPanel';
 import { createCards } from '../shared/cards';
-import { rowIcon } from '../shared/SettingsRows';
+import { createGradualList } from '../shared/gradual-list';
 import { type Account, accountName, hasSubscription, offerLabel, toAccount } from './provider-data';
 
 const FILTERS = ['all', 'subscription', 'key', 'local'] as const;
 const ALL_GROUPS = ['popular', 'more', 'local'] as const;
-const TOP_GROUPS = ['popular', 'local'] as const;
+const TOP_GROUPS = ['popular'] as const;
+
+const MORE_CARD = 'more-providers';
+/** Well-known ones, whose logos stand for the rest on the "More providers" card. */
+const MORE_LOGOS = ['deepseek', 'mistral', 'groq', 'ollama'];
 
 const CATALOGUE: readonly Account[] = BUILTIN_PROVIDERS.filter(
   // A vendor's plan and API records are one entry.
@@ -40,7 +43,7 @@ function groupOf(account: Account): (typeof ALL_GROUPS)[number] {
   return POPULAR_PROVIDER_IDS.includes(account.id) ? 'popular' : 'more';
 }
 
-/** "More" lists everything but the popular ones; the local ones also have their own group on the first page. */
+/** "More" lists everything but the popular ones. */
 const inMore = (account: Account): boolean => groupOf(account) !== 'popular';
 
 function useCatalogueCards(props: {
@@ -96,22 +99,43 @@ export function BrowseProviders(props: {
         matchesFilter(account, filter()),
     ),
   );
-  const moreCount = createMemo(
-    () => CATALOGUE.filter((account) => props.known.has(account.id) && inMore(account)).length,
+  const more = createMemo(() =>
+    CATALOGUE.filter((account) => props.known.has(account.id) && inMore(account)),
   );
   const cardOf = useCatalogueCards(props);
+  const moreCard: ActionCardItem = {
+    id: MORE_CARD,
+    get label() {
+      return t('providersPage.browse.moreCard');
+    },
+    get description() {
+      return t('providersPage.browse.moreCount', { count: more().length });
+    },
+    leading: () => (
+      <span class="ura-set-card-harnesses">
+        <For each={more().filter((account) => MORE_LOGOS.includes(account.id))}>
+          {(account) => <ProviderLogo record={account.record} />}
+        </For>
+      </span>
+    ),
+    trailing: () => <ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />,
+  };
   const inGroup = (group: string) => hits().filter((account) => groupOf(account) === group);
-  const cards = (group: string) =>
-    (group === 'popular'
-      ? inGroup(group).sort(
-          (a, b) => POPULAR_PROVIDER_IDS.indexOf(a.id) - POPULAR_PROVIDER_IDS.indexOf(b.id),
-        )
-      : inGroup(group)
-    ).map(cardOf);
-  const groups = createMemo(() => {
-    const order = filtering() ? ALL_GROUPS : TOP_GROUPS;
-    return order.filter((group) => inGroup(group).length > 0);
+  const popular = createMemo(() => {
+    const list = inGroup('popular')
+      .sort((a, b) => POPULAR_PROVIDER_IDS.indexOf(a.id) - POPULAR_PROVIDER_IDS.indexOf(b.id))
+      .map(cardOf);
+    return filtering() || more().length === 0 ? list : [...list, moreCard];
   });
+  const rest = createGradualList(
+    createMemo(() => inGroup('more').map(cardOf)),
+    () => `${filter()} ${query()}`,
+  );
+  const cards = (group: string): readonly ActionCardItem[] =>
+    group === 'popular' ? popular() : group === 'more' ? rest() : inGroup(group).map(cardOf);
+  const groups = createMemo(() =>
+    filtering() ? ALL_GROUPS.filter((group) => inGroup(group).length > 0) : TOP_GROUPS,
+  );
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
     <div class="ura-set-appearance">
@@ -145,7 +169,7 @@ export function BrowseProviders(props: {
               <h3 class="ura-set-section-title">{t(`providersPage.browse.${group}`)}</h3>
               <ActionCardGrid
                 ariaLabel={t(`providersPage.browse.${group}`)}
-                animated
+                animated={group !== 'more'}
                 density="tall"
                 items={cards(group)}
                 leadingAction={
@@ -158,34 +182,11 @@ export function BrowseProviders(props: {
                       }
                     : undefined
                 }
-                onOpen={(id) => props.onOpen(id)}
+                onOpen={(id) => (id === MORE_CARD ? props.onMore() : props.onOpen(id))}
               />
             </section>
           )}
         </For>
-        <Show when={!filtering() && moreCount() > 0}>
-          <section
-            class="ura-set-section"
-            aria-label={t('providersPage.browse.more')}
-            data-flip-item=""
-          >
-            <PropertyGroup label={t('providersPage.browse.more')}>
-              <PropertyRow
-                label={t('providersPage.browse.more')}
-                description={String(moreCount())}
-                leading={rowIcon(LayoutGrid)}
-              >
-                <Button
-                  variant="secondary"
-                  trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
-                  onClick={() => props.onMore()}
-                >
-                  {t('providersPage.browse.more')}
-                </Button>
-              </PropertyRow>
-            </PropertyGroup>
-          </section>
-        </Show>
       </div>
     </div>
   );
@@ -211,7 +212,10 @@ export function MoreProviders(props: {
     ),
   );
   const cardOf = useCatalogueCards(props);
-  const cards = createMemo(() => hits().map(cardOf));
+  const cards = createGradualList(
+    createMemo(() => hits().map(cardOf)),
+    () => `${filter()} ${query()}`,
+  );
   return (
     <div class="ura-set-appearance">
       <SectionTabs
@@ -238,7 +242,6 @@ export function MoreProviders(props: {
           <section class="ura-set-section" aria-label={t('providersPage.browse.more')}>
             <ActionCardGrid
               ariaLabel={t('providersPage.browse.more')}
-              animated
               density="tall"
               items={cards()}
               onOpen={(id) => props.onOpen(id)}
