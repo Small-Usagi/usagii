@@ -333,6 +333,7 @@ import {
   rewindUndoReply,
   type ThreadRewindResult,
 } from './rewind/rewind-reply';
+import { steerAfterStep, takeSteer } from './steer-turn';
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
@@ -4415,22 +4416,21 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mode: SendQueueMode;
     readonly metadata?: Readonly<Record<string, unknown>>;
   }): { readonly accepted: boolean; readonly position: number; readonly mode: SendQueueMode } {
-    return this.turnQueueController.enqueue({
-      id: input.id,
-      threadId: input.threadId,
-      prompt: input.prompt,
-      mode: input.mode,
-      ...(input.metadata ? { metadata: input.metadata } : {}),
-    });
+    return this.turnQueueController.enqueue(input);
   }
 
   /**
    * Promotes a buffered `'queue'` follow-up to `'steer'` so it injects at the next tool boundary.
-   * Refused (false, no mutation) on an idle thread: steer notes are not persisted and never
-   * auto-dispatch, so promoting there would strand the item or leak it into an unrelated turn.
+   * Its prompt hooks run now, as for any steer. Refused (false, no mutation) on an idle thread.
    */
-  promoteQueuedTurnToSteer(threadId: string, itemId: string): boolean {
-    return this.turnQueueController.promoteToSteer(threadId, itemId);
+  async promoteQueuedTurnToSteer(threadId: string, itemId: string): Promise<boolean> {
+    const queued = this.turnQueue.list(threadId).queue.find((item) => item.id === itemId);
+    const turn = this.activeTurns.get(threadId);
+    if (!queued || !turn || !this.isTurnActive(threadId)) return false;
+    const { effective } = await this.applyPromptHooks(queued.prompt, threadId);
+    // Meant for that turn: when another one runs by now, it stays queued.
+    if (this.activeTurns.get(threadId) !== turn) return false;
+    return this.turnQueueController.promoteToSteer(threadId, itemId, effective);
   }
 
   /** Cancels a buffered `'steer'` or `'queue'` follow-up for `threadId`. */
@@ -6690,14 +6690,15 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'queue.promote': {
-        const changed = this.promoteQueuedTurnToSteer(msg.payload.threadId, msg.payload.itemId);
+        const { threadId, itemId } = msg.payload;
+        const changed = await this.promoteQueuedTurnToSteer(threadId, itemId);
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'queue.items',
           payload: {
-            threadId: msg.payload.threadId,
-            items: this.serializeQueueItems(msg.payload.threadId),
+            threadId,
+            items: this.serializeQueueItems(threadId),
             changed,
           },
         };
@@ -10193,6 +10194,7 @@ export class DurableChatService implements ContextChatDelegate {
       let needsReview = false;
       let usage: { inputCount: number; outputCount: number } | null = null;
       let usageReported = false;
+      let contextInput = 0;
       let hadAcpFailure = false;
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
       let contextMeasurement: CompactionMeasurement | undefined;
@@ -10433,6 +10435,13 @@ export class DurableChatService implements ContextChatDelegate {
           active.thoughtTailBytes = nextThoughtTail.tailBytes;
           this.displayController.push(`${input.turnId}:thought`, text);
         };
+        const { threadId, turnId } = input;
+        const steered = {
+          queue: this.turnQueueController,
+          threadId,
+          turnId,
+          record: pushThoughtText,
+        };
 
         const genUiBlockAccum = new Map<
           string,
@@ -10663,8 +10672,7 @@ export class DurableChatService implements ContextChatDelegate {
                 }
               : {}),
             isCrossProviderSwitch: Boolean(input.pendingHandoff),
-            drainSteerNotes: () =>
-              this.turnQueueController.atToolBoundary(input.threadId, { turnId: input.turnId }),
+            drainSteerNotes: () => takeSteer(steered),
           },
         )) {
           if (this.pendingAgentTitles.has(input.threadId)) {
@@ -10792,24 +10800,8 @@ export class DurableChatService implements ContextChatDelegate {
                 ...(ev.description ? { description: ev.description } : {}),
               },
             });
-            if (ev.status === 'completed' && this.turnQueue.hasSteerNotes(input.threadId)) {
-              const steerText = this.turnQueueController.atToolBoundary(input.threadId, {
-                turnId: input.turnId,
-                toolCallId: ev.toolCallId,
-              });
-              if (steerText) {
-                const steerKey = `steer:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
-                await this.worker.acpOp('appendAcpEvent', {
-                  principalId: this.principalId,
-                  threadId: input.threadId,
-                  turnId: input.turnId,
-                  presetId: input.presetId,
-                  kind: 'thought.delta',
-                  eventId: `ev-${steerKey}`,
-                  idempotencyKey: steerKey,
-                  payload: { sessionId: ev.sessionId, text: `\n${steerText}\n` },
-                });
-              }
+            if (ev.status === 'completed' || ev.status === 'failed') {
+              steerAfterStep(adapter, steered, ev.toolCallId);
             }
           } else if (ev.kind === 'plan') {
             const idKey = `pl:${input.turnId.slice(0, 24)}:${ev.ordinal}`;
@@ -10872,6 +10864,7 @@ export class DurableChatService implements ContextChatDelegate {
               };
         if (settled.usage.provenance === 'reported') {
           usageReported = true;
+          contextInput = settled.usage.contextTokens ?? settled.usage.inputTokens;
           this.handoffCompiler.reconcileUsageEvent({
             threadId: input.threadId,
             endpoint: cacheEndpoint,
@@ -11103,12 +11096,12 @@ export class DurableChatService implements ContextChatDelegate {
               prefixHash: prefixFingerprint,
             });
           }
-          if (contextMeasurement && usage && usageReported && usage.inputCount > 0) {
+          if (contextMeasurement && contextInput > 0) {
             contextMeasurement = {
               ...contextMeasurement,
-              contextTokens: Math.max(contextMeasurement.contextTokens, usage.inputCount),
+              contextTokens: Math.max(contextMeasurement.contextTokens, contextInput),
             };
-            contextUsage.reconcile(usage.inputCount);
+            contextUsage.reconcile(contextInput);
           }
           void this.compactor
             .maybeCompact(input.threadId, contextMeasurement)
