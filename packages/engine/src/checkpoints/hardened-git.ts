@@ -125,6 +125,38 @@ export async function resolveGitContext(
   return { route, topRoute, gitTop, fsTop, gitDir };
 }
 
+/**
+ * The effective config of the checkout `route` points into. Listing it starts nothing; it runs with
+ * the user's own config so their settings are seen.
+ */
+export function listGitConfig(execGit: GitExecFn, route: GitRoute): Promise<GitExecResult> {
+  return readGitConfig(execGit, route, ['--null', '--list']);
+}
+
+function readGitConfig(
+  execGit: GitExecFn,
+  route: GitRoute,
+  args: readonly string[],
+): Promise<GitExecResult> {
+  const env = { GIT_OPTIONAL_LOCKS: '0' };
+  return execGit(gitArgv(route, ['config', ...args], env), {
+    timeoutMs: SNAPSHOT_GIT_TIMEOUT_MS,
+    ...(route.env === 'windows' ? { env } : {}),
+  });
+}
+
+/**
+ * `Promise.all` for commands that run side by side on one private index: it fails only once all of
+ * them have ended, so none still reads the index while it is being removed. Commands that write the
+ * index must not be run this way.
+ */
+export async function allSettledOrThrow<const T extends readonly Promise<unknown>[]>(
+  commands: T,
+): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  await Promise.allSettled(commands);
+  return Promise.all(commands);
+}
+
 async function allocateTempDir(
   execGit: GitExecFn,
   ctx: GitContext,
@@ -188,19 +220,17 @@ async function allocateTempDir(
  *   `packages/engine/test/snapshot-security.integration.test.ts`
  */
 export async function withHardenedGit<T>(
-  input: { readonly execGit: GitExecFn; readonly ctx: GitContext; readonly tempRoot?: string },
+  input: {
+    readonly execGit: GitExecFn;
+    readonly ctx: GitContext;
+    readonly tempRoot?: string;
+    /** {@link listGitConfig} of the same checkout, when the caller already has it. */
+    readonly listedConfig?: GitExecResult;
+  },
   fn: (git: HardenedGit) => Promise<T>,
 ): Promise<T> {
   const { execGit, ctx } = input;
-  const readConfig = (args: readonly string[]) => {
-    const env = { GIT_OPTIONAL_LOCKS: '0' };
-    return execGit(gitArgv(ctx.topRoute, ['config', ...args], env), {
-      timeoutMs: SNAPSHOT_GIT_TIMEOUT_MS,
-      ...(ctx.route.env === 'windows' ? { env } : {}),
-    });
-  };
-  // Listing config starts nothing; it runs with the user's own config so their settings are seen.
-  const listed = await readConfig(['--null', '--list']);
+  const listed = input.listedConfig ?? (await listGitConfig(execGit, ctx.topRoute));
   if (listed.exitCode !== 0) throw new SnapshotGitError('config');
   const config = parseConfigList(listed.stdout);
   const filterDrivers = [
@@ -209,7 +239,7 @@ export async function withHardenedGit<T>(
   const userFile = async (key: string): Promise<(readonly [string, string])[]> => {
     if (!config.has(key)) return [];
     // `--type=path` expands `~/` the way Git does.
-    const res = await readConfig(['--null', '--type=path', '--get', key]);
+    const res = await readGitConfig(execGit, ctx.topRoute, ['--null', '--type=path', '--get', key]);
     const value = res.stdout.split('\0', 1)[0] ?? '';
     return res.exitCode === 0 && value ? [[key, value]] : [];
   };

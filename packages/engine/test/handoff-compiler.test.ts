@@ -467,6 +467,53 @@ function switchBack(compiler: HandoffCompiler, threadId: string, git: GitExecFn)
 }
 
 describe('Warm-session delta: base, overflow, failure and concurrency', () => {
+  test('switching back reads the working files once and keeps that state as the next base', async () => {
+    const pool = new HarnessPool();
+    const compiler = makeCompiler(pool);
+    await switchAway(compiler, 't-once');
+    const calls: Array<readonly string[]> = [];
+    const git = fakeSwitchGit({ dirtyCommit: DIRTY_SHA, head: SHA_A }, calls);
+    const back = await switchBack(compiler, 't-once', git);
+    expect(back.strategy).toBe('warm-session-delta');
+    expect(calls.filter((argv) => argv.includes('write-tree'))).toHaveLength(1);
+    expect(pool.peekWarmSession('t-once', buildHarnessKey(CODEX))?.preSwitchSha).toBe(DIRTY_SHA);
+  });
+
+  test('a failed commit of the next base does not cost the delta', async () => {
+    const compiler = makeCompiler(new HarnessPool());
+    await switchAway(compiler, 't-no-commit');
+    const answer = fakeSwitchGit({
+      dirtyCommit: DIRTY_SHA,
+      head: SHA_A,
+      diff: { exitCode: 0, stdout: '+x\n', stderr: '' },
+    });
+    const back = await switchBack(compiler, 't-no-commit', async (argv, options) =>
+      argv.includes('commit-tree')
+        ? { exitCode: 1, stdout: '', stderr: '' }
+        : answer(argv, options),
+    );
+    expect(back.strategy).toBe('warm-session-delta');
+    expect(back.packet?.renderedReplay).toContain('+x');
+  });
+
+  test('a preflight writes no commit', async () => {
+    const compiler = makeCompiler(new HarnessPool());
+    await switchAway(compiler, 't-preflight');
+    const calls: Array<readonly string[]> = [];
+    await compiler.compile({
+      packetId: 'preflight',
+      recordCacheSavings: false,
+      threadId: 't-preflight',
+      rows: makeRows(),
+      source: CODEX,
+      target: CLAUDE,
+      worktreeRoot: RT_REPO,
+      gitExec: fakeSwitchGit({ dirtyCommit: DIRTY_SHA, head: SHA_A }, calls),
+    });
+    expect(calls.some((argv) => argv.includes('diff'))).toBe(true);
+    expect(calls.some((argv) => argv.includes('commit-tree'))).toBe(false);
+  });
+
   test('the switch base is a commit of the working files when the tree is dirty', async () => {
     const compiler = makeCompiler(new HarnessPool());
     const base = await switchAway(
