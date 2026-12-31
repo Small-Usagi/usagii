@@ -1,73 +1,14 @@
 import { z } from 'zod';
+import { COMPOSER_TRIGGER_PREFIXES, type ComposerTriggerPrefix } from './composer-grammar';
+import { type ComposerMentionKind, composerMentionKindSchema } from './composer-refs';
 import { type QueuedFollowUpItem, queuedFollowUpItemSchema } from './extensions';
 import { serializeUserTerminalRunBlock, type UserTerminalRunEnvelopeInput } from './shell';
 
-/**
- * @primitive ComposerTriggerGrammar (5-trigger composer input grammar)
- * @invariants
- * - Exactly five independent trigger prefixes: `@` agents & execution targets, `/` commands &
- *   workflows, `$` skills / snippets / rules, `#` sessions / projects / external knowledge, `!` local
- *   session & workspace context. Each prefix owns a disjoint kind set (`COMPOSER_TRIGGER_KINDS`).
- * - Word-boundary rule: a trigger only fires at the start of the text or after whitespace
- *   (including U+3000 ideographic space) / an opening bracket or quote (ASCII or CJK `「『（［｛【〔〈《〝`)
- *   / a CJK separator (`、。，；：？`), and must be followed by an ASCII letter (or nothing, while
- *   typing). `/` additionally only fires at column 0 or right after a newline (optionally indented).
- * - Full-width IME prefixes (`！＠＃＄／`, U+FF01/FF20/FF03/FF04/FF0F; `FULL_WIDTH_TRIGGER_PREFIXES`)
- *   detect as their ASCII prefix. Each is one UTF-16 code unit, so every offset (`start`, `end`)
- *   still indexes the original text; `raw` always carries the ASCII prefix, and a picked row
- *   replaces the full-width character with its ASCII ref.
- * - Suppression rule: never fires inside fenced code blocks (```` ``` ````, an unclosed fence runs to
- *   the end of the text), inline backtick spans (an unclosed span runs to the end of its line),
- *   e-mail addresses (`user@domain.com`), paths (`packages/ui/src`), money (`$100`), template
- *   literals (`${var}`), hex colours (`#11100E`) or non-null assertions (`user!.id`).
- * - Selected mentions serialize ONLY into the user turn envelope (`<attached_context>`,
- *   `<active_skill>`, `<delegation_target>`); nothing here ever touches the frozen static system
- *   prompt prefix.
- * - Pure, deterministic and dependency-free (Zod only): shared verbatim by the engine resolver and
- *   the UI popover controller so both sides agree on what is a trigger.
- * @consumers `ComposerMentionResolver` (engine), `createComposerTriggerController` (UI),
- *   `<ComposerTriggerPopover />`, `packages/engine/test/composer-grammar-queue.test.ts`,
- *   `packages/ui/test/composer-triggers.test.tsx`
- */
+export * from './composer-grammar';
+export * from './composer-refs';
+export * from './composer-template';
 
-export const COMPOSER_TRIGGER_PREFIXES = ['@', '/', '$', '#', '!'] as const;
 export const composerTriggerPrefixSchema = z.enum(COMPOSER_TRIGGER_PREFIXES);
-export type ComposerTriggerPrefix = z.infer<typeof composerTriggerPrefixSchema>;
-
-/** Disjoint kind sets per prefix. Workspace / runtime context lives exclusively under `!`. */
-export const COMPOSER_TRIGGER_KINDS = {
-  '@': ['agent', 'harness'],
-  '/': ['command', 'workflow', 'spawn'],
-  $: ['skill', 'snippet', 'rule'],
-  '#': ['thread', 'project', 'docs', 'mcp'],
-  '!': [
-    'file',
-    'folder',
-    'symbol',
-    'diff',
-    'staged',
-    'commit',
-    'branch',
-    'pr',
-    'issue',
-    'errors',
-    'terminal',
-    'runtime',
-    'browser',
-    'checklist',
-    'pinned',
-  ],
-} as const satisfies Record<ComposerTriggerPrefix, readonly string[]>;
-
-export const composerMentionKindSchema = z.enum([
-  ...COMPOSER_TRIGGER_KINDS['@'],
-  ...COMPOSER_TRIGGER_KINDS['/'],
-  ...COMPOSER_TRIGGER_KINDS.$,
-  ...COMPOSER_TRIGGER_KINDS['#'],
-  ...COMPOSER_TRIGGER_KINDS['!'],
-  'image',
-]);
-export type ComposerMentionKind = z.infer<typeof composerMentionKindSchema>;
 
 /** Envelope block a resolved pill serializes into (user turn only). */
 export const userTurnEnvelopeSlotSchema = z.enum([
@@ -77,18 +18,22 @@ export const userTurnEnvelopeSlotSchema = z.enum([
 ]);
 export type UserTurnEnvelopeSlot = z.infer<typeof userTurnEnvelopeSlotSchema>;
 
-/** Maps a prefix to its envelope slot (`/` commands never become pills). */
-export function envelopeSlotForPrefix(prefix: ComposerTriggerPrefix): UserTurnEnvelopeSlot | null {
-  switch (prefix) {
-    case '@':
+/** The envelope slot a chip goes to by its kind. Commands and snippets become text, never chips. */
+export function envelopeSlotForKind(kind: ComposerMentionKind): UserTurnEnvelopeSlot | null {
+  switch (kind) {
+    case 'agent':
+    case 'harness':
       return 'delegation_target';
-    case '$':
+    case 'skill':
+    case 'rule':
       return 'active_skill';
-    case '#':
-    case '!':
-      return 'attached_context';
-    default:
+    case 'command':
+    case 'workflow':
+    case 'spawn':
+    case 'snippet':
       return null;
+    default:
+      return 'attached_context';
   }
 }
 
@@ -111,7 +56,7 @@ export const resolvedAttachmentPillSchema = z.strictObject({
   id: z.string().min(1).max(256),
   prefix: composerTriggerPrefixSchema,
   kind: composerMentionKindSchema,
-  /** Canonical raw token, e.g. `!file:src/a.ts`, `@explore`, `#docs:react`. */
+  /** Raw token, e.g. `@file:src/a.ts`, `@agent:explore`, `$tdd`; older chats hold `!file:…`. */
   ref: z.string().min(2).max(1024),
   label: z.string().min(1).max(256),
   tokenCount: z.int().nonnegative(),
@@ -125,7 +70,7 @@ export type ResolvedAttachmentPill = z.infer<typeof resolvedAttachmentPillSchema
 export const queuedFollowUpSchema = queuedFollowUpItemSchema;
 export type QueuedFollowUp = QueuedFollowUpItem;
 
-/** One declared `/command` argument (`$ARGUMENTS` parameter bar field). */
+/** One declared `/command` argument (a field of the arguments bar). */
 export const slashCommandArgumentSchema = z.strictObject({
   name: z.string().regex(/^[A-Za-z][\w-]{0,63}$/),
   description: z.string().max(400).optional(),
@@ -153,7 +98,7 @@ export const slashCommandDefSchema = z.strictObject({
   source: slashCommandSourceSchema,
   /** May have several lines; menus show it on one. */
   description: z.string().max(2_000).optional(),
-  /** Prompt template; `$ARGUMENTS` = all args, `$name` / `{{name}}` = one declared argument. */
+  /** Prompt template (`parseTemplate`); `{{arguments}}` = all args, `{{name}}` = one declared argument. */
   template: z.string().max(65_536).optional(),
   argumentsSchema: z.array(slashCommandArgumentSchema).max(16).optional(),
   /** The heading it stands under in the `/` menu and in Settings; made up by the user. */
@@ -167,422 +112,6 @@ export const COMPOSER_HARNESS_TARGETS = [
   { name: 'claude', detail: 'Claude Code harness' },
   { name: 'gemini', detail: 'Gemini CLI harness' },
 ] as const;
-
-/**
- * Thread slug used for `#thread-name` (lowercase, dash-separated title, max 64 chars). Always starts
- * with a letter so the trigger grammar accepts it (`2026 Planning` → `t-2026-planning`). Slugs are
- * for search and display only: a picked thread is referenced by {@link threadRef} (its stable id).
- */
-export function threadSlug(title: string): string {
-  const slug = trimCharsEnd(
-    trimCharsStart(title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-'),
-    '-',
-  ).slice(0, 64);
-  if (!slug) return 'thread';
-  return /^[a-z]/.test(slug) ? slug : trimCharsEnd(`t-${slug}`.slice(0, 64), '-');
-}
-
-/** Sentence punctuation the trigger grammar strips from the end of a token. */
-const TRAILING_PUNCT_CHARS = '.,;:!?)]}\'"';
-
-/**
- * Strips a trailing run of `chars` with a linear scan. Regexes like `/[.-]+$/` backtrack
- * quadratically on long runs of those characters (CodeQL polynomial ReDoS).
- */
-function trimCharsEnd(value: string, chars: string): string {
-  let end = value.length;
-  while (end > 0 && chars.includes(value.charAt(end - 1))) end -= 1;
-  return value.slice(0, end);
-}
-
-/** Strips a leading run of `chars` with a linear scan. */
-function trimCharsStart(value: string, chars: string): string {
-  let start = 0;
-  while (start < value.length && chars.includes(value.charAt(start))) start += 1;
-  return value.slice(start);
-}
-
-/** Canonical ref of a picked thread: `#thread:<threadId>`, unambiguous across equal titles. */
-export function threadRef(threadId: string): string {
-  return `#thread:${encodeComposerRefArg(threadId)}`;
-}
-
-/**
- * Encodes a scoped ref argument (`!file:<path>`, `!folder:<path>`, `!symbol:<path>#<name>`) so the
- * whole value survives {@link scanComposerTriggers}: whitespace, `%` and `#` are percent-escaped,
- * and so is any trailing punctuation the grammar would otherwise strip. Plain paths stay readable
- * (`src/a.ts` → `src/a.ts`; `docs/Release Notes.md` → `docs/Release%20Notes.md`).
- */
-export function encodeComposerRefArg(value: string): string {
-  // Interior `.`, `,`, `:` … are left alone; only the run at the very end needs escaping.
-  const body = trimCharsEnd(value, TRAILING_PUNCT_CHARS);
-  const tail = value.slice(body.length);
-  const hex = (ch: string): string => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`;
-  return body.replace(/[%\s#]/g, (ch) => encodeURIComponent(ch)) + tail.replace(/./g, hex);
-}
-
-/** Inverse of {@link encodeComposerRefArg}; a malformed escape leaves the raw value unchanged. */
-export function decodeComposerRefArg(value: string): string {
-  if (!value.includes('%')) return value;
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Code-region masking
-// ---------------------------------------------------------------------------------------------
-
-/**
- * End of the fenced block opened by a run of `ticks` backticks at `from`: the end of the first
- * later line that holds only a run of at least `ticks` backticks (CommonMark closing fence), or the
- * end of the text when the fence is never closed.
- */
-function fenceEnd(text: string, from: number, ticks: number): number {
-  // `\r?`: a CRLF closing line still closes the fence.
-  const closeRe = new RegExp(`^[ \\t]{0,3}\`{${ticks},}[ \\t]*\\r?$`);
-  let lineStart = text.indexOf('\n', from);
-  while (lineStart >= 0) {
-    lineStart += 1;
-    const nl = text.indexOf('\n', lineStart);
-    const lineEnd = nl < 0 ? text.length : nl;
-    if (closeRe.test(text.slice(lineStart, lineEnd))) return lineEnd;
-    lineStart = nl;
-  }
-  return text.length;
-}
-
-/**
- * True when the backtick run at `index` opens a fenced block (CommonMark): it starts its line
- * after at most three spaces of indentation, and the rest of that line holds no backtick. Any
- * other run (`Example ```code``` then`) is an inline span closed on the same line.
- */
-function opensFence(text: string, index: number): boolean {
-  const lineStart = text.lastIndexOf('\n', index - 1) + 1;
-  const indent = text.slice(lineStart, index);
-  if (indent.length > 3 || indent.trim() !== '') return false;
-  let ticksEnd = index;
-  while (text[ticksEnd] === '`') ticksEnd += 1;
-  const nl = text.indexOf('\n', ticksEnd);
-  return !text.slice(ticksEnd, nl < 0 ? text.length : nl).includes('`');
-}
-
-/**
- * Returns `[start, end)` ranges of `text` that are code: fenced blocks (closed only by a fence line
- * at least as long as the opener; an unclosed fence runs to the end) and inline backtick spans (an
- * unclosed span runs to the end of its line).
- */
-export function codeRanges(text: string): ReadonlyArray<readonly [number, number]> {
-  const ranges: Array<readonly [number, number]> = [];
-  let i = 0;
-  const n = text.length;
-  while (i < n) {
-    if (text.startsWith('```', i) && opensFence(text, i)) {
-      let ticks = 3;
-      while (text[i + ticks] === '`') ticks += 1;
-      const end = fenceEnd(text, i + ticks, ticks);
-      ranges.push([i, end]);
-      i = end;
-      continue;
-    }
-    if (text[i] === '`') {
-      let ticks = 1;
-      while (text[i + ticks] === '`') ticks += 1;
-      const marker = '`'.repeat(ticks);
-      const lineEnd = text.indexOf('\n', i);
-      const limit = lineEnd < 0 ? n : lineEnd;
-      const close = text.indexOf(marker, i + ticks);
-      const end = close >= 0 && close < limit ? close + ticks : limit;
-      ranges.push([i, end]);
-      i = end;
-      continue;
-    }
-    i += 1;
-  }
-  return ranges;
-}
-
-/** True when `index` falls inside a fenced block or inline backtick span. */
-export function isInsideCode(text: string, index: number): boolean {
-  return codeRanges(text).some(([s, e]) => index >= s && index < e);
-}
-
-// ---------------------------------------------------------------------------------------------
-// Trigger scanning
-// ---------------------------------------------------------------------------------------------
-
-/** A complete trigger token found in text. */
-export interface ComposerTriggerMatch {
-  readonly prefix: ComposerTriggerPrefix;
-  readonly start: number;
-  /** Exclusive end. */
-  readonly end: number;
-  /** Raw token including prefix, e.g. `!commit:abc123`. */
-  readonly raw: string;
-  /** Name part after the prefix, e.g. `commit`. */
-  readonly name: string;
-  /** Colon-scoped argument, e.g. `abc123`. */
-  readonly arg?: string;
-}
-
-const PREFIX_SET: ReadonlySet<string> = new Set(COMPOSER_TRIGGER_PREFIXES);
-
-/**
- * Full-width forms a Japanese / Chinese IME commits for the five prefixes (`！＠＃＄／`). Each is a
- * single UTF-16 code unit, like its ASCII prefix, so detection maps it without moving any offset.
- */
-export const FULL_WIDTH_TRIGGER_PREFIXES: Readonly<Record<string, ComposerTriggerPrefix>> = {
-  '！': '!',
-  '＠': '@',
-  '＃': '#',
-  '＄': '$',
-  '／': '/',
-};
-
-/** The trigger prefix `ch` types (ASCII or its full-width IME form), or `null`. */
-export function composerTriggerPrefixOf(ch: string): ComposerTriggerPrefix | null {
-  if (PREFIX_SET.has(ch)) return ch as ComposerTriggerPrefix;
-  return FULL_WIDTH_TRIGGER_PREFIXES[ch] ?? null;
-}
-
-/** Opening brackets and quotes (ASCII and CJK) a trigger may follow directly. */
-const OPENER_CHARS = '([{"\'“‘「『（［｛【〔〈《〝';
-/**
- * CJK separators that end a word the way a space does (CJK text has no spaces): the ideographic
- * comma / full stop, full-width comma, semicolon, colon and question mark, and the CJK openers.
- * U+3000 ideographic space is already whitespace (`\s`).
- */
-const CJK_BOUNDARY_CHARS = '、。，；：？「『（［｛【〔〈《〝';
-const NAME_RE = /^[A-Za-z][\w.-]*/;
-const ARG_RE = /^:[^\s]*/;
-const HEX_COLOR_RE = /^[0-9a-fA-F]{3,8}$/;
-
-function isBoundaryChar(ch: string): boolean {
-  // `''.includes('')` is true: an absent character is never a boundary.
-  if (ch.length !== 1) return false;
-  return /\s/.test(ch) || OPENER_CHARS.includes(ch) || CJK_BOUNDARY_CHARS.includes(ch);
-}
-
-function hasBoundaryBefore(text: string, index: number, prefix: ComposerTriggerPrefix): boolean {
-  if (prefix === '/') {
-    // Column 0, or after a newline with optional indentation (ASCII or ideographic spaces).
-    let j = index - 1;
-    while (j >= 0 && (text[j] === ' ' || text[j] === '\t' || text[j] === '\u3000')) j -= 1;
-    return j < 0 || text[j] === '\n';
-  }
-  if (index === 0) return true;
-  return isBoundaryChar(text[index - 1] ?? '');
-}
-
-/** Hex colour guard: `#11100E`, `#fff0` (at least one digit, 3/4/6/8 hex chars). */
-function looksLikeHexColor(prefix: ComposerTriggerPrefix, body: string): boolean {
-  if (prefix !== '#') return false;
-  return HEX_COLOR_RE.test(body) && [3, 4, 6, 8].includes(body.length) && /\d/.test(body);
-}
-
-function parseTokenAt(
-  text: string,
-  index: number,
-  prefix: ComposerTriggerPrefix,
-): ComposerTriggerMatch | null {
-  const rest = text.slice(index + 1);
-  const nameMatch = NAME_RE.exec(rest);
-  if (!nameMatch) return null;
-  let name = nameMatch[0];
-  let consumed = name.length;
-  let arg: string | undefined;
-  const argMatch = ARG_RE.exec(rest.slice(consumed));
-  if (argMatch && argMatch[0].length > 1) {
-    const rawArg = argMatch[0].slice(1);
-    const trimmed = trimCharsEnd(rawArg, TRAILING_PUNCT_CHARS);
-    if (trimmed.length > 0) {
-      arg = trimmed;
-      consumed += 1 + trimmed.length;
-    }
-  }
-  // Names never end with `.` / `-` (sentence punctuation, e.g. "ask @explore.").
-  if (arg === undefined) {
-    const trimmedName = trimCharsEnd(name, '.-');
-    consumed -= name.length - trimmedName.length;
-    name = trimmedName;
-  }
-  if (!name) return null;
-  if (looksLikeHexColor(prefix, name)) return null;
-  const end = index + 1 + consumed;
-  // The token must end at a word boundary (no `user!.id`-style continuation). Full-width
-  // punctuation after it (`@explore！`) is sentence punctuation, not a continuation.
-  const after = text[end];
-  if (after !== undefined && /[\w@$#!/]/.test(after)) return null;
-  return {
-    prefix,
-    start: index,
-    end,
-    // Always the ASCII prefix: a full-width `＠explore` resolves as `@explore`.
-    raw: `${prefix}${text.slice(index + 1, end)}`,
-    name,
-    ...(arg !== undefined ? { arg } : {}),
-  };
-}
-
-/** Finds every complete trigger token in `text`, honouring boundary and code suppression rules. */
-export function scanComposerTriggers(text: string): readonly ComposerTriggerMatch[] {
-  const code = codeRanges(text);
-  const inCode = (i: number): boolean => code.some(([s, e]) => i >= s && i < e);
-  const out: ComposerTriggerMatch[] = [];
-  let i = 0;
-  while (i < text.length) {
-    const prefix = composerTriggerPrefixOf(text[i] ?? '');
-    if (prefix && !inCode(i)) {
-      if (hasBoundaryBefore(text, i, prefix)) {
-        const match = parseTokenAt(text, i, prefix);
-        if (match) {
-          out.push(match);
-          i = match.end;
-          continue;
-        }
-      }
-    }
-    i += 1;
-  }
-  return out;
-}
-
-/** The trigger the caret is currently typing (popover query), or `null`. */
-export interface ActiveComposerTrigger {
-  readonly prefix: ComposerTriggerPrefix;
-  /** Index of the prefix character. */
-  readonly start: number;
-  /** Text typed after the prefix up to the caret (may be empty, may contain `:`). */
-  readonly query: string;
-}
-
-const PARTIAL_QUERY_RE = /^(?:[A-Za-z][\w.-]*(?::\S*)?)?$/;
-
-/** First index at or after `from` (and before `end`) that is not an opening bracket/quote. */
-function skipOpeners(text: string, from: number, end: number): number {
-  let start = from;
-  while (start < end && OPENER_CHARS.includes(text[start] ?? '')) start += 1;
-  return start;
-}
-
-/** The trigger typed from `start` (already past any openers) up to `end`, or `null`. */
-function activeTriggerAt(text: string, start: number, end: number): ActiveComposerTrigger | null {
-  if (start >= end) return null;
-  const prefix = composerTriggerPrefixOf(text[start] ?? '');
-  if (!prefix) return null;
-  if (!hasBoundaryBefore(text, start, prefix)) return null;
-  if (isInsideCode(text, start)) return null;
-  const query = text.slice(start + 1, end);
-  if (!PARTIAL_QUERY_RE.test(query)) return null;
-  if (looksLikeHexColor(prefix, query)) return null;
-  return { prefix, start, query };
-}
-
-/**
- * Resolves the trigger being typed at `caret`: walks back over non-whitespace to the token start
- * and validates boundary, code suppression and the partial grammar (`@`, `!fi`, `!commit:ab`).
- * The full-width IME prefixes (`＠ex`) count as their ASCII prefix; `start` still indexes `text`.
- * CJK text has no spaces, so when the run's start is not a trigger, one right after a CJK
- * separator inside the run (`看一下、@ex`) is tried next, earliest first. Each candidate first
- * skips opening brackets/quotes (the trigger may follow one: `看「@ex`); a candidate inside an
- * opener run already skipped lands on the same index, so it is not re-examined, which keeps a
- * long run of openers linear rather than quadratic.
- */
-export function findActiveTrigger(text: string, caret: number): ActiveComposerTrigger | null {
-  const end = Math.max(0, Math.min(caret, text.length));
-  let runStart = end;
-  while (runStart > 0 && !/\s/.test(text[runStart - 1] ?? '')) runStart -= 1;
-  // Index reached by the last candidate after skipping openers; every `from` up to it resolves
-  // to that same index (only openers lie between), so it has already been examined.
-  let examined = skipOpeners(text, runStart, end);
-  const atRunStart = activeTriggerAt(text, examined, end);
-  if (atRunStart) return atRunStart;
-  for (let from = runStart + 1; from < end; from += 1) {
-    if (from <= examined) continue;
-    if (!CJK_BOUNDARY_CHARS.includes(text[from - 1] ?? '\0')) continue;
-    examined = skipOpeners(text, from, end);
-    const trigger = activeTriggerAt(text, examined, end);
-    if (trigger) return trigger;
-  }
-  return null;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Templates: `$ARGUMENTS` and `{{variable}}` tab-stops
-// ---------------------------------------------------------------------------------------------
-
-const VARIABLE_RE = /\{\{\s*([A-Za-z][\w-]*)\s*\}\}/g;
-
-/** Distinct `{{variable}}` tab-stop names in a snippet / command template, in first-seen order. */
-export function listTemplateVariables(template: string): readonly string[] {
-  const seen: string[] = [];
-  for (const m of template.matchAll(VARIABLE_RE)) {
-    const name = m[1];
-    if (name && !seen.includes(name)) seen.push(name);
-  }
-  return seen;
-}
-
-/** `{{variable}}` tab-stop ranges, in order (for Tab navigation in the composer). */
-export function templateTabStops(
-  text: string,
-): ReadonlyArray<{ readonly name: string; readonly start: number; readonly end: number }> {
-  const out: Array<{ name: string; start: number; end: number }> = [];
-  for (const m of text.matchAll(VARIABLE_RE)) {
-    if (m.index === undefined || !m[1]) continue;
-    out.push({ name: m[1], start: m.index, end: m.index + m[0].length });
-  }
-  return out;
-}
-
-/**
- * Expands a `/command` template. `$ARGUMENTS` receives the full argument string; each declared
- * argument fills `$name` and `{{name}}` (falling back to its `default`, else left as a tab-stop).
- */
-export function expandSlashCommandTemplate(
-  def: Pick<SlashCommandDef, 'template' | 'argumentsSchema'>,
-  input: { readonly args?: string; readonly values?: Readonly<Record<string, string>> },
-): string {
-  const template = def.template ?? '';
-  const values = input.values ?? {};
-  const declared = def.argumentsSchema ?? [];
-  const positional = (input.args ?? '').trim().split(/\s+/).filter(Boolean);
-  const resolved = new Map<string, string>();
-  declared.forEach((arg, idx) => {
-    // A cleared field falls back to the declared default rather than sending an empty value.
-    const filled = values[arg.name];
-    const value = (filled?.trim() ? filled : undefined) ?? positional[idx] ?? arg.default;
-    if (value !== undefined) resolved.set(arg.name, value);
-  });
-  const allArgs =
-    input.args?.trim() ??
-    declared
-      .map((a) => resolved.get(a.name))
-      .filter(Boolean)
-      .join(' ');
-  // One pass over the original template: exact names only (`$file` never eats `$file-name`),
-  // values inserted literally (no `$&` patterns) and never re-scanned for placeholders.
-  return template.replace(
-    /\$ARGUMENTS\b|\{\{\s*([A-Za-z][\w-]*)\s*\}\}|\$([A-Za-z][\w-]*)/g,
-    (match: string, braced: string | undefined, dollar: string | undefined) => {
-      if (match === '$ARGUMENTS') return allArgs;
-      const value = resolved.get((braced ?? dollar) as string);
-      return value ?? match;
-    },
-  );
-}
-
-/** Declared arguments the user has not filled (required and without default). */
-export function missingRequiredArguments(
-  def: Pick<SlashCommandDef, 'argumentsSchema'>,
-  values: Readonly<Record<string, string>>,
-): readonly string[] {
-  return (def.argumentsSchema ?? [])
-    .filter((a) => a.required && !values[a.name]?.trim() && !a.default?.trim())
-    .map((a) => a.name);
-}
 
 // ---------------------------------------------------------------------------------------------
 // User turn envelope
@@ -653,7 +182,7 @@ export function serializeUserTurnEnvelope(input: {
   const bySlot = new Map<UserTurnEnvelopeSlot, EnvelopePillInput[]>();
   const seen = new Set<string>();
   for (const pill of input.pills) {
-    const slot = envelopeSlotForPrefix(pill.prefix);
+    const slot = envelopeSlotForKind(pill.kind);
     if (!slot || seen.has(pill.ref)) continue;
     seen.add(pill.ref);
     const list = bySlot.get(slot) ?? [];
