@@ -19,7 +19,7 @@
   "packages/engine/src/context/background-compactor.ts": 822,
   "packages/engine/src/context/handoff-compiler.ts": 1081,
   "packages/engine/src/db/checkpoint-store.ts": 629,
-  "packages/engine/src/db/context-store.ts": 666,
+  "packages/engine/src/db/context-store.ts": 661,
   "packages/engine/src/db/event-store-router.ts": 712,
   "packages/engine/src/db/global-store.ts": 1005,
   "packages/engine/src/db/profile-store.ts": 903,

@@ -6,7 +6,7 @@ import type { AdapterEvent } from '../src/adapters/contract';
 import { previewOf, readTurnImages, toolText } from '../src/context/context-item-text';
 import { createContextExclusionStore } from '../src/db/context-exclusion-store';
 import { SessionReadHashTracker } from '../src/tools/read-hashes';
-import { recallThreadHistory } from '../src/tools/recall-history';
+import { readRecallEvent, recallThreadHistory } from '../src/tools/recall-history';
 import { liveChat } from './helpers/live-chat';
 import { temps } from './helpers/snapshot-repo';
 
@@ -236,7 +236,7 @@ describe('context items', () => {
     const { seq } = live.db
       .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
       .get(tool.eventId) ?? { seq: 0 };
-    expect(recallThreadHistory({ db: live.db, threadId, eventId: seq }).hits).toHaveLength(0);
+    expect(readRecallEvent({ db: live.db, threadId, eventId: seq })).toBeNull();
   });
 
   test('blocking the lookup of a pruned item changes nothing else about it', async () => {
@@ -268,7 +268,7 @@ describe('context items', () => {
     const { seq } = live.db
       .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
       .get(eventId) ?? { seq: 0 };
-    const recall = () => recallThreadHistory({ db: live.db, threadId, eventId: seq }).content;
+    const recall = () => readRecallEvent({ db: live.db, threadId, eventId: seq })?.text ?? '';
     expect(recall()).toContain(label);
     const store = createContextExclusionStore(live.db, () => 1);
     const block = (tokenSavedEst: number) =>

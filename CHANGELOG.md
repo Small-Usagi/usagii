@@ -5,6 +5,12 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ## Unreleased
 
+### Improved
+
+- **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
+  read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the
+  start of the message.
+
 ### Fixed
 
 - **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
