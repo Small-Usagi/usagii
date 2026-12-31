@@ -389,6 +389,8 @@ describe('ProvidersPage', () => {
     await page.type('Search providers', 'no such provider');
     expect(cards()).toBe(0);
     await page.type('Search providers', '');
+    // Starts over, also after a search with too few results to need a second step.
+    expect(cards()).toBeLessThan(all / 2);
     await Bun.sleep(400);
     expect(cards()).toBe(all);
   });

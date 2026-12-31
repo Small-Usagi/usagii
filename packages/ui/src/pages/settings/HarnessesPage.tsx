@@ -28,13 +28,11 @@ import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { CustomForm } from './harnesses/CustomHarnessForm';
 import { HarnessDetailPage } from './harnesses/HarnessDetailPage';
 import { HarnessItem } from './harnesses/HarnessItem';
+import { createOffList } from './harnesses/off-list';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
 import { rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
-import { readSet, writeSet } from './shared/stored-set';
-
-const OFF_LIST_KEY = 'usagii.harnesses.offList.v1';
 
 type View = 'list' | 'install' | 'custom' | 'guide' | 'detail';
 
@@ -211,9 +209,9 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   });
 
   /** Taken off the page by the user. The program is still installed, so Browse can put it back. */
-  const [offList, setOffList] = createSignal(readSet(OFF_LIST_KEY));
+  const offList = createOffList();
   const isOffList = (id: string): boolean =>
-    offList().has(id) && props.chat.harnessPicker().hidden.includes(id);
+    offList.has(id) && props.chat.harnessPicker().hidden.includes(id);
   const activeIds = createMemo(() => {
     const hidden = new Set(props.chat.harnessPicker().hidden);
     return rows()
@@ -223,7 +221,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   const inactiveIds = createMemo(() => {
     const hidden = new Set(props.chat.harnessPicker().hidden);
     return rows()
-      .filter((row) => row.installed && hidden.has(row.id) && !offList().has(row.id))
+      .filter((row) => row.installed && hidden.has(row.id) && !offList.has(row.id))
       .map((row) => row.id);
   });
   const rowById = createMemo(() => new Map(rows().map((row) => [row.id, row])));
@@ -245,11 +243,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   };
 
   const setListed = (id: string, listed: boolean): void => {
-    const next = new Set(offList());
-    if (listed) next.delete(id);
-    else next.add(id);
-    setOffList(next);
-    writeSet(OFF_LIST_KEY, next);
+    offList.set(id, !listed);
     setShown(id, listed);
   };
   /** Installing one that was taken off the list also puts it back. */
@@ -287,7 +281,11 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           onRecheck={() => void recheck()}
           rechecking={props.session.busy()}
           shown={active}
-          onShown={(shown) => setShown(id, shown)}
+          onShown={(shown) => {
+            // It is on the page, so an entry left by a save that only half worked must not take it off.
+            offList.set(id, false);
+            setShown(id, shown);
+          }}
           commands={getHarnessCliCommands(id, Boolean(props.installs.of(id)?.installed))}
           install={props.installs.of(id)}
           onInstall={() => props.installs.install(id)}

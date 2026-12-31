@@ -123,7 +123,7 @@
   "packages/ui/src/pages/SubagentsSettingsPanel.tsx": 2036,
   "packages/ui/src/pages/settings/AgentsPage.tsx": 620,
   "packages/ui/src/pages/settings/CommandsPage.tsx": 526,
-  "packages/ui/src/pages/settings/HarnessesPage.tsx": 513,
+  "packages/ui/src/pages/settings/HarnessesPage.tsx": 511,
   "packages/ui/src/pages/settings/McpPage.tsx": 707,
   "packages/ui/src/pages/settings/PluginsPage.tsx": 530,
   "packages/ui/src/pages/settings/ProjectPage.tsx": 931,

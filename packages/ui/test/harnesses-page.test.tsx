@@ -540,6 +540,20 @@ describe('HarnessesPage', () => {
     expect(window.localStorage.getItem('usagii.harnesses.offList.v1')).toBe('[]');
   });
 
+  test('switching off a shown harness keeps its row, also when it is still saved as off the list', async () => {
+    // What is left when only the first of the two saves of taking it off worked.
+    window.localStorage.setItem('usagii.harnesses.offList.v1', '["claude-code"]');
+    const page = mount();
+    await settle();
+    const toggle = () =>
+      page.view.queryByRole('switch', { name: 'Show Claude Code in the model picker' });
+    fireEvent.click(toggle() as HTMLElement);
+    await settle();
+    expect(page.pickerSaves).toEqual([{ order: [], hidden: ['claude-code'] }]);
+    expect(toggle()).not.toBeNull();
+    expect(window.localStorage.getItem('usagii.harnesses.offList.v1')).toBe('[]');
+  });
+
   test("the bin removes a custom harness and Usagii's own copy", async () => {
     const page = mount();
     await settle();

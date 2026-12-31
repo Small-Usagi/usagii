@@ -14,10 +14,21 @@ export function createGradualList<T>(
   key: Accessor<unknown>,
 ): Accessor<readonly T[]> {
   const [shown, setShown] = createSignal({ key: undefined as unknown, count: FIRST });
-  const count = (): number => (shown().key === key() ? shown().count : FIRST);
+  const isNew = (): boolean => shown().key !== key();
+  const count = (): number => (isNew() ? FIRST : shown().count);
   createEffect(
-    () => ({ key: key(), count: count(), waiting: count() < items().length }),
+    () => ({
+      key: key(),
+      isNew: isNew(),
+      count: count(),
+      waiting: count() < items().length,
+    }),
     (now) => {
+      // Kept also when everything fits, or going back to an earlier key would show all of its items at once.
+      if (now.isNew) {
+        setShown({ key: now.key, count: FIRST });
+        return;
+      }
       if (!now.waiting) return;
       const timer = setTimeout(() => setShown({ key: now.key, count: now.count + STEP }), PAUSE_MS);
       return () => clearTimeout(timer);
