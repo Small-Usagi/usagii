@@ -123,7 +123,9 @@ export const harnessesPageText = {
     'harnessesPage.signOutAria': 'Sign out of {name}',
     'harnessesPage.signOutTip': 'Opens a terminal and signs out there',
     'harnessesPage.removeAria': 'Hold to remove {name}',
-    'harnessesPage.removeFailed': "Couldn't remove it. Try again.",
+    'harnessesPage.removed': '{name} removed',
+    'harnessesPage.removed.undo': 'Undo',
+    'harnessesPage.removeFailed': "Couldn't remove {name}. Try again.",
     'harnessesPage.bin.aria': 'Remove {name}',
     'harnessesPage.bin.own': 'Deletes the copy Usagii installed. You can install it again later.',
     'harnessesPage.bin.list':
@@ -294,7 +296,9 @@ export const harnessesPageText = {
     'harnessesPage.signOutAria': '{name} からサインアウト',
     'harnessesPage.signOutTip': 'ターミナルを開いてサインアウトします',
     'harnessesPage.removeAria': '長押しで {name} を削除',
-    'harnessesPage.removeFailed': '削除できませんでした。もう一度お試しください。',
+    'harnessesPage.removed': '{name} を削除しました',
+    'harnessesPage.removed.undo': '元に戻す',
+    'harnessesPage.removeFailed': '{name} を削除できませんでした。もう一度お試しください。',
     'harnessesPage.bin.aria': '{name} を削除',
     'harnessesPage.bin.own':
       'Usagii がインストールしたものを削除します。あとでまたインストールできます。',
@@ -463,7 +467,9 @@ export const harnessesPageText = {
     'harnessesPage.signOutAria': '退出登录 {name}',
     'harnessesPage.signOutTip': '打开终端并在其中退出登录',
     'harnessesPage.removeAria': '按住以移除 {name}',
-    'harnessesPage.removeFailed': '无法移除。请重试。',
+    'harnessesPage.removed': '已移除 {name}',
+    'harnessesPage.removed.undo': '撤销',
+    'harnessesPage.removeFailed': '无法移除 {name}。请重试。',
     'harnessesPage.bin.aria': '移除 {name}',
     'harnessesPage.bin.own': '删除 Usagii 安装的副本。以后可以重新安装。',
     'harnessesPage.bin.list':
@@ -624,7 +630,9 @@ export const harnessesPageText = {
     'harnessesPage.signOutAria': '登出 {name}',
     'harnessesPage.signOutTip': '開啟終端機並在其中登出',
     'harnessesPage.removeAria': '按住以移除 {name}',
-    'harnessesPage.removeFailed': '無法移除。請再試一次。',
+    'harnessesPage.removed': '已移除 {name}',
+    'harnessesPage.removed.undo': '復原',
+    'harnessesPage.removeFailed': '無法移除 {name}。請再試一次。',
     'harnessesPage.bin.aria': '移除 {name}',
     'harnessesPage.bin.own': '刪除 Usagii 安裝的副本。之後可以重新安裝。',
     'harnessesPage.bin.list':

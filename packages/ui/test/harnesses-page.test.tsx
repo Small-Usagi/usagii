@@ -11,7 +11,8 @@ import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { ProviderSession } from '../src/lib/provider-session';
 import { HarnessesPage } from '../src/pages/settings/HarnessesPage';
-import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { removeWithUndo } from '../src/pages/settings/harnesses/undoable-removal';
+import { GlobalToastStack, PrimitiveI18nProvider } from '../src/primitives/shared';
 import { fakeInstalls } from './helpers/harness-installs';
 import { flushMacrotasks } from './helpers/timing';
 
@@ -138,6 +139,7 @@ function mount(
             removed.push(id);
           }}
         />
+        <GlobalToastStack />
       </PrimitiveI18nProvider>
     </AppRpcContext>
   ));
@@ -483,6 +485,8 @@ describe('HarnessesPage', () => {
     const hold = page.view.getByRole('button', { name: 'Hold to remove Claude Code' });
     fireEvent.pointerDown(hold, { button: 0 });
     await new Promise((resolve) => setTimeout(resolve, 1500));
+    fireEvent.click(page.view.getByRole('button', { name: 'Dismiss notification' }));
+    await settle();
     expect(page.engine.calls).toEqual(['install:claude-code', 'uninstall:claude-code']);
     expect(page.removed).toEqual([]);
   });
@@ -499,6 +503,8 @@ describe('HarnessesPage', () => {
     const hold = page.view.getByRole('button', { name: 'Hold to remove My agent' });
     fireEvent.pointerDown(hold, { button: 0 });
     await new Promise((resolve) => setTimeout(resolve, 1500));
+    fireEvent.click(page.view.getByRole('button', { name: 'Dismiss notification' }));
+    await settle();
     expect(page.removed).toEqual(['custom:mine']);
   });
 
@@ -554,28 +560,76 @@ describe('HarnessesPage', () => {
     expect(window.localStorage.getItem('usagii.harnesses.offList.v1')).toBe('[]');
   });
 
-  test("the bin removes a custom harness and Usagii's own copy", async () => {
+  test('the bin removes a custom harness after a hold, and Undo brings it back', async () => {
     const page = mount();
     await settle();
     fireEvent.click(page.view.getByRole('button', { name: 'Remove My agent' }));
     await settle();
-    fireEvent.click(page.view.getByRole('button', { name: 'Remove' }));
+    const removeMine = page.view.getByRole('button', { name: 'Hold to remove My agent' });
+    // A click alone deletes nothing.
+    fireEvent.pointerDown(removeMine, { button: 0 });
+    fireEvent.pointerUp(removeMine, { button: 0 });
+    fireEvent.click(removeMine);
+    await Bun.sleep(1300);
+    expect(page.removed).toEqual([]);
+    fireEvent.pointerDown(removeMine, { button: 0 });
+    await Bun.sleep(1500);
+    // Off the page at once, but only gone for good with the toast.
+    const mine = () => page.view.queryByRole('button', { name: 'Remove My agent' });
+    expect(mine()).toBeNull();
+    expect(page.view.container.textContent).toContain('My agent removed');
+    fireEvent.click(page.view.getByRole('button', { name: 'Undo' }));
+    await settle();
+    expect(page.removed).toEqual([]);
+    fireEvent.click(mine() as HTMLElement);
+    await settle();
+    fireEvent.pointerDown(page.view.getByRole('button', { name: 'Hold to remove My agent' }), {
+      button: 0,
+    });
+    await Bun.sleep(1500);
+    expect(page.removed).toEqual([]);
+    fireEvent.click(page.view.getByRole('button', { name: 'Dismiss notification' }));
     await settle();
     expect(page.removed).toEqual(['custom:mine']);
+  });
 
+  test("the bin deletes Usagii's own copy after a hold", async () => {
+    const page = mount();
+    await settle();
     page.engine.emit('codex', { installed: { version: '2.0.0', bytes: 524_000_000 } });
     await settle();
     fireEvent.click(page.view.getByRole('button', { name: 'Remove Codex' }));
     await settle();
     expect(page.view.container.textContent).toContain('Deletes the copy Usagii installed');
-    fireEvent.click(
-      page.view
-        .getAllByRole('button', { name: 'Remove' })
-        .find((button) => button.closest('li')?.textContent?.includes('Codex')) as HTMLElement,
-    );
+    expect(page.engine.calls).toEqual([]);
+    fireEvent.pointerDown(page.view.getByRole('button', { name: 'Hold to remove Codex' }), {
+      button: 0,
+    });
+    await Bun.sleep(1500);
+    expect(page.engine.calls).toEqual([]);
+    fireEvent.click(page.view.getByRole('button', { name: 'Dismiss notification' }));
     await settle();
     expect(page.engine.calls).toEqual(['uninstall:codex']);
     expect(page.pickerSaves).toEqual([]);
+  });
+
+  test('a removal that fails brings the harness back and says so', async () => {
+    const page = mount();
+    removeWithUndo({
+      id: 'custom:mine',
+      removed: 'gone',
+      undo: 'Undo',
+      failed: 'not gone',
+      remove: () => Promise.reject(new Error('refused')),
+    });
+    await settle();
+    expect(page.view.queryByRole('button', { name: 'Remove My agent' })).toBeNull();
+    fireEvent.click(page.view.getByRole('button', { name: 'Dismiss notification' }));
+    await settle();
+    expect(page.view.getByRole('button', { name: 'Remove My agent' })).toBeTruthy();
+    expect(page.view.container.textContent).toContain('not gone');
+    fireEvent.click(page.view.getByRole('button', { name: 'Dismiss notification' }));
+    await settle();
   });
 
   test('adds a custom harness from its sub-page', async () => {

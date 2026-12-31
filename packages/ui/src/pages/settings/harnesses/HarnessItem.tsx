@@ -17,6 +17,25 @@ import type { HarnessRow } from '../HarnessesPage';
 import { InstallStatus, megabytes } from '../shared/InstallStatus';
 import { HARNESS_DATA_NOTES, HarnessWebsiteLink } from './HarnessFacts';
 
+/** A click alone never removes a harness: once the Undo toast is gone, it can't be brought back. */
+function HoldToRemove(props: {
+  readonly name: string;
+  readonly onConfirm: () => void;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  return (
+    <HoldToConfirmButton
+      variant="destructive"
+      label={t('settingsShared.remove.hold')}
+      ariaLabel={t('harnessesPage.removeAria', { name: props.name })}
+      holdingLabel={t('settingsShared.holding')}
+      confirmedLabel={t('settingsShared.remove.done')}
+      icon={<Trash2 class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
+      onConfirm={() => props.onConfirm()}
+    />
+  );
+}
+
 export function HarnessItem(props: {
   readonly row: HarnessRow;
   readonly draggable: boolean;
@@ -214,16 +233,28 @@ export function HarnessItem(props: {
               <Button variant="ghost" onClick={closeAsk}>
                 {t('harnessesPage.install.cancel')}
               </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  closeAsk();
-                  if (removable()) props.onRemove();
-                  else props.onTakeOffList();
-                }}
+              <Show
+                when={removable()}
+                fallback={
+                  <Button
+                    variant="destructive"
+                    onClick={() => {
+                      closeAsk();
+                      props.onTakeOffList();
+                    }}
+                  >
+                    {t('harnessesPage.bin.takeOff')}
+                  </Button>
+                }
               >
-                {t(removable() ? 'settingsShared.remove.title' : 'harnessesPage.bin.takeOff')}
-              </Button>
+                <HoldToRemove
+                  name={row().name}
+                  onConfirm={() => {
+                    closeAsk();
+                    props.onRemove();
+                  }}
+                />
+              </Show>
             </div>
           </div>
         </Collapse>
@@ -327,15 +358,7 @@ export function HarnessItem(props: {
             </dl>
             <Show when={removable()}>
               <div class="ura-set-row-actions">
-                <HoldToConfirmButton
-                  variant="destructive"
-                  label={t('settingsShared.remove.hold')}
-                  ariaLabel={t('harnessesPage.removeAria', { name: row().name })}
-                  holdingLabel={t('settingsShared.holding')}
-                  confirmedLabel={t('settingsShared.remove.done')}
-                  icon={<Trash2 class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-                  onConfirm={() => props.onRemove()}
-                />
+                <HoldToRemove name={row().name} onConfirm={() => props.onRemove()} />
               </div>
             </Show>
           </div>

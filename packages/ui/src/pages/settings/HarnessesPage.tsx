@@ -19,7 +19,6 @@ import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { Button, usePrimitiveTranslate } from '../../primitives';
-import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { ChevronRight, Download, SquareTerminal } from '../../primitives/icon';
 import { BrowseHarnesses, countText, distrosOf, ON_WINDOWS } from './BrowseHarnesses';
@@ -29,6 +28,7 @@ import { CustomForm } from './harnesses/CustomHarnessForm';
 import { HarnessDetailPage } from './harnesses/HarnessDetailPage';
 import { HarnessItem } from './harnesses/HarnessItem';
 import { createOffList } from './harnesses/off-list';
+import { isBeingRemoved, removeWithUndo } from './harnesses/undoable-removal';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
 import { rowIcon } from './shared/SettingsRows';
@@ -215,13 +215,14 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   const activeIds = createMemo(() => {
     const hidden = new Set(props.chat.harnessPicker().hidden);
     return rows()
-      .filter((row) => row.installed && !hidden.has(row.id))
+      .filter((row) => row.installed && !hidden.has(row.id) && !isBeingRemoved(row.id))
       .map((row) => row.id);
   });
   const inactiveIds = createMemo(() => {
     const hidden = new Set(props.chat.harnessPicker().hidden);
     return rows()
-      .filter((row) => row.installed && hidden.has(row.id) && !offList.has(row.id))
+      .filter((row) => row.installed && hidden.has(row.id))
+      .filter((row) => !offList.has(row.id) && !isBeingRemoved(row.id))
       .map((row) => row.id);
   });
   const rowById = createMemo(() => new Map(rows().map((row) => [row.id, row])));
@@ -256,13 +257,16 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
     await props.session.probeHarnesses();
     await props.chat.refreshHarnesses();
   };
-  const [removeFailed, setRemoveFailed] = createSignal(false);
-  const remove = (id: string): void => {
-    setRemoveFailed(false);
-    const removing = id.startsWith('custom:')
-      ? props.onRemoveCustomHarness?.(id)
-      : props.installs.uninstall(id);
-    removing?.catch(() => setRemoveFailed(true));
+  const remove = ({ id, name }: HarnessRow): void => {
+    const { installs, onRemoveCustomHarness } = props;
+    removeWithUndo({
+      id,
+      removed: t('harnessesPage.removed', { name }),
+      undo: t('harnessesPage.removed.undo'),
+      failed: t('harnessesPage.removeFailed', { name }),
+      remove: async () =>
+        id.startsWith('custom:') ? onRemoveCustomHarness?.(id) : installs.uninstall(id),
+    });
   };
   const item = (id: string, active: boolean): JSX.Element => (
     <Show when={rowById().get(id)}>
@@ -292,7 +296,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           onCancelInstall={() => props.installs.cancel(id)}
           onRunCommand={props.onRunCommand}
           openLink={props.openLink}
-          onRemove={() => remove(id)}
+          onRemove={() => remove(row())}
           onTakeOffList={() => setListed(id, false)}
         />
       )}
@@ -421,10 +425,6 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
             </ol>
           </Show>
         </section>
-
-        <Show when={removeFailed()}>
-          <InlineAlert message={t('harnessesPage.removeFailed')} />
-        </Show>
 
         <Show when={inactiveIds().length > 0}>
           <section class="ura-set-section" aria-labelledby="ura-set-h-harness-inactive">
