@@ -11,10 +11,13 @@ import {
   type SubagentProfile,
 } from '@usagii/shared';
 import type { ApprovalPolicyEngine } from '../src/acp/approvals';
+import { dialectForHarness } from '../src/acp/dialects';
 import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
+import { AcpAdapter } from '../src/adapters/acp/acp-adapter';
 import type {
   AdapterContract,
   AdapterEvent,
+  SettleResult,
   TurnInput,
   TurnPolicy,
   UsageReport,
@@ -128,6 +131,12 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       readonly approvals: ApprovalPolicyEngine;
       readonly harnessId: string;
     }) => AsyncGenerator<AdapterEvent>;
+    /** How a child ends, as an ACP adapter reports it. Defaults to completed. */
+    readonly childSettle?: (harnessId: string) => Promise<SettleResult>;
+    /** Harness whose child is a real `AcpAdapter` on a program that quits at once. */
+    readonly quitsAtOnce?: string;
+    /** Harness that never got as far as sending the task. */
+    readonly promptNotSent?: string;
   }) {
     const dir = mkdtempSync(join(tmpdir(), 'usagii-subagents-e2e-'));
     dirs.push(dir);
@@ -236,7 +245,22 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         // The next launch after `thread.send` is the parent turn; every other one is a child.
         const isParent = nextLaunchIsParent;
         nextLaunchIsParent = false;
+        const { harnessId } = input.launch.manifest;
+        if (!isParent && options?.quitsAtOnce === harnessId) {
+          return new AcpAdapter({
+            launch: {
+              ...input.launch,
+              binaryPath: process.execPath,
+              args: ['-e', 'process.exit(3)'],
+            },
+            dialect: dialectForHarness(harnessId),
+            threadId: input.threadId,
+            worktreeRoot: input.worktreeRoot,
+            approvals: input.approvals,
+          });
+        }
         return {
+          promptSent: options?.promptNotSent !== harnessId,
           async probe() {
             return {
               routeKind: 'officialBinary',
@@ -301,6 +325,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
             return { stopped: true, reason: 'requested' };
           },
           async settle() {
+            if (!isParent && options?.childSettle) return options.childSettle(harnessId);
             const usage: UsageReport = { inputTokens: 8, outputTokens: 10, provenance: 'reported' };
             return { outcome: 'completed', observedEffects: [], usage };
           },
@@ -721,6 +746,126 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       expect(run?.returnEnvelope).toContain('ran on codex');
       expect(launches.slice(before).map((l) => l.harnessId)).toEqual(['claude-code', 'codex']);
       expect(stoppedChildren).toEqual(['claude-code']);
+    });
+
+    describe('backup models when the harness starts and then fails', () => {
+      const usage: UsageReport = { inputTokens: 0, outputTokens: 0, provenance: 'unavailable' };
+      const ended = (outcome: SettleResult['outcome']): SettleResult => ({
+        outcome,
+        observedEffects: [],
+        usage,
+      });
+      /** Runs a role on Claude Code with Codex as its backup. */
+      async function runWithBackup(
+        options: Parameters<typeof setup>[0],
+        roleId: 'explore' | 'implement' = 'explore',
+      ) {
+        const { chat, threadId, updates, launches, launchParent } = await setup(options);
+        const base = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === roleId);
+        if (!base) throw new Error(`missing ${roleId} profile`);
+        const role = {
+          ...base,
+          id: 'scout',
+          name: 'Scout',
+          harnessId: 'claude-code',
+          providerId: 'default',
+          modelId: 'sonnet',
+          fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
+        };
+        await chat.handleCommand(
+          cmd('subagents.settings.set', {
+            settings: {
+              ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+              enableSubagents: true,
+              profiles: [...DEFAULT_SUBAGENT_PROFILES, role],
+            },
+          }),
+        );
+        const parent = await launchParent('full');
+        await parent.finishParent();
+        const before = launches.length;
+        const res = payloadOf(
+          await chat.handleCommand(
+            cmd('subagent.dispatch', { threadId, profileId: 'scout', task: 'Look' }),
+          ),
+          'subagent.dispatch.result',
+        );
+        const run = await settledRun(updates, res.runId);
+        return { run, tried: launches.slice(before).map((l) => l.harnessId) };
+      }
+      const onlyCodexAnswers: NonNullable<Parameters<typeof setup>[0]>['childScript'] =
+        async function* ({ harnessId }) {
+          if (harnessId === 'codex') yield { kind: 'text', text: 'ran on codex', tokenIndex: 0 };
+          else yield { kind: 'done', reason: 'stopped', usage };
+        };
+
+      test('a program that quits at once', async () => {
+        const { run, tried } = await runWithBackup({
+          quitsAtOnce: 'claude-code',
+          childScript: onlyCodexAnswers,
+        });
+        expect(tried).toEqual(['claude-code', 'codex']);
+        expect(run?.status).toBe('completed');
+        expect(run?.returnEnvelope).toContain('ran on codex');
+      });
+
+      test('an error before the first answer, such as a used-up limit', async () => {
+        const { run, tried } = await runWithBackup({
+          childScript: onlyCodexAnswers,
+          childSettle: async (harnessId) => {
+            if (harnessId === 'claude-code') throw new Error('usage limit reached');
+            return ended('completed');
+          },
+        });
+        expect(tried).toEqual(['claude-code', 'codex']);
+        expect(run?.returnEnvelope).toContain('ran on codex');
+      });
+
+      test('a harness that wants a sign-in first', async () => {
+        const { run, tried } = await runWithBackup({
+          childScript: onlyCodexAnswers,
+          promptNotSent: 'claude-code',
+          childSettle: async (harnessId) =>
+            ended(harnessId === 'claude-code' ? 'stopped' : 'completed'),
+        });
+        expect(tried).toEqual(['claude-code', 'codex']);
+        expect(run?.returnEnvelope).toContain('ran on codex');
+      });
+
+      test('a model that got the task and refused is not replaced', async () => {
+        const { run, tried } = await runWithBackup({
+          childScript: onlyCodexAnswers,
+          childSettle: async () => ended('stopped'),
+        });
+        expect(tried).toEqual(['claude-code']);
+        expect(run?.status).toBe('failed');
+      });
+
+      test('a failure after a write that the stream never mentioned is not replaced', async () => {
+        const { run, tried } = await runWithBackup(
+          {
+            childScript: async function* ({ approvals }) {
+              await approvals.requestApproval({
+                threadId: 't',
+                turnId: 'u',
+                sessionId: 's',
+                toolCallId: 'w',
+                toolKey: 'fs.write',
+                title: 'a.txt',
+                toolKind: 'edit',
+              });
+              yield { kind: 'done', reason: 'stopped', usage };
+            },
+            childSettle: async () => {
+              throw new Error('connection lost');
+            },
+          },
+          'implement',
+        );
+        expect(tried).toEqual(['claude-code']);
+        expect(run?.status).toBe('failed');
+        expect(run?.returnEnvelope).toContain('connection lost');
+      });
     });
 
     test('a disabled vendor subscription skips its harness among subagent candidates', async () => {
