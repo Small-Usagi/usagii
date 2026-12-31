@@ -810,8 +810,8 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
   });
   expect(failed.collapsed).toBe(false);
   expect(failed.output).toBe(failingOutput);
-  const collapses = (command: string) =>
-    collapsePassingCheckOutput({ command, exitCode: 0, output: 'one\ntwo' }).collapsed;
+  const collapses = (command: string, args?: string[]) =>
+    collapsePassingCheckOutput({ command, args, exitCode: 0, output: 'one\ntwo' }).collapsed;
   for (const command of [
     'npm test',
     'pnpm run lint',
@@ -820,6 +820,8 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
     'bun run test:core',
     'bash -lc cd app && npm run lint && npm test 2>&1',
     'cd app; npm test',
+    'bun test -t "alpha|beta"',
+    "npm test -- -t 'a; b' 2>&1",
   ]) {
     expect([command, collapses(command)]).toEqual([command, true]);
   }
@@ -833,8 +835,23 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
     'npm test; cd ..',
     'npm test && cat report.txt',
     'npm test &',
+    'npm test -- -t "a|b" | tail',
+    'bash -c "npm test; true"',
+    'echo "$(npm test; true)"',
   ]) {
     expect([command, collapses(command)]).toEqual([command, false]);
+  }
+  for (const [passes, command, ...args] of [
+    [true, 'bun', 'test', '--test-name-pattern', 'alpha|beta'],
+    [true, 'bash', '-lc', 'cd app && npm test -- -t "a|b"'],
+    [true, 'C:\\Windows\\System32\\cmd.exe', '/c', 'npm test -- -t "a|b"'],
+    [false, 'bash', '-lc', 'npm test | tail'],
+    [false, '/bin/sh', '-c', 'npm test; true'],
+    [false, 'cmd', '/c', "npm test -- 'a|b'"],
+    [false, 'wsl.exe', '--', 'bash', '-lc', 'npm test; true'],
+    [false, 'bash', '-lc', "sh -c 'npm test; true'"],
+  ] as [boolean, string, ...string[]][]) {
+    expect([command, args, collapses(command, args)]).toEqual([command, args, passes]);
   }
 });
 
