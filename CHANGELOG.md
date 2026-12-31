@@ -3,6 +3,13 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Fixed
+
+- **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
+  before it has done anything, the next backup model gets the task. Before, the subagent just failed.
+
 ## 0.1.0 - 2026-12-30
 
 ### New
