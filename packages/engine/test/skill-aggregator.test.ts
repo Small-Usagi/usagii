@@ -88,6 +88,20 @@ describe('SkillAggregator', () => {
     ]);
   });
 
+  test('a folder that links out of the skills folder is not read', () => {
+    const worktree = makeTempDir('usagii-skills-wt-');
+    const outside = makeTempDir('usagii-skills-out-');
+    const root = join(worktree, '.claude', 'skills');
+    mkdirSync(join(root, 'inside', 'scripts'), { recursive: true });
+    writeFileSync(join(root, 'inside', 'SKILL.md'), '---\nname: inside\n---\nIn');
+    writeFileSync(join(root, 'inside', 'scripts', 'run.js'), 'run()');
+    writeFileSync(join(outside, 'SKILL.md'), '---\nname: outside\n---\nOut');
+    symlinkSync(outside, join(root, 'linked'), 'junction');
+
+    const found = aggregateSkills({ worktreeRoot: worktree, userHomeDir: outside });
+    expect(found.map((skill) => skill.name)).toEqual(['inside']);
+  });
+
   test('keeps duplicate skills within a single non-shared root marked Local (not Shared)', () => {
     const worktree = makeTempDir('usagii-skills-same-root-');
     const home = makeTempDir('usagii-skills-home-empty-');
