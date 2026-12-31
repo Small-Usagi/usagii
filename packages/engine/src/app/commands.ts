@@ -18,9 +18,15 @@ import {
   COMMAND_PROMPT_MAX,
   isAppGroup,
   isSwitchedOn,
+  normalizeCommandTemplate,
   RESERVED_COMMAND_NAMES,
 } from '@usagii/shared';
-import { loadSlashCommands, parseCommandFrontmatter } from '../composer/command-loader';
+import {
+  commandTemplate,
+  loadSlashCommands,
+  parseCommandFrontmatter,
+} from '../composer/command-loader';
+import { attachCommandRendering, commandPlaces } from './command-rendering';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { editFrontmatter, textField } from './frontmatter';
 import { type PluginCommandContribution, readPluginContributions } from './plugins';
@@ -123,7 +129,7 @@ export class CommandFileStore {
       name,
       source: 'custom',
       description: parsed.description ?? '',
-      template: parsed.body.trim(),
+      template: commandTemplate(parsed),
       ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
       ...(parsed.group ? { group: parsed.group } : {}),
       origin: 'own',
@@ -191,6 +197,7 @@ export class CommandFileStore {
  * - Own commands live in the user's home; `commands.list` with a `project` also returns the repo's commands (which
  *   win a name clash, like the `/` menu).
  * - Every change is announced as `commands.changed`.
+ * - Returns the list `commands.list` answers with, which `commands.render` looks a command up in.
  * @consumers `features.ts`, `packages/ui/src/pages/settings/CommandsPage.tsx`, `custom-slash-commands.ts`
  */
 export function attachCommands(
@@ -199,10 +206,10 @@ export function attachCommands(
   pluginCommands: (
     project?: string,
   ) => Promise<PluginCommandContribution[]> | PluginCommandContribution[] = () => [],
-): void {
+): (project?: string) => Promise<AppCommand[]> {
   const changed = (): void => router.emit('commands.changed', {});
 
-  router.handle('commands.list', async ({ project }) => {
+  const list = async (project?: string): Promise<AppCommand[]> => {
     const own = store.list();
     const projectCommands: AppCommand[] = project
       ? loadSlashCommands({
@@ -219,13 +226,12 @@ export function attachCommands(
         name: command.name,
         source: 'custom' as const,
         description: command.description.slice(0, COMMAND_DESCRIPTION_MAX),
-        template: command.prompt,
+        template: normalizeCommandTemplate(command.prompt, []),
         origin: 'plugin' as const,
       }));
-    return {
-      commands: [...projectCommands, ...ownCommands, ...fromPlugins].slice(0, COMMAND_LIST_MAX),
-    };
-  });
+    return [...projectCommands, ...ownCommands, ...fromPlugins].slice(0, COMMAND_LIST_MAX);
+  };
+  router.handle('commands.list', async ({ project }) => ({ commands: await list(project) }));
 
   router.handle('commands.create', (fields) => {
     const revision = store.create(fields);
@@ -244,18 +250,20 @@ export function attachCommands(
     changed();
     return {};
   });
+  return list;
 }
 
 /** Registers the user's own slash commands, stored in `~/.usagii/commands`. */
 export function registerCommandsFeature(ctx: AppFeatureContext): AppFeatureHandle {
   const home = homedir();
   const store = new CommandFileStore(home);
-  attachCommands(ctx.router, store, async (project) => {
+  const list = attachCommands(ctx.router, store, async (project) => {
     const plugins = await ctx.settings.get(
       'plugins',
       project ? await ctx.projectOverrides.owner(project) : null,
     );
     return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).commands;
   });
+  attachCommandRendering({ router: ctx.router, list, ...commandPlaces(ctx, home) });
   return { dispose: watchFolder(store.dir(), () => ctx.router.emit('commands.changed', {})) };
 }

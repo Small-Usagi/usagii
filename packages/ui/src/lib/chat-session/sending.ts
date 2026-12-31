@@ -1,12 +1,7 @@
 import type { AhpClient } from '../ahp-client';
 import type { ChatSessionIpc } from '../engine-ipc';
-import {
-  draftTitle,
-  type OrderedDraftState,
-  rememberAnnotations,
-  toPlainPrompt,
-  toWireParts,
-} from '../ordered-draft';
+import { draftTitle, type OrderedDraftState, toPlainPrompt, toWireParts } from '../ordered-draft';
+import { rememberAnnotations } from '../sent-prompt-draft';
 import { AHP_ERROR_CODE, ahpSendable } from './ahp-bridge';
 import type { ChatSession, ChatSessionOptions } from './api';
 import type { ComposerSelection } from './composer-selection';

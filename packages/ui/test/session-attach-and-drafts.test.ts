@@ -246,7 +246,11 @@ describe('unsent new sessions are kept as drafts', () => {
     // The picture still uploading is the only thing left out.
     expect(saved.map((part) => part.id)).toEqual(['text-1', 'mention-7.2', 'ann-3', 'ref-4']);
     expect(savedDraftPartSchema.array().parse(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
-    expect(fromSavedParts(saved)).toMatchObject({ parts: saved, nextSeq: 8 });
+    // A mention saved under the old `!` or `#` comes back under `@`.
+    const current = saved.map((part) =>
+      part.kind === 'mention' ? { ...part, prefix: '@', ref: '@pr:12' } : part,
+    );
+    expect(fromSavedParts(saved)).toMatchObject({ parts: current, nextSeq: 8 });
   });
   test('drafts are saved, come back after a restart, and go when sent or erased', async () => {
     const saved = new Map<string, Parameters<DraftStorage['save']>[0]>();

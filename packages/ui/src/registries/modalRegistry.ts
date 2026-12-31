@@ -19,6 +19,7 @@ export const BUILT_IN_MODAL_IDS = [
   'confirm-rewind',
   'github-attach',
   'import-chats',
+  'run-commands',
   'profile-busy',
   'engine-reconnecting',
   'custom-provider-wizard',

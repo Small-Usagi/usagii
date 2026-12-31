@@ -3,6 +3,7 @@ import { bindCustomSlashCommands } from '../features/composer/custom-commands';
 import type { CatalogKey } from '../i18n/types';
 import type { SlashCommandRegistry } from '../registries/slashCommandRegistry';
 import type { AppRpc } from './app-rpc';
+import type { CommandRunner } from './command-runner';
 
 export interface CustomSlashCommandOptions {
   readonly registry: SlashCommandRegistry;
@@ -11,7 +12,7 @@ export interface CustomSlashCommandOptions {
   readonly project: () => string | null;
   /** Whether the draft starts with a slash, so the menu is about to be used. */
   readonly typingCommand: () => boolean;
-  readonly sendPrompt: (prompt: string) => unknown;
+  readonly run: CommandRunner['run'];
   readonly t: (key: CatalogKey) => string;
 }
 
@@ -51,7 +52,7 @@ export function bindAppCustomSlashCommands(options: CustomSlashCommandOptions): 
         clear();
         shown = next;
         unbind = bindCustomSlashCommands(options.registry, commands, {
-          onSendPrompt: options.sendPrompt,
+          run: options.run,
           groups: {
             custom: { id: 'custom', label: () => options.t('slash.group.custom'), order: 20 },
             workflow: {

@@ -198,7 +198,7 @@ const DEFAULT_LEAN_BUDGET_TOKENS = 12_000;
 const VERBATIM_RECENT_TURNS = 4;
 export const WARM_DELTA_SUMMARY_MAX_TOKENS = 300;
 
-/** Hard cap for a `#thread-name` composer teleport slice: strictly below 400 tokens. */
+/** Hard cap for a `@thread:<id>` composer teleport slice: strictly below 400 tokens. */
 export const THREAD_SLICE_MAX_TOKENS = 399;
 /** Per-line cap inside a thread slice so one long reply cannot crowd out the rest. */
 const THREAD_SLICE_LINE_MAX_TOKENS = 120;
@@ -218,7 +218,7 @@ function isPreflightInput(input: CompileSwitchInput): boolean {
  * - Round-trip switches (`A -> B -> A`) targeting a still-warm session in `HarnessPool` (`maxWarm = 2`) inject only `diffSinceSwitch` (tracked files vs base, truncated at 48 KB with a visible marker, plus untracked file names) + `B`'s `<=300`-token summary so `A`'s server-side prompt cache stays intact. If git cannot produce the delta, the switch falls back to the lean snapshot replay instead of an empty delta.
  * - Switch bases are validated git object names (7-64 hex chars, so SHA-256 repos work) before they are stored.
  * - Compiles on the same thread are serialised, so two concurrent switches cannot both claim one warm session; `preflight` is read-only and never touches pool LRU order or records switches.
- * - `compileThreadSlice` (`#thread` teleport) masks the title and every visible message with `maskSecretsWithPlaceholders` and then `redactSensitiveText` before truncating, so quoted passphrases, cookie lists and key blocks never reach the destination thread.
+ * - `compileThreadSlice` (`@thread:` teleport) masks the title and every visible message with `maskSecretsWithPlaceholders` and then `redactSensitiveText` before truncating, so quoted passphrases, cookie lists and key blocks never reach the destination thread.
  * - Static prefix hashing excludes dynamic replay; lean budgeting drops complete turns, never pins. Pins are never trimmed, so when pins alone exceed the budget the packet exceeds it too and `overflowTokens` reports by how much.
  * @consumers DurableChatService, ContextService, BackgroundCompactor, HarnessPool
  */
@@ -272,7 +272,7 @@ export class HandoffCompiler {
   }
 
   /**
-   * Compiles a `#thread-name` cross-thread teleport slice for the composer: zero LLM calls, secrets
+   * Compiles a `@thread:<id>` cross-thread teleport slice for the composer: zero LLM calls, secrets
    * redacted, strictly under {@link THREAD_SLICE_MAX_TOKENS} (`< 400`) tokens. Keeps the thread's
    * first user prompt (the goal) and then as many of the newest user/assistant turns as fit,
    * rendered oldest-first. Injected into the *user turn* envelope only, never the static prefix.

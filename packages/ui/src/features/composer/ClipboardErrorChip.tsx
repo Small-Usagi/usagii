@@ -19,9 +19,9 @@ export function clipboardErrorMention(
 ): Omit<MentionDraftPart, 'id' | 'kind'> {
   const label = clipboardErrorLabel(candidate);
   return {
-    prefix: '!',
+    prefix: '@',
     mentionKind: 'errors',
-    ref: `!errors:${encodeComposerRefArg(label)}`,
+    ref: `@errors:${encodeComposerRefArg(label)}`,
     label,
     tokenCount: candidate.tokenCount,
     secretWarnings: candidate.maskedSecretCount,

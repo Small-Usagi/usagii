@@ -84,7 +84,7 @@ File: \`~/.usagii/commands/<name>.md\`. The name uses small letters, numbers and
 description: Shown in the menu
 group: "Git"
 ---
-The prompt. $ARGUMENTS becomes what the user types after the name.
+The prompt. {{arguments}} becomes what the user types after the name.
 \`\`\`
 
 \`group\` is optional and is the heading it stands under.

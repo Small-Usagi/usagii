@@ -165,7 +165,7 @@ export function TerminalKeyRow(props: TerminalViewProps): JSX.Element {
           {key('Down', () => s.sendKey('down'), arrow(ArrowDown))}
           {key('Right', () => s.sendKey('right'), arrow(ArrowRight))}
         </div>
-        <div class="ura-key-group">{key('Ctrl+C', () => s.sendInput('\x03'))}</div>
+        <div class="ura-key-group">{key('Ctrl+C', () => void s.sendInput('\x03'))}</div>
       </div>
     </Show>
   );

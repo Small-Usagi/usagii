@@ -201,14 +201,14 @@ describe('tags in instructions', () => {
     expect(page.view.container.querySelector('[data-md="variable"]')?.textContent).toBe('@review');
   });
 
-  test('! searches the files of the project and leaves a plain path; Escape only closes the menu', async () => {
+  test('@ searches the files of the project and leaves a plain path; Escape only closes the menu', async () => {
     const page = mount();
-    await page.type('See !app');
+    await page.type('See @app');
     expect(page.asked.at(-1)).toEqual(['app', 'C:/repo']);
     fireEvent.keyDown(page.field, { key: 'Tab' });
     await settle();
     expect(page.value()).toBe('See `src/my app.ts` ');
-    await page.type('See !app');
+    await page.type('See @app');
     let outside = 0;
     const count = () => {
       outside += 1;
@@ -218,7 +218,7 @@ describe('tags in instructions', () => {
     document.removeEventListener('keydown', count);
     await settle();
     expect(outside).toBe(0);
-    expect(page.value()).toBe('See !app');
+    expect(page.value()).toBe('See @app');
     expect(page.field.getAttribute('aria-activedescendant')).toBeNull();
   });
 

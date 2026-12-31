@@ -150,7 +150,7 @@ export function TerminalView(props: TerminalViewProps): JSX.Element {
     () => undefined,
     () => {
       void s.refreshProfiles();
-      if (s.sessions().length === 0) void s.create(null);
+      if (s.sessions().length === 0) void s.ensure();
       else if (!props.hidden?.() && typeof requestAnimationFrame === 'function') {
         focusRaf = requestAnimationFrame(() => {
           focusRaf = undefined;

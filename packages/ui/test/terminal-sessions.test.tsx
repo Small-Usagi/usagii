@@ -6,11 +6,8 @@ import {
   TerminalHeaderActions,
   type TerminalTranslate,
 } from '../src/features/terminal/TerminalView';
-import {
-  applyModifiers,
-  createTerminalSessions,
-  keySequence,
-} from '../src/features/terminal/terminalSessions';
+import { applyModifiers, keySequence } from '../src/features/terminal/terminal-keys';
+import { createTerminalSessions } from '../src/features/terminal/terminalSessions';
 import type { PayloadOf } from '../src/lib/engine-ipc';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { PaneAside } from '../src/primitives/split-pane/PaneAside';
@@ -118,6 +115,87 @@ describe('terminal sessions', () => {
     expect(keySequence('up', { ctrl: false, alt: false })).toBe('\x1b[A');
     expect(keySequence('left', { ctrl: true, alt: false })).toBe('\x1b[1;5D');
     expect(keySequence('esc', { ctrl: false, alt: false })).toBe('\x1b');
+  });
+
+  test('a command waits for a terminal that is still opening, and stops at the part that failed', async () => {
+    const engine = fakeIpc();
+    let fail = true;
+    let gate = Promise.withResolvers<void>();
+    let writes = 0;
+    await createRoot(async (dispose) => {
+      const s = createTerminalSessions({
+        ipc: {
+          ...engine.ipc,
+          openTerminal: async (input: Parameters<typeof engine.ipc.openTerminal>[0]) => {
+            await gate.promise;
+            if (fail) throw new Error('no shell');
+            return engine.ipc.openTerminal(input);
+          },
+          writeTerminal: async (id: string, data: string) => {
+            writes += 1;
+            if (writes === 1) throw new Error('pipe closed');
+            return engine.ipc.writeTerminal(id, data);
+          },
+        },
+        available: () => true,
+        cwd: () => 'C:\\repo',
+        createScreen: async () => fakeScreen(),
+        storage: null,
+      });
+      const opening = s.create(null);
+      expect(s.starting('C:\\repo')).not.toBeNull();
+      expect(s.ensure()).toBe(opening);
+      gate.resolve();
+      expect(await opening).toBeNull();
+      expect(s.starting('C:\\repo')).toBeNull();
+      // Two at once: each answers for its own shell.
+      gate = Promise.withResolvers<void>();
+      const both = [s.create(null), s.create(null)];
+      await waitFor(() => expect(s.sessions()).toHaveLength(2));
+      const older = s.sessions()[0]?.id ?? '';
+      const typed = s.sendInput('dir\r', older);
+      gate.resolve();
+      expect(await Promise.all(both)).toEqual([null, null]);
+      expect(await typed).toBe(false);
+      fail = false;
+      const id = (await s.create(null)) ?? '';
+      expect(await s.sendInput(`echo ${'x'.repeat(40_000)}\r`, id)).toBe(false);
+      expect(writes).toBe(1);
+      expect(await s.sendInput('dir\r', id)).toBe(true);
+      s.dispose();
+      dispose();
+    });
+  });
+
+  test('input says whether its shell took it, and goes to no other', async () => {
+    const engine = fakeIpc();
+    let broken = false;
+    await createRoot(async (dispose) => {
+      const s = createTerminalSessions({
+        ipc: {
+          ...engine.ipc,
+          writeTerminal: async (id: string, data: string) => {
+            if (broken) throw new Error('pipe closed');
+            return engine.ipc.writeTerminal(id, data);
+          },
+        },
+        available: () => true,
+        cwd: () => 'C:\\repo',
+        createScreen: async () => fakeScreen(),
+        storage: null,
+      });
+      const first = (await s.create(null)) ?? '';
+      await s.create(null);
+      expect(await s.sendInput('dir\r', first)).toBe(true);
+      expect(engine.ptys.get('pty-1')?.out).toContain('dir');
+      expect(engine.ptys.get('pty-2')?.out).not.toContain('dir');
+      broken = true;
+      expect(await s.sendInput('dir\r', first)).toBe(false);
+      await s.close(first);
+      expect(await s.sendInput('dir\r', first)).toBe(false);
+      s.dispose();
+      dispose();
+    });
   });
 
   test('opens at the fitted size, streams output, keeps writes ordered, and closes on exit', async () => {

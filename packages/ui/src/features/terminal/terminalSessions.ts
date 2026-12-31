@@ -1,13 +1,16 @@
 import { terminalProfileIdSchema } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
+import type { TerminalPlace } from '../../lib/shell-line';
 import { createSyncedSignal } from '../../lib/sync-signal';
 import {
   type CellSize,
   createXtermScreen,
+  nextFrame,
   type ScreenFactory,
   type TerminalScreen,
 } from './screen';
+import { applyModifiers, keySequence } from './terminal-keys';
 import { observeThemeChanges, readTerminalFont, readTerminalTheme } from './xtermTheme';
 
 /** One terminal session as the UI sees it. */
@@ -19,6 +22,8 @@ export interface TerminalSession {
   readonly label?: string;
   /** Resolved shell environment kind for line-ending selection (`\r` on Windows ConPTY, `\n` on WSL). */
   readonly envKind?: 'windows' | 'wsl';
+  /** Folder it was opened in (null: the home folder); missing when it is not the user's own shell in a project. */
+  readonly root?: string | null;
   readonly screen: TerminalScreen;
   readonly exited: boolean;
   readonly exitCode: number | null;
@@ -65,54 +70,6 @@ const KEY_ROW_PREF = 'ura.terminal.keyRow';
 const ASIDE_WIDTH_PREF = 'ura.terminal.asideWidth';
 const DEFAULT_SIZE: CellSize = { cols: 100, rows: 30 };
 
-const nextFrame = (): Promise<void> =>
-  new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
-    else setTimeout(resolve, 0);
-  });
-
-/** Applies sticky key-row modifiers to one typed chunk (only single keystrokes are modified). */
-export function applyModifiers(data: string, mods: { ctrl: boolean; alt: boolean }): string {
-  if (!mods.ctrl && !mods.alt) return data;
-  let out = data;
-  if (mods.ctrl && data.length === 1) {
-    const code = data.toUpperCase().charCodeAt(0);
-    // @ A..Z [ \ ] ^ _  ->  control codes 0..31
-    if (code >= 64 && code <= 95) out = String.fromCharCode(code - 64);
-    else if (data === ' ') out = '\x00';
-    else if (data === '?') out = '\x7f';
-  }
-  return mods.alt ? `\x1b${out}` : out;
-}
-
-/** Escape sequence for a key-row key, honoring armed modifiers (xterm modifier encoding). */
-export function keySequence(
-  key: 'esc' | 'tab' | 'up' | 'down' | 'left' | 'right' | 'home' | 'end',
-  mods: { ctrl: boolean; alt: boolean },
-): string {
-  const param = 1 + (mods.alt ? 2 : 0) + (mods.ctrl ? 4 : 0);
-  const csi = (final: string): string =>
-    param === 1 ? `\x1b[${final}` : `\x1b[1;${param}${final}`;
-  switch (key) {
-    case 'esc':
-      return '\x1b';
-    case 'tab':
-      return mods.alt ? '\x1b\t' : '\t';
-    case 'up':
-      return csi('A');
-    case 'down':
-      return csi('B');
-    case 'right':
-      return csi('C');
-    case 'left':
-      return csi('D');
-    case 'home':
-      return csi('H');
-    case 'end':
-      return csi('F');
-  }
-}
-
 let sessionSeq = 0;
 
 /**
@@ -152,9 +109,24 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     disposed: boolean;
     writes: Promise<unknown>;
     pendingInput: string;
+    /** Whether the shell got what was typed while it opened. */
+    queued: ReturnType<typeof Promise.withResolvers<boolean>>;
     openedAt: number;
     lastSize: CellSize | null;
   }
+  const newRuntime = (terminalId: string | null, openedAt: number): Runtime => ({
+    terminalId,
+    cursor: 0,
+    idle: 0,
+    timer: undefined,
+    pumping: false,
+    disposed: false,
+    writes: Promise.resolve(),
+    pendingInput: '',
+    queued: Promise.withResolvers(),
+    openedAt,
+    lastSize: null,
+  });
   const runtimes = new Map<string, Runtime>();
 
   const patch = (id: string, next: Partial<TerminalSession>): void => {
@@ -225,22 +197,28 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     if (!rt.pumping) schedule(id, rt, POLL_ACTIVE_MS);
   };
 
-  const sendTo = (id: string, data: string): void => {
+  /** False when the shell did not get all of it. */
+  const sendTo = async (id: string, data: string): Promise<boolean> => {
     const rt = runtimes.get(id);
-    if (!rt || rt.disposed || data.length === 0) return;
+    if (!rt || rt.disposed || data.length === 0) return false;
     if (!rt.terminalId) {
       rt.pendingInput += data;
-      return;
+      return rt.queued.promise;
     }
+    let sent = true;
     const terminalId = rt.terminalId;
     // Writes are chained so keystrokes reach the PTY in order, chunked under the frame limit.
     for (let i = 0; i < data.length; i += WRITE_CHUNK) {
       const chunk = data.slice(i, i + WRITE_CHUNK);
       rt.writes = rt.writes
-        .then(() => options.ipc.writeTerminal(terminalId, chunk))
-        .catch(() => undefined);
+        // After a failed chunk the rest would be half a command.
+        .then(() => (sent ? options.ipc.writeTerminal(terminalId, chunk) : { ok: false }))
+        .catch(() => ({ ok: false }))
+        .then(({ ok }) => (sent &&= ok));
     }
-    void rt.writes.then(() => kick(id, rt));
+    await rt.writes;
+    kick(id, rt);
+    return sent;
   };
 
   const consumeMods = (): { ctrl: boolean; alt: boolean } => {
@@ -284,35 +262,46 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     }
   }
 
+  let starting: { readonly root: string | null; readonly done: Promise<string | null> } | null =
+    null;
+  const here = (): TerminalPlace => ({ cwd: options.cwd(), distro: options.distro?.() });
+
   /**
    * Opens a new session with `profile` (null = platform default) and makes it active. `place` starts it somewhere else
-   * than in the open project; with `cwd: null`, in the user's Windows home folder.
+   * than in the open project; with `cwd: null`, in the user's Windows home folder. `own`: the project's own terminal.
    */
-  async function create(
+  function create(
     profile: string | null = null,
-    place?: { readonly cwd: string | null; readonly distro?: string },
+    place?: TerminalPlace,
+    own = place === undefined,
+  ): Promise<string | null> {
+    const at = place ?? here();
+    const opening = open(profile, at, own);
+    if (!own) return opening;
+    const mine = {
+      root: at.cwd,
+      done: opening.finally(() => {
+        if (starting === mine) starting = null;
+      }),
+    };
+    starting = mine;
+    return mine.done;
+  }
+
+  async function open(
+    profile: string | null,
+    { cwd, distro }: TerminalPlace,
+    own: boolean,
   ): Promise<string | null> {
     if (!options.available()) {
       setError('unavailable');
       return null;
     }
     // No project open is fine: the engine starts the shell in the user's home folder.
-    const cwd = place ? place.cwd : options.cwd();
     setError(null);
     sessionSeq += 1;
     const id = `term-${sessionSeq}`;
-    const rt: Runtime = {
-      terminalId: null,
-      cursor: 0,
-      idle: 0,
-      timer: undefined,
-      pumping: false,
-      disposed: false,
-      writes: Promise.resolve(),
-      pendingInput: '',
-      openedAt: Date.now(),
-      lastSize: null,
-    };
+    const rt = newRuntime(null, Date.now());
     runtimes.set(id, rt);
     let screen: TerminalScreen;
     try {
@@ -326,15 +315,15 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       setError('open_failed');
       return null;
     }
-    screen.onData((data) => sendTo(id, applyModifiers(data, consumeMods())));
-    setSessions((prev) => [...prev, { id, profile, screen, exited: false, exitCode: null }]);
+    screen.onData((data) => void sendTo(id, applyModifiers(data, consumeMods())));
+    const session = { id, profile, screen, exited: false, exitCode: null };
+    setSessions((prev) => [...prev, own ? { ...session, root: cwd } : session]);
     setActiveId(id);
 
     // Let the view attach and fit the new screen, so the shell starts at the real grid size.
     await nextFrame();
     const size = screen.fit() ?? DEFAULT_SIZE;
     try {
-      const distro = place ? place.distro : options.distro?.();
       const requested = terminalProfileIdSchema.safeParse(profile);
       const opened = await options.ipc.openTerminal({
         ...(cwd ? { worktreeRoot: cwd } : {}),
@@ -351,11 +340,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       rt.openedAt = Date.now();
       rt.lastSize = { cols: opened.cols, rows: opened.rows };
       patch(id, { profile: opened.profile ?? profile, envKind: opened.envKind });
-      if (rt.pendingInput) {
-        const queued = rt.pendingInput;
-        rt.pendingInput = '';
-        sendTo(id, queued);
-      }
+      rt.queued.resolve(sendTo(id, rt.pendingInput));
       // The grid may have changed while the shell was starting.
       const now = screen.fit();
       if (now) resize(id, now);
@@ -368,6 +353,10 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       return null;
     }
   }
+
+  /** A first terminal in a project (the open one): whoever asks while one starts there gets the same one. */
+  const ensure = (place = here()): Promise<string | null> =>
+    starting?.root === place.cwd ? starting.done : create(null, place, true);
 
   /**
    * Attaches an externally spawned engine PTY (e.g. a DevServerManager managed process) as a
@@ -399,18 +388,8 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     setError(null);
     sessionSeq += 1;
     const id = `term-${sessionSeq}`;
-    const rt: Runtime = {
-      terminalId,
-      cursor: 0,
-      idle: 0,
-      timer: undefined,
-      pumping: false,
-      disposed: false,
-      writes: Promise.resolve(),
-      pendingInput: '',
-      openedAt: Number.POSITIVE_INFINITY, // However long it ran, a server that fails keeps its tab.
-      lastSize: null,
-    };
+    // However long it ran, a server that fails keeps its tab.
+    const rt = newRuntime(terminalId, Number.POSITIVE_INFINITY);
     runtimes.set(id, rt);
     let screen: TerminalScreen;
     try {
@@ -424,7 +403,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       setError('open_failed');
       return null;
     }
-    screen.onData((data) => sendTo(id, applyModifiers(data, consumeMods())));
+    screen.onData((data) => void sendTo(id, applyModifiers(data, consumeMods())));
     setSessions((prev) => [
       ...prev,
       {
@@ -461,6 +440,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     const session = list[index];
     if (rt) {
       rt.disposed = true;
+      rt.queued.resolve(false);
       stopTimer(rt);
       runtimes.delete(id);
       if (rt.terminalId) void options.ipc.closeTerminal(rt.terminalId).catch(() => undefined);
@@ -491,7 +471,12 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       if (sessions().some((s) => s.id === id)) setActiveId(id);
       active()?.screen.focus();
     },
+    /** The open project, as a place for a terminal. */
+    place: here,
     create,
+    ensure,
+    /** The project's own terminal that is starting in `root`, if any. */
+    starting: (root: string | null) => (starting?.root === root ? starting.done : null),
     attach,
     close,
     refreshProfiles,
@@ -506,15 +491,14 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     sendKey(key: Parameters<typeof keySequence>[0]): void {
       const s = active();
       if (!s) return;
-      sendTo(s.id, keySequence(key, consumeMods()));
+      void sendTo(s.id, keySequence(key, consumeMods()));
       s.screen.focus();
     },
-    /** Sends raw input (e.g. ^C) to the active session. */
-    sendInput(data: string): void {
-      const s = active();
-      if (!s) return;
-      sendTo(s.id, data);
-      s.screen.focus();
+    /** Sends raw input (e.g. ^C) to the active session, or to `id` alone. False when it didn't get there. */
+    async sendInput(data: string, id = activeId()): Promise<boolean> {
+      const s = sessions().find((one) => one.id === id && !one.exited);
+      if (s && s.id === activeId()) s.screen.focus();
+      return s !== undefined && sendTo(s.id, data);
     },
     toggleModifier(mod: TerminalModifier): void {
       setMods((prev) => ({ ...prev, [mod]: !prev[mod] }));

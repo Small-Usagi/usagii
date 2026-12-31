@@ -1,11 +1,10 @@
-/** `@` for subagents and `!` for files while writing instructions in Settings, with the chat's own menu. */
+/** `@` for subagents and files while writing instructions in Settings, with the chat's own menu. */
 import { createContext, useContext } from 'solid-js';
 import type { MarkdownAddon, MarkdownEditorApi } from '../../primitives/markdown-editor';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   createMentionProviderRegistry,
   type MentionCandidate,
-  type MentionPrefix,
 } from '../../registries/mentionRegistry';
 import { ComposerTriggerPopover, TRIGGER_MENU_ID, triggerOptionId } from './ComposerTriggerPopover';
 import { createComposerTriggerController } from './trigger-controller';
@@ -21,8 +20,6 @@ export interface InstructionTagSources {
 
 export const InstructionTagsContext = createContext<InstructionTagSources | null>(null);
 
-const FILE = '!';
-
 /**
  * What to pass as `<MarkdownEditor addon />`; undefined when there is nothing to tag from. Instructions reach agents as
  * plain text, some straight from disk, so a subagent stays `@id` and a file becomes its path in backticks.
@@ -33,13 +30,14 @@ export function useInstructionTags(
   const t = usePrimitiveTranslate();
   const sources = useContext(InstructionTagsContext);
   if (!sources) return undefined;
-  const row = (
-    prefix: MentionPrefix,
-    kind: string,
-    label: string,
-    ref: string,
-    detail?: string,
-  ): MentionCandidate => ({ id: `${prefix}${label}`, prefix, kind, ref, label, detail });
+  const row = (kind: string, label: string, ref: string, detail?: string): MentionCandidate => ({
+    id: `${kind}:${ref}`,
+    prefix: '@',
+    kind,
+    ref,
+    label,
+    detail,
+  });
 
   const canFind = (): boolean => project !== undefined || sources.hasProject();
 
@@ -52,20 +50,20 @@ export function useInstructionTags(
         label: 'Subagents',
         search: () =>
           sources.agents().map(({ id, name }) => ({
-            ...row('@', 'agent', name, `@${id}`, `@${id}`),
-            id: `@${id}`,
+            ...row('agent', name, `@${id}`, `@${id}`),
             keyword: id,
           })),
       },
       {
-        prefix: FILE,
+        prefix: '@',
         kind: 'file',
         mode: 'named',
         label: 'Files',
         search: async (query) =>
           canFind()
-            ? (await sources.searchFiles(query, project?.())).map((path) =>
-                row(FILE, 'file', path, path),
+            ? // A search that fails leaves out the files, not the subagents.
+              (await sources.searchFiles(query, project?.()).catch(() => [])).map((path) =>
+                row('file', path, path),
               )
             : [],
       },
@@ -79,20 +77,16 @@ export function useInstructionTags(
     const pick = (candidate: MentionCandidate): void => {
       const trigger = menu.active();
       if (!trigger) return;
-      const text = candidate.prefix === FILE ? `\`${candidate.ref}\`` : candidate.ref;
+      const text = candidate.kind === 'file' ? `\`${candidate.ref}\`` : candidate.ref;
       const { text: all, caret } = editor.typing();
       editor.replace(trigger.start, caret, /^\s/.test(all.slice(caret)) ? text : `${text} `);
     };
     return {
       buttons: [
-        { token: '@', hint: t('mdEditor.tagAgent') },
         {
-          token: FILE,
+          token: '@',
           get hint() {
-            return t(canFind() ? 'mdEditor.tagFile' : 'mdEditor.tagFile.none');
-          },
-          get disabled() {
-            return !canFind();
+            return t(canFind() ? 'mdEditor.tagAny' : 'mdEditor.tagAgent');
           },
         },
       ],

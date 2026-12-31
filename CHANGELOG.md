@@ -5,7 +5,22 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ## Unreleased
 
+### New
+
+- **Run a command from the message box.** Start a message with `!` and press Enter: `!bun test` runs in the terminal below
+  the chat, and nothing goes to the agent. A `!` alone opens the terminal. This replaces `/sh`.
+- **Snippets.** Save a text you often use as a file in `.usagii/snippets`, in a project or your home folder, and type `#`
+  and its name to put it into a message. `{{places}}` in it are filled in one after the other with Tab.
+- **Commands can do more.** A command file can attach files with `@`, use skills and snippets, and run shell commands,
+  written as a `!` with the command in backticks right after it. Before a project's command runs anything, you see
+  what it is and decide.
+
 ### Improved
+
+- **One sign for each thing.** `@` attaches files, changes, terminal output, agents and sessions, `$` skills and `#`
+  snippets. Put a `\` in front to type a sign as plain text. Older chats and drafts still open.
+- **Tabs in the `@` menu.** Files, changes, running things, agents and sessions each have one. Tab goes to the next, and
+  Enter attaches.
 
 - **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
   read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the

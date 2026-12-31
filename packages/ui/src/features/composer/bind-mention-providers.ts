@@ -27,12 +27,15 @@ export interface ComposerMentionSources {
   readonly skills?: () => Promise<
     readonly { readonly name: string; readonly description?: string }[]
   >;
-  readonly projects?: () => readonly { readonly name: string; readonly rootPath?: string }[];
-  /** Best matches in the whole project, already ranked (`!file` / `!folder` suggestions). */
+  /** Saved texts for `#name`, with their `{{variable}}` places. */
+  readonly snippets?: () => Promise<
+    readonly { readonly name: string; readonly description: string; readonly body: string }[]
+  >;
+  /** Best matches in the whole project, already ranked (`@file` / `@folder` suggestions). */
   readonly searchProject?: (kind: 'file' | 'folder', query: string) => Promise<readonly string[]>;
   readonly commits?: () => readonly { readonly oid: string; readonly subject: string }[];
   readonly branches?: () => readonly string[];
-  /** Enables `!diff` / `!staged` (expanded by the engine against the thread's worktree). */
+  /** Enables `@diff` / `@staged` (expanded by the engine against the thread's worktree). */
   readonly hasGitRepo?: () => boolean;
   /** Recent terminal scrollback; masked by the engine before dispatch. */
   readonly terminalOutput?: () => string;
@@ -65,53 +68,52 @@ function rank<T>(items: readonly T[], query: string, textOf: (item: T) => string
   return items.filter((item) => !q || textOf(item).toLowerCase().includes(q)).slice(0, limit);
 }
 
-function named<T>(input: {
+/** An item people know by its name; what goes into the message is `ref`. */
+interface NamedItem {
+  readonly name: string;
+  readonly ref: string;
+  /** Another way to type it. */
+  readonly keyword?: string | undefined;
+  readonly detail?: string | undefined;
+}
+
+/** Items found by name: directly after the prefix (`$tdd`), or after a scope (`@agent:explore`). */
+function byName(input: {
   readonly prefix: MentionPrefix;
-  readonly kind: string;
+  readonly kind: ComposerMentionKind;
   readonly label: string;
-  readonly items: () => readonly T[] | Promise<readonly T[]>;
-  /** The name people know the item by; it is what the menu and the tag show. */
-  readonly nameOf: (item: T) => string;
-  /** Another way to type it (default: only the name). */
-  readonly keywordOf?: (item: T) => string;
-  readonly detailOf?: (item: T) => string | undefined;
-  /** Canonical ref of a picked item (default `<prefix><name>`), e.g. `#thread:<id>`. */
-  readonly refOf?: (item: T) => string;
-  /** Listed but not pickable (the engine cannot resolve this kind yet). */
-  readonly disabled?: boolean;
+  readonly scope?: string;
+  readonly direct?: 'typed';
+  readonly items: () => readonly NamedItem[] | Promise<readonly NamedItem[]>;
 }): MentionProviderRegistration {
+  const { prefix, kind, label, scope, direct } = input;
   return {
-    prefix: input.prefix,
-    kind: input.kind,
-    mode: 'named',
-    label: input.label,
-    search: async (query) => {
-      const textOf = (item: T): string => `${input.nameOf(item)}\n${input.keywordOf?.(item) ?? ''}`;
-      const rows = rank(await input.items(), query, textOf).map((item): MentionCandidate => {
-        const name = input.nameOf(item);
-        const keyword = input.keywordOf?.(item);
-        const detail = input.detailOf?.(item);
-        const ref = input.refOf?.(item) ?? `${input.prefix}${name}`;
-        return {
-          id: `${input.prefix}${input.kind}:${ref}`,
-          prefix: input.prefix,
-          kind: input.kind,
+    prefix,
+    kind,
+    mode: scope ? 'scoped' : 'named',
+    label,
+    ...(scope ? { scope } : {}),
+    ...(direct ? { direct } : {}),
+    search: async (query) =>
+      rank(await input.items(), query, (item) => `${item.name}\n${item.keyword ?? ''}`).map(
+        ({ name, ref, keyword, detail }): MentionCandidate => ({
+          id: `${kind}:${ref}`,
+          prefix,
+          kind,
           ref,
           label: name,
           ...(keyword ? { keyword } : {}),
           ...(detail ? { detail } : {}),
-          ...(input.disabled ? { disabled: true } : {}),
-        };
-      });
-      return rows;
-    },
+        }),
+      ),
   };
 }
 
-/** Scoped (`!kind:<arg>`) provider; without `find`, the typed argument is offered as a literal row. */
+/** Scoped (`@kind:<arg>`) provider; without `find`, the typed argument is offered as a literal row. */
 function scoped(input: {
-  readonly kind: string;
+  readonly kind: ComposerMentionKind;
   readonly label: string;
+  readonly direct?: 'always';
   readonly items?: () => readonly {
     readonly value: string;
     /** Shown instead of `value`, which then becomes the detail. */
@@ -119,50 +121,32 @@ function scoped(input: {
   }[];
   /** Ranked matches from elsewhere, used instead of filtering `items`. */
   readonly find?: (query: string) => Promise<readonly string[]>;
-  /** Checked live; when false every row, the typed literal included, renders disabled. */
+  /** Checked live; when false the kind shows as unavailable and its scope lists nothing. */
   readonly available?: () => boolean;
 }): MentionProviderRegistration {
+  const { kind } = input;
+  const row = (value: string, name?: string): MentionCandidate => ({
+    id: `@${kind}:${value}`,
+    prefix: '@',
+    kind,
+    // Percent-escaped, so a path with spaces or a trailing dot is read back whole.
+    ref: `@${kind}:${encodeComposerRefArg(value)}`,
+    label: name || value,
+    ...(name ? { detail: value } : {}),
+  });
   return {
-    prefix: '!',
-    kind: input.kind,
+    prefix: '@',
+    kind,
     mode: 'scoped',
     label: input.label,
+    ...(input.direct ? { direct: input.direct } : {}),
+    ...(input.available ? { available: input.available } : {}),
     search: async (query) => {
-      const disabled = input.available ? !input.available() : false;
-      const found: readonly { readonly value: string; readonly name?: string }[] = input.find
-        ? (await input.find(query.trim())).map((value) => ({ value }))
-        : rank(input.items?.() ?? [], query, (i) => `${i.value}\n${i.name ?? ''}`);
-      const rows = found.map(
-        (i): MentionCandidate => ({
-          id: `!${input.kind}:${i.value}`,
-          prefix: '!',
-          kind: input.kind,
-          // Percent-escaped so paths with spaces survive the trigger grammar intact.
-          ref: `!${input.kind}:${encodeComposerRefArg(i.value)}`,
-          label: i.name || i.value,
-          ...(i.name ? { detail: i.value } : {}),
-          ...(disabled ? { disabled: true } : {}),
-        }),
-      );
       const literal = query.trim();
-      // A search that found nothing has nothing to attach.
-      if (
-        !input.find &&
-        literal &&
-        !/\s/.test(literal) &&
-        !found.some((i) => i.value === literal)
-      ) {
-        rows.push({
-          id: `!${input.kind}:${literal}`,
-          prefix: '!',
-          kind: input.kind,
-          // Encoded like the listed rows, so a typed `notes.` is not read back as `notes`.
-          ref: `!${input.kind}:${encodeComposerRefArg(literal)}`,
-          label: literal,
-          ...(disabled ? { disabled: true } : {}),
-        });
-      }
-      return rows;
+      if (input.find) return (await input.find(literal)).map((value) => row(value));
+      const found = rank(input.items?.() ?? [], query, (i) => `${i.value}\n${i.name ?? ''}`);
+      const typed = literal && !/\s/.test(literal) && !found.some((i) => i.value === literal);
+      return [...found.map((i) => row(i.value, i.name)), ...(typed ? [row(literal)] : [])];
     },
   };
 }
@@ -173,21 +157,21 @@ const previewOf = ({ secrets, text, truncated }: ContextPreview) => ({
 });
 
 function single(
-  kind: string,
+  kind: ComposerMentionKind,
   label: string,
   available: () => boolean = () => true,
 ): MentionProviderRegistration {
   return {
-    prefix: '!',
+    prefix: '@',
     kind,
     mode: 'single',
     label,
     search: () => [
       {
-        id: `!${kind}`,
-        prefix: '!',
+        id: `@${kind}`,
+        prefix: '@',
         kind,
-        ref: `!${kind}`,
+        ref: `@${kind}`,
         label: kind,
         detail: label,
         ...(available() ? {} : { disabled: true }),
@@ -196,156 +180,188 @@ function single(
   };
 }
 
+/** Kinds of context the grammar has a name for and nothing provides yet. They show as unavailable. */
+const never = (): boolean => false;
+const NOT_CONNECTED: readonly MentionProviderRegistration[] = [
+  single('errors', 'Errors', never),
+  single('runtime', 'Running app', never),
+  single('browser', 'Browser page', never),
+  scoped({ kind: 'project', label: 'Projects', available: never }),
+  scoped({ kind: 'docs', label: 'Docs', available: never }),
+  scoped({ kind: 'mcp', label: 'MCP resources', available: never }),
+];
+
+/** `$skill`: the skills that are switched on. */
+function skillProvider(skills: NonNullable<ComposerMentionSources['skills']>) {
+  return byName({
+    prefix: '$',
+    kind: 'skill',
+    label: 'Skills',
+    items: async () =>
+      (await skills()).map(({ name, description }) => ({
+        name,
+        ref: `$${name}`,
+        detail: description,
+      })),
+  });
+}
+
+/** `#snippet`: picking one puts its text into the message instead of a chip, so it resolves to that text. */
+function snippetProvider(
+  snippets: NonNullable<ComposerMentionSources['snippets']>,
+): MentionProviderRegistration {
+  return {
+    ...byName({
+      prefix: '#',
+      kind: 'snippet',
+      label: 'Snippets',
+      items: async () =>
+        (await snippets()).map(({ name, description }) => ({
+          name,
+          ref: `#${name}`,
+          detail: description,
+        })),
+    }),
+    resolve: async (ref) => {
+      const found = (await snippets()).find(({ name }) => `#${name}` === ref);
+      return found ? { id: ref, ref, label: found.name, content: found.body, tokenCount: 0 } : null;
+    },
+  };
+}
+
+function terminalProvider(
+  output: () => string,
+  readContext: ComposerMentionSources['readContext'],
+): MentionProviderRegistration {
+  return {
+    ...single('terminal', 'Terminal output'),
+    resolve: async (ref) => {
+      const content = terminalTail(output());
+      if (!content.trim()) return null;
+      // Raw tail: the engine re-masks `@terminal` content with `{{API_KEY_<hash>}}` on send.
+      // Until it has masked the preview, there is none, so the raw text is never shown.
+      const read = await readContext?.(ref, 'terminal', content).catch(() => null);
+      return {
+        id: ref,
+        ref,
+        label: 'Terminal output',
+        content,
+        tokenCount: read?.tokens ?? 0,
+        ...(read ? previewOf(read) : { preview: { text: '', truncated: false } }),
+      };
+    },
+  };
+}
+
 /**
- * Binds the composer's built-in trigger providers into `registry`: `@` agents (subagent profiles)
- * and execution targets (`@codex`, `@claude`, `@gemini`); `#` sessions (by title; the engine
- * injects a `< 400`-token `HandoffCompiler` slice) and projects; `!` workspace context (`file`,
- * `folder`, `symbol`, `commit`, `branch`, `diff`, `staged`, `terminal`). Workspace context binds
- * exclusively under `!`. Pills carry refs; the engine resolves, token-counts and secret-masks on
- * send, and with `readContext` also right after a pick, only to show it. Returns one disposer for
- * everything registered.
+ * Binds the composer's built-in trigger providers into `registry`: under `@` project files (also without a
+ * scope) and folders, symbols, git changes, the terminal, subagents and execution targets (`@agent:`) and sessions
+ * (`@thread:`, by title; the engine adds a `< 400`-token `HandoffCompiler` slice); `$` skills; `#` snippets. Pills
+ * carry refs; the engine resolves, token-counts and secret-masks on send, and with `readContext` also right after a
+ * pick, only to show it. Returns one disposer for everything registered.
  */
 export function bindComposerMentionProviders(
   registry: MentionProviderRegistry,
   sources: ComposerMentionSources,
 ): () => void {
-  const regs: MentionProviderRegistration[] = [
-    named({
-      prefix: '@',
-      kind: 'agent',
-      label: 'Subagents',
-      items: sources.agents ?? (() => DEFAULT_SUBAGENT_PROFILES),
-      nameOf: (p) => p.name,
-      keywordOf: (p) => p.id,
-      refOf: (p) => `@${p.id}`,
-    }),
-    named({
-      prefix: '@',
-      kind: 'harness',
-      label: 'Execution targets',
-      items: () => COMPOSER_HARNESS_TARGETS,
-      nameOf: (h) => h.name,
-      detailOf: (h) => h.detail,
-    }),
-  ];
-  const { threads, projects, skills, searchProject, commits, branches, terminalOutput } = sources;
-  if (skills) {
-    regs.push(
-      named({
-        prefix: '$',
-        kind: 'skill',
-        label: 'Skills',
-        items: skills,
-        nameOf: (s) => s.name,
-        detailOf: (s) => s.description,
-      }),
-    );
-  }
-  if (threads) {
-    regs.push(
-      named({
-        prefix: '#',
-        kind: 'thread',
-        label: 'Sessions',
-        items: threads,
-        nameOf: (t) => t.title,
-        // A typed tag has no spaces, so `#auth-refactor` finds "Auth refactor" too.
-        keywordOf: (t) => threadSlug(t.title),
-        detailOf: (t) => t.detail,
-        // The stable id, not the title: equal titles must not resolve to the wrong session.
-        refOf: (t) => threadRef(t.threadId),
-      }),
-    );
-  }
-  if (projects) {
-    regs.push(
-      named({
-        prefix: '#',
-        kind: 'project',
-        label: 'Projects',
-        items: projects,
-        nameOf: (p) => p.name,
-        keywordOf: (p) => threadSlug(p.name),
-        refOf: (p) => `#${threadSlug(p.name)}`,
-        // Listed as a hint only: the engine has no project source to resolve it yet.
-        disabled: true,
-      }),
-    );
-  }
-  regs.push(
-    scoped({
-      kind: 'file',
-      label: 'Files',
-      find: async (query) => (await searchProject?.('file', query)) ?? [],
-    }),
-    scoped({
-      kind: 'folder',
-      label: 'Folders',
-      find: async (query) => (await searchProject?.('folder', query)) ?? [],
-    }),
-    scoped({ kind: 'symbol', label: 'Symbols' }),
-  );
-  if (commits) {
-    regs.push(
-      scoped({
-        kind: 'commit',
-        label: 'Commits',
-        items: () => commits().map((c) => ({ value: c.oid.slice(0, 12), name: c.subject })),
-      }),
-    );
-  }
+  const { threads, skills, snippets, searchProject, commits, branches, terminalOutput } = sources;
+  const { readContext } = sources;
   // Checked live (git status loads after binding); rows render disabled outside a repo.
   const hasGitRepo = (): boolean => sources.hasGitRepo?.() ?? true;
-  if (branches || sources.hasGitRepo) {
-    // Without a branch list the typed name is still offered as a literal row (engine-resolved).
-    regs.push(
-      scoped({
-        kind: 'branch',
-        label: 'Branches',
-        items: () => (branches && hasGitRepo() ? branches().map((b) => ({ value: b })) : []),
-        // Outside a repo the typed `!branch:<name>` literal is a disabled hint, never pickable.
-        available: hasGitRepo,
-      }),
-    );
-  }
-  regs.push(
+  // A search that fails leaves out its own rows, not those of every other kind under `@`.
+  const find = (kind: 'file' | 'folder') => async (query: string) =>
+    (await searchProject?.(kind, query).catch(() => [])) ?? [];
+  const regs: MentionProviderRegistration[] = [
+    scoped({ kind: 'file', label: 'Files', direct: 'always', find: find('file') }),
+    scoped({ kind: 'folder', label: 'Folders', find: find('folder') }),
+    scoped({ kind: 'symbol', label: 'Symbols' }),
     single('diff', 'Working tree diff', hasGitRepo),
     single('staged', 'Staged diff', hasGitRepo),
-  );
-  if (terminalOutput) {
-    regs.push({
-      ...single('terminal', 'Terminal output'),
-      resolve: async (ref) => {
-        const content = terminalTail(terminalOutput());
-        if (!content.trim()) return null;
-        // Raw tail: the engine re-masks `!terminal` content with `{{API_KEY_<hash>}}` on send.
-        // Until it has masked the preview, there is none, so the raw text is never shown.
-        const read = await sources.readContext?.(ref, 'terminal', content).catch(() => null);
-        return {
-          id: ref,
-          ref,
-          label: 'Terminal output',
-          content,
-          tokenCount: read?.tokens ?? 0,
-          ...(read ? previewOf(read) : { preview: { text: '', truncated: false } }),
-        };
-      },
-    });
-  }
-  const { readContext } = sources;
-  const previewed = regs.map((reg): MentionProviderRegistration => {
-    // Agents and harnesses send no text, and projects can't be read yet.
-    if (!readContext || reg.resolve || reg.prefix === '@' || reg.kind === 'project') return reg;
-    return {
+    ...(commits
+      ? [
+          scoped({
+            kind: 'commit',
+            label: 'Commits',
+            items: () => commits().map((c) => ({ value: c.oid.slice(0, 12), name: c.subject })),
+          }),
+        ]
+      : []),
+    ...(branches || sources.hasGitRepo
+      ? [
+          // Without a branch list the typed name is still offered as a literal row (engine-resolved).
+          scoped({
+            kind: 'branch',
+            label: 'Branches',
+            items: () => (branches?.() ?? []).map((value) => ({ value })),
+            available: hasGitRepo,
+          }),
+        ]
+      : []),
+    ...(terminalOutput ? [terminalProvider(terminalOutput, readContext)] : []),
+    byName({
+      prefix: '@',
+      kind: 'agent',
+      scope: 'agent',
+      direct: 'typed',
+      label: 'Agents',
+      items: () =>
+        (sources.agents?.() ?? DEFAULT_SUBAGENT_PROFILES).map(({ id, name }) => ({
+          name,
+          keyword: id,
+          ref: `@agent:${id}`,
+        })),
+    }),
+    byName({
+      prefix: '@',
+      kind: 'harness',
+      scope: 'agent',
+      direct: 'typed',
+      label: 'Execution targets',
+      items: () =>
+        COMPOSER_HARNESS_TARGETS.map(({ name, detail }) => ({
+          name,
+          detail,
+          ref: `@agent:${name}`,
+        })),
+    }),
+    ...(threads
+      ? [
+          byName({
+            prefix: '@',
+            kind: 'thread',
+            scope: 'thread',
+            label: 'Sessions',
+            items: () =>
+              threads().map(({ threadId, title, detail }) => ({
+                name: title,
+                // Typed text has no spaces, so `@thread:auth-refactor` finds "Auth refactor" too.
+                keyword: threadSlug(title),
+                detail,
+                // The stable id, not the title: equal titles must not resolve to the wrong session.
+                ref: threadRef(threadId),
+              })),
+          }),
+        ]
+      : []),
+    ...NOT_CONNECTED,
+    ...(skills ? [skillProvider(skills)] : []),
+    ...(snippets ? [snippetProvider(snippets)] : []),
+  ];
+  const disposers = regs.map((reg) => {
+    const { kind } = reg;
+    // Agents and execution targets send no text to show.
+    if (!readContext || reg.resolve || kind === 'agent' || kind === 'harness') {
+      return registry.register(reg);
+    }
+    return registry.register({
       ...reg,
       resolve: async (ref) => {
-        const read = await readContext(ref, reg.kind as ComposerMentionKind);
+        const read = await readContext(ref, kind as ComposerMentionKind);
         // No `content`: the message sends the reference, and the agent gets what it says then.
         return read && { id: ref, ref, label: ref, tokenCount: read.tokens, ...previewOf(read) };
       },
-    };
+    });
   });
-  const disposers = previewed.map((r) => registry.register(r));
   return () => {
     for (const dispose of disposers) dispose();
   };

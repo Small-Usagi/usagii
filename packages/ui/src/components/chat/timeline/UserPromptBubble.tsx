@@ -1,8 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import {
+  codeRanges,
   decodeComposerRefArg,
   type HydratedMessagePart,
   parseUserTurnEnvelope,
+  rangeCursor,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
@@ -42,7 +44,10 @@ export interface UserPromptBubbleProps {
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
-/** How the composer writes an attached file, session or browser annotation, and a `!file:` mention. */
+/**
+ * How the composer writes an attached file, session or browser annotation, and the `!file:` mention of older chats.
+ * An `@file:` counts only when it is one of the message's `references` and not in code: typed by hand it is just text.
+ */
 const REFERENCE =
   /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/;
 
@@ -59,12 +64,16 @@ export function MessageText(props: {
     const out: Array<string | { kind: string; target: string; label: string; ref?: string }> = [];
     let end = 0;
     const sent = referencePattern(props.references?.keys() ?? []);
+    const inCode = rangeCursor(codeRanges(props.text));
     const pattern = new RegExp(`(${sent ?? '(?!)'})|${REFERENCE.source}`, 'g');
     for (const match of props.text.matchAll(pattern)) {
       const [raw, known, attached, attachedTarget = '', name, mentioned, ref = ''] = match;
       const reference = known ? props.references?.get(known) : undefined;
+      const isFile = reference?.kind === 'file' || reference?.kind === 'folder';
+      // Nobody types a session's id by hand, so that one is always its chip.
+      if (reference && reference.kind !== 'thread' && inCode(match.index)) continue;
       if (match.index > end) out.push(props.text.slice(end, match.index));
-      if (reference && reference.kind !== 'file' && reference.kind !== 'folder') {
+      if (reference && !isFile) {
         const label = reference.label || t('chat.composer.attachments.kind.session');
         out.push({ kind: reference.kind, target: label, label, ref: raw });
         end = match.index + raw.length;
@@ -97,7 +106,7 @@ export function MessageText(props: {
               title={piece.target}
               data={{ 'data-reference': piece.kind }}
               preview={{
-                kind: referenceKindLabel(t, piece.ref.charAt(0), piece.kind),
+                kind: referenceKindLabel(t, piece.kind),
                 title: piece.label,
                 meta: target && target !== piece.label ? [target] : undefined,
               }}

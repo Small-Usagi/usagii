@@ -129,10 +129,10 @@ export type GithubClient = ReturnType<typeof createGithubClient>;
 export const githubKey = (item: Pick<GithubItem, 'repo' | 'number'>): string =>
   `${item.repo}#${item.number}`.toLowerCase();
 
-/** `!pr:12` in the chat's own repository, `!pr:acme/app/12` elsewhere. */
+/** `@pr:12` in the chat's own repository, `@pr:acme/app/12` elsewhere. */
 export function githubRef(item: GithubItem, ownRepo: string | null): string {
   const own = item.repo.toLowerCase() === ownRepo?.toLowerCase();
-  return `!${item.kind}:${own ? '' : `${item.repo}/`}${item.number}`;
+  return `@${item.kind}:${own ? '' : `${item.repo}/`}${item.number}`;
 }
 
 /** `#12` or `acme/app#12`, from the part of a ref after the colon. */
@@ -148,7 +148,7 @@ export function githubMention(
   ownRepo: string | null,
 ): GithubMention {
   return {
-    prefix: '!',
+    prefix: '@',
     mentionKind: item.kind,
     ref: githubRef(item, ownRepo),
     label: `#${item.number} ${item.title}`.slice(0, 256),

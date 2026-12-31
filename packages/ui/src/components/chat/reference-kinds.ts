@@ -1,4 +1,3 @@
-import type { ComposerTriggerPrefix } from '@usagii/shared';
 import {
   Bot,
   Code,
@@ -53,19 +52,13 @@ export function referenceIcon(kind: string): keyof typeof REFERENCE_ICONS {
   }
 }
 
-const GROUP = {
-  '@': 'composer.trigger.group.agents',
-  '/': 'composer.trigger.group.commands',
-  $: 'composer.trigger.group.skills',
-  '#': 'composer.trigger.group.knowledge',
-  '!': 'composer.trigger.group.workspace',
-} as const satisfies Record<ComposerTriggerPrefix, string>;
-
 /** What a tag stands for, in words: "Session", "File", "Agents & targets". */
-export function referenceKindLabel(t: PrimitiveTranslateFn, prefix: string, kind: string): string {
+export function referenceKindLabel(t: PrimitiveTranslateFn, kind: string): string {
   if (kind === 'thread') return t('chat.composer.attachments.kind.session');
   if (kind === 'file' || kind === 'folder' || kind === 'pr' || kind === 'issue') {
     return t(`chat.composer.attachments.kind.${kind}`);
   }
-  return t(GROUP[prefix as ComposerTriggerPrefix] ?? GROUP['!']);
+  if (kind === 'agent' || kind === 'harness') return t('composer.trigger.group.agents');
+  if (kind === 'skill' || kind === 'rule') return t('composer.trigger.group.skills');
+  return t('composer.trigger.group.context');
 }

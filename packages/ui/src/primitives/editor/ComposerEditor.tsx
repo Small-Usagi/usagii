@@ -29,7 +29,7 @@ import {
   type AttachedChip,
   ContextChipNode,
 } from './ContextChipNode';
-import { detectEditorTrigger, type EditorTriggerMatch } from './trigger-detector';
+import { type DetectEditorTrigger, type EditorTriggerMatch, triggerAt } from './trigger-detector';
 
 export interface SerializedComposerTurn {
   readonly text: string;
@@ -49,7 +49,7 @@ export interface ComposerEditorHandle {
   /**
    * Replaces the active trigger token (prefix + query before the caret) with editable plain text
    * and leaves the caret after it, so trigger detection re-runs on the new text (e.g. drilling a
-   * `!file:` scope row into a scoped search). No-op when the caret is not in a text node.
+   * `@file:` scope row into a scoped search). No-op when the caret is not in a text node.
    */
   replaceTriggerText(text: string, trigger: EditorTriggerMatch): void;
   getSerializedTurn(): SerializedComposerTurn;
@@ -66,6 +66,7 @@ export interface ComposerEditorProps {
   /** True while an external `<GlassPopover />` trigger menu is open. */
   readonly popoverOpen?: boolean;
   readonly onTextChange?: (text: string) => void;
+  readonly detectTrigger?: DetectEditorTrigger;
   readonly onTriggerChange?: (trigger: EditorTriggerMatch | null) => void;
   readonly onChipsChange?: (chips: readonly AttachedChip[]) => void;
   /** Called when Enter is pressed without Shift while `popoverOpen` is false. */
@@ -311,11 +312,11 @@ function replaceTriggerTextInEditor(text: string, trigger: EditorTriggerMatch): 
  *   and inserts newlines on `Shift+Enter`.
  * - Renders atomic inline `ContextChipNode` pills (`9999px` radius, `--ura-*` tokens) that jump
  *   cleanly on arrow keys and unwrap back to editable raw trigger text on `Backspace`.
- * - Enforces all 5 trigger boundaries (`@`, `/`, `$`, `#`, `!`) + code-fence/backtick suppression,
+ * - Reports the trigger that `detectTrigger` finds and holds no grammar of its own,
  *   delegates `ArrowUp`/`ArrowDown`/`Enter`/`Tab`/`Esc` while a `<GlassPopover />` is open,
  *   and exposes dual `{ text, chips }` serialization via `getSerializedTurn()`.
  * - `replaceTriggerText(text, trigger)` swaps the active trigger token for editable text with the
- *   caret after it, so callers can drill scope rows (`!file:`) without inserting a chip.
+ *   caret after it, so callers can drill scope rows (`@file:`) without inserting a chip.
  * - Zero `features/*` imports, zero `classList`, zero hardcoded hex colors or raw pixel radii.
  * @consumers `Composer`, inline steer/edit prompts, `composer-editor.test.tsx`
  */
@@ -499,8 +500,7 @@ export function ComposerEditor(props: ComposerEditorProps): JSX.Element {
           const { serialized, trigger } = editorState.read(() => {
             const s = collectSerializedTurn();
             const { text, caret } = readDocumentTextAndCaret();
-            const active = caret !== null ? detectEditorTrigger(text, caret) : null;
-            return { serialized: s, trigger: active };
+            return { serialized: s, trigger: triggerAt(props.detectTrigger, text, caret) };
           });
 
           setIsEmpty(serialized.text.length === 0 && serialized.chips.length === 0);

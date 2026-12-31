@@ -13,17 +13,21 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import {
   COMPOSER_TRIGGER_KINDS,
   type ComposerMentionKind,
+  type ComposerRefParts,
   type ComposerTriggerPrefix,
+  canonicalComposerRef,
+  composerPrefixForKind,
   decodeComposerRefArg,
   type EnvelopePillInput,
   encodeComposerRefArg,
+  fileRef,
   fitEnvelopeToBytes,
   type ParsedEnvelopeRef,
+  parseComposerRef,
   parseUserTurnEnvelope,
   RESOLVED_PILL_CONTENT_MAX_CHARS,
   type ResolvedAttachmentPill,
   type SlashCommandDef,
-  scanComposerTriggers,
   serializeUserTurnEnvelope,
   terminalRunsToEnvelopeInputs,
   threadRef,
@@ -45,11 +49,11 @@ export { threadRef, threadSlug };
 export interface ComposerCandidate {
   readonly prefix: ComposerTriggerPrefix;
   readonly kind: ComposerMentionKind;
-  /** Canonical token inserted on pick, e.g. `!file:src/a.ts`; ends with `:` for a two-step scope. */
+  /** Canonical token inserted on pick, e.g. `@file:src/a.ts`; ends with `:` for a two-step scope. */
   readonly ref: string;
   readonly label: string;
   readonly detail?: string;
-  /** True for a scope row (`!file:`) whose pick opens the second step instead of inserting a pill. */
+  /** True for a scope row (`@file:`) whose pick opens the second step instead of inserting a pill. */
   readonly scope?: boolean;
   /** Listed but not pickable (no provider bound yet). */
   readonly disabled?: boolean;
@@ -57,9 +61,9 @@ export interface ComposerCandidate {
 
 /**
  * How a source is addressed:
- * - `named`: the query is the item name (`@explore`, `$skill`, `#thread`).
- * - `scoped`: two-step colon picker (`!file:<path>`, `#docs:<name>`, `!commit:<sha>`).
- * - `single`: one fixed item (`!diff`, `!staged`, `!errors`, `!terminal`).
+ * - `named`: the query is the item name (`$skill`, `#snippet`).
+ * - `scoped`: two-step colon picker (`@file:<path>`, `@docs:<name>`, `@commit:<sha>`).
+ * - `single`: one fixed item (`@diff`, `@staged`, `@errors`, `@terminal`).
  */
 export type ComposerSourceMode = 'named' | 'scoped' | 'single';
 
@@ -77,7 +81,7 @@ export interface ComposerContextSource {
   readonly label: string;
   /** Run outbound text through the deterministic `{{API_KEY_<hash>}}` masker. */
   readonly maskSecrets?: boolean;
-  /** Per-source token cap applied after masking (e.g. `< 400` for `#thread`). */
+  /** Per-source token cap applied after masking (e.g. `< 400` for `@thread`). */
   readonly maxTokens?: number;
   search(query: string): Promise<readonly ComposerCandidate[]> | readonly ComposerCandidate[];
   /** `name` is the item name (`named`), the colon argument (`scoped`) or the kind (`single`). */
@@ -157,17 +161,17 @@ export type ComposerSkill = Pick<AggregatedSkill, 'name' | 'description' | 'cont
  * @primitive ComposerMentionResolver
  * @invariants
  * - Fast in-memory index of pluggable `ComposerContextSource`s keyed by `(prefix, kind)` across the
- *   five trigger prefixes; workspace and runtime context (`file`, `symbol`, `diff`, `terminal`,
- *   `errors`, …) is registered exclusively under `!`, agents and execution targets under `@`.
+ *   trigger prefixes: files, workspace and runtime context, agents, execution targets and sessions under
+ *   `@`, skills under `$`. `!` is a shell command and holds no source.
  * - Every resolution is token-counted with `gpt-tokenizer` (`TokenCounter`), capped at
  *   `RESOLVED_PILL_CONTENT_MAX_CHARS` and the source's `maxTokens`, and, for sources that opt in
- *   (`!file`, `!terminal`), secret-masked with the zero-dependency `{{API_KEY_<hash>}}` masker
+ *   (`@file`, `@terminal`), secret-masked with the zero-dependency `{{API_KEY_<hash>}}` masker
  *   before it can leave the engine. Findings land in `secretlintWarnings` (never the secret).
  * - Resolved context is serialized ONLY into the user turn envelope (`expandUserTurnEnvelope`);
  *   the frozen static system prefix is never touched.
- * - Kinds with no bound provider (`#docs`, `#mcp`, `!runtime`, `!browser`, …) are reported as
+ * - Kinds with no bound provider (`@docs`, `@mcp`, `@runtime`, `@browser`, …) are reported as
  *   unavailable so the UI lists them as disabled hints instead of failing on pick.
- * - `!diff` / `!staged` / `!commit` / `!branch` bind through `DiffProvider` and `/rewind` through
+ * - `@diff` / `@staged` / `@commit` / `@branch` bind through `DiffProvider` and `/rewind` through
  *   `CheckpointProvider`, so both snap onto `CheckpointManager` without composer changes.
  * @consumers `DurableChatService` (future `composer.*` frames), UI `<ComposerTriggerPopover />` via
  *   the IPC bridge, `packages/engine/test/composer-grammar-queue.test.ts`
@@ -207,7 +211,7 @@ export class ComposerMentionResolver {
     return this.commands;
   }
 
-  /** Looks up a command by token (`review:pr`), for `$ARGUMENTS` expansion. */
+  /** Looks up a command by token (`review:pr`), for its arguments. */
   getCommand(name: string): SlashCommandDef | undefined {
     return this.commands.find((c) => c.name === name);
   }
@@ -253,20 +257,23 @@ export class ComposerMentionResolver {
     }
     const colon = query.indexOf(':');
     if (colon >= 0) {
-      // Second step of a scoped picker: `!file:src/a` → file source, argument `src/a`.
-      const kind = query.slice(0, colon);
-      const source = this.sources.get(this.key(prefix, kind));
-      if (!source || source.mode !== 'scoped') return [];
-      return (await source.search(query.slice(colon + 1))).slice(0, limit);
+      // Second step of a scoped picker: `@file:src/a` → file source, argument `src/a`.
+      const found = await Promise.all(
+        this.scopeSources(prefix, query.slice(0, colon)).map(async (source) =>
+          source.search(query.slice(colon + 1)),
+        ),
+      );
+      return found.flat().slice(0, limit);
     }
     const rows: ComposerCandidate[] = [];
-    // Kind rows (step one): `!fi` → `!file:` scope row; `!di` → `!diff` single row.
+    // Kind rows (step one): `@fi` → `@file:` scope row; `@di` → `@diff` single row.
     for (const status of this.listKinds(prefix)) {
       const source = this.sources.get(this.key(prefix, status.kind));
-      if (source?.mode === 'named') continue;
-      if (!source && (prefix === '@' || prefix === '$')) continue;
+      // Execution targets are listed under `@agent:` with the subagents.
+      if (source?.mode === 'named' || status.kind === 'harness') continue;
+      if (!source && prefix !== '@') continue;
       if (fuzzyScore(status.kind, query) === 0) continue;
-      const scoped = source ? source.mode === 'scoped' : ['#', '!'].includes(prefix);
+      const scoped = source ? source.mode === 'scoped' : true;
       rows.push({
         prefix,
         kind: status.kind,
@@ -277,7 +284,7 @@ export class ComposerMentionResolver {
         ...(source ? {} : { disabled: true }),
       });
     }
-    // Named items (`@explore`, `$skill`, `#thread`) ranked directly by the query.
+    // Named items (`$skill`) ranked directly by the query.
     const named = await Promise.all(
       this.sourcesFor(prefix)
         .filter((s) => s.mode === 'named')
@@ -287,46 +294,56 @@ export class ComposerMentionResolver {
     return rankByQuery(rows, query, (r) => r.label, limit);
   }
 
+  /** The sources behind `@<scope>:`. `@agent:` holds subagents and execution targets. */
+  private scopeSources(prefix: ComposerTriggerPrefix, scope: string): ComposerContextSource[] {
+    return (scope === 'agent' ? ['agent', 'harness'] : [scope]).flatMap((kind) => {
+      const source = this.sources.get(this.key(prefix, kind));
+      return source?.mode === 'scoped' ? [source] : [];
+    });
+  }
+
   private findSource(
-    prefix: ComposerTriggerPrefix,
-    name: string,
-    arg: string | undefined,
+    { prefix, name, arg }: ComposerRefParts,
     kind: string | undefined,
   ): { readonly source: ComposerContextSource; readonly lookup: string }[] {
-    const direct = this.sources.get(this.key(prefix, name));
-    // `#thread:<id>`: a named source addressed by its kind plus a stable id.
-    const viaKind = direct && (direct.mode === 'scoped' || direct.mode === 'named');
-    if (viaKind && arg !== undefined && (kind === undefined || kind === direct.kind)) {
-      return [{ source: direct, lookup: decodeComposerRefArg(arg) }];
+    if (prefix === '$') {
+      return this.sourcesFor(prefix)
+        .filter((source) => kind === undefined || source.kind === kind)
+        .map((source) => ({ source, lookup: arg === undefined ? name : `${name}:${arg}` }));
     }
+    const direct = this.sources.get(this.key(prefix, name));
     if (direct?.mode === 'single' && arg === undefined && (kind === undefined || kind === name)) {
       return [{ source: direct, lookup: name }];
     }
-    if (arg !== undefined) return [];
-    if (kind !== undefined) {
-      // A declared kind never falls back to another kind's source (`#billing` the project must
-      // not resolve to a `#billing` thread).
-      const declared = this.sources.get(this.key(prefix, kind));
-      return declared?.mode === 'named' ? [{ source: declared, lookup: name }] : [];
+    if (arg !== undefined) {
+      // A declared kind never falls back to another kind's source (`@agent:codex` the execution target
+      // must not resolve to a subagent of that name).
+      return this.scopeSources(prefix, name)
+        .filter((source) => kind === undefined || source.kind === kind)
+        .map((source) => ({ source, lookup: decodeComposerRefArg(arg) }));
     }
-    return this.sourcesFor(prefix)
-      .filter((s) => s.mode === 'named')
-      .map((source) => ({ source, lookup: name }));
+    // `@src/a.ts`: with no scope it is a file.
+    const files = this.sources.get(this.key(prefix, 'file'));
+    return files && (kind === undefined || kind === 'file')
+      ? [{ source: files, lookup: decodeComposerRefArg(name) }]
+      : [];
   }
 
   /**
-   * Resolves one raw token (`!file:src/a.ts`, `#thread:<id>`, `@explore`) into a pill with masked,
+   * Resolves one raw token (`@file:src/a.ts`, `@src/a.ts`, `@thread:<id>`, `$tdd`) into a pill with masked,
    * capped content and a `gpt-tokenizer` count. Scoped arguments are percent-decoded
-   * (`encodeComposerRefArg`). With `kind`, only that kind's source is consulted. `null` when no
-   * source recognizes it.
+   * (`encodeComposerRefArg`). With `kind`, only that kind's source is consulted. A token from an older
+   * chat (`!file:…`, `#thread:…`) resolves too and keeps its spelling, which its message still holds.
+   * `null` when no source recognizes it.
    */
   async resolve(raw: string, kind?: string): Promise<ResolvedAttachmentPill | null> {
-    const match = scanComposerTriggers(raw.trim())[0];
-    if (!match || match.start !== 0 || match.prefix === '/') return null;
-    for (const { source, lookup } of this.findSource(match.prefix, match.name, match.arg, kind)) {
+    const ref = raw.trim();
+    const parts = parseComposerRef(canonicalComposerRef(ref, kind));
+    if (!parts || parts.prefix === '/') return null;
+    for (const { source, lookup } of this.findSource(parts, kind)) {
       const result = await source.resolve(lookup);
       if (!result) continue;
-      return this.finalize(source, match.raw, result);
+      return this.finalize(source, ref, result);
     }
     return null;
   }
@@ -403,10 +420,10 @@ export class ComposerMentionResolver {
     const pills: ResolvedAttachmentPill[] = [];
     const inputs: EnvelopePillInput[] = [];
     for (const ref of parsed.refs) {
-      const prefix = ref.ref[0] as ComposerTriggerPrefix;
+      const prefix = composerPrefixForKind(ref.kind);
       if (ref.content !== undefined) {
         // Client-supplied content never bypasses the outbound masker for masked kinds, nor the
-        // source's token cap (a pre-filled `#thread` entry stays `< 400` tokens).
+        // source's token cap (a pre-filled `@thread` entry stays `< 400` tokens).
         const source = this.sources.get(this.key(prefix, ref.kind));
         const mask = ALWAYS_MASKED_KINDS.has(ref.kind) || source?.maskSecrets === true;
         let content = mask ? maskSecretsWithPlaceholders(ref.content).text : ref.content;
@@ -475,7 +492,7 @@ export class ComposerMentionResolver {
 }
 
 /**
- * Masks the content of always-masked kinds (`!file`, `!terminal`) in a user turn envelope without
+ * Masks the content of always-masked kinds (`@file`, `@terminal`) in a user turn envelope without
  * resolving anything: the fallback when expansion cannot run, so client-supplied content never
  * reaches persistence or a harness unmasked. Optionally fits `maxBytes` like expansion does.
  */
@@ -491,7 +508,7 @@ export function sanitizeUserTurnEnvelope(
         ? maskSecretsWithPlaceholders(ref.content).text
         : ref.content;
     return {
-      prefix: ref.ref[0] as ComposerTriggerPrefix,
+      prefix: composerPrefixForKind(ref.kind),
       kind: ref.kind as ComposerMentionKind,
       ref: ref.ref,
       ...(ref.label ? { label: ref.label } : {}),
@@ -523,16 +540,6 @@ function maskedTerminalRuns(
 // ---------------------------------------------------------------------------------------------
 // Provider ports (bound by `CheckpointManager` / workspace services on merge)
 // ---------------------------------------------------------------------------------------------
-
-/** Git context provider: `!diff`, `!staged`, `!commit:<sha>`, `!branch:<name>`. */
-export interface DiffProvider {
-  workingDiff(): Promise<string>;
-  stagedDiff(): Promise<string>;
-  commit?(sha: string): Promise<string | null>;
-  branchDiff?(name: string): Promise<string | null>;
-  listCommits?(query: string): Promise<readonly { sha: string; subject: string }[]>;
-  listBranches?(query: string): Promise<readonly string[]>;
-}
 
 /** `/rewind` binding: implemented by `CheckpointManager` (today `TurnCheckpointStore`). */
 export interface CheckpointProvider {
@@ -569,6 +576,8 @@ export function createSkillSource(skills: () => readonly ComposerSkill[]): Compo
 /** Generic `named` source over a static or live list (agents, harness overrides, snippets, rules, projects). */
 export function createListSource<T>(input: {
   readonly prefix: ComposerTriggerPrefix;
+  /** What stands before the colon (`@agent:explore`); without it an item is addressed by its name. */
+  readonly scope?: string;
   readonly kind: ComposerMentionKind;
   readonly label: string;
   readonly items: () => readonly T[];
@@ -576,10 +585,11 @@ export function createListSource<T>(input: {
   readonly detailOf?: (item: T) => string | undefined;
   readonly contentOf?: (item: T) => string | undefined;
 }): ComposerContextSource {
+  const scope = input.scope ? `${input.scope}:` : '';
   return {
     prefix: input.prefix,
     kind: input.kind,
-    mode: 'named',
+    mode: input.scope ? 'scoped' : 'named',
     label: input.label,
     search: (query) =>
       rankByQuery(input.items(), query, input.nameOf).map((item) => {
@@ -587,7 +597,7 @@ export function createListSource<T>(input: {
         return {
           prefix: input.prefix,
           kind: input.kind,
-          ref: `${input.prefix}${input.nameOf(item)}`,
+          ref: `${input.prefix}${scope}${input.nameOf(item)}`,
           label: input.nameOf(item),
           ...(detail ? { detail } : {}),
         };
@@ -601,7 +611,7 @@ export function createListSource<T>(input: {
   };
 }
 
-/** `#thread-name` cross-thread teleport: a `< 400`-token `HandoffCompiler` slice from `bun:sqlite`. */
+/** `@thread:<id>` cross-thread teleport: a `< 400`-token `HandoffCompiler` slice from `bun:sqlite`. */
 export function createThreadSource(input: {
   readonly listThreads: () => readonly { readonly threadId: string; readonly title: string }[];
   readonly readThreadRows: (threadId: string) => Promise<readonly HandoffSourceRow[]>;
@@ -609,14 +619,14 @@ export function createThreadSource(input: {
 }): ComposerContextSource {
   const slugOf = (t: { threadId: string; title: string }) => threadSlug(t.title);
   return {
-    prefix: '#',
+    prefix: '@',
     kind: 'thread',
-    mode: 'named',
+    mode: 'scoped',
     label: 'Sessions',
     maxTokens: 399,
     search: (query) =>
       rankByQuery(input.listThreads(), query, slugOf).map((t) => ({
-        prefix: '#',
+        prefix: '@',
         kind: 'thread',
         // The stable id disambiguates equal slugs ("Build Notes" / "Build notes").
         ref: threadRef(t.threadId),
@@ -625,7 +635,7 @@ export function createThreadSource(input: {
       })),
     resolve: async (name) => {
       const threads = input.listThreads();
-      // An exact id (`#thread:<id>`) wins; a typed `#slug` takes the first matching title.
+      // An exact id (`@thread:<id>`) wins; a typed `@thread:slug` takes the first matching title.
       const thread =
         threads.find((t) => t.threadId === name) ?? threads.find((t) => slugOf(t) === name);
       if (!thread) return null;
@@ -716,7 +726,7 @@ export async function listWorkspaceFiles(root: string, limit = 20_000): Promise<
   return out;
 }
 
-/** Largest file a `!symbol` excerpt is read from (the AST ledger indexes up to the same size). */
+/** Largest file a `@symbol` excerpt is read from (the AST ledger indexes up to the same size). */
 const SYMBOL_FILE_MAX_BYTES = 512 * 1024;
 
 /**
@@ -750,7 +760,7 @@ function readFileHead(
   }
 }
 
-/** `!file:<path>`: ripgrep-indexed, realpath-contained, size-bounded, secret-masked. */
+/** `@file:<path>`: ripgrep-indexed, realpath-contained, size-bounded, secret-masked. */
 export function createFileSource(input: {
   readonly root: string;
   readonly listFiles?: (root: string) => Promise<readonly string[]>;
@@ -758,16 +768,16 @@ export function createFileSource(input: {
 }): ComposerContextSource {
   const files = cachedList(() => (input.listFiles ?? listWorkspaceFiles)(input.root));
   return {
-    prefix: '!',
+    prefix: '@',
     kind: 'file',
     mode: 'scoped',
     label: 'Files',
     maskSecrets: true,
     search: async (query) =>
       rankPaths(await files(), query).map((f) => ({
-        prefix: '!',
+        prefix: '@',
         kind: 'file',
-        ref: `!file:${encodeComposerRefArg(f)}`,
+        ref: fileRef(f),
         label: f,
       })),
     resolve: (rel) => {
@@ -790,7 +800,7 @@ export function createFileSource(input: {
   };
 }
 
-/** `!folder:<path>`: a bounded name-only tree listing of a contained directory. */
+/** `@folder:<path>`: a bounded name-only tree listing of a contained directory. */
 export function createFolderSource(input: {
   readonly root: string;
   readonly listFiles?: (root: string) => Promise<readonly string[]>;
@@ -805,15 +815,15 @@ export function createFolderSource(input: {
     return [...set].sort();
   });
   return {
-    prefix: '!',
+    prefix: '@',
     kind: 'folder',
     mode: 'scoped',
     label: 'Folders',
     search: async (query) =>
       rankPaths(await folders(), query).map((f) => ({
-        prefix: '!',
+        prefix: '@',
         kind: 'folder',
-        ref: `!folder:${encodeComposerRefArg(f)}`,
+        ref: `@folder:${encodeComposerRefArg(f)}`,
         label: `${f}/`,
       })),
     resolve: async (rel) => {
@@ -836,7 +846,7 @@ export function createFolderSource(input: {
   };
 }
 
-/** `!symbol:<name>` from the `web-tree-sitter`-backed `AstWorkingSetLedger` working set. */
+/** `@symbol:<name>` from the `web-tree-sitter`-backed `AstWorkingSetLedger` working set. */
 export function createSymbolSource(input: {
   readonly ledger: Pick<AstWorkingSetLedger, 'listEntries'>;
   readonly threadId: () => string | null;
@@ -848,18 +858,18 @@ export function createSymbolSource(input: {
     return input.ledger.listEntries(tid, input.root);
   };
   return {
-    prefix: '!',
+    prefix: '@',
     kind: 'symbol',
     mode: 'scoped',
     label: 'Symbols',
-    // An excerpt comes from the same worktree files as `!file`, so it is masked the same way.
+    // An excerpt comes from the same worktree files as `@file`, so it is masked the same way.
     maskSecrets: true,
     search: (query) =>
       rankByQuery(symbols(), query, (s) => s.symbolName).map((s) => ({
-        prefix: '!',
+        prefix: '@',
         kind: 'symbol',
         // File-qualified identity: two `parse` rows from different files stay distinct.
-        ref: `!symbol:${encodeComposerRefArg(s.filePath)}#${encodeComposerRefArg(s.symbolName)}`,
+        ref: `@symbol:${encodeComposerRefArg(s.filePath)}#${encodeComposerRefArg(s.symbolName)}`,
         label: s.symbolName,
         detail: `${s.filePath}:${s.lineStart}`,
       })),
@@ -892,112 +902,4 @@ export function createSymbolSource(input: {
       }
     },
   };
-}
-
-/**
- * Binds `!diff`, `!staged`, `!commit:<sha>` and `!branch:<name>` to a `DiffProvider`.
- * A diff shows the same worktree text as `!file`, so every git source is secret-masked too.
- */
-export function createDiffSources(provider: DiffProvider): ComposerContextSource[] {
-  const sources: ComposerContextSource[] = [
-    createSingleSource({
-      kind: 'diff',
-      label: 'Working tree diff',
-      read: () => provider.workingDiff(),
-      maskSecrets: true,
-    }),
-    createSingleSource({
-      kind: 'staged',
-      label: 'Staged diff',
-      read: () => provider.stagedDiff(),
-      maskSecrets: true,
-    }),
-  ];
-  const { commit, branchDiff } = provider;
-  if (commit) {
-    sources.push({
-      prefix: '!',
-      kind: 'commit',
-      mode: 'scoped',
-      label: 'Commits',
-      maskSecrets: true,
-      search: async (query) =>
-        ((await provider.listCommits?.(query)) ?? []).map((c) => ({
-          prefix: '!',
-          kind: 'commit',
-          ref: `!commit:${c.sha}`,
-          label: c.sha.slice(0, 12),
-          detail: c.subject,
-        })),
-      resolve: async (sha) => {
-        if (!/^[0-9a-f]{4,64}$/i.test(sha)) return null;
-        const text = await commit.call(provider, sha);
-        return text === null ? null : { label: sha.slice(0, 12), content: text };
-      },
-    });
-  }
-  if (branchDiff) {
-    sources.push({
-      prefix: '!',
-      kind: 'branch',
-      mode: 'scoped',
-      label: 'Branches',
-      maskSecrets: true,
-      search: async (query) =>
-        ((await provider.listBranches?.(query)) ?? []).map((b) => ({
-          prefix: '!',
-          kind: 'branch',
-          ref: `!branch:${b}`,
-          label: b,
-        })),
-      resolve: async (name) => {
-        if (!/^[\w./-]{1,200}$/.test(name) || name.includes('..')) return null;
-        const text = await branchDiff.call(provider, name);
-        return text === null ? null : { label: name, content: text };
-      },
-    });
-  }
-  return sources;
-}
-
-/** A fixed `!kind` item (`!errors`, `!terminal`, `!runtime`, `!checklist`, `!pinned`, …). */
-export function createSingleSource(input: {
-  readonly kind: ComposerMentionKind;
-  readonly label: string;
-  readonly read: () => Promise<string | null> | string | null;
-  readonly maskSecrets?: boolean;
-  readonly maxTokens?: number;
-}): ComposerContextSource {
-  return {
-    prefix: '!',
-    kind: input.kind,
-    mode: 'single',
-    label: input.label,
-    ...(input.maskSecrets ? { maskSecrets: true } : {}),
-    ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
-    search: () => [
-      {
-        prefix: '!',
-        kind: input.kind,
-        ref: `!${input.kind}`,
-        label: input.kind,
-        detail: input.label,
-      },
-    ],
-    resolve: async () => {
-      const content = await input.read();
-      return content === null ? null : { label: input.label, content };
-    },
-  };
-}
-
-/** `!terminal`: recent scrollback of the active terminal session, always secret-masked. */
-export function createTerminalSource(read: () => Promise<string | null> | string | null) {
-  return createSingleSource({
-    kind: 'terminal',
-    label: 'Terminal output',
-    read,
-    maskSecrets: true,
-    maxTokens: 4_000,
-  });
 }

@@ -1,5 +1,4 @@
 import {
-  ANNOTATION_TOKEN_RE,
   annotationImageLabel,
   annotationLabel,
   annotationRef,
@@ -8,16 +7,18 @@ import {
   type BrowserAnnotationAttachment,
   type ComposerMentionKind,
   type ComposerTriggerPrefix,
-  composerMentionKindSchema,
-  composerTriggerPrefixOf,
+  canonicalComposerRef,
+  composerPrefixForKind,
+  composerUnescapePoints,
   type EnvelopePillInput,
   fitEnvelopeToBytes,
   formatBrowserAnnotation,
   type GithubExtra,
   type GithubKind,
-  parseUserTurnEnvelope,
   serializeUserTurnEnvelope,
+  type TextRange,
   USER_TURN_PROMPT_MAX_BYTES,
+  unescapeAt,
 } from '@usagii/shared';
 
 /**
@@ -55,7 +56,7 @@ export type DraftPart =
   | AnnotationDraftPart;
 
 /**
- * Atomic inline mention pill from the 5-trigger composer grammar (`@`, `$`, `#`, `!`). Serialized
+ * Atomic inline mention pill from the composer grammar (`@`, `$`). Serialized
  * into the user turn envelope by {@link toPlainPrompt}; `Backspace` unwraps it to raw `ref` text.
  */
 export interface MentionDraftPart {
@@ -63,7 +64,7 @@ export interface MentionDraftPart {
   readonly kind: 'mention';
   readonly prefix: ComposerTriggerPrefix;
   readonly mentionKind: ComposerMentionKind;
-  /** Canonical raw token, e.g. `!file:src/a.ts`. */
+  /** Canonical raw token, e.g. `@file:src/a.ts`. */
   readonly ref: string;
   readonly label: string;
   /** `gpt-tokenizer` count once the engine resolved the context. */
@@ -258,58 +259,6 @@ export function insertTextAt(
   }
   const { id, nextSeq } = nextId(state, 'text');
   return insertPartAtPosition({ ...state, nextSeq }, { id, kind: 'text', text }, pos);
-}
-
-/**
- * Adds an already composed message (a waiting one that is edited) to the end of the draft. What went
- * along with it comes back as chips; a message this cannot rebuild comes back as the text it was.
- */
-export function appendPromptToDraft(state: OrderedDraftState, message: string): OrderedDraftState {
-  const { refs, prompt, terminalRuns } = parseUserTurnEnvelope(message);
-  const added: DraftPart[] = [];
-  let { nextSeq } = state;
-  let done = 0;
-  const addText = (text: string): void => {
-    if (text) added.push({ id: `text-${nextSeq++}`, kind: 'text', text });
-  };
-  // Where a reference stands, and not a longer one that starts the same (`!pr:1` in `!pr:12`).
-  const placeOf = (ref: string): number => {
-    let at = prompt.indexOf(ref);
-    while (at >= 0 && /[\w/-]/.test(prompt.charAt(at + ref.length)))
-      at = prompt.indexOf(ref, at + 1);
-    return at;
-  };
-  const places = refs.map((ref) => ({ ref, at: placeOf(ref.ref) })).sort((a, b) => a.at - b.at);
-  for (const { ref, at } of places) {
-    const prefix = composerTriggerPrefixOf(ref.ref.charAt(0));
-    const mentionKind = composerMentionKindSchema.safeParse(ref.kind);
-    if (at < done || !prefix || !mentionKind.success) {
-      added.length = 0;
-      break;
-    }
-    addText(prompt.slice(done, at));
-    mentionInstanceSeq += 1;
-    added.push({
-      id: `mention-${nextSeq++}.${mentionInstanceSeq.toString(36)}`,
-      kind: 'mention',
-      prefix,
-      mentionKind: mentionKind.data,
-      ref: ref.ref,
-      label: ref.label ?? ref.ref.slice(1),
-      ...(ref.content !== undefined ? { content: ref.content } : {}),
-    });
-    done = at + ref.ref.length;
-  }
-  const hasText = state.parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
-  if (terminalRuns || added.length === 0) {
-    if (state.parts.length === 0) return createOrderedDraft(message);
-    return insertTextAt(state, hasText ? `\n${message}` : message);
-  }
-  addText(prompt.slice(done));
-  const lineBreak: DraftPart[] = hasText
-    ? [{ id: `text-${nextSeq++}`, kind: 'text', text: '\n' }]
-    : [];
-  return pushUndoSnapshot(state, [...state.parts, ...lineBreak, ...added], nextSeq);
 }
 
 /** Keep review references distinct even when adjacent text is normalized. */
@@ -651,8 +600,9 @@ export function unwrapMentionPart(
   partId: string,
 ): { readonly state: OrderedDraftState; readonly caret: DraftPosition | null } {
   const index = state.parts.findIndex((p) => p.id === partId);
-  const part = state.parts[index];
-  if (!part || part.kind !== 'mention') return { state, caret: null };
+  const found = state.parts[index];
+  if (!found || found.kind !== 'mention') return { state, caret: null };
+  const part = currentMention(found);
   const prev = state.parts[index - 1];
   const next = state.parts[index + 1];
   const prevText = prev?.kind === 'text' ? prev.text : '';
@@ -671,6 +621,13 @@ export function unwrapMentionPart(
     caret: { partIndex: start, offset: prevText.length + part.ref.length },
   };
 }
+
+/** A chip as today's grammar writes it; one from an older draft or chat may hold `!file:…` or `#thread:…`. */
+export const currentMention = (part: MentionDraftPart): MentionDraftPart => ({
+  ...part,
+  prefix: composerPrefixForKind(part.mentionKind),
+  ref: canonicalComposerRef(part.ref, part.mentionKind),
+});
 
 /** Mention pills of a draft, in order. */
 export function draftMentions(state: OrderedDraftState): readonly MentionDraftPart[] {
@@ -748,27 +705,47 @@ export function canSendDraft(state: OrderedDraftState): boolean {
   });
 }
 
+/** How a part reads in the prompt's text. */
+function partText(part: DraftPart): string {
+  if (part.kind === 'text') return part.text;
+  if (part.kind === 'image') return `[image: ${part.label}]`;
+  if (part.kind === 'mention') return part.ref;
+  if (part.kind === 'browser_annotation') return annotationToken(part.annotation);
+  return `[${part.kindTag} ${part.refId}: ${part.label}]`;
+}
+
+/** The draft as one text, and where its chips are in it. */
+export function joinedDraft(state: OrderedDraftState): { text: string; chips: TextRange[] } {
+  let text = '';
+  const chips: TextRange[] = [];
+  for (const part of state.parts) {
+    const start = text.length;
+    text += partText(part);
+    if (part.kind !== 'text') chips.push([start, text.length]);
+  }
+  return { text, chips };
+}
+
+/** The parts as they are sent: a `\` that only kept a trigger from acting while typing is gone. */
+function sentParts(state: OrderedDraftState): readonly DraftPart[] {
+  const { text, chips } = joinedDraft(state);
+  const points = composerUnescapePoints(text, chips);
+  if (points.length === 0) return state.parts;
+  let at = 0;
+  return state.parts.map((part) => {
+    const start = at;
+    at += partText(part).length;
+    return part.kind === 'text' ? { ...part, text: unescapeAt(text, points, start, at) } : part;
+  });
+}
+
 /**
  * Plain prompt for the user turn. Mention pills stay inline as their raw `ref` and are also
  * serialized into the user turn envelope (`<delegation_target>`, `<active_skill>`,
  * `<attached_context>`) ahead of the text; nothing goes into the system prompt.
  */
 export function toPlainPrompt(state: OrderedDraftState): string {
-  const segments: string[] = [];
-  for (const part of state.parts) {
-    if (part.kind === 'text') {
-      segments.push(part.text);
-    } else if (part.kind === 'image') {
-      segments.push(`[image: ${part.label}]`);
-    } else if (part.kind === 'mention') {
-      segments.push(part.ref);
-    } else if (part.kind === 'browser_annotation') {
-      segments.push(annotationToken(part.annotation));
-    } else {
-      segments.push(`[${part.kindTag} ${part.refId}: ${part.label}]`);
-    }
-  }
-  const prompt = segments.join('').trim();
+  const prompt = sentParts(state).map(partText).join('').trim();
   if (!prompt) return prompt;
   // With no mentions this is the prompt itself, unless it starts like an envelope: then it is
   // marked as plain text so the engine and the timeline never read it as attachments.
@@ -778,7 +755,7 @@ export function toPlainPrompt(state: OrderedDraftState): string {
     if (part.kind === 'browser_annotation') {
       return [
         {
-          prefix: '!',
+          prefix: '@',
           kind: 'browser',
           ref: annotationRef(part.annotation.id),
           label: annotationLabel(part.annotation),
@@ -827,11 +804,12 @@ export function midStreamDraftIdentity(state: OrderedDraftState): string {
 
 /** Name for a session started by this draft: the words, else what is attached. */
 export function draftTitle(state: OrderedDraftState): string {
-  const words = state.parts
+  const words = sentParts(state)
     .map((p) => {
       if (p.kind === 'text') return p.text;
+      // Who or what works on it keeps its sign; a file, a session or a pull request reads by its name.
       if (p.kind === 'mention')
-        return `${p.prefix === '@' || p.prefix === '$' ? p.prefix : ''}${p.label}`;
+        return `${['agent', 'harness', 'skill'].includes(p.mentionKind) ? p.prefix : ''}${p.label}`;
       return p.kind === 'browser_annotation' ? ` ${p.annotation.comment} ` : ' ';
     })
     .join('')
@@ -850,7 +828,7 @@ export function toWireParts(state: OrderedDraftState): WireMessagePartDescriptor
   const descriptors: WireMessagePartDescriptor[] = [];
   let caret = 0;
 
-  for (const part of state.parts) {
+  for (const part of sentParts(state)) {
     if (part.kind === 'text') {
       if (part.text.length > 0) {
         descriptors.push({ kind: 'text', text: part.text });
@@ -905,52 +883,4 @@ export function toWireParts(state: OrderedDraftState): WireMessagePartDescriptor
   }
 
   return descriptors;
-}
-
-/**
- * Annotations drafted since the app started, so taking a queued message back into the composer can
- * restore its chips: the engine keeps only the message text and its parts.
- */
-const knownAnnotations = new Map<string, BrowserAnnotationAttachment>();
-
-export function rememberAnnotations(state: OrderedDraftState): void {
-  for (const { annotation } of draftAnnotations(state)) {
-    knownAnnotations.delete(annotation.id);
-    knownAnnotations.set(annotation.id, annotation);
-  }
-  for (const id of knownAnnotations.keys()) {
-    if (knownAnnotations.size <= 200) break;
-    knownAnnotations.delete(id);
-  }
-}
-
-/**
- * Appends a sent prompt to a draft, turning its annotation tokens back into chips. Other envelope
- * content stays as text, and so does the whole prompt when an annotation is not known anymore.
- */
-export function insertSentPrompt(state: OrderedDraftState, prompt: string): OrderedDraftState {
-  const parsed = parseUserTurnEnvelope(prompt);
-  const isAnnotation = (ref: string): boolean => ref.startsWith(annotationRef('ann-'));
-  const ids = parsed.refs.filter((r) => isAnnotation(r.ref)).map((r) => r.ref.split(':')[1] ?? '');
-  const restorable =
-    ids.length > 0 && !parsed.terminalRuns && ids.every((id) => knownAnnotations.has(id));
-  if (!restorable) return insertTextAt(state, prompt);
-  const others = parsed.refs.filter((r) => !isAnnotation(r.ref));
-  const text =
-    others.length === 0
-      ? parsed.prompt
-      : serializeUserTurnEnvelope({
-          prompt: parsed.prompt,
-          pills: others.map(({ slot: _slot, ...pill }) => pill as EnvelopePillInput),
-        });
-  let next = state;
-  let end = 0;
-  for (const match of text.matchAll(ANNOTATION_TOKEN_RE)) {
-    const annotation = knownAnnotations.get(match[1] ?? '');
-    if (!annotation) continue;
-    next = insertTextAt(next, text.slice(end, match.index));
-    next = insertAnnotationAt(next, annotation);
-    end = match.index + match[0].length;
-  }
-  return insertTextAt(next, text.slice(end));
 }

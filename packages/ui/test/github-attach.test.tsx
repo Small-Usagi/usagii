@@ -15,13 +15,13 @@ import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type GithubMention, githubMention, timeAgo } from '../src/lib/github-attach';
 import {
-  appendPromptToDraft,
   createOrderedDraft,
   draftTitle,
   insertMentionAt,
   setMentionResolution,
   toPlainPrompt,
 } from '../src/lib/ordered-draft';
+import { appendPromptToDraft } from '../src/lib/sent-prompt-draft';
 import { promptWithNames, sentReferences } from '../src/lib/sent-references';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
@@ -156,9 +156,9 @@ describe('GithubAttachWindow', () => {
     expect(w.attached).toEqual([
       [
         {
-          prefix: '!',
+          prefix: '@',
           mentionKind: 'pr',
-          ref: '!pr:12',
+          ref: '@pr:12',
           label: '#12 Faster start',
           tokenCount: 2400,
           secretWarnings: 0,
@@ -217,7 +217,7 @@ describe('GithubAttachWindow', () => {
     w.press('Enter');
     await waitFor(() => expect(screen.getByText(/1 selected, about/)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Attach' }));
-    expect(w.attached[0]?.[0]?.ref).toBe('!pr:else/where/5');
+    expect(w.attached[0]?.[0]?.ref).toBe('@pr:else/where/5');
   });
 
   test('Attach pressed early waits; an item that cannot be read blocks it until removed', async () => {
@@ -233,7 +233,7 @@ describe('GithubAttachWindow', () => {
     const { id } = engine.calls.find((call) => call.method === 'github.read')?.params ?? {};
     engine.emit('github.read', { id, ...READ });
     await waitFor(() => expect(w.closed()).toBe(1));
-    expect(w.attached[0]?.[0]?.ref).toBe('!pr:14');
+    expect(w.attached[0]?.[0]?.ref).toBe('@pr:14');
 
     w.press('ArrowDown');
     w.press('Enter');
@@ -313,9 +313,9 @@ describe('pull request and issue chips', () => {
     const draft = withChip();
     const prompt = toPlainPrompt(draft);
     const parsed = parseUserTurnEnvelope(prompt);
-    expect(parsed.prompt).toBe('Fix !pr:12 this');
+    expect(parsed.prompt).toBe('Fix @pr:12 this');
     expect(parsed.refs).toEqual([
-      expect.objectContaining({ ref: '!pr:12', kind: 'pr', content: 'the text' }),
+      expect.objectContaining({ ref: '@pr:12', kind: 'pr', content: 'the text' }),
     ]);
     expect(draftTitle(draft)).toBe('Fix #12 Faster start this');
   });
@@ -324,7 +324,7 @@ describe('pull request and issue chips', () => {
     const prompt = toPlainPrompt(withChip());
     expect(promptWithNames(prompt)).toBe('Fix #12 Faster start this');
     const draft = appendPromptToDraft(createOrderedDraft('More'), prompt);
-    expect(toPlainPrompt(draft)).toContain('More\nFix !pr:12 this');
+    expect(toPlainPrompt(draft)).toContain('More\nFix @pr:12 this');
     expect(draft.parts.map((part) => (part.kind === 'text' ? part.text : part.kind))).toEqual([
       'More\nFix ',
       'mention',
@@ -333,6 +333,27 @@ describe('pull request and issue chips', () => {
     expect(parseUserTurnEnvelope(toPlainPrompt(draft)).refs).toEqual(
       parseUserTurnEnvelope(prompt).refs,
     );
+    const chips = (text: string, sentRefs: readonly string[]) =>
+      appendPromptToDraft(
+        createOrderedDraft(),
+        serializeUserTurnEnvelope({
+          prompt: text,
+          pills: sentRefs.map((ref) => ({ prefix: '@', kind: 'file', ref, label: ref })),
+        }),
+      ).parts.map((part) => (part.kind === 'mention' ? [part.ref] : 'text' in part && part.text));
+    // One name inside another, in either order.
+    expect(chips('See @file:a.ts.bak and @file:a.ts', ['@file:a.ts.bak', '@file:a.ts'])).toEqual([
+      'See ',
+      ['@file:a.ts.bak'],
+      ' and ',
+      ['@file:a.ts'],
+    ]);
+    expect(chips('Like `@file:a.ts`: read @file:a.ts.', ['@file:a.ts'])).toEqual([
+      'Like `@file:a.ts`: read ',
+      ['@file:a.ts'],
+      '.',
+    ]);
+
     const plain = appendPromptToDraft(createOrderedDraft(), 'just words');
     expect(toPlainPrompt(plain)).toBe('just words');
   });
@@ -378,7 +399,7 @@ describe('pull request and issue chips', () => {
     ));
     const next = insertMentionAt(draft(), { partIndex: 0, start: 4, end: 4 }, { ...mention });
     setDraft(
-      insertMentionAt(next, { partIndex: 2, start: 1, end: 1 }, { ...mention, ref: '!issue:7' }),
+      insertMentionAt(next, { partIndex: 2, start: 1, end: 1 }, { ...mention, ref: '@issue:7' }),
     );
     flush();
     screen.getByRole('textbox').focus();
