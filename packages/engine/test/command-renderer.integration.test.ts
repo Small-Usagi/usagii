@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
@@ -19,6 +19,9 @@ import { createTempDirTracker } from './helpers/temp-dir';
 
 const THREAD = '0198b0a0-0000-7000-8000-000000000001';
 
+// One PowerShell took 11 s to start on a slow runner, and a test here runs up to three in a row.
+setDefaultTimeout(60_000);
+
 describe('commands.render', () => {
   const temp = createTempDirTracker();
   let root: string;
@@ -36,7 +39,7 @@ describe('commands.render', () => {
     for (let i = 0; i < 2000; i += 1) {
       const event = rendered.find((item) => item.id === id);
       if (event) return event;
-      await Bun.sleep(10);
+      await Bun.sleep(25);
     }
     throw new Error('no commands.rendered');
   };

@@ -53,8 +53,8 @@ const FLOOD_CHILD_SCRIPT = [
  * Runs one R11 abort trial:
  * 1. Starts an EnginePipeServer with `streamCount` concurrent fake streams at `tokensPerSecond`.
  * 2. Starts a ConPTY child flooding `floodBytesPerSec` (~1 MiB/s).
- * 3. After `warmupMs`, issues `abort.all` over the named pipe AND kills the ConPTY flood child,
- *    measuring wall-clock ms until all streams emit `stream.settled` and the flood child exits.
+ * 3. After `warmupMs`, and once the child floods, issues `abort.all` over the named pipe AND kills the ConPTY
+ *    flood child, measuring wall-clock ms until all streams emit `stream.settled` and the flood child exits.
  */
 export async function runAbortLoadTrial(config: AbortLoadConfig): Promise<AbortTrialResult> {
   const pipeName = `\\\\.\\pipe\\usagii-abort-${randomUUID()}`;
@@ -122,6 +122,9 @@ export async function runAbortLoadTrial(config: AbortLoadConfig): Promise<AbortT
     }
 
     await new Promise((r) => setTimeout(r, config.warmupMs));
+    // On a busy machine the child can take longer than the warm-up to start, and then nothing would be flooding yet.
+    const floodBy = performance.now() + 10_000;
+    while (floodBytesObserved === 0 && performance.now() < floodBy) await Bun.sleep(5);
 
     const allSettledPromise = new Promise<void>((resolve, reject) => {
       if (settled.size >= config.streamCount) {
