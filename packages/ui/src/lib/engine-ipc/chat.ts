@@ -101,7 +101,7 @@ export interface ChatSessionIpc extends BrowserOverlayIpc, RewindIpc, ThreadOpen
     rootPath: string,
   ): Promise<PayloadOf<'thread.worktree.result'>>;
   switchHarness(input: PayloadOf<'harness.switch'>): Promise<PayloadOf<'harness.switched'>>;
-  listApprovals(threadId: string): Promise<PayloadOf<'approval.list.result'>['pending']>;
+  listApprovals(threadId: string): Promise<PayloadOf<'approval.list.result'>['pending']>; listPendingQuestions?(threadId: string): Promise<readonly string[]>;
   respondApproval(input: PayloadOf<'approval.respond'>): Promise<PayloadOf<'approval.resolved'>>;
   submitUiInteraction?(
     input: PayloadOf<'ui_interaction_submit'>,
@@ -375,9 +375,8 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
       return request('harness.switch', input, 'harness.switched');
     },
 
-    async listApprovals(threadId: string): Promise<PayloadOf<'approval.list.result'>['pending']> {
-      return (await request('approval.list', { threadId }, 'approval.list.result')).pending;
-    },
+    async listApprovals(threadId: string): Promise<PayloadOf<'approval.list.result'>['pending']> { return (await request('approval.list', { threadId }, 'approval.list.result')).pending; },
+    async listPendingQuestions(threadId: string): Promise<readonly string[]> { return (await request('approval.list', { threadId }, 'approval.list.result')).pendingQuestionIds ?? []; },
 
     respondApproval(input: PayloadOf<'approval.respond'>): Promise<PayloadOf<'approval.resolved'>> {
       return request('approval.respond', input, 'approval.resolved');

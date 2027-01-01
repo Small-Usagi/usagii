@@ -514,4 +514,77 @@ describe('reading a long thread', () => {
     ] as never[]);
     expect(session.hasPendingQuestion?.()).toBe(false);
   });
+
+  test('fullReload restores pending question gate IDs from authoritative snapshot including filtered-out threads', async () => {
+    const engine = createPagedEngine(1);
+    const snapshot = new Map<string, readonly string[]>([[A, ['question:q-restored']]]);
+    const ipc = {
+      ...engine.ipc,
+      listPendingQuestions: async (tid: string) => snapshot.get(tid) ?? [],
+    };
+    let triggerFullReload: (() => void) | undefined;
+    const ahp = {
+      subscribe: (listener: {
+        envelopes: (envelopes: never[]) => void;
+        fullReload: () => void;
+      }) => {
+        triggerFullReload = listener.fullReload;
+        return () => {
+          triggerFullReload = undefined;
+        };
+      },
+    };
+    const session = createChatSession(ipc, { ahp: ahp as never });
+    sessions.push(session);
+    await session.selectThread(A);
+    // Sidebar list is empty (thread excluded by filter), yet snapshot restores the pending gate.
+    expect(session.threads()).toHaveLength(0);
+    expect(session.hasPendingQuestion?.()).toBe(true);
+
+    // fullReload re-reads the authoritative snapshot rather than blindly clearing it.
+    triggerFullReload?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(session.hasPendingQuestion?.()).toBe(true);
+
+    // When the snapshot settles to empty, fullReload clears it.
+    snapshot.set(A, []);
+    triggerFullReload?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(session.hasPendingQuestion?.()).toBe(false);
+  });
+
+  test('ready guided-tools card alone does not mark hasPendingQuestion without a pending gate', async () => {
+    const engine = createPagedEngine(1);
+    let emitGenUi: ((payload: never, frameId?: string) => void) | undefined;
+    const ipc = {
+      ...engine.ipc,
+      subscribeGenUi: (listener: (payload: never, frameId?: string) => void) => {
+        emitGenUi = listener;
+        return () => {
+          emitGenUi = undefined;
+        };
+      },
+    };
+    const session = createChatSession(ipc);
+    sessions.push(session);
+    await session.selectThread(A);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+
+    emitGenUi?.({
+      threadId: A,
+      turnId: '00000000-0000-4000-8000-000000000099',
+      blockId: 'blk-ready',
+      sourceTier: 'guided-tools',
+      isComplete: true,
+      patches: [
+        { op: 'add', path: '/root', value: 'main' },
+        {
+          op: 'add',
+          path: '/elements/main',
+          value: { type: 'Choice', props: { q: 'Pick one', opts: [{ id: 'a', label: 'A' }] } },
+        },
+      ],
+    } as never);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+  });
 });

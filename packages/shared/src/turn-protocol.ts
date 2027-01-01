@@ -633,7 +633,7 @@ const approvalListResult = durableEnvelope(
   'approval.list.result',
   z.strictObject({
     threadId,
-    pending: z.array(pendingApprovalItemSchema).max(64),
+    pending: z.array(pendingApprovalItemSchema).max(64), pendingQuestionIds: z.array(itemId).max(64).optional(),
   }),
 );
 

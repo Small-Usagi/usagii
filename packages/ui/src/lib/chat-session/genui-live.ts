@@ -219,7 +219,6 @@ export function createGenUiLive(deps: {
   const subscribeGenUi = () =>
     ipc.subscribeGenUi?.((payload, frameId) => {
       if (life.disposed) return;
-      let openedQuestion = false;
       setLiveGenUiByTurn((prev) => {
         // If this patch targets an existing blockId from an earlier turn (editMode), update it in-place
         // on its owning turn so the mounted OpenUiRenderer preserves live $variables and local state.
@@ -273,27 +272,12 @@ export function createGenUiLive(deps: {
             : payload.isComplete
               ? withoutRevision(patchedBlock)
               : { ...patchedBlock, revisingTurnId: payload.turnId };
-        if (
-          targetTurnId === payload.turnId &&
-          nextBlock.sourceTier === 'guided-tools' &&
-          nextBlock.isComplete &&
-          nextBlock.status === 'ready' &&
-          nextBlock.root &&
-          nextBlock.elements[nextBlock.root]?.type !== 'Diagram'
-        ) {
-          openedQuestion = true;
-        }
         const nextList =
           idx >= 0
             ? existingList.map((b, i) => (i === idx ? nextBlock : b))
             : [...existingList, nextBlock];
         return new Map(base).set(targetTurnId, nextList);
       });
-      if (openedQuestion) {
-        setPendingQuestionsByThread((prev) =>
-          updatePendingQuestion(prev, payload.threadId, `question:${payload.blockId}`, true),
-        );
-      }
     });
 
   return {

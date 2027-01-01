@@ -6436,7 +6436,7 @@ export class DurableChatService implements ContextChatDelegate {
           type: 'approval.list.result',
           payload: {
             threadId: msg.payload.threadId,
-            pending,
+            pending, pendingQuestionIds: this.genUiCoordinator.listPending(threadId).map((q) => `question:${q.blockId}`),
           },
         };
       }

@@ -42,6 +42,20 @@ export function updatePendingQuestion(
   return next;
 }
 
+/** Replaces one thread's pending-question gate IDs with an authoritative snapshot, returning `map` when unchanged. */
+export function replacePendingQuestions(
+  map: ReadonlyMap<string, ReadonlySet<string>>,
+  threadId: string,
+  gateIds: readonly string[],
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const existing = map.get(threadId);
+  if (gateIds.length === 0) return existing ? withoutKey(map, threadId) : map;
+  if (existing && existing.size === gateIds.length && gateIds.every((id) => existing.has(id))) {
+    return map;
+  }
+  return new Map(map).set(threadId, new Set(gateIds));
+}
+
 /**
  * @primitive createChatState
  * @invariants

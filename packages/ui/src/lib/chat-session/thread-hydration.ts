@@ -5,7 +5,7 @@ import { createSyncedSignal } from '../sync-signal';
 import type { ComposerSelection } from './composer-selection';
 import type { GenUiLive } from './genui-live';
 import { applyDeferredLiveOps, parseRowsIntoTurns } from './hydrate';
-import { type ChatState, withoutKey } from './state';
+import { type ChatState, replacePendingQuestions, withoutKey } from './state';
 import type { Streaming } from './streaming';
 import { createThreadRowReader, type ThreadRows } from './thread-rows';
 import { parseShellRunRows } from './turn-reducers';
@@ -306,11 +306,12 @@ export function createThreadHydration(deps: {
     const { turns } = parse(source);
     const latestTurn = turns[turns.length - 1] ?? null;
     const nextChecklistTurnId = latestTurn?.turnId ?? null;
-    const [checklist, approvals] = await Promise.all([
+    const [checklist, approvals, pendingQuestionIds] = await Promise.all([
       nextChecklistTurnId !== null
         ? ipc.getChecklist(threadId, nextChecklistTurnId).catch(() => [])
         : Promise.resolve([]),
       ipc.listApprovals(threadId).catch(() => []),
+      ipc.listPendingQuestions ? ipc.listPendingQuestions(threadId).catch(() => null) : Promise.resolve(null),
     ]);
 
     if (!isCurrent()) return;
@@ -321,6 +322,11 @@ export function createThreadHydration(deps: {
     setChecklistItems(checklist);
     setChecklistStale(false);
     setPendingApprovals(approvals);
+    if (pendingQuestionIds !== null) {
+      setPendingQuestionsByThread((prev) =>
+        replacePendingQuestions(prev, threadId, pendingQuestionIds),
+      );
+    }
 
     await hydrateAttachmentsForThread(threadId, isCurrent);
     if (!isCurrent()) return;
