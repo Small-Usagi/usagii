@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -230,7 +230,7 @@ describe('restoring safely', () => {
     expect(marker(dbPath)).toBe('after-restore');
   });
 
-  test('a restore that was stopped right before the swap is applied at the next start', () => {
+  test('a restore that was stopped right before the swap is applied at the next start', async () => {
     const stopped = () => {
       const dir = tempDir('usagii-backup-stopped-');
       const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
@@ -258,6 +258,23 @@ describe('restoring safely', () => {
     expect(existsSync(`${two.dbPath}-wal`)).toBe(true);
     expect(existsSync(two.applied)).toBe(false);
     expect(marker(two.dbPath)).toBe('live');
+
+    // A request that cannot be taken up again is dropped, so it never replaces what changes after that start.
+    const three = stopped();
+    const rename = spyOn(await import('node:fs'), 'renameSync').mockImplementation(() => {
+      throw new Error('EACCES');
+    });
+    try {
+      expect(applyPendingRestore(three.dbPath, 40)).toBe(false);
+      expect(rename).toHaveBeenCalledTimes(1);
+    } finally {
+      rename.mockRestore();
+    }
+    const edited = new Database(three.dbPath);
+    edited.run("UPDATE marker SET value = 'edited'");
+    edited.close();
+    expect(applyPendingRestore(three.dbPath, 40)).toBe(false);
+    expect(marker(three.dbPath)).toBe('edited');
   });
 
   test('what an earlier restore left is never taken for a part of the next one', () => {
