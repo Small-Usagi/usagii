@@ -36,7 +36,7 @@ import { insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
 import { appendPromptToDraft, insertSentPrompt } from '../lib/sent-prompt-draft';
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
-import { ComposerOverlayDock } from '../primitives/overlay/ComposerOverlayDock';
+import { ComposerOverlayDock } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 
 export interface ChatWorkspaceProps {

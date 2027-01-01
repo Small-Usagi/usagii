@@ -1,6 +1,3 @@
-import type { JSX } from '@solidjs/web';
-import { Match, Switch } from 'solid-js';
-import { File, Pencil, SearchList, Terminal, Wrench } from '../../../primitives/icon';
 import type { usePrimitiveTranslate } from '../../../primitives/shared';
 import type { ThinkingStep } from './thinking-steps';
 import { readableToolName, type ToolAction } from './tool-action';
@@ -101,25 +98,4 @@ export function toolRowTitle(step: ThinkingStep, t: Translate): ToolRowTitle {
       : target,
     ...(step.filePath ? { filePath: step.filePath } : {}),
   };
-}
-
-export function ToolKindIcon(props: { kind: ThinkingStep['kind']; class?: string }): JSX.Element {
-  const cls = () => props.class ?? 'size-3 shrink-0';
-  return (
-    <Switch fallback={<Wrench class={cls()} aria-hidden="true" />}>
-      <Match when={props.kind === 'search'}>
-        <SearchList class={cls()} aria-hidden="true" />
-      </Match>
-
-      <Match when={props.kind === 'read'}>
-        <File class={cls()} aria-hidden="true" />
-      </Match>
-      <Match when={props.kind === 'edit'}>
-        <Pencil class={cls()} aria-hidden="true" />
-      </Match>
-      <Match when={props.kind === 'execute'}>
-        <Terminal class={cls()} aria-hidden="true" />
-      </Match>
-    </Switch>
-  );
 }

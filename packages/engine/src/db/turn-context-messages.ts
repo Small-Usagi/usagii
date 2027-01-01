@@ -58,9 +58,17 @@ export function readTurnContextMessages(
   const pruned = exclusions.filter((e) => e.state === 'active');
   const prunedIds = new Set(pruned.map((item) => item.eventId));
   const steers = new Map<string, string[]>();
+  // A fixture table may not have event_id; production journals do, and that is what pruning matches.
+  const eventId = db
+    .query<{ name: string }, []>(
+      "SELECT name FROM pragma_table_info('event_log') WHERE name = 'event_id'",
+    )
+    .get()
+    ? 'event_id'
+    : "''";
   for (const row of db
     .query<{ turn_id: string; event_id: string; prompt: string | null }, [string]>(
-      `SELECT turn_id, event_id, json_extract(payload_json, '$.prompt') AS prompt FROM event_log
+      `SELECT turn_id, ${eventId} AS event_id, json_extract(payload_json, '$.prompt') AS prompt FROM event_log
          WHERE thread_id = ? AND kind = 'turn.steer' ORDER BY seq ASC`,
     )
     .all(threadId)) {
