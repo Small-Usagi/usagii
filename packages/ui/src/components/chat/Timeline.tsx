@@ -1062,27 +1062,27 @@ export function Timeline(props: TimelineProps): JSX.Element {
               class="-mt-[calc(var(--ura-space-6)*var(--ura-density-scale,1))]"
             >
               {props.tail}
-            </div>
-            {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
+              {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
                 overlap this block at y=0 and the track height would not count it. */}
-            <Show when={props.session.compactionInProgress?.()}>
-              {(compacting) => (
-                <CompactingBlock
-                  compaction={compacting()}
-                  onOpenSummary={
-                    props.onOpenCompactionSummary
-                      ? () => props.onOpenCompactionSummary?.({ kind: 'live' })
-                      : undefined
-                  }
-                  summaryActive={props.activeCompactionSummary?.kind === 'live'}
-                />
-              )}
-            </Show>
-            <PendingSteersList
-              steers={props.pendingSteers ?? []}
-              onEditSteer={props.onEditSteer}
-              onCancelSteer={props.onCancelSteer}
-            />
+              <Show when={props.session.compactionInProgress?.()}>
+                {(compacting) => (
+                  <CompactingBlock
+                    compaction={compacting()}
+                    onOpenSummary={
+                      props.onOpenCompactionSummary
+                        ? () => props.onOpenCompactionSummary?.({ kind: 'live' })
+                        : undefined
+                    }
+                    summaryActive={props.activeCompactionSummary?.kind === 'live'}
+                  />
+                )}
+              </Show>
+              <PendingSteersList
+                steers={props.pendingSteers ?? []}
+                onEditSteer={props.onEditSteer}
+                onCancelSteer={props.onCancelSteer}
+              />
+            </div>
           </Show>
         </div>
       </SmartScrollArea>

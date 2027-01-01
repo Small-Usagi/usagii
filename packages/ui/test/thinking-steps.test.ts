@@ -15,7 +15,7 @@ const tool = (id: string, toolKind: string, extra: Partial<ToolActivity> = {}): 
   ...extra,
 });
 
-test('joins back-to-back reads and searches, and keeps one step per command', () => {
+test('joins back-to-back reads, and keeps one step per search or command', () => {
   const steps = mapToolSteps(
     [
       tool('search', 'search', { query: 'Lisbon' }),
@@ -27,9 +27,10 @@ test('joins back-to-back reads and searches, and keeps one step per command', ()
     ],
     false,
   );
-  expect(steps.map(({ kind }) => kind)).toEqual(['search', 'read', 'execute', 'execute']);
-  expect(steps[0]?.chips.map(({ label }) => label)).toEqual(['Lisbon', 'example.com/trips']);
-  expect(steps[1]?.chips.map(({ label }) => label)).toEqual(['a.ts', 'b.ts']);
+  expect(steps.map(({ kind }) => kind)).toEqual(['search', 'search', 'read', 'execute', 'execute']);
+  expect(steps[0]?.chips.map(({ label }) => label)).toEqual(['Lisbon']);
+  expect(steps[1]?.chips.map(({ label }) => label)).toEqual(['example.com/trips']);
+  expect(steps[2]?.chips.map(({ label }) => label)).toEqual(['a.ts', 'b.ts']);
 });
 
 test('marks non-zero execute exit codes as failed and extracts shell description', () => {

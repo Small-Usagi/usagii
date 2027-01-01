@@ -25,6 +25,7 @@ import type {
   HydratedPlanEntry,
   HydratedToolCall,
 } from './types';
+import { createTextRun, pushChunk, type TextRun } from './utf8-length';
 
 /** A turn while its rows are folded in; `hydrate.ts` turns it into a `HydratedTurn`. */
 export interface MutableTurn {
@@ -45,8 +46,8 @@ export interface MutableTurn {
   permission: PermissionLevel | null;
   prompt: string;
   profile?: string;
-  textChunks: Array<{ startByte: number; text: string }>;
-  thoughtChunks: Array<{ startByte: number; text: string }>;
+  textRun: TextRun;
+  thoughtRun: TextRun;
   toolOrder: string[];
   tools: Map<string, HydratedToolCall>;
   activity: Map<string, HydratedActivity>;
@@ -138,7 +139,8 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
   return {
     paths: paths.length > 0 ? paths : previous?.paths,
     urls: urls.length > 0 ? urls : previous?.urls,
-    query: text(payload.query) ?? text(input?.query) ?? previous?.query,
+    query: text(payload.query) ?? text(input?.query) ?? text(input?.pattern) ?? previous?.query,
+    name: previous?.name ?? text(payload.title),
     command:
       text(payload.command) ??
       // Separate lookups, so an empty `command` cannot shadow a populated `cmd`/`script`.
@@ -244,8 +246,8 @@ export function startTurn(
     permission: permission.success ? permission.data : null,
     prompt: typeof payload.prompt === 'string' ? payload.prompt : '',
     ...(typeof payload.profile === 'string' ? { profile: payload.profile } : {}),
-    textChunks: existing?.textChunks ?? [],
-    thoughtChunks: existing?.thoughtChunks ?? [],
+    textRun: existing?.textRun ?? createTextRun(),
+    thoughtRun: existing?.thoughtRun ?? createTextRun(),
     toolOrder: existing?.toolOrder ?? [],
     tools: existing?.tools ?? new Map(),
     activity: existing?.activity ?? new Map(),
@@ -294,7 +296,7 @@ function addActivityText(
 function applyThoughtRow(turn: MutableTurn, row: CommittedRow, payload: RowPayload): void {
   const startByte = typeof payload.startByte === 'number' ? payload.startByte : 0;
   const text = typeof payload.text === 'string' ? payload.text : '';
-  turn.thoughtChunks.push({ startByte, text });
+  pushChunk(turn.thoughtRun, startByte, text);
   addActivityText(turn, row, 'thought', text);
   if (text && row.createdAt !== undefined) {
     turn.firstThoughtAt ??= row.createdAt;
@@ -367,13 +369,19 @@ export function applyTurnRow(turn: MutableTurn, row: CommittedRow, payload: RowP
   if (row.kind === 'text.range') {
     const startByte = typeof payload.startByte === 'number' ? payload.startByte : 0;
     const text = typeof payload.text === 'string' ? payload.text : '';
-    turn.textChunks.push({ startByte, text });
+    pushChunk(turn.textRun, startByte, text);
     addActivityText(turn, row, 'message', text);
     if (text && row.createdAt !== undefined) {
       turn.firstTextAt ??= row.createdAt;
     }
   } else if (row.kind === 'thought.range') {
     applyThoughtRow(turn, row, payload);
+  } else if (row.kind === 'turn.steer') {
+    const itemId = typeof payload.itemId === 'string' ? payload.itemId : row.seq;
+    const text = typeof payload.prompt === 'string' ? payload.prompt : '';
+    const id = `steer:${itemId}`;
+    if (text) turn.activity.set(id, { kind: 'steer', id, itemId, text, createdAt: row.createdAt });
+    turn.lastActivityId = id;
   } else if (row.kind === 'tool.call' || row.kind === 'tool.update') {
     applyToolRow(turn, row, payload);
   } else if (row.kind === AUTO_VERIFY_ROW_KIND) {

@@ -10,6 +10,7 @@ export interface AppendAcpEventInput {
   readonly presetId: 'builder' | 'reviewer';
   readonly kind:
     | 'thought.range'
+    | 'turn.steer'
     | 'tool.call'
     | 'tool.update'
     | 'plan.update'

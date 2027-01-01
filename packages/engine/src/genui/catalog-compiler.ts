@@ -542,12 +542,12 @@ const EXTRA_NAMES = Object.keys(OPENUI_SPEC_COMPONENTS)
   .filter((name) => !(CORE_OPENUI_NAMES as readonly string[]).includes(name))
   .join(', ');
 
-const FRONTIER = `\`\`\`openui (no ASCII/HTML): root=Comp(...), $v=val. Ex: root=Choice("Q",[{id:"a",label:"A"}]). ${CORE_SIGNATURES}. More: ${EXTRA_NAMES}. Sparse badge: :badge[Txt]{tone}.`;
+const FRONTIER = `\`\`\`openui (no ASCII/HTML): root=Comp(...), $v=val. Card, Table or Chart for a comparison. Ex: root=Choice("Q",[{id:"a",label:"A"}]). ${CORE_SIGNATURES}. More: ${EXTRA_NAMES}. Sparse badge: :badge[Txt]{tone}.`;
 
 // Tool names are referenced name-agnostically: on ACP harnesses the same tools arrive through the
 // `usagii-subagents` MCP server and the harness may prefix them (e.g. `mcp__usagii-subagents__`).
 const GUIDED =
-  'You must use the ask_user_choice tool when a user decision blocks progress; request_user_form when multiple input fields are needed; render_diagram for flows, sequences or relationships. Tool names may carry an MCP prefix (usagii-subagents). Never replace these triggers with prose questions or ASCII diagrams. Use ordinary Markdown otherwise. Never emit HTML or layout primitives. Choice and Form block until submitted or aborted; Diagram renders immediately. Include stable choice IDs and named form fields. Keep labels concise. Never invent user answers.';
+  'You must use the ask_user_choice tool when a user decision blocks progress; request_user_form when multiple input fields are needed; render_diagram for flows, sequences or relationships. Tool names may carry an MCP prefix (usagii-subagents). Never replace these triggers with prose questions or ASCII diagrams. A comparison may be one ```openui Table, Chart or Card. Prose otherwise. Never emit HTML. Choice and Form block until submitted or aborted; Diagram renders immediately. Include stable choice IDs and named form fields. Keep labels concise. Never invent user answers.';
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {

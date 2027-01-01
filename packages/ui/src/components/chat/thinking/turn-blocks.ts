@@ -43,7 +43,10 @@ export interface WorkGroupBlock {
   readonly approvals: readonly PendingApprovalItem[];
 }
 
-export type TurnBlock = WorkGroupBlock | { readonly kind: 'message'; readonly text: string };
+export type TurnBlock =
+  | WorkGroupBlock
+  | { readonly kind: 'message'; readonly text: string }
+  | { readonly kind: 'steer'; readonly text: string };
 
 export interface TurnBlocksSource {
   readonly live: boolean;
@@ -188,6 +191,10 @@ export function createTurnBlocks(): (source: TurnBlocksSource) => readonly TurnB
     const parts: { kind: TurnBlock['kind']; items: HydratedActivity[] }[] = [];
     for (const item of activity) {
       if (item.kind === 'tool' ? nested.has(item.id) : !item.text.trim()) continue;
+      if (item.kind === 'steer') {
+        parts.push({ kind: 'steer', items: [item] });
+        continue;
+      }
       const kind = item.kind === 'message' ? 'message' : 'group';
       const last = parts.at(-1);
       if (last?.kind === kind) last.items.push(item);
@@ -210,6 +217,11 @@ export function createTurnBlocks(): (source: TurnBlocksSource) => readonly TurnB
 
     const next = parts.map((part, index): Kept => {
       const old = kept[index];
+      if (part.kind === 'steer') {
+        const text = part.items[0]?.kind === 'steer' ? part.items[0].text : '';
+        const same = old?.block.kind === 'steer' && old.block.text === text;
+        return same ? old : { runs: NONE, block: { kind: 'steer', text } };
+      }
       if (part.kind === 'message') {
         let text = '';
         for (const item of part.items) if (item.kind !== 'tool') text += item.text;

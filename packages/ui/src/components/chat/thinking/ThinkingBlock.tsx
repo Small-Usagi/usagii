@@ -7,9 +7,13 @@ import { MarkdownStream } from '../../../primitives/markdown';
 import { Collapse } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { useChatDetail } from '../chat-detail';
+import { SteerBubble } from '../timeline/SteerBubble';
 import { createTurnBlocks, type TurnBlock, type WorkGroupBlock } from './turn-blocks';
 import { WorkGroup, type WorkGroupActions } from './WorkGroup';
 import { countedSteps, formatWorkTime } from './work-words';
+
+const blockText = (block: { kind: string; text?: string }): string =>
+  block.kind === 'steer' || block.kind === 'message' ? (block.text ?? '') : '';
 
 interface ThinkingBlockProps extends WorkGroupActions {
   /** The turn is still running. */
@@ -69,8 +73,6 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
 
   const [override, setOverride] = createSignal<boolean>();
   const unfolded = () => override() ?? detail().chatDetail === 'verbose';
-  const group = (block: TurnBlock): WorkGroupBlock | undefined =>
-    block.kind === 'group' ? block : undefined;
 
   return (
     <Show when={blocks().length > 0}>
@@ -98,36 +100,43 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
             <ChevronRight class="ura-work-arrow size-4 shrink-0" aria-hidden="true" />
           </button>
         </Show>
-        <Collapse id={id} open={busy() || unfolded()} lazy>
-          <div class="ura-thinking-stack">
-            <For keyed={false} each={blocks()}>
-              {(block) => (
-                <Show
-                  when={group(block())}
-                  fallback={
-                    <MarkdownStream
-                      turnId={props.turnId}
-                      content={(block() as Extract<TurnBlock, { kind: 'message' }>).text}
-                      class="ura-chat-markdown ura-work-message"
-                    />
-                  }
-                >
-                  {(work) => (
-                    <WorkGroup
-                      group={work()}
-                      now={now()}
-                      only={!busy() && blocks().length === 1}
-                      onRespondApproval={props.onRespondApproval}
-                      asksEveryTime={props.asksEveryTime}
-                      onOpenFile={props.onOpenFile}
-                      onFetchToolOutput={props.onFetchToolOutput}
-                    />
-                  )}
-                </Show>
-              )}
-            </For>
-          </div>
-        </Collapse>
+        <div class="ura-thinking-stack" id={id}>
+          <For keyed={false} each={blocks()}>
+            {(block) => (
+              <Show
+                when={block().kind === 'steer' ? block() : undefined}
+                fallback={
+                  <Collapse open={busy() || unfolded()} lazy>
+                    <Show
+                      when={block().kind === 'group' ? block() : undefined}
+                      fallback={
+                        <MarkdownStream
+                          turnId={props.turnId}
+                          content={blockText(block())}
+                          class="ura-chat-markdown ura-work-message"
+                        />
+                      }
+                    >
+                      {(work) => (
+                        <WorkGroup
+                          group={work() as WorkGroupBlock}
+                          now={now()}
+                          only={!busy() && blocks().length === 1}
+                          onRespondApproval={props.onRespondApproval}
+                          asksEveryTime={props.asksEveryTime}
+                          onOpenFile={props.onOpenFile}
+                          onFetchToolOutput={props.onFetchToolOutput}
+                        />
+                      )}
+                    </Show>
+                  </Collapse>
+                }
+              >
+                {(steer) => <SteerBubble prompt={blockText(steer())} />}
+              </Show>
+            )}
+          </For>
+        </div>
       </div>
     </Show>
   );

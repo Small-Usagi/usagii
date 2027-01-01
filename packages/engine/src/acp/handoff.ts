@@ -1,9 +1,6 @@
-/**
- * Cross-harness handoff packets: rebuilds verbatim replay items from SQLite journal rows and
- * selects whole turns within a byte budget into a deterministic, cache-friendly replay packet.
- */
-
+/** Cross-harness handoff: verbatim replay from journal rows, whole turns inside a byte budget. */
 import type { ContextMessage } from '../adapters/contract';
+import { withSteers } from '../context/steer-text';
 import { resolveRowPin } from '../db/event-metadata';
 
 export const DEFAULT_HANDOFF_BUDGET_BYTES = 16_000;
@@ -167,7 +164,9 @@ export function buildReplayItemsFromRows(
     } else if (row.kind === 'thought.range') {
       const text = typeof payload.text === 'string' ? payload.text : '';
       if (text) turn.thoughts.push(text);
-    } else if (row.kind === 'tool.call') {
+    } else if (row.kind === 'turn.steer' && typeof payload.prompt === 'string')
+      turn.prompt = withSteers(turn.prompt, [payload.prompt]);
+    else if (row.kind === 'tool.call') {
       const id = typeof payload.toolCallId === 'string' ? payload.toolCallId : `tool-${row.seq}`;
       const title = typeof payload.title === 'string' ? payload.title : id;
       const status = typeof payload.status === 'string' ? payload.status : 'in_progress';

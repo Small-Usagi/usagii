@@ -6,6 +6,7 @@ import type {
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import { type HydratedTurn, parseRowsIntoTurns } from './chat-session';
+import { utf8ByteLength } from './chat-session/utf8-length';
 import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
 import { codeOf } from './error-code';
 import {
@@ -112,8 +113,6 @@ export interface SideThreadStore {
   reset(options?: { readonly suspendAutoOpen?: boolean }): void;
   dispose(): void;
 }
-
-const ENCODER = new TextEncoder();
 
 export function createSideThreadStore(
   ipc: ChatSessionIpc,
@@ -238,7 +237,7 @@ export function createSideThreadStore(
     for (const turn of parsed) {
       if (turn.status !== 'open') continue;
       const existingLive = streamingText()[turn.turnId];
-      const existingBytes = existingLive !== undefined ? ENCODER.encode(existingLive).length : -1;
+      const existingBytes = existingLive !== undefined ? utf8ByteLength(existingLive) : -1;
       if (existingBytes < turn.byteEnd) {
         setStreamingText((prev) => ({ ...prev, [turn.turnId]: turn.assistantText }));
         displayBytes.set(turn.turnId, turn.byteEnd);
@@ -248,10 +247,10 @@ export function createSideThreadStore(
       ) {
         displayBytes.set(turn.turnId, existingBytes);
       }
-      const thoughtByteEnd = ENCODER.encode(turn.thoughtText).length;
+      const thoughtByteEnd = utf8ByteLength(turn.thoughtText);
       const existingThought = streamingReasoning()[turn.turnId];
       const existingThoughtBytes =
-        existingThought !== undefined ? ENCODER.encode(existingThought).length : -1;
+        existingThought !== undefined ? utf8ByteLength(existingThought) : -1;
       if (existingThoughtBytes < thoughtByteEnd) {
         setStreamingReasoning((prev) => ({ ...prev, [turn.turnId]: turn.thoughtText }));
         thoughtDisplayBytes.set(turn.turnId, thoughtByteEnd);
@@ -307,8 +306,8 @@ export function createSideThreadStore(
     pollingBusy = true;
     try {
       const afterByte = displayBytes.get(openTurn.turnId) ?? openTurn.byteEnd;
-      const afterThoughtByte =
-        thoughtDisplayBytes.get(openTurn.turnId) ?? ENCODER.encode(openTurn.thoughtText).length;
+      const thoughtEnd = openTurn.thoughtByteEnd ?? utf8ByteLength(openTurn.thoughtText);
+      const afterThoughtByte = thoughtDisplayBytes.get(openTurn.turnId) ?? thoughtEnd;
       const [disp, approvals] = await Promise.all([
         ipc.getTurnDisplay(tid, openTurn.turnId, afterByte, afterThoughtByte),
         ipc.listApprovals(tid).catch(() => [] as readonly PendingApprovalItem[]),
@@ -325,7 +324,7 @@ export function createSideThreadStore(
       const delivery = disp.delivery;
       if (delivery.kind === 'delta') {
         anyDelta = true;
-        const nextEnd = delivery.startByte + ENCODER.encode(delivery.text).length;
+        const nextEnd = delivery.startByte + utf8ByteLength(delivery.text);
         displayBytes.set(latest.turnId, nextEnd);
         setStreamingText((prev) => ({
           ...prev,
@@ -344,7 +343,7 @@ export function createSideThreadStore(
       const thought = disp.thoughtDelivery;
       if (thought?.kind === 'delta') {
         anyDelta = true;
-        const nextEnd = thought.startByte + ENCODER.encode(thought.text).length;
+        const nextEnd = thought.startByte + utf8ByteLength(thought.text);
         thoughtDisplayBytes.set(latest.turnId, nextEnd);
         setStreamingReasoning((prev) => ({
           ...prev,

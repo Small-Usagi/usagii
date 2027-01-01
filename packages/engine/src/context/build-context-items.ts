@@ -152,6 +152,14 @@ export function buildContextItems(input: {
           'user',
         );
       }
+    } else if (first.kind === 'turn.steer') {
+      const prompt = typeof last.prompt === 'string' ? last.prompt : '';
+      const itemId = typeof last.itemId === 'string' ? last.itemId : 'note';
+      add(
+        'prompt',
+        { label: prompt, tokens: countTokens(prompt), text: prompt },
+        `steer:${itemId}`,
+      );
     } else if (first.kind === 'text.range') {
       add('reply', { label: joined(), tokens: countTokens(joined()) }, 'assistant');
     } else if (first.kind === 'thought.range') {

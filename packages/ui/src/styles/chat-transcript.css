@@ -114,6 +114,11 @@
   }
 }
 
+/* The composer floats over the feed, so the tail keeps its height clear. */
+[data-timeline-tail="true"] {
+  min-block-size: calc(var(--ura-composer-dock-h, 0px) + var(--ura-space-6));
+}
+
 .ura-chat-jump-btn:hover {
   color: var(--ura-fg-primary);
   border-color: var(--ura-border-strong);
@@ -146,13 +151,6 @@
 
 [data-no-floating-header="true"] .ura-prompt-nav {
   --ura-prompt-nav-top-inset: var(--ura-space-3);
-}
-
-.ura-chat-user-image {
-  max-width: min(100%, 280px);
-  max-height: 200px;
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
 }
 
 .ura-chat-user-meta {

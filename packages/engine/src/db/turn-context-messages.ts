@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { type ContextExclusion, prunePrompt, pruneStub } from '../context/exclusions';
+import { withSteers } from '../context/steer-text';
 import { visibleTurnSql } from './visible-turns';
 
 export interface TurnContextRange {
@@ -55,6 +56,26 @@ export function readTurnContextMessages(
       .map((pin) => pin.target),
   );
   const pruned = exclusions.filter((e) => e.state === 'active');
+  const prunedIds = new Set(pruned.map((item) => item.eventId));
+  const steers = new Map<string, string[]>();
+  // A fixture table may not have event_id; production journals do, and that is what pruning matches.
+  const eventId = db
+    .query<{ name: string }, []>(
+      "SELECT name FROM pragma_table_info('event_log') WHERE name = 'event_id'",
+    )
+    .get()
+    ? 'event_id'
+    : "''";
+  for (const row of db
+    .query<{ turn_id: string; event_id: string; prompt: string | null }, [string]>(
+      `SELECT turn_id, ${eventId} AS event_id, json_extract(payload_json, '$.prompt') AS prompt FROM event_log
+         WHERE thread_id = ? AND kind = 'turn.steer' ORDER BY seq ASC`,
+    )
+    .all(threadId)) {
+    if (row.prompt && !prunedIds.has(row.event_id)) {
+      steers.set(row.turn_id, [...(steers.get(row.turn_id) ?? []), row.prompt]);
+    }
+  }
   const prunedReply = (turnId: string): string | null => {
     if (pruned.length === 0) return null;
     const pieces = db
@@ -85,7 +106,10 @@ export function readTurnContextMessages(
         const parts = pruned.filter((e) => e.eventId === startEv.event_id);
         context.push({
           role: 'user',
-          content: prunePrompt(parsed.prompt, String(startEv.seq), parts),
+          content: withSteers(
+            prunePrompt(parsed.prompt, String(startEv.seq), parts),
+            steers.get(row.turn_id),
+          ),
           ...(pins.has(`turn:${row.turn_id}:user`) ? { pinned: true } : {}),
         });
       }

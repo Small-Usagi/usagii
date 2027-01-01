@@ -56,9 +56,21 @@ export type HydratedActivity =
       /** When the last text was added, if any came after the first. */
       readonly updatedAt?: number;
     }
+  | {
+      /** A message the user sent while the turn ran, where the model got it. */
+      readonly kind: 'steer';
+      readonly id: string;
+      /** The queued follow-up it was. */
+      readonly itemId: string;
+      readonly text: string;
+      readonly createdAt?: number;
+      readonly updatedAt?: undefined;
+    }
   | (HydratedToolCall & {
       readonly kind: 'tool';
       readonly id: string;
+      /** The first title, which for most harnesses is the tool's name; later ones describe the call. */
+      readonly name?: string;
       readonly createdAt?: number;
       readonly updatedAt?: number;
       readonly paths?: readonly string[];
@@ -187,6 +199,8 @@ export interface HydratedTurn {
   readonly errorMessage?: string | null;
   readonly lastSeq: string;
   readonly byteEnd: number;
+  /** UTF-8 length of `thoughtText`, when the fold already measured it. */
+  readonly thoughtByteEnd?: number;
 }
 
 export interface HydratedThread {
