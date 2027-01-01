@@ -229,7 +229,8 @@ test('copying a reply keeps every message, each in its own paragraph', () => {
 test('a plan shows in a turn that only has messages', () => {
   const plan = [{ content: 'Look', status: 'completed', priority: 'medium' }] as const;
   expect(shape(createTurnBlocks()(source([message('m', 'Done.')], { plan })))).toEqual([
-    'plan',
+    // After it, so the message keeps its place when a plan arrives later.
     'Done.',
+    'plan',
   ]);
 });

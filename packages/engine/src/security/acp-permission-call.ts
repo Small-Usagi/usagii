@@ -177,7 +177,7 @@ export function permissionCallFromAcpToolCall(
   ): PermissionToolCall => {
     const carries = [
       ...lines.map(run),
-      ...(extracted.paths.length > 0 ? fileTools.map(files) : []),
+      ...(extracted.paths.length > 0 || extracted.truncated ? fileTools.map(files) : []),
     ];
     return carries.length > 0 ? { ...call, carries } : call;
   };

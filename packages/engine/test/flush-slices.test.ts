@@ -265,12 +265,12 @@ describe('createFlushQueue', () => {
 
     // A sentence that begins with code is no fence.
     saved.length = 0;
-    await split.handle({ kind: 'text', text: '`a.ts` has the bug.' }, push);
+    await split.handle({ kind: 'text', text: '`a.ts` has ``a`b``.' }, push);
     await split.handle({ kind: 'tool_call' }, push);
-    expect(saved).toEqual(['text:`a.ts` has the bug.']);
+    expect(saved).toEqual(['text:`a.ts` has ``a`b``.']);
 
     // What may still turn into a tag, a code span or a fence waits for the rest of its line.
-    for (const held of ['a <scr', 'run `rm', '```open', '``', ' `']) {
+    for (const held of ['a <scr', 'run `rm', '```open', '``', ' `', '``code is', 'run ``rm']) {
       saved.length = 0;
       await split.handle({ kind: 'text', text: held }, push);
       await split.handle({ kind: 'tool_call' }, push);

@@ -193,7 +193,7 @@ export function createTurnBlocks(): (source: TurnBlocksSource) => readonly TurnB
       if (last?.kind === kind) last.items.push(item);
       else parts.push({ kind, items: [item] });
     }
-    // The agent waits for the user, or has only just started: that shows as a group, also without steps yet.
+    // The agent waits for the user, has only just started, or has a plan: that shows as a group, also without steps yet.
     const unlisted = approvals.some(
       (approval) =>
         !activity.some((item) => item.kind === 'tool' && item.toolCallId === approval.toolCallId),
@@ -201,12 +201,10 @@ export function createTurnBlocks(): (source: TurnBlocksSource) => readonly TurnB
     const lastGroup = parts.findLastIndex((part) => part.kind === 'group');
     if (
       (approvals.length > 0 && (lastGroup < 0 || (unlisted && lastGroup < parts.length - 1))) ||
+      (lastGroup < 0 && source.plan.length > 0) ||
       (parts.length === 0 && source.live && !source.replying)
     ) {
       parts.push({ kind: 'group', items: [] });
-    } else if (lastGroup < 0 && source.plan.length > 0) {
-      // A plan needs a group to show in, also when the agent did nothing but write.
-      parts.unshift({ kind: 'group', items: [] });
     }
     const newestGroup = parts.findLastIndex((part) => part.kind === 'group');
 

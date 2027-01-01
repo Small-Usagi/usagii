@@ -53,6 +53,8 @@ export interface GenerativeUiStreamTransformerOptions {
 const SPEC_FENCE_OPEN_RE = /^\s*```spec\s*$/;
 const OPENUI_FENCE_OPEN_RE = /^\s*```(?:openui|openui-lang)\s*$/;
 const CODE_FENCE_OPEN_RE = /^\s*```/;
+/** A whole code span: it ends at a run of as many backticks as it began with. */
+const CODE_SPAN_RE = /(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)/g;
 const FENCE_CLOSE_RE = /^\s*```\s*$/;
 const ELEMENT_PATH_RE = /^\/elements\/([^/]+)$/;
 
@@ -232,14 +234,11 @@ export class GenerativeUiStreamTransformer {
     }
   }
 
-  /**
-   * Hands on the unfinished line of prose before something else happens in the turn, such as a tool call, so a sentence
-   * is not stored behind it. Keeps what could still become a fence, a code span or an HTML tag.
-   */
+  /** Hands on an unfinished line before a tool call is stored, unless it may yet be a fence, a code span or a tag. */
   settleProse(): void {
     const tail = this.lineBuffer;
     if (this.mode !== 'prose' || this.hiddenHtmlTag !== null || !tail.trim()) return;
-    if (/<|^\s*`(?:``|`?$)/.test(tail) || tail.split('`').length % 2 === 0) return;
+    if (/<|^\s*```/.test(tail) || tail.replace(CODE_SPAN_RE, '').includes('`')) return;
     this.lineBuffer = '';
     this.processLine(tail, false);
   }

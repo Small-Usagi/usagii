@@ -155,6 +155,9 @@ describe('a command under the name of an allowed tool', () => {
     // A deny still finds the file behind it.
     const denied = edit({ rawInput: { paths: [7, `${ROOT}/keys/b.ts`] } });
     expect(await outcome('allow', [rule('deny', 'Edit(keys/**)')], denied)).toBe('rule_deny');
+    // A search there is no plain search.
+    const search = { title: 'Find', kind: 'search', locations: [{ path: { uri: 'file:///b' } }] };
+    expect(await outcome('risky', [], search)).toBe('card');
     // Entries that name nothing are no file.
     const blank = edit({ locations: [{}, { path: '' }], rawInput: { paths: [good, null] } });
     expect(await outcome('ask', [allow], blank)).toBe('rule_allow');
