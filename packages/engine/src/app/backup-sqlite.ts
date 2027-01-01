@@ -80,6 +80,16 @@ function restoreSidecars(moved: readonly { readonly from: string; readonly bak: 
   }
 }
 
+function removeQuietly(files: readonly string[]): void {
+  for (const file of files) {
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      // The next restore clears what is left.
+    }
+  }
+}
+
 /**
  * @primitive swapPendingRestore
  * @invariants
@@ -87,20 +97,45 @@ function restoreSidecars(moved: readonly { readonly from: string; readonly bak: 
  *   and optional `maxSchemaVersion` before modifying `dbPath`.
  * - Checkpoints the existing database when readable; tolerates checkpoint errors only for confirmed
  *   corruption (`SQLITE_CORRUPT*` / `SQLITE_NOTADB`).
- * - Moves `-wal` and `-shm` sidecars to temporary `.restore.bak` paths before replacing `dbPath` and
- *   restores them if the rename fails, so committed WAL state is never dropped on a failed swap.
- * - Retires `restore-pending.json` to `.applied` before committing `renameSync(tmp, dbPath)` so a
- *   completed restore can never replay even if post-commit cleanup fails; removes `.bak`/`.applied`
- *   best-effort after commit without rolling back sidecars.
+ * - Clears what an earlier restore left (`.applied`, `.restore.tmp`, `.restore.bak`) before it stages a request, so
+ *   files of two requests never stand beside each other.
+ * - Retires `restore-pending.json` to `.applied`, then moves `-wal` and `-shm` sidecars to temporary `.restore.bak`
+ *   paths before replacing `dbPath`, and restores them if that fails, so committed WAL state is never dropped on a
+ *   failed swap. The request is retired before the commit `renameSync(tmp, dbPath)`, so a completed restore can
+ *   never replay even if post-commit cleanup fails; removes `.bak`/`.applied` best-effort after commit without
+ *   rolling back sidecars.
+ * - A start that finds `.applied` beside a staged `.restore.tmp` was stopped before that commit: it puts the sidecars
+ *   and the request back and applies it from the beginning. Without the staged copy the swap is complete. When the
+ *   request cannot be put back it is dropped with its staged copy, so it never replaces later changes.
  * @consumers `applyPendingRestore` (`packages/engine/src/app/backup.ts`)
  */
 export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): boolean {
   const pending = join(dirname(dbPath), PENDING_FILE);
-  if (!existsSync(pending)) return false;
   const tmp = `${dbPath}.restore.tmp`;
   const applied = `${pending}.applied`;
+  const sidecars = [`${dbPath}-wal`, `${dbPath}-shm`].map((from) => ({
+    from,
+    bak: `${from}.restore.bak`,
+  }));
+  const resumed = !existsSync(pending);
+  if (resumed) {
+    if (!existsSync(applied) || !existsSync(tmp)) return false;
+    restoreSidecars(sidecars.filter(({ from }) => !existsSync(from)));
+    try {
+      renameSync(applied, pending);
+    } catch {
+      // The app goes on with the old database, so a later start must not put the backup over what changes from here.
+      removeQuietly([applied, tmp]);
+      return false;
+    }
+  }
   const moved: Array<{ from: string; bak: string }> = [];
   try {
+    // Left by an earlier restore. Beside what this one stages they would read as one that was stopped. A sidecar that
+    // could not be put back just now still holds changes, so it stays.
+    for (const stale of resumed ? [tmp] : [applied, tmp, ...sidecars.map(({ bak }) => bak)]) {
+      rmSync(stale, { force: true });
+    }
     const parsed = JSON.parse(readFileSync(pending, 'utf8')) as {
       backupPath?: unknown;
       sha256?: unknown;
@@ -150,27 +185,15 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
         if (!isSqliteCorruptionError(error)) throw error;
       }
     }
-    for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
-      if (!existsSync(sidecar)) continue;
-      const bak = `${sidecar}.restore.bak`;
-      renameSync(sidecar, bak);
-      moved.push({ from: sidecar, bak });
-    }
-    // Retire the pending request before committing so post-commit cleanup failures cannot replay it.
+    // Retire the pending request before committing so post-commit cleanup failures cannot replay it. From here on,
+    // what was moved aside belongs to this request.
     renameSync(pending, applied);
-    try {
-      renameSync(tmp, dbPath);
-    } catch (error) {
-      restoreSidecars(moved);
-      moved.length = 0;
-      if (existsSync(tmp)) rmSync(tmp, { force: true });
-      try {
-        rmSync(applied, { force: true });
-      } catch {
-        // Pending request is already retired.
-      }
-      throw error;
+    for (const { from, bak } of sidecars) {
+      if (!existsSync(from)) continue;
+      renameSync(from, bak);
+      moved.push({ from, bak });
     }
+    renameSync(tmp, dbPath);
     for (const item of moved) {
       try {
         rmSync(item.bak, { force: true });
@@ -186,8 +209,8 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
     return true;
   } catch {
     restoreSidecars(moved);
-    if (existsSync(tmp)) rmSync(tmp, { force: true });
-    rmSync(pending, { force: true });
+    // The request goes before its staged copy: together they would read as a restore that was stopped.
+    removeQuietly([applied, pending, tmp]);
     return false;
   }
 }

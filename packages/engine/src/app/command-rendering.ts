@@ -125,7 +125,7 @@ const sameCommands = (a: readonly string[], b: readonly string[] | undefined): b
  *   does any command a permission rule says to ask about. A denied command stops the whole message.
  * - Commands run through `InlineShellRunner`: masked output, long output kept as an artifact, one at a time.
  * - Without shell commands the message is the answer; with them it follows as `commands.rendered`.
- * @consumers `registerCommandsFeature`, `packages/engine/test/command-renderer.test.ts`
+ * @consumers `registerCommandsFeature`, `packages/engine/test/command-renderer.integration.test.ts`
  */
 export function attachCommandRendering(deps: CommandRenderingDeps): void {
   const { router } = deps;

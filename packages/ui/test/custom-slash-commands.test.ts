@@ -129,7 +129,8 @@ describe('running a saved command', () => {
   type Answer =
     | { state: 'done'; prompt: string }
     | { state: 'ask'; commands: string[]; origin: 'own' }
-    | { state: 'running' };
+    | { state: 'running' }
+    | 'never';
 
   function running(answers: Answer[], outcome: 'accepted' | 'rejected' = 'accepted') {
     const asked: { id: string; approved?: string[] }[] = [];
@@ -139,6 +140,7 @@ describe('running a saved command', () => {
         asked.push(params);
         const next = answers.shift();
         if (!next) throw new AppCallError('command_denied');
+        if (next === 'never') return new Promise(() => undefined);
         return next;
       },
       on: (_topic: string, listener: typeof rendered) => {
@@ -288,6 +290,28 @@ describe('running a saved command', () => {
     expect(it.sent).toEqual([]);
     expect(it.draftOf('a')).toBe('Ship it');
     expect(it.notes).toEqual(['slash.run.running', 'slash.run.waiting']);
+  });
+
+  test('an engine that never answers gives the command back in the end', async () => {
+    const real = globalThis.setTimeout;
+    const late: (() => void)[] = [];
+    globalThis.setTimeout = ((run: () => void, ms?: number) => {
+      if ((ms ?? 0) < 60_000) return real(run, ms);
+      late.push(run);
+      return real(() => undefined, 0);
+    }) as typeof setTimeout;
+    try {
+      const it = running(['never']);
+      it.run();
+      await settle();
+      expect(it.draftOf('a')).toBe('');
+      for (const run of late) run();
+      await settle();
+      expect(it.draftOf('a')).toBe('/ship now');
+      expect(it.notes).toEqual(['slash.run.failed']);
+    } finally {
+      globalThis.setTimeout = real;
+    }
   });
 
   test('words typed while it runs stay, and a refusal says why', async () => {
