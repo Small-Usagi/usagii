@@ -379,13 +379,16 @@ describe('ProvidersPage', () => {
     const page = mount(many.map((entry) => ({ ...entry, hasKey: false })));
     await settle();
     await page.click('button', 'Add provider');
-    fireEvent.click(page.view.getByRole('button', { name: /^More providers/ }));
+    const more = page.view.getByRole('button', { name: /^More providers/ });
+    // The card says how many there are.
+    const all = Number(/(\d+) more/.exec(more.textContent ?? '')?.[1]);
+    expect(all).toBeGreaterThan(60);
+    fireEvent.click(more);
     const cards = (): number =>
       page.view.container.querySelectorAll('.ura-action-grid-item').length;
     expect(cards()).toBe(24);
     await Bun.sleep(400);
-    const all = cards();
-    expect(all).toBeGreaterThan(60);
+    expect(cards()).toBe(all);
     await page.type('Search providers', 'no such provider');
     expect(cards()).toBe(0);
     await page.type('Search providers', '');

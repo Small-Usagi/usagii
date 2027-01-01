@@ -38,6 +38,8 @@ export function shellWord(name: string, shell: ShellFamily): string | null {
  * anything trickier in it says no.
  */
 function takesQuotedWord(before: string): boolean {
+  // After `--%` PowerShell passes the quotes on as text, so cmd would act on what is in the name.
+  if (before.includes('--%')) return false;
   if (/\(\(|\$\[|<</.test(before)) return false;
   // Quotes start afresh inside `"$(…"`, so these two would not be a pair; and `${` reads up to its `}`.
   if (/"[^"]*\$[({][^"]*"|\$\{[^}]*$/.test(before)) return false;
@@ -45,6 +47,20 @@ function takesQuotedWord(before: string): boolean {
     before,
   );
 }
+
+/**
+ * Whether the typed text ends inside quotes the person opened. The space that follows a chip would become part of the
+ * name there. Quotes start afresh inside `$(…`.
+ */
+function endsInQuotes(before: string): boolean {
+  const own = before.slice(before.lastIndexOf('(') + 1);
+  const from = before.endsWith(`$(${own}`) && !own.includes(')') ? own : before;
+  return /["']/.test(from.replace(/\\.|'[^']*'|"(?:[^"\\]|\\.)*"/g, ''));
+}
+
+/** Whether `word`, from {@link shellWord}, names the same file after this typed text. */
+const fitsAfter = (before: string, word: string): boolean =>
+  /["']/.test(word) ? takesQuotedWord(before) : !endsInQuotes(before);
 
 /** Why a file name can't stand in a shell line. */
 export type ShellRefusalReason = 'hidden' | 'sign' | 'unknown' | 'quotes';
@@ -100,8 +116,7 @@ export function draftShellCommand(draft: OrderedDraftState): ShellLine | null {
     let safe = true;
     const line = written((path, before) => {
       const word = shellWord(path, shell);
-      const quoted = word !== null && /["']/.test(word);
-      safe &&= word !== null && (!quoted || takesQuotedWord(before));
+      safe &&= word !== null && fitsAfter(before, word);
       return word ?? '';
     });
     return safe ? (parseShellSubmission(line)?.command ?? null) : null;
@@ -124,9 +139,7 @@ export function shellRefusal(
       if (path !== null) {
         const word = shellWord(path, family);
         if (word === null) return { partId: part.id, ...reasonOf(path, family) };
-        if (/["']/.test(word) && !takesQuotedWord(typed)) {
-          return { partId: part.id, reason: 'quotes' };
-        }
+        if (!fitsAfter(typed, word)) return { partId: part.id, reason: 'quotes' };
       }
       typed += part.kind === 'text' ? part.text : path === null ? '' : 'x';
     }

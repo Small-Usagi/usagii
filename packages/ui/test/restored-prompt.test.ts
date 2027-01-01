@@ -35,6 +35,7 @@ describe('draftFromRestoredPrompt', () => {
       expect(toPlainPrompt(draft)).toBe(prompt);
     }
     expect(kinds({ prompt: '!rm -rf build', parts: [] })).toEqual(['\\!rm -rf build']);
+    expect(kinds({ prompt: '/compact now', parts: [] })).toEqual(['\\/compact now']);
   });
 
   test('a line break in the name of a picture does not turn a message into a command', () => {

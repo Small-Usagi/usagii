@@ -107,6 +107,20 @@ describe('composer ref and envelope round trips', () => {
     },
   );
 
+  test('CJK sentence punctuation ends a ref, and is escaped inside one', () => {
+    const raws = (text: string) => scanComposerTriggers(text).map((match) => match.raw);
+    expect(raws('Read @file:src/a.ts。')).toEqual(['@file:src/a.ts']);
+    expect(raws('@file:a.ts、@file:b.ts，@file:c.ts')).toEqual([
+      '@file:a.ts',
+      '@file:b.ts',
+      '@file:c.ts',
+    ]);
+    const path = 'docs/何？、メモ。.md';
+    const ref = fileRef(path);
+    expect(raws(`${ref}。`)).toEqual([ref]);
+    expect(decodeComposerRefArg(ref.slice('@file:'.length))).toBe(path);
+  });
+
   test('a malformed percent escape is preserved literally', () => {
     expect(decodeComposerRefArg('docs/100%off%20today.md')).toBe('docs/100%off%20today.md');
   });

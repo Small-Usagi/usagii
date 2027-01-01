@@ -1,6 +1,7 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import { fileRef } from '@usagii/shared';
 import { createSignal, flush } from 'solid-js';
 import { Composer } from '../src/components/chat/Composer';
 import { InlineShellCard } from '../src/features/chat/blocks/InlineShellCard';
@@ -308,6 +309,32 @@ describe('`!cmd` in the composer', () => {
     expect(slider()).toBeNull();
   });
 
+  test('ids stay unique when the draft was emptied before a failed command came back', async () => {
+    let answer = (_ran: boolean): void => undefined;
+    const { box, session } = mountComposer(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    session.updateCurrentDraft(() =>
+      insertMentionAt(
+        createOrderedDraft('!cat  now'),
+        { partIndex: 0, start: 5, end: 5 },
+        { prefix: '@', mentionKind: 'file', ref: '@file:a.ts', label: 'a.ts' },
+      ),
+    );
+    flush();
+    const { nextSeq } = session.currentDraft();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    session.updateCurrentDraft(() => createOrderedDraft());
+    answer(false);
+    await settle();
+    flush();
+    expect(session.currentDraft().parts).toHaveLength(3);
+    expect(session.currentDraft().nextSeq).toBe(nextSeq);
+  });
+
   test('two commands that both fail can both be had back', async () => {
     const answers: ((ran: boolean) => void)[] = [];
     const { box, session } = mountComposer(
@@ -478,7 +505,26 @@ describe('a file name in a shell line never runs', () => {
     }
     expect(typed('!echo $((', evil, '))')).toBeNull();
     expect(typed('!echo $(cat ', evil, ')')).toBe("echo $(cat 'a$(id).txt' )");
-    expect(typed('!cat "', 'src/a.ts', '"')).toBe('cat "src/a.ts "');
+    // Nothing runs there, but the space after the chip would make it another file.
+    for (const before of ['!cat "', "!cat '", '!grep "a\\" ', '!echo "$(printf %s "']) {
+      expect(typed(before, 'src/a.ts', '"')).toBeNull();
+    }
+    expect(typed('!cat "$(cat ', 'src/a.ts', ')"')).toBe('cat "$(cat src/a.ts )"');
+    expect(typed('!grep "\\.ts$" ', 'src/a.ts')).toBe('grep "\\.ts$" src/a.ts');
+  });
+
+  test('PowerShell passes quotes on as text after `--%`, so a name that needs them is refused', () => {
+    const typed = (before: string, name: string) =>
+      draftShellCommand(
+        insertMentionAt(
+          createOrderedDraft(before),
+          { partIndex: 0, start: before.length, end: before.length },
+          { prefix: '@', mentionKind: 'file', ref: fileRef(name), label: 'x' },
+        ),
+      )?.('powershell');
+    expect(typed('!cmd /c echo ', 'R&echo X .txt')).toBe("cmd /c echo 'R&echo X .txt'");
+    expect(typed('!cmd /c echo --% ', 'R&echo X .txt')).toBeNull();
+    expect(typed('!cmd /c echo --% ', 'a.txt')).toBe('cmd /c echo --% a.txt');
   });
 
   test('a control character is refused by every shell', () => {

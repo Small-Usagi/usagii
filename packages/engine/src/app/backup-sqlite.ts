@@ -92,13 +92,27 @@ function restoreSidecars(moved: readonly { readonly from: string; readonly bak: 
  * - Retires `restore-pending.json` to `.applied` before committing `renameSync(tmp, dbPath)` so a
  *   completed restore can never replay even if post-commit cleanup fails; removes `.bak`/`.applied`
  *   best-effort after commit without rolling back sidecars.
+ * - A start that finds `.applied` beside a staged `.restore.tmp` was stopped before that commit: it puts the sidecars
+ *   and the request back and applies it from the beginning. Without the staged copy the swap is complete.
  * @consumers `applyPendingRestore` (`packages/engine/src/app/backup.ts`)
  */
 export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): boolean {
   const pending = join(dirname(dbPath), PENDING_FILE);
-  if (!existsSync(pending)) return false;
   const tmp = `${dbPath}.restore.tmp`;
   const applied = `${pending}.applied`;
+  const sidecars = [`${dbPath}-wal`, `${dbPath}-shm`].map((from) => ({
+    from,
+    bak: `${from}.restore.bak`,
+  }));
+  if (!existsSync(pending)) {
+    if (!existsSync(applied) || !existsSync(tmp)) return false;
+    restoreSidecars(sidecars.filter(({ from }) => !existsSync(from)));
+    try {
+      renameSync(applied, pending);
+    } catch {
+      return false;
+    }
+  }
   const moved: Array<{ from: string; bak: string }> = [];
   try {
     const parsed = JSON.parse(readFileSync(pending, 'utf8')) as {
@@ -150,11 +164,10 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
         if (!isSqliteCorruptionError(error)) throw error;
       }
     }
-    for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
-      if (!existsSync(sidecar)) continue;
-      const bak = `${sidecar}.restore.bak`;
-      renameSync(sidecar, bak);
-      moved.push({ from: sidecar, bak });
+    for (const { from, bak } of sidecars) {
+      if (!existsSync(from)) continue;
+      renameSync(from, bak);
+      moved.push({ from, bak });
     }
     // Retire the pending request before committing so post-commit cleanup failures cannot replay it.
     renameSync(pending, applied);
@@ -163,12 +176,13 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
     } catch (error) {
       restoreSidecars(moved);
       moved.length = 0;
-      if (existsSync(tmp)) rmSync(tmp, { force: true });
+      // The request goes first: with the staged copy beside it, the next start would take this for a stopped swap.
       try {
         rmSync(applied, { force: true });
       } catch {
         // Pending request is already retired.
       }
+      if (existsSync(tmp)) rmSync(tmp, { force: true });
       throw error;
     }
     for (const item of moved) {

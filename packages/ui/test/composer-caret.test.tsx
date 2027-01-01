@@ -5,10 +5,12 @@ import { createRoot, createSignal, flush } from 'solid-js';
 import { Composer } from '../src/components/chat/Composer';
 import { createArgumentsBar } from '../src/features/composer/arguments-bar';
 import { bindComposerMentionProviders } from '../src/features/composer/bind-mention-providers';
+import { typeTrigger } from '../src/features/composer/type-trigger';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
 import {
   createOrderedDraft,
+  type DraftPosition,
   type OrderedDraftState,
   replaceDraftText,
   toPlainPrompt,
@@ -68,6 +70,29 @@ test('a sign from the + menu puts the keyboard in the box, right after the sign'
   fireEvent.click(await screen.findByRole('menuitem', { name: /Snippets/ }));
   await waitFor(() => expect(document.activeElement).toBe(box));
   await waitFor(() => expect(beforeCaret(box)).toBe('see #'));
+});
+
+test('a sign goes to the caret, also in front of a chip', () => {
+  const chip = { id: 'c', kind: 'forge_ref', refId: 'pr:1', label: '#1', kindTag: 'pr' } as const;
+  const tail = { id: 'text-1', kind: 'text', text: 'tail' } as const;
+  const draft = { ...createOrderedDraft(), parts: [chip, tail], nextSeq: 2 };
+  const typed = (caret?: DraftPosition) => {
+    const result = typeTrigger(draft, caret, '#');
+    return (
+      result && [
+        result.draft.parts.map((part) => (part.kind === 'text' ? part.text : 'chip')),
+        result.partIndex,
+        result.offset,
+      ]
+    );
+  };
+  expect(typed({ partIndex: 0, offset: 0 })).toEqual([['#', 'chip', 'tail'], 0, 1]);
+  expect(typed({ partIndex: 1, offset: 4 })).toEqual([['chip', 'tail #'], 1, 6]);
+  // Without a caret it goes to the end.
+  expect(typed()).toEqual([['chip', 'tail#'], 1, 5]);
+  expect(typeTrigger(createOrderedDraft(), undefined, '@')?.draft.parts).toMatchObject([
+    { kind: 'text', text: '@' },
+  ]);
 });
 
 test('a snippet selects its first place, and Tab goes on to the next', async () => {
@@ -137,7 +162,7 @@ test('a command that failed while another chat was open has its fields again on 
     }),
   );
   flush();
-  const submit = () => {
+  const submit = (title = 'two words') => {
     bar.openFor({
       id: 'ship',
       command: 'ship',
@@ -150,7 +175,7 @@ test('a command that failed while another chat was open has its fields again on 
       },
     });
     flush();
-    bar.setValue('title', 'two words');
+    bar.setValue('title', title);
     flush();
     bar.submit();
     flush();
@@ -168,6 +193,20 @@ test('a command that failed while another chat was open has its fields again on 
   expect(bar.values().title).toBe('two words');
   bar.cancel();
   flush();
+  put('a', () => createOrderedDraft());
+  // Of two that failed, the fields go with the text that came back.
+  submit();
+  const first = call;
+  submit('three four');
+  go('b');
+  first?.reopen?.();
+  put('a', (prev) => replaceDraftText(prev, first?.text ?? ''));
+  call?.reopen?.();
+  go('a');
+  expect(bar.values().title).toBe('two words');
+  bar.cancel();
+  flush();
+  put('a', () => createOrderedDraft());
   // Something else typed there since is kept, without the bar.
   submit();
   go('b');

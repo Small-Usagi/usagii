@@ -40,6 +40,7 @@ import {
   expandSnippetAt,
   nextTabStop,
 } from '../../features/composer/trigger-controller';
+import { typeTrigger } from '../../features/composer/type-trigger';
 import {
   formatQuotedReferencesForPrompt,
   type GenUiQuotedReference,
@@ -521,23 +522,11 @@ export function Composer(props: ComposerProps): JSX.Element {
   const focusMessageBox = (): void => messageBox()?.focus();
   /** Types a trigger at the caret (after a space where it needs one), so its menu opens. */
   const insertTrigger = (prefix: '@' | '$' | '#'): void => {
-    const seg = activeSegment();
-    const before = seg ? seg.part.text.slice(0, seg.caret) : '';
-    const typed = before && !/\s$/.test(before) ? ` ${prefix}` : prefix;
-    if (!seg) {
-      props.session.updateCurrentDraft((prev) => insertTextAt(prev, typed));
-      const parts = draft().parts;
-      const last = parts.at(-1);
-      if (last?.kind !== 'text') return;
-      setActivePos({ partIndex: parts.length - 1, offset: last.text.length });
-      focusSegment(last.id, last.text.length);
-      return;
-    }
-    const caret = seg.caret + typed.length;
-    const text = `${before}${typed}${seg.part.text.slice(seg.caret)}`;
-    props.session.updateCurrentDraft((prev) => setTextPart(prev, seg.part.id, text));
-    setActivePos({ partIndex: seg.index, offset: caret });
-    focusSegment(seg.part.id, caret);
+    const typed = typeTrigger(draft(), activePos(), prefix);
+    if (!typed) return;
+    props.session.updateCurrentDraft(() => typed.draft);
+    setActivePos({ partIndex: typed.partIndex, offset: typed.offset });
+    focusSegment(typed.partId, typed.offset);
   };
   /** Puts pull requests and issues into the draft as chips, one after another from the caret on. */
   const attachGithub = (mentions: readonly GithubMention[]): void => {

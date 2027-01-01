@@ -7,9 +7,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### New
 
-- **Run a command from the message box.** Start a message with `!` and press Enter: `!bun test` runs in the terminal below
-  the chat, and nothing goes to the agent. The message box shows which terminal and folder that is. If a file name in the
-  command can't be used safely there, it says why before you run it. A `!` alone opens the terminal. This replaces `/sh`.
+- **Run a command from the message box.** Start a message with `!`: `!bun test` runs in the terminal below the chat, and
+  nothing goes to the agent. The box shows which terminal and folder that is, and warns when a file name can't be used
+  safely there. A `!` alone opens the terminal. This replaces `/sh`.
 - **Snippets.** Save a text you often use as a file in `.usagii/snippets`, in a project or your home folder, and type `#`
   and its name to put it into a message. `{{places}}` in it are filled in one after the other with Tab.
 - **Commands can do more.** A command file can attach files with `@`, use skills and snippets, and run shell commands,

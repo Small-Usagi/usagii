@@ -39,7 +39,7 @@ Usagii hands over a short **Summary** instead: the goal, the plan, the changed f
 
 **Switching is quick.** In a project of 2,700 files and a chat of 200 turns, the handoff is ready in 1.1 seconds. Then the new harness only has to start.
 
-**Going back is light.** Return while the provider probably still has the chat cached, and the first harness usually picks up its own session. It gets only what changed while it was away. That works for at least 10 minutes, and longer with some providers.
+**Going back is light.** Return while the provider probably still has the chat cached, and the first harness usually picks up its own session. It gets only what changed while it was away. That works for at least 10 minutes, and longer with some providers. Usagii keeps the last two harnesses of a chat ready this way; an earlier one gets a Summary.
 
 **Need the exact wording?** Choose **Full history** to send the messages themselves, up to a limit. The newest are kept first, and long ones may be shortened. In the chat above that is 12,400 tokens.
 

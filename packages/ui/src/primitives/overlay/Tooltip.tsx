@@ -57,7 +57,8 @@ export interface TooltipProps {
  *   (default `280px`), and `whitespace-normal` + `overflow-wrap: anywhere` so long text or unbroken tokens wrap
  *   and never overflow the surface.
  * - With `anchorEl` it wraps nothing and takes no space; the owner opens it and says what it points at.
- * - Links to its trigger via reactive `aria-describedby` while open and dismisses on `Escape`.
+ * - Links to its trigger, or to `anchorEl`, via `aria-describedby` while open and dismisses on `Escape`. Other ids on
+ *   the `anchorEl` stay.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers Any trigger needing rich JSX tooltip content, `<ComposerTriggerPopover />` (a row's path, through `anchorEl`), `packages/ui/src/dev/kit/docs/overlays.tsx`
  */
@@ -109,6 +110,29 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       doc.removeEventListener('keydown', handleKeyDown);
     };
   });
+
+  // A wrapped trigger gets the id through `triggerProps`; an element it only points at gets it here.
+  createEffect(
+    () => (isOpen() && !props.children ? props.anchorEl?.() : undefined),
+    (anchor) => {
+      if (!anchor) {
+        return;
+      }
+      const others = (): string[] =>
+        (anchor.getAttribute('aria-describedby') ?? '')
+          .split(/\s+/)
+          .filter((id) => id !== '' && id !== tooltipId);
+      anchor.setAttribute('aria-describedby', [...others(), tooltipId].join(' '));
+      return () => {
+        const left = others();
+        if (left.length > 0) {
+          anchor.setAttribute('aria-describedby', left.join(' '));
+        } else {
+          anchor.removeAttribute('aria-describedby');
+        }
+      };
+    },
+  );
 
   // Getter keeps Solid JSX spread `{...triggerProps}` reactive to `isOpen()`.
   const triggerProps: TooltipTriggerProps = {
