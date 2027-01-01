@@ -98,6 +98,12 @@ const READS = words(`
   set-location sl resolve-path split-path join-path write-output write-host get-date get-command gcm
   convertfrom-json convertto-json sort-object group-object
 `);
+/** Of those, the ones that print or search for text they are given, so `env:` is only text there. */
+const TEXT_READS = words(
+  'echo printf write-output write-host grep egrep fgrep findstr select-string sls jq',
+);
+/** PowerShell's drive of environment variables (`gci env:`), which can hold tokens. */
+const ENV_DRIVE_RE = /(?:^|[\s:,\\])(?:env|environment:):/i;
 /** Ordinary file work inside the project, like an edit. */
 const FILE_WORK = words('mkdir md touch cp copy mv move copy-item move-item');
 /** Checks and build tools a project runs all day. */
@@ -128,6 +134,15 @@ const GH_FILTER_RE =
 /** What may follow a `|` inside a filter: `.field`, a list, an object, text with a value in it, a jq function. */
 const JQ_STEP_RE =
   /^\s*(?:\.(?![.\\/])|[[{]|"[^"]*\\\(|@(?:tsv|csv|json|text)\b|(?:select|map|join|length|keys|sort_by|group_by|unique|unique_by|to_entries|tostring|split|test|startswith|contains)\b)/;
+
+/** jq's `env` is the whole environment, tokens included. `.env` is only a field, and `env.json` a file. */
+const JQ_ENV_RE = /(?<![\w.$])env\b(?!\.json\b)/;
+
+/** True when `jq`, or the one in `gh`, could print the environment; also with quotes put inside the word. */
+function readsJqEnv(line: string): boolean {
+  const plain = line.replace(/["'\\^]/g, '');
+  return /\b(?:gh|jq)\b/i.test(plain) && (JQ_ENV_RE.test(line) || JQ_ENV_RE.test(plain));
+}
 
 function isHarmlessGh(args: readonly string[]): boolean {
   const [topic = '', command = '', ...options] = args;
@@ -229,7 +244,9 @@ function isHarmlessSegment(segment: string): boolean {
       name,
     );
   }
-  if (READS.has(name) || FILE_WORK.has(name)) return true;
+  if (READS.has(name) || FILE_WORK.has(name)) {
+    return TEXT_READS.has(name) || !ENV_DRIVE_RE.test(segment.replace(/["']/g, ''));
+  }
   if (DEV_TOOLS.has(name)) return true;
   if (PACKAGE_RUNNERS.has(name)) return isHarmlessScript(name, args);
   switch (name) {
@@ -289,7 +306,7 @@ function leavesProject(token: string, root: string | null): boolean {
 /** True unless every part of the line is known to be harmless and stays inside the project. */
 export function isRiskyCommand(command: string, root: string | null): boolean {
   const whole = command.replace(HARMLESS_REDIRECT_RE, ' ');
-  if (NESTED_RE.test(whole) || VARIABLE_RE.test(whole)) return true;
+  if (NESTED_RE.test(whole) || VARIABLE_RE.test(whole) || readsJqEnv(whole)) return true;
   const line = withoutGhFilters(whole);
   if (SENSITIVE_RE.test(line)) return true;
   // Script blocks and sub-expressions (PowerShell) run what is inside them; quoted text is only text.

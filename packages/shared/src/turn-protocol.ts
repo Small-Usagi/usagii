@@ -619,8 +619,8 @@ const approvalListResult = durableEnvelope(
   z.strictObject({
     threadId,
     pending: z.array(pendingApprovalItemSchema).max(64),
-    /** An agent can have 128 requests open, and the chat its own questions besides. */
-    pendingQuestionIds: z.array(itemId).max(256).optional(),
+    /** An agent's (up to 128) and the chat's own. An id can hold a provider's tool call id, whatever that is. */
+    pendingQuestionIds: z.array(utf8Bytes(1, 1024)).max(256).optional(),
   }),
 );
 

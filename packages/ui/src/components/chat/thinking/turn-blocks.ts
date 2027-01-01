@@ -201,9 +201,12 @@ export function createTurnBlocks(): (source: TurnBlocksSource) => readonly TurnB
     const lastGroup = parts.findLastIndex((part) => part.kind === 'group');
     if (
       (approvals.length > 0 && (lastGroup < 0 || (unlisted && lastGroup < parts.length - 1))) ||
-      (parts.length === 0 && ((source.live && !source.replying) || source.plan.length > 0))
+      (parts.length === 0 && source.live && !source.replying)
     ) {
       parts.push({ kind: 'group', items: [] });
+    } else if (lastGroup < 0 && source.plan.length > 0) {
+      // A plan needs a group to show in, also when the agent did nothing but write.
+      parts.unshift({ kind: 'group', items: [] });
     }
     const newestGroup = parts.findLastIndex((part) => part.kind === 'group');
 

@@ -217,4 +217,19 @@ test('copying a reply keeps every message, each in its own paragraph', () => {
       'I will **look**.Done.',
     ),
   ).toBe('I will **look**.\n\nDone.');
+  // Blank text after a tool call does not join the next message to the one before.
+  expect(
+    copySource(
+      [message('1', 'One.'), tool('x', 'execute'), message('b', '\n'), message('2', 'Two.')],
+      'One.\nTwo.',
+    ),
+  ).toBe('One.\n\nTwo.');
+});
+
+test('a plan shows in a turn that only has messages', () => {
+  const plan = [{ content: 'Look', status: 'completed', priority: 'medium' }] as const;
+  expect(shape(createTurnBlocks()(source([message('m', 'Done.')], { plan })))).toEqual([
+    'plan',
+    'Done.',
+  ]);
 });

@@ -239,7 +239,7 @@ export class GenerativeUiStreamTransformer {
   settleProse(): void {
     const tail = this.lineBuffer;
     if (this.mode !== 'prose' || this.hiddenHtmlTag !== null || !tail.trim()) return;
-    if (tail.includes('<') || /^\s*`/.test(tail) || tail.split('`').length % 2 === 0) return;
+    if (/<|^\s*`(?:``|`?$)/.test(tail) || tail.split('`').length % 2 === 0) return;
     this.lineBuffer = '';
     this.processLine(tail, false);
   }

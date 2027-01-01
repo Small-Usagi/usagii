@@ -35,6 +35,10 @@ describe('isRiskyCommand', () => {
     `gh pr list --json number,title --jq '.[] | select(.number == 3) | .title'`,
     'gh run view 123 --log-failed | tail -40',
     "gh api repos/me/app/pulls/1/comments --paginate --jq '.[].body'",
+    "gh api repos/me/app/contents/a.json --jq '.env.name'",
+    'jq .scripts package.json',
+    'jq . env.json',
+    'grep -n "env:" ci.yml',
   ])('runs %s', (command) => {
     expect(isRiskyCommand(command, ROOT)).toBe(false);
   });
@@ -108,6 +112,20 @@ describe('isRiskyCommand', () => {
     "head '; gh a --jq ' .env ' x'",
     "gh pr view 1 --jq '.a'; rm a",
     "gh pr view 1 --jq '.a' > src/a.ts",
+    // The environment holds tokens.
+    'gh api repos/me/app --jq env',
+    'gh api repos/me/app --jq=env.GH_TOKEN',
+    "gh api repos/me/app --jq '[env]'",
+    "gh pr view 1 --json title --jq '.title | select(env.GH_TOKEN)'",
+    `gh pr view 1 --json title --jq '"\\(env)"'`,
+    'gh pr view 1 --json title --jq e"nv"',
+    "gh pr view 1 --json title --jq '.x//env'",
+    'gh api repos/me/app --jq $ENV.GH_TOKEN',
+    'jq -n env',
+    'gci env:',
+    'Get-Content Env:\\GH_TOKEN',
+    'Get-ChildItem -Path:env:',
+    'ls "env:"',
     '',
   ])('asks for %s', (command) => {
     expect(isRiskyCommand(command, ROOT)).toBe(true);
