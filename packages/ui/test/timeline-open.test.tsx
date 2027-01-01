@@ -1,7 +1,8 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
+import { ComposerStatus } from '../src/components/chat/composer/ComposerStatus';
 import { Timeline } from '../src/components/chat/Timeline';
 import { createI18n } from '../src/i18n/catalog';
 import type { HydratedTurn } from '../src/lib/chat-session';
@@ -214,5 +215,48 @@ describe('opening a chat', () => {
     flush();
     expect(list?.getTotalSize()).toBe(500);
     scroller.remove();
+  });
+});
+
+describe('scroll-to-bottom jump button', () => {
+  test('clicking the jump button scrolls to the bottom, hides the button, and keeps auto-scroll pinned', () => {
+    const turns = chat('jump', 5);
+    const [thread] = createSyncedSignal({ threadId: 'jump', turns });
+    const [goToEnd, setGoToEnd] = createSyncedSignal<(() => void) | undefined>(undefined);
+    const session = makeFakeChatSession({
+      overrides: { activeThread: thread, activeThreadId: () => thread().threadId },
+    });
+
+    const { container } = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <Timeline session={session} onAwayFromEnd={(go) => setGoToEnd(() => go)} />
+        <ComposerStatus
+          turns={thread().turns}
+          waitingForUser={false}
+          modelName={() => 'Test model'}
+          onGoToEnd={goToEnd()}
+        />
+      </PrimitiveI18nProvider>
+    ));
+
+    const feed = container.querySelector('.ura-chat-feed') as HTMLElement;
+    expect(feed).toBeTruthy();
+
+    Object.defineProperty(feed, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(feed, 'clientHeight', { value: 500, configurable: true });
+    feed.scrollTop = 100;
+    fireEvent.scroll(feed);
+    flush();
+
+    const jumpBtn = container.querySelector('.ura-chat-jump-btn') as HTMLButtonElement | null;
+    expect(jumpBtn).not.toBeNull();
+
+    // Clicking the button scrolls to the bottom and hides it immediately.
+    fireEvent.click(jumpBtn as HTMLButtonElement);
+    flush();
+
+    expect(feed.scrollTop).toBe(2000);
+    expect(goToEnd()).toBeUndefined();
+    expect(container.querySelector('.ura-chat-jump-btn')).toBeNull();
   });
 });

@@ -41,3 +41,53 @@ test('a blank session keeps the dock in the normal flow', () => {
     'false',
   );
 });
+
+test('thinking pill matches composer glass tokens and jump button accepts pointer events', () => {
+  const dockCss = readFileSync(new URL('../src/styles/composer-dock.css', import.meta.url), 'utf8');
+  const pillCss = readFileSync(
+    new URL('../src/styles/activity-indicators.css', import.meta.url),
+    'utf8',
+  );
+  const view = render(() => (
+    <ComposerOverlayDock overlay onHeight={() => undefined}>
+      <div class="ura-composer-status">
+        <div class="ura-chat-column">
+          <div class="ura-live-status-pill" data-live-status-pill="true">
+            Thinking
+          </div>
+        </div>
+        <div class="ura-chat-column relative">
+          <button type="button" class="ura-chat-jump-btn">
+            Jump
+          </button>
+        </div>
+      </div>
+      <section class="ura-chat-composer">
+        <div class="ura-chat-column ura-chat-composer-shell">write</div>
+      </section>
+    </ComposerOverlayDock>
+  ));
+
+  const style = document.createElement('style');
+  style.textContent = `${dockCss}\n${pillCss}`;
+  document.head.append(style);
+  try {
+    const dock = view.container.querySelector('.ura-composer-overlay') as Element;
+    const pill = view.container.querySelector('.ura-live-status-pill') as Element;
+    const jumpBtn = view.container.querySelector('.ura-chat-jump-btn') as Element;
+
+    expect(getComputedStyle(dock).pointerEvents).toBe('none');
+    expect(getComputedStyle(jumpBtn).pointerEvents).toBe('auto');
+    expect(pill).toBeTruthy();
+
+    expect(pillCss).toContain(
+      '.ura-composer-overlay[data-overlay="true"] .ura-chat-composer-shell,',
+    );
+    expect(pillCss).toContain('.ura-composer-overlay[data-overlay="true"] .ura-live-status-pill');
+    expect(pillCss).toContain('-webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))');
+    expect(pillCss).toContain('backdrop-filter: blur(var(--ura-glass-floating-blur))');
+    expect(pillCss).toContain('border-color: var(--ura-border-subtle);');
+  } finally {
+    style.remove();
+  }
+});

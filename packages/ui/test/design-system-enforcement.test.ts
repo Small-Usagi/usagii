@@ -77,6 +77,7 @@ describe('Design System & Primitive Enforcement', () => {
     const src = readRepoFile('packages/ui/src/components/chat/composer/ComposerStatus.tsx');
     expect(src).toContain('ProviderMark');
     expect(src).not.toMatch(/\b(?:BrainIcon|Sparkles)\b/);
+    expect(src).not.toContain('<Collapse');
   });
 
   test('ModelPicker does not render a redundant Use as default for new sessions toggle', () => {
