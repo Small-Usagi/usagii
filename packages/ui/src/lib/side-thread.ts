@@ -306,8 +306,8 @@ export function createSideThreadStore(
     pollingBusy = true;
     try {
       const afterByte = displayBytes.get(openTurn.turnId) ?? openTurn.byteEnd;
-      const afterThoughtByte =
-        thoughtDisplayBytes.get(openTurn.turnId) ?? openTurn.thoughtByteEnd ?? utf8ByteLength(openTurn.thoughtText);
+      const thoughtEnd = openTurn.thoughtByteEnd ?? utf8ByteLength(openTurn.thoughtText);
+      const afterThoughtByte = thoughtDisplayBytes.get(openTurn.turnId) ?? thoughtEnd;
       const [disp, approvals] = await Promise.all([
         ipc.getTurnDisplay(tid, openTurn.turnId, afterByte, afterThoughtByte),
         ipc.listApprovals(tid).catch(() => [] as readonly PendingApprovalItem[]),
