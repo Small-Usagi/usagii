@@ -5,7 +5,7 @@ import type { SemanticTone } from '../types';
 
 /**
  * Tone of {@link InlineAlert}. `error` and `warning` map to locked WCAG AA safety token families in
- * `styles/tokens.css` (`--ura-safety-error-*` / `--ura-safety-warning-*`); `info` is a neutral surface.
+ * `styles/tokens.css` (`--ura-safety-error-*` / `--ura-safety-warning-*`); `info` to the blue `--ura-status-info-*` tokens.
  */
 export type InlineAlertTone = Extract<SemanticTone, 'error' | 'warning' | 'info'>;
 
@@ -35,7 +35,7 @@ export type InlineAlertVariant = 'boxed' | 'docked';
 const TONE_CONTAINER_CLASSES: Record<InlineAlertTone, string> = {
   error: 'bg-safety-error-bg text-safety-error-fg',
   warning: 'bg-safety-warning-bg text-safety-warning-fg',
-  info: 'ura-inline-alert-info',
+  info: 'bg-status-info-bg text-status-info-fg',
 };
 
 /**
@@ -46,7 +46,7 @@ const TONE_CONTAINER_CLASSES: Record<InlineAlertTone, string> = {
  * - Styling uses WCAG AA safety tokens (`--ura-safety-error-*` for the default `error` tone,
  *   `--ura-safety-warning-*` for `warning`) on a borderless `rounded-control` tonal surface, and
  *   tints trailing action buttons (`.ura-inline-alert-action`) to match the active tone.
- * - `tone="info"` says something that is no problem, so it is neutral and `role="note"`: never announced.
+ * - `tone="info"` says something that is no problem, so it is blue and `role="note"`: never announced.
  * - `variant="docked"` (`.ura-inline-alert-docked`) is a tab attached to the top edge of the surface
  *   below it: `--ura-bg-elevated`, `--ura-border-subtle` hairline without a bottom edge, top corners
  *   `--ura-radius-control`, neutral `--ura-fg-secondary` text; only the icon takes the safety tone.
