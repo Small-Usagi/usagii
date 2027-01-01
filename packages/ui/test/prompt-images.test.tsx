@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { UserPromptBubble } from '../src/components/chat/timeline/UserPromptBubble';
 import { createI18n } from '../src/i18n/catalog';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
@@ -55,10 +55,14 @@ describe('user prompt pictures', () => {
     expect(chip?.textContent).toBe('diagram.png');
     expect(bubble.textContent).toContain('Before diagram.png after');
     expect(bubble.textContent).not.toContain('[image:');
-    await waitFor(() => {
-      const thumb = bubble.querySelector<HTMLImageElement>('.ura-chat-user-images img');
-      expect(thumb?.getAttribute('alt')).toBe('diagram.png');
+    const thumb = await waitFor(() => {
+      const button = bubble.querySelector('button.ura-chat-user-image');
+      if (!button) throw new Error('missing thumbnail');
+      return button;
     });
+    fireEvent.click(thumb);
+    const zoomed = await waitFor(() => screen.getByRole('dialog', { name: 'diagram.png' }));
+    expect(zoomed.querySelector('img')?.getAttribute('alt')).toBe('diagram.png');
   });
 
   test('keeps an [image:] marker typed by hand as words', () => {
@@ -68,5 +72,4 @@ describe('user prompt pictures', () => {
     expect(bubble.querySelector('[data-image-reference]')).toBeNull();
     expect(bubble.textContent).toContain('Look [image: shot.png] here');
   });
-
 });

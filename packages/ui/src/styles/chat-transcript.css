@@ -141,13 +141,6 @@
   --ura-prompt-nav-top-inset: var(--ura-space-3);
 }
 
-.ura-chat-user-image {
-  max-width: min(100%, 280px);
-  max-height: 200px;
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
-}
-
 .ura-chat-user-meta {
   display: inline-flex;
   align-items: center;

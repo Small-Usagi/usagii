@@ -21,6 +21,7 @@ import {
   IssueDot,
   MessageSquare,
 } from '../../../primitives/icon';
+import { ModalShell } from '../../../primitives/modal';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
 
@@ -169,6 +170,8 @@ function MessageImage(props: {
   readonly fallback?: boolean;
 }): JSX.Element {
   const [src, setSrc] = createSignal<string>();
+  const [open, setOpen] = createSignal(false);
+  let trigger: HTMLButtonElement | undefined;
   createEffect(
     () => ({ digest: props.digest, read: props.read }),
     ({ digest, read }) => {
@@ -195,7 +198,29 @@ function MessageImage(props: {
       }
     >
       {(url) => (
-        <img class="ura-chat-user-image" src={url()} alt={props.label} title={props.label} />
+        <>
+          <button
+            type="button"
+            class="ura-chat-user-image"
+            aria-label={props.label}
+            ref={(el) => {
+              trigger = el;
+            }}
+            onClick={() => setOpen(true)}
+          >
+            <img src={url()} alt="" />
+          </button>
+          <ModalShell
+            open={open()}
+            title={props.label}
+            size="xl"
+            layout="flush"
+            origin={trigger}
+            onClose={() => setOpen(false)}
+          >
+            <img class="ura-chat-user-image-zoom" src={url()} alt={props.label} />
+          </ModalShell>
+        </>
       )}
     </Show>
   );
