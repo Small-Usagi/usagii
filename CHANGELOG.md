@@ -51,6 +51,16 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Your changes to a model stay.** A model list that was already on its way could hide a model you had just changed.
 - **`! npm test` no longer counts as passed.** With `!` in front, a check that failed could be shortened to "check passed"
   for the agent.
+- **Rules see the command behind a name.** An agent could write the name of an allowed tool in front of a command and get
+  past a rule that denies it. Now the command itself is checked too, and so is each line of a script in `bash -c`, with
+  or without quotes.
+- **A yes for the chat covers one command.** If you allowed a command for the whole chat, another one with the same title
+  could run without asking. Now it asks. A yes to a tool shown only by its name still covers that tool, whatever it is
+  given.
+- **Read-only subagents follow your rules.** Explore, Review and Verify could read a file you had denied. Now they can't,
+  and with Ask every time they ask before they read. Subagents you start with `/spawn:` follow your rules too.
+- **A role that may not create files can't.** Turning off "Create or replace files" now also stops files the agent has
+  Usagii write for it, even when the role may edit files.
 
 ## 0.1.0 - 2026-12-30
 

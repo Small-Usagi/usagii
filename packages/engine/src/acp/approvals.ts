@@ -8,8 +8,13 @@ import {
   type ToolPermissionRule,
 } from '@usagii/shared';
 import {
-  canonicalPermissionToolName,
+  type AcpPermissionToolCallShape,
+  COMMAND_KEYS,
+  permissionCallFromAcpToolCall,
+} from '../security/acp-permission-call';
+import {
   evaluatePermissionRules,
+  hiddenCommands,
   isMutatingPermissionTool,
   type PermissionRuleVerdict,
   type PermissionToolCall,
@@ -20,26 +25,32 @@ const TOOL_KEY_TITLE_CHARS = 48;
 
 /**
  * What a thread grant covers. The readable title is shortened and has local paths removed, so a command also carries
- * a digest of its exact text: allowing one command never allows another that merely starts the same.
+ * a digest of its exact text: allowing one command never allows another that merely starts the same, or that comes
+ * under the same title.
  */
 export function approvalToolKey(
-  toolCall: { readonly title?: string; readonly rawInput?: unknown } | undefined,
+  toolCall: AcpPermissionToolCallShape | undefined,
   toolKind: string,
   title: string,
 ): string {
   const key = `${toolKind}:${title.slice(0, TOOL_KEY_TITLE_CHARS)}`;
-  if (toolKind !== 'execute') return key;
-  const input = toolCall?.rawInput;
-  const command =
-    typeof input === 'object' && input !== null && 'command' in input ? input.command : undefined;
-  const exact =
-    typeof command === 'string'
-      ? command
-      : command !== undefined
-        ? JSON.stringify(command)
-        : (toolCall?.title ?? title);
-  if (exact === title && title.length <= TOOL_KEY_TITLE_CHARS) return key;
-  return `${key}#${createHash('sha256').update(exact).digest('hex').slice(0, 16)}`;
+  const call = permissionCallFromAcpToolCall(toolCall, null);
+  // A kind the harness reports (read, search, …) is no reason to leave a command out here: a grant has no rules to
+  // fall back on. Only a title that is nothing but a tool's name stands for whatever the tool is given.
+  const hides = hiddenCommands({ ...call, nameFromTitle: true }).length > 0;
+  if (toolKind !== 'execute' && !hides) return key;
+  const input = Object(toolCall?.rawInput) as Record<string, unknown>;
+  const named = COMMAND_KEYS.flatMap((name) =>
+    input[name] === undefined ? [] : [[name, input[name]]],
+  );
+  const only = named.length > 0 ? named[0]?.[1] : (toolCall?.title ?? title);
+  const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+  // Marked, so that no command written like this list can have the same key.
+  if (named.length > 1 || typeof only !== 'string') {
+    return `${key}#json-${digest(JSON.stringify(named))}`;
+  }
+  if (only === title && title.length <= TOOL_KEY_TITLE_CHARS) return key;
+  return `${key}#${digest(only)}`;
 }
 
 /** Fits one request into the `approval.list.result` limits: a single oversized item would void the whole list. */
@@ -193,10 +204,10 @@ export class ApprovalPolicyEngine {
     if (verdict.decision === 'deny' || verdict.decision === 'ask') return verdict;
     const asks =
       this.defaultMode === 'always' ||
-      // Reads are otherwise never brought to `requestApproval`; secrets and other folders are.
+      // Reads and searches are otherwise never brought to `requestApproval`; secrets and other folders are.
       (this.defaultMode === 'risky' &&
         verdict.decision === null &&
-        canonicalPermissionToolName(call.toolName) === 'Read' &&
+        !isMutatingPermissionTool(call.toolName) &&
         isRiskyCall(call));
     return asks ? { decision: 'ask', rule: null } : verdict;
   }

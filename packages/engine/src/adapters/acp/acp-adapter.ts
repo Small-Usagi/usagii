@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { resolve } from 'node:path';
 import { z } from 'zod';
 import {
   type ApprovalPolicyEngine,
@@ -25,7 +24,6 @@ import {
   type ProcessTreeGuard,
 } from '../../acp/transport/process-tree';
 import {
-  type MutationKind,
   resolveContainedPath,
   WorktreeBroker,
   WorktreeBrokerError,
@@ -41,9 +39,10 @@ import type { ManagedChildHandle, ProcessRunner } from '../../process/process-ru
 import { addProjectEnv } from '../../process/project-env';
 import { addHarnessAccount, requireSeparateAccount } from '../../profiles/harness-accounts';
 import {
+  AnnouncedToolCalls,
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
-} from '../../security/permission-rules';
+} from '../../security/acp-permission-call';
 import type { MaybeSpillToolOutputResult } from '../../tools/artifact-spiller';
 import type {
   AdapterCapabilities,
@@ -56,6 +55,7 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
+import { ApprovedCalls, coveredCall } from './call-key';
 import {
   buildAcpInitializeParams,
   buildOpenSessionExtras,
@@ -217,7 +217,7 @@ export interface AcpAdapterOptions {
     turnId: string,
   ) => WritePreparation | undefined | void | Promise<WritePreparation | undefined> | Promise<void>;
   readonly onTerminalStarted?: WorktreeBrokerOptions['onTerminalStarted'];
-  /** A tool that asks the user by itself, inside Usagii: the harness's own question about it is answered with yes. */
+  /** A tool that asks by itself, inside Usagii: answers the harness's question, unless it brings a command or is denied. */
   readonly asksItself?: (title: string) => boolean;
   readonly interceptToolCall?: (input: {
     readonly callId: string;
@@ -470,11 +470,6 @@ export function supportedEffort(
   );
 }
 
-/** Names one command or one file, however its path is written. */
-function callKey(kind: MutationKind | 'fs.read', worktreeRoot: string, subject: string): string {
-  return `${kind}:${kind === 'terminal.exec' ? subject : resolve(worktreeRoot, subject).toLowerCase()}`;
-}
-
 interface OpenedSession {
   readonly sessionId?: string;
   readonly configOptions?: unknown;
@@ -520,9 +515,9 @@ export class AcpAdapter implements AdapterContract {
   /** Session this process already completed a prompt on (it stays live between `start()` calls). */
   private promptedSessionId: string | null = null;
   /** Commands, writes and reads allowed through `session/request_permission` that haven't run here yet. */
-  private readonly approvedCalls = new Set<string>();
+  private readonly approvedCalls: ApprovedCalls;
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
-  private readonly announcedTools = new Map<string, { title: string; kind: string }>();
+  private readonly announcedTools = new AnnouncedToolCalls();
   private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   private readonly steering = new AcpSteering(() => this.sendCancel());
   /** The teardown currently running (see `teardownProcess`), or `null`. */
@@ -530,6 +525,7 @@ export class AcpAdapter implements AdapterContract {
 
   constructor(private readonly options: AcpAdapterOptions) {
     this.spawnImpl = options.spawnImpl ?? spawn;
+    this.approvedCalls = new ApprovedCalls(options.worktreeRoot);
     this.broker = new WorktreeBroker({
       worktreeRoot: options.worktreeRoot,
       baseEnv: options.baseEnv,
@@ -564,12 +560,19 @@ export class AcpAdapter implements AdapterContract {
           if (gate.blocked) return false;
         }
         if (signal?.aborted) return false;
-        // The harness already asked about this very command or file (CodeBuddy does); one yes covers it once.
-        if (subject && this.approvedCalls.delete(callKey(kind, options.worktreeRoot, subject))) {
-          return true;
+        const permissionCall = {
+          toolName: toolKey,
+          argument: subject ?? detail ?? null,
+          worktreeRoot: options.worktreeRoot,
+          ...(gateOptions?.opaqueSubject ? { opaque: true } : {}),
+        };
+        // The harness already asked about this very one (CodeBuddy does): its yes covers it once, but lifts no `deny`.
+        const answered = subject && this.approvedCalls.take(kind, subject);
+        if (typeof answered === 'boolean') {
+          const { decision } = this.options.approvals.evaluateRules(permissionCall);
+          if (answered || decision !== 'ask') return decision !== 'deny';
         }
-        // A harness cancel (the RPC signal) dismisses this request's own card at once, so it never
-        // waits for the user or the timeout while holding a terminal slot.
+        // A harness cancel (the RPC signal) dismisses this request's own card at once, so it frees its terminal slot.
         let pendingRequestId: string | null = null;
         const onAbort = (): void => {
           if (pendingRequestId) this.options.approvals.cancelRequest(pendingRequestId, 'stop');
@@ -587,12 +590,7 @@ export class AcpAdapter implements AdapterContract {
                 detail ? `: ${detail}` : ''
               }`,
               toolKind: kind === 'fs.write' ? 'edit' : 'execute',
-              permissionCall: {
-                toolName: toolKey,
-                argument: subject ?? detail ?? null,
-                worktreeRoot: options.worktreeRoot,
-                ...(gateOptions?.opaqueSubject ? { opaque: true } : {}),
-              },
+              permissionCall,
             },
             {
               onRequested: (rec) => {
@@ -646,9 +644,7 @@ export class AcpAdapter implements AdapterContract {
     if (verdict.decision === 'deny') return false;
     if (verdict.decision !== 'ask') return true;
     // The harness already asked about this very file; one yes covers one read.
-    if (this.approvedCalls.delete(callKey('fs.read', this.options.worktreeRoot, relPath))) {
-      return true;
-    }
+    if (this.approvedCalls.take('fs.read', relPath)) return true;
     let pendingRequestId: string | null = null;
     const onAbort = (): void => {
       if (pendingRequestId) {
@@ -1206,19 +1202,16 @@ export class AcpAdapter implements AdapterContract {
           if (this.loadingSession || method !== 'session/update') return;
           // Keep alive only the requests of the session this update belongs to. ACP requires
           // `sessionId` on session/update; an agent that omits it is attributed to our session.
-          const updateSessionId =
-            typeof params === 'object' &&
-            params !== null &&
-            typeof (params as { sessionId?: unknown }).sessionId === 'string'
-              ? (params as { sessionId: string }).sessionId
-              : this.activeSessionId;
+          const { sessionId } = (params ?? {}) as { sessionId?: unknown };
+          const updateSessionId = typeof sessionId === 'string' ? sessionId : this.activeSessionId;
           if (updateSessionId) this.peer?.touchIdleKey(updateSessionId);
           const mappedParams = this.applyDialectUpdate(params);
+          // Before anything can drop the update: a rule has to see its command even when the chat can't show it.
+          this.announcedTools.remember(mappedParams);
           const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
           if (!ev) return;
           this.steering.track(ev);
           if (ev.kind === 'tool_call') {
-            this.announcedTools.set(ev.toolCallId, { title: ev.title, kind: ev.toolKind });
             this.promptActivity.toolCallCount += 1;
             this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);
           } else if (ev.kind === 'thought') {
@@ -1522,12 +1515,13 @@ export class AcpAdapter implements AdapterContract {
         throw new AcpRpcError(-32602, 'Invalid permission request parameters');
       }
       const toolCallId = parsed.data.toolCall?.toolCallId ?? 'unknown-tool';
-      const announced = this.announcedTools.get(toolCallId);
-      const text = toolTitle(parsed.data.toolCall?.title ?? announced?.title ?? toolCallId);
+      // One reading of the call, for the card, the grant and the rules.
+      const call = this.announcedTools.complete(toolCallId, parsed.data.toolCall);
+      const text = toolTitle(call.title ?? toolCallId);
       // Say so when the command was cut: the user decides on what they can see.
       const title = Buffer.byteLength(text) >= MAX_TOOL_SUMMARY_BYTES ? `${text}…` : text;
-      const toolKind = parsed.data.toolCall?.kind ?? announced?.kind ?? 'other';
-      const toolKey = approvalToolKey(parsed.data.toolCall, toolKind, title);
+      const toolKind = call.kind ?? 'other';
+      const toolKey = approvalToolKey(call, toolKind, title);
 
       // Harness-gated question paths over `session/request_permission`. Each parser accepts only
       // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; an extension's
@@ -1569,12 +1563,15 @@ export class AcpAdapter implements AdapterContract {
         }
       }
 
+      const permissionCall = permissionCallFromAcpToolCall(call, this.options.worktreeRoot);
+      const { worktreeRoot } = this.options;
+      const { paths } = inspectContainedPermissionPaths(worktreeRoot, call);
+      const covered = coveredCall({ call, permissionCall, toolKind, worktreeRoot, paths });
       const asksItself =
-        toolKind !== 'execute' &&
-        toolKind !== 'edit' &&
-        toolKind !== 'delete' &&
-        toolKind !== 'move' &&
-        this.options.asksItself?.(title) === true;
+        !['execute', 'edit', 'delete', 'move'].includes(toolKind) &&
+        this.options.asksItself?.(title) === true &&
+        !permissionCall.carries?.some((part) => part.toolName === 'Bash') &&
+        this.options.approvals.evaluateRules(permissionCall).decision !== 'deny';
       const asked = asksItself
         ? undefined
         : this.options.approvals.requestApproval(
@@ -1586,10 +1583,7 @@ export class AcpAdapter implements AdapterContract {
               toolKey,
               title,
               toolKind,
-              permissionCall: permissionCallFromAcpToolCall(
-                parsed.data.toolCall as Parameters<typeof permissionCallFromAcpToolCall>[0],
-                this.options.worktreeRoot,
-              ),
+              permissionCall,
             },
             {
               onRequested: (rec) => {
@@ -1622,8 +1616,7 @@ export class AcpAdapter implements AdapterContract {
 
       if (resolution.decision === 'reject_once') {
         const rejectOpt = parsed.data.options?.find((o) => o.kind === 'reject_once');
-        // A declarative `deny` rule is a definitive refusal, like the user's: answer with the
-        // reject option so the agent sees "rejected", not a cancelled turn.
+        // A `deny` rule is a definitive refusal, like the user's: the agent sees "rejected", not a cancelled turn.
         if (
           rejectOpt &&
           (resolution.reason === 'user_decision' || resolution.reason === 'rule_deny')
@@ -1645,10 +1638,7 @@ export class AcpAdapter implements AdapterContract {
       if (this.stopRequested || signal.aborted) {
         return { outcome: { outcome: 'cancelled' } };
       }
-      const inspectedPaths = inspectContainedPermissionPaths(
-        this.options.worktreeRoot,
-        parsed.data.toolCall,
-      );
+      const inspectedPaths = inspectContainedPermissionPaths(this.options.worktreeRoot, call);
       const isReadOnlyKind =
         toolKind === 'read' ||
         toolKind === 'search' ||
@@ -1683,18 +1673,7 @@ export class AcpAdapter implements AdapterContract {
       }
       if (!asksItself) {
         this.commitApprovedPermission(approvedCall);
-        const command = (parsed.data.toolCall?.rawInput as { command?: unknown } | undefined)
-          ?.command;
-        if (typeof command === 'string') {
-          this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
-        } else if (
-          (toolKind === 'edit' || toolKind === 'other' || toolKind === 'read') &&
-          affectedPaths.length === 1 &&
-          affectedPaths[0]
-        ) {
-          const kind = toolKind === 'read' ? 'fs.read' : 'fs.write';
-          this.approvedCalls.add(callKey(kind, this.options.worktreeRoot, affectedPaths[0]));
-        }
+        if (covered) this.approvedCalls.add(covered, resolution.reason === 'user_decision');
       }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };
     }
