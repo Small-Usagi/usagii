@@ -103,6 +103,62 @@ const GIT_READS = words(
   'status diff log show blame rev-parse ls-files ls-tree grep shortlog describe merge-base add mv',
 );
 
+/** GitHub lookups, by what they are about. Not here: `auth` and `secret`, which are about credentials. */
+const GH_READS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['pr', words('view list status checks diff')],
+  ['issue', words('view list status')],
+  ['run', words('view list watch')],
+  ['workflow', words('view list')],
+  ['release', words('view list')],
+  ['repo', words('view list')],
+  ['label', words('list')],
+  ['search', words('prs issues commits code repos')],
+]);
+/** `gh api` reads as long as nothing gives it a method, a field or a body. */
+const GH_API_OPTION_RE = /^(?:--paginate|--slurp|--include|-i|--jq(?:=.*)?|-q)$/s;
+const GH_FILTER_RE =
+  /((?:^|[;&|\n])\s*gh(?:\.exe)?\s[^;&|\n'"]*?\s(?:--jq|-q)(?:\s+|=))(?:'([^'\n&]*)'|"([^"\n&\\]*)")(?=\s|[;&|]|$)/i;
+/** What may follow a `|` inside a filter: `.field`, a list, an object, text with a value in it, a jq function. */
+const JQ_STEP_RE =
+  /^\s*(?:\.(?![.\\/])|[[{]|"[^"]*\\\(|@(?:tsv|csv|json|text)\b|(?:select|map|join|length|keys|sort_by|group_by|unique|unique_by|to_entries|tostring|split|test|startswith|contains)\b)/;
+
+function isHarmlessGh(args: readonly string[]): boolean {
+  const [topic = '', command = '', ...options] = args;
+  if (topic === 'api') {
+    return (
+      /^[\w./-]+(?:\?[\w=&.%-]*)?$/.test(command) &&
+      command !== 'graphql' &&
+      options.every(
+        (option, at) =>
+          GH_API_OPTION_RE.test(option) ||
+          (!option.startsWith('-') && /^(?:--jq|-q)$/.test(options[at - 1] ?? '')),
+      )
+    );
+  }
+  // `--web` opens the browser.
+  return (
+    GH_READS.get(topic)?.has(command) === true &&
+    !options.some((option) => /^(?:--web|-[a-zA-Z]*w)/.test(option))
+  );
+}
+
+/**
+ * The line without the filters of `gh … --jq`, where `|` starts no command and `.reviews[` is no pattern for hidden
+ * files. `cmd.exe` has no single quotes, so a filter stays when something after its `|` could be a command there; and
+ * once a quote is open before it, it is not known what is a filter.
+ */
+function withoutGhFilters(line: string): string {
+  let rest = line;
+  for (;;) {
+    const found = GH_FILTER_RE.exec(rest);
+    if (!found || /["']/.test(rest.slice(0, found.index))) return rest;
+    const [whole, before = '', single, double] = found;
+    const steps = (single ?? double ?? '').split('|').slice(1);
+    if (!steps.every((step) => JQ_STEP_RE.test(step))) return rest;
+    rest = `${rest.slice(0, found.index)}${before}filter${rest.slice(found.index + whole.length)}`;
+  }
+}
+
 /** Words of one simple command, quotes removed. */
 function tokens(segment: string): string[] {
   return (segment.match(/"[^"]*"|'[^']*'|[^\s"']+/g) ?? []).map((token) =>
@@ -172,6 +228,8 @@ function isHarmlessSegment(segment: string): boolean {
   switch (name) {
     case 'git':
       return isHarmlessGit(args);
+    case 'gh':
+      return isHarmlessGh(args);
     case 'rg':
       return !args.some((arg) => /^--(?:pre|hostname-bin)/.test(arg));
     case 'find':
@@ -223,8 +281,10 @@ function leavesProject(token: string, root: string | null): boolean {
 
 /** True unless every part of the line is known to be harmless and stays inside the project. */
 export function isRiskyCommand(command: string, root: string | null): boolean {
-  const line = command.replace(HARMLESS_REDIRECT_RE, ' ');
-  if (NESTED_RE.test(line) || VARIABLE_RE.test(line) || SENSITIVE_RE.test(line)) return true;
+  const whole = command.replace(HARMLESS_REDIRECT_RE, ' ');
+  if (NESTED_RE.test(whole) || VARIABLE_RE.test(whole)) return true;
+  const line = withoutGhFilters(whole);
+  if (SENSITIVE_RE.test(line)) return true;
   // Script blocks and sub-expressions (PowerShell) run what is inside them; quoted text is only text.
   if (/[(){}]/.test(line.replace(/"[^"]*"|'[^']*'/g, ''))) return true;
   const { leaves, opaque } = shellLeaves(line);
