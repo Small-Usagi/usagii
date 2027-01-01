@@ -87,11 +87,13 @@ function restoreSidecars(moved: readonly { readonly from: string; readonly bak: 
  *   and optional `maxSchemaVersion` before modifying `dbPath`.
  * - Checkpoints the existing database when readable; tolerates checkpoint errors only for confirmed
  *   corruption (`SQLITE_CORRUPT*` / `SQLITE_NOTADB`).
- * - Moves `-wal` and `-shm` sidecars to temporary `.restore.bak` paths before replacing `dbPath` and
- *   restores them if the rename fails, so committed WAL state is never dropped on a failed swap.
- * - Retires `restore-pending.json` to `.applied` before committing `renameSync(tmp, dbPath)` so a
- *   completed restore can never replay even if post-commit cleanup fails; removes `.bak`/`.applied`
- *   best-effort after commit without rolling back sidecars.
+ * - Clears what an earlier restore left (`.applied`, `.restore.tmp`, `.restore.bak`) before it stages a request, so
+ *   files of two requests never stand beside each other.
+ * - Retires `restore-pending.json` to `.applied`, then moves `-wal` and `-shm` sidecars to temporary `.restore.bak`
+ *   paths before replacing `dbPath`, and restores them if that fails, so committed WAL state is never dropped on a
+ *   failed swap. The request is retired before the commit `renameSync(tmp, dbPath)`, so a completed restore can
+ *   never replay even if post-commit cleanup fails; removes `.bak`/`.applied` best-effort after commit without
+ *   rolling back sidecars.
  * - A start that finds `.applied` beside a staged `.restore.tmp` was stopped before that commit: it puts the sidecars
  *   and the request back and applies it from the beginning. Without the staged copy the swap is complete.
  * @consumers `applyPendingRestore` (`packages/engine/src/app/backup.ts`)
@@ -115,6 +117,10 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
   }
   const moved: Array<{ from: string; bak: string }> = [];
   try {
+    // Left by an earlier restore. Beside what this one stages they would read as one that was stopped.
+    for (const stale of [applied, tmp, ...sidecars.map(({ bak }) => bak)]) {
+      rmSync(stale, { force: true });
+    }
     const parsed = JSON.parse(readFileSync(pending, 'utf8')) as {
       backupPath?: unknown;
       sha256?: unknown;
@@ -164,27 +170,15 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
         if (!isSqliteCorruptionError(error)) throw error;
       }
     }
+    // Retire the pending request before committing so post-commit cleanup failures cannot replay it. From here on,
+    // what was moved aside belongs to this request.
+    renameSync(pending, applied);
     for (const { from, bak } of sidecars) {
       if (!existsSync(from)) continue;
       renameSync(from, bak);
       moved.push({ from, bak });
     }
-    // Retire the pending request before committing so post-commit cleanup failures cannot replay it.
-    renameSync(pending, applied);
-    try {
-      renameSync(tmp, dbPath);
-    } catch (error) {
-      restoreSidecars(moved);
-      moved.length = 0;
-      // The request goes first: with the staged copy beside it, the next start would take this for a stopped swap.
-      try {
-        rmSync(applied, { force: true });
-      } catch {
-        // Pending request is already retired.
-      }
-      if (existsSync(tmp)) rmSync(tmp, { force: true });
-      throw error;
-    }
+    renameSync(tmp, dbPath);
     for (const item of moved) {
       try {
         rmSync(item.bak, { force: true });
@@ -200,8 +194,14 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
     return true;
   } catch {
     restoreSidecars(moved);
-    if (existsSync(tmp)) rmSync(tmp, { force: true });
-    rmSync(pending, { force: true });
+    // The request goes before its staged copy: together they would read as a restore that was stopped.
+    for (const file of [applied, pending, tmp]) {
+      try {
+        rmSync(file, { force: true });
+      } catch {
+        // The next restore clears what is left.
+      }
+    }
     return false;
   }
 }

@@ -81,7 +81,7 @@ function fenceEnd(text: string, from: number, ch: string, count: number, indent:
     const lineEnd = nl < 0 ? text.length : nl;
     let i = lineStart;
     while (i < lineEnd && i - lineStart < 3 && text[i] === ' ') i += 1;
-    if (indent && text.startsWith(indent, lineStart)) i = lineStart + indent.length;
+    if (text[i] !== ch && text.startsWith(indent, lineStart)) i = lineStart + indent.length;
     const run = text[i] === ch ? runLength(text, i) : 0;
     // `trim`: a CRLF closing line still closes the fence.
     if (run >= count && text.slice(i + run, lineEnd).trim() === '') return lineEnd;

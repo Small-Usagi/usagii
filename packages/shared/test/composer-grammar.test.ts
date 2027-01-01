@@ -106,6 +106,8 @@ describe('code spans', () => {
 
   test('a fence closes after at most three spaces, or where it was opened', () => {
     expect(raws('```\n   ```\n@a')).toEqual(['@a']);
+    expect(raws(' ```\n  ```\n@a')).toEqual(['@a']);
+    expect(raws('  ```\n```\n@a')).toEqual(['@a']);
     expect(raws('```\n\t```\n@a')).toEqual([]);
     expect(raws('```\n    ```\n@a')).toEqual([]);
     // In a list item both are indented by a tab.

@@ -260,6 +260,29 @@ describe('restoring safely', () => {
     expect(marker(two.dbPath)).toBe('live');
   });
 
+  test('what an earlier restore left is never taken for a part of the next one', () => {
+    const dir = tempDir('usagii-backup-leftover-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const pending = join(dir, 'restore-pending.json');
+    // The first one is done, but its marker and the changes it moved aside could not be removed.
+    writeFileSync(
+      `${pending}.applied`,
+      JSON.stringify({ backupPath: usagiiDb(join(dir, 'first.sqlite'), 40) }),
+    );
+    writeFileSync(`${dbPath}-wal.restore.bak`, 'old changes');
+    const db = new Database(dbPath);
+    db.run("UPDATE marker SET value = 'live'");
+    db.close();
+    // The second one staged its copy, was stopped, and then lost its backup.
+    copyFileSync(join(dir, 'first.sqlite'), `${dbPath}.restore.tmp`);
+    writeFileSync(pending, JSON.stringify({ backupPath: join(dir, 'gone.sqlite') }));
+    for (let start = 0; start < 3; start += 1) {
+      expect(applyPendingRestore(dbPath, 40)).toBe(false);
+      expect(existsSync(`${dbPath}-wal`)).toBe(false);
+      expect(marker(dbPath)).toBe('live');
+    }
+  });
+
   test('refuses queued restores whose hash changed or whose schema is too new', () => {
     const dir = tempDir('usagii-backup-pending-');
     const dbPath = usagiiDb(join(dir, 'profile.db'), 40);

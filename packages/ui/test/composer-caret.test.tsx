@@ -89,7 +89,15 @@ test('a sign goes to the caret, also in front of a chip', () => {
   expect(typed({ partIndex: 0, offset: 0 })).toEqual([['#', 'chip', 'tail'], 0, 1]);
   expect(typed({ partIndex: 1, offset: 4 })).toEqual([['chip', 'tail #'], 1, 6]);
   // Without a caret it goes to the end.
-  expect(typed()).toEqual([['chip', 'tail#'], 1, 5]);
+  expect(typed()).toEqual([['chip', 'tail #'], 1, 6]);
+  const between = { ...draft, parts: [tail, chip] };
+  expect(typeTrigger(between, { partIndex: 1, offset: 0 }, '#')).toMatchObject({
+    draft: { parts: [{ text: 'tail #' }, chip] },
+    partIndex: 0,
+    offset: 6,
+  });
+  const onlyChip = { ...draft, parts: [chip] };
+  expect(typeTrigger(onlyChip, undefined, '#')).toMatchObject({ partIndex: 1, offset: 1 });
   expect(typeTrigger(createOrderedDraft(), undefined, '@')?.draft.parts).toMatchObject([
     { kind: 'text', text: '@' },
   ]);

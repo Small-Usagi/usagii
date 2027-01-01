@@ -22,21 +22,24 @@ export function typeTrigger(
   caret: DraftPosition | undefined,
   prefix: '@' | '$' | '#',
 ): TypedTrigger | null {
-  const index = caret?.partIndex ?? 0;
-  const part = draft.parts[index];
+  const { parts } = draft;
+  let index = caret?.partIndex ?? (parts[0]?.kind === 'text' ? 0 : parts.length - 1);
+  let offset = caret?.offset;
+  if (caret && !offset && parts[index]?.kind !== 'text' && parts[index - 1]?.kind === 'text') {
+    // In front of a chip is also the end of the text before it.
+    index -= 1;
+    offset = undefined;
+  }
+  const part = parts[index];
   if (part?.kind === 'text') {
-    const at = Math.max(0, Math.min(caret?.offset ?? part.text.length, part.text.length));
+    const at = Math.max(0, Math.min(offset ?? part.text.length, part.text.length));
     const before = part.text.slice(0, at);
     const typed = before && !/\s$/.test(before) ? ` ${prefix}` : prefix;
     const next = setTextPart(draft, part.id, `${before}${typed}${part.text.slice(at)}`);
     return { draft: next, partId: part.id, partIndex: index, offset: at + typed.length };
   }
   const next = insertTextAt(draft, prefix, caret);
-  const partIndex = next.parts.findIndex((one, i) => one !== draft.parts[i]);
-  const into = next.parts[partIndex];
-  if (into?.kind !== 'text') return null;
-  // Right after a text it joins that text.
-  const was = draft.parts[partIndex];
-  const offset = (was?.kind === 'text' && was.id === into.id ? was.text.length : 0) + 1;
-  return { draft: next, partId: into.id, partIndex, offset };
+  const partIndex = next.parts.findIndex((one, i) => one !== parts[i]);
+  const added = next.parts[partIndex];
+  return added ? { draft: next, partId: added.id, partIndex, offset: prefix.length } : null;
 }

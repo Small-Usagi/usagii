@@ -29,6 +29,7 @@ import {
 import {
   bindShellLineRunner,
   createShellLineRunner,
+  type ShellFamily,
   type ShellLine,
   type ShellLineOptions,
   terminalLineEnding,
@@ -510,21 +511,29 @@ describe('a file name in a shell line never runs', () => {
       expect(typed(before, 'src/a.ts', '"')).toBeNull();
     }
     expect(typed('!cat "$(cat ', 'src/a.ts', ')"')).toBe('cat "$(cat src/a.ts )"');
+    expect(typed('!echo "$(echo $(echo x) ', 'a.txt', ')"')).toBe(
+      'echo "$(echo $(echo x) a.txt )"',
+    );
     expect(typed('!grep "\\.ts$" ', 'src/a.ts')).toBe('grep "\\.ts$" src/a.ts');
   });
 
-  test('PowerShell passes quotes on as text after `--%`, so a name that needs them is refused', () => {
-    const typed = (before: string, name: string) =>
+  test('each shell has its own signs: `--%` and the escape in front of a quote', () => {
+    const typed = (before: string, name: string, shell: ShellFamily = 'powershell') =>
       draftShellCommand(
         insertMentionAt(
           createOrderedDraft(before),
           { partIndex: 0, start: before.length, end: before.length },
           { prefix: '@', mentionKind: 'file', ref: fileRef(name), label: 'x' },
         ),
-      )?.('powershell');
+      )?.(shell);
+    // After it PowerShell passes quotes on as text.
     expect(typed('!cmd /c echo ', 'R&echo X .txt')).toBe("cmd /c echo 'R&echo X .txt'");
     expect(typed('!cmd /c echo --% ', 'R&echo X .txt')).toBeNull();
     expect(typed('!cmd /c echo --% ', 'a.txt')).toBe('cmd /c echo --% a.txt');
+    expect(typed('!echo --% ', 'a b.txt', 'posix')).toBe('echo --% "a b.txt"');
+    expect(typed('!dir "C:\\temp\\" ', 'a.txt')).toBe('dir "C:\\temp\\" a.txt');
+    expect(typed('!dir "C:\\temp\\" ', 'a.txt', 'cmd')).toBe('dir "C:\\temp\\" a.txt');
+    expect(typed('!echo "a`" ', 'a.txt')).toBeNull();
   });
 
   test('a control character is refused by every shell', () => {
