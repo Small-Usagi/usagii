@@ -496,9 +496,9 @@ function secretPlaceholder(value: string): string {
  * - Cookie headers mask every `name=value` pair, not only the first; a private-key body whose BEGIN
  *   line an excerpt cut off is still masked through its orphaned END line. Every rule stays linear
  *   in the input (no lookbehind that rescans a line per position).
- * - Also applied to `#thread` slices by `HandoffCompiler.compileThreadSlice`.
+ * - Also applied to `@thread:` slices by `HandoffCompiler.compileThreadSlice`.
  * - Findings carry rule id, placeholder and 1-based line only, never the secret value.
- * @consumers `ComposerMentionResolver` (`!file`, `!terminal` attachment scanning),
+ * @consumers `ComposerMentionResolver` (`@file:`, `@terminal` attachment scanning),
  *   `HandoffCompiler.compileThreadSlice`, `hideSecrets`, `packages/engine/test/composer-grammar-queue.test.ts`
  */
 export function maskSecretsWithPlaceholders(

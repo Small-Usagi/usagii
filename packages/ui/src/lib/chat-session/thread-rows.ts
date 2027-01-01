@@ -149,6 +149,7 @@ export function createThreadRowReader(ipc: ChatSessionIpc) {
     const last = source.rows.at(-1);
     const beforeLast = source.rows.at(-2);
     if (!last || !beforeLast) return false;
+    const newestKnown = startedTurns(source.rows).at(-1);
     // Starts one row early: getting the same last row back shows that these are still the same rows.
     const snap = await ipc.openThread(
       source.threadId,
@@ -165,13 +166,14 @@ export function createThreadRowReader(ipc: ChatSessionIpc) {
     source.pinned = Boolean(snap.pinned);
     if (!(await appendFrom(source, snap, peek))) return false;
     // A reference shows its title only while it is shared, and the newest message's parts are saved
-    // just after its first row.
-    const newest = startedTurns(source.rows).at(-1);
+    // just after its first row, so the last read may have missed those of the newest turn it knew.
+    const turns = startedTurns(source.rows);
+    const recent = turns.slice(Math.max(0, turns.indexOf(newestKnown ?? '')));
     await readParts(source, [
       ...[...source.parts]
         .filter(([, parts]) => parts.some((part) => part.kind === 'forge_ref'))
         .map(([turnId]) => turnId),
-      ...(newest !== undefined && !source.parts.has(newest) ? [newest] : []),
+      ...recent.filter((turnId) => !source.parts.has(turnId)),
     ]);
     return true;
   };

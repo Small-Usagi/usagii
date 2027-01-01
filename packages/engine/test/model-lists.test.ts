@@ -10,6 +10,7 @@ import {
   decodeMessage,
   encodeMessage,
   type FetchModelsDiff,
+  MAX_LIST_MODELS,
   type ModelRouteRecord,
   makeModelRouteId,
   PROTOCOL_VERSION,
@@ -297,6 +298,16 @@ describe('the list of one provider', () => {
     expect(next.diff).toMatchObject({ added: ['newer'], retired: ['from-backup'] });
   });
 
+  test('a list that was cut off retires nothing', async () => {
+    const page = (count: number) =>
+      answer({ data: Array.from({ length: count }, (_, at) => ({ id: `m-${at}` })) });
+    const old = [saved('groq', 'gone')];
+    expect((await read('groq', page(MAX_LIST_MODELS), old)).diff.retired).toEqual(['gone']);
+    const { diff } = await read('groq', page(MAX_LIST_MODELS + 1), old);
+    expect(diff.ok).toBe(true);
+    expect(diff.retired).toEqual([]);
+  });
+
   test('a complete list retires the shipped models that are not on it', async () => {
     const old = shipped('vercel-token-pass');
     const { diff } = await read(
@@ -460,6 +471,11 @@ test('what the user did to a model while its list was on its way stays', () => {
     favorite: true,
   });
   expect(live(groq)).toContain('b');
+  // Read before the user changed the model, and without it.
+  const { routeId } = saved('groq', 'a');
+  db.run("UPDATE provider_model SET provenance = 'user_override' WHERE route_id = ?", [routeId]);
+  apply([saved('groq', 'a', { retired: true }), saved('groq', 'b')]);
+  expect(live(store.listModels().filter((model) => model.providerId === 'groq'))).toContain('a');
   // One row that can't be read costs that model, not the whole list.
   db.run("UPDATE provider_model SET display_name = '' WHERE model_id = 'b'");
   const left = live(store.listModels().filter((model) => model.providerId === 'groq'));
@@ -544,6 +560,29 @@ test('a list is remembered for the key it was read with only', async () => {
   expect((await lists.fetch('groq')).diff.added).toEqual(['second-key']);
   expect(asked).toBe(2);
   expect([...rows.keys()].join()).not.toContain('-key');
+});
+
+test('a list whose key changed on the way is read again, not saved', async () => {
+  let key = 'old';
+  const applied: string[][] = [];
+  const lists = new ModelLists({
+    worker: {
+      providerOp: async (op: string, input: { diff: FetchModelsDiff }) => {
+        if (op === 'listModels') return [];
+        applied.push([...input.diff.added]);
+        return input;
+      },
+    } as never,
+    providers: async () => [provider('groq')],
+    getCredential: () => key,
+    fetchFn: async () => {
+      const id = key;
+      key = 'new';
+      return answer({ data: [{ id }] })();
+    },
+  });
+  expect((await lists.fetch('groq')).diff.added).toEqual(['new']);
+  expect(applied).toEqual([['new']]);
 });
 
 describe('the background refresh', () => {

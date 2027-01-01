@@ -83,3 +83,23 @@
   color: var(--ura-fg-muted);
   white-space: pre;
 }
+
+/* A `!cmd` is text for the terminal, and looks like it. */
+.ura-chat-inline-editor[data-shell="true"] {
+  font-family: var(--ura-font-code);
+  font-size: 13px;
+}
+
+/* Typed text that acts: the `!` of a shell line, or a category such as `@folder:` (`editor-marks.ts`). */
+::highlight(ura-composer-sign) {
+  color: var(--ura-accent-fg);
+}
+
+/* The file that keeps a `!cmd` from running; the notice above the composer says why. */
+.ura-chat-inline-chip[data-refused] .ura-chat-ref-chip-label > span:last-child {
+  text-decoration: underline wavy var(--ura-safety-warning-fg) 1px;
+  text-underline-offset: 2px;
+  /* Room for the line, which the cut-off of long names would hide. */
+  margin-block-end: -4px;
+  padding-block-end: 4px;
+}

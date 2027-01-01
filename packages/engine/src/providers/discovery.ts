@@ -258,7 +258,10 @@ function usable(providerId: string, entry: ListedModel): ListedModel[] {
   return [{ ...entry, displayName: readable ? displayName : entry.modelId }];
 }
 
-type OwnList = ReadonlyMap<string, ListedModel> | string;
+/** `complete` is false when it was cut off, so a model that isn't on it may still exist. */
+type OwnList =
+  | { readonly models: ReadonlyMap<string, ListedModel>; readonly complete: boolean }
+  | string;
 
 /** The provider's own list, or what went wrong: the answer that ended the search, else the first one that said something. */
 async function readOwnList(
@@ -288,6 +291,7 @@ async function readListAt(
   const collected = new Map<string, ListedModel>();
   let nextUrl: string | null = address;
   let pageCount = 0;
+  let complete = true;
 
   while (nextUrl !== null && pageCount < MAX_PAGES && collected.size < MAX_LIST_MODELS) {
     pageCount += 1;
@@ -311,7 +315,9 @@ async function readListAt(
       if (Buffer.byteLength(rawText, 'utf8') > MAX_PAYLOAD_BYTES) return 'payload_too_large';
       const page = parsePage(provider, address, JSON.parse(rawText) as unknown);
       for (const entry of page.entries.flatMap((found) => usable(provider.providerId, found))) {
-        if (collected.size < MAX_LIST_MODELS) collected.set(entry.modelId, entry);
+        if (collected.size < MAX_LIST_MODELS || collected.has(entry.modelId)) {
+          collected.set(entry.modelId, entry);
+        } else complete = false;
       }
       nextUrl = page.nextCursorUrl;
     } catch (error) {
@@ -325,7 +331,8 @@ async function readListAt(
     }
   }
   // A local server may have no model yet; a service without one has answered something else.
-  return collected.size === 0 && provider.accessMode !== 'local' ? 'empty_list' : collected;
+  if (collected.size === 0 && provider.accessMode !== 'local') return 'empty_list';
+  return { models: collected, complete: complete && nextUrl === null };
 }
 
 const SHIPPED_MODELS: ReadonlySet<string> = new Set(
@@ -335,7 +342,7 @@ const SHIPPED_MODELS: ReadonlySet<string> = new Set(
 /**
  * Lists the models of one provider. Its own list decides. When it has none, or asking failed before it ever answered,
  * the models of `backup` are added instead; a later answer of its own replaces them. Any other failure leaves the saved
- * models as they are. Hidden flags are never reset, and a model the user added or changed is never retired.
+ * models as they are, and a list that was cut off retires none. Hidden flags are never reset, and a model the user added or changed is never retired.
  */
 export async function fetchProviderModels(
   provider: ProviderRecord,
@@ -384,15 +391,16 @@ export async function fetchProviderModels(
     typeof own !== 'string' || useBackup ? await options.backup?.(provider) : undefined;
   const facts = new Map(backup?.models.map((entry) => [entry.modelId, entry]));
   if (typeof own !== 'string') {
+    const { complete } = own;
     const list = new Map(
-      [...own].map(([modelId, entry]) => [modelId, withFacts(entry, facts.get(modelId))]),
+      [...own.models].map(([modelId, entry]) => [modelId, withFacts(entry, facts.get(modelId))]),
     );
     const merged = mergeModels(
       provider,
       prior,
       list,
       'discovered',
-      (model) => model.provenance !== 'user_override',
+      (model) => complete && model.provenance !== 'user_override',
     );
     return outcome(true, null, merged, false);
   }

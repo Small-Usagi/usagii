@@ -19,6 +19,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
+import { bytesToBase64 } from '../../lib/bytes-to-base64';
 import { type ChatSession, type HydratedTurn, withoutSessionContext } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import type { FilePickerFn } from '../../lib/file-picker';
@@ -111,14 +112,6 @@ const SUPPORTED_IMAGE_TYPES: readonly SupportedImageMediaType[] = [
 const MAX_LOCAL_IMAGE_BYTES = 16 * 1024 * 1024;
 const CONTEXT_RING_CIRCUMFERENCE = 50.27;
 const DEFAULT_CONTEXT_LIMIT = 200_000;
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i] ?? 0);
-  }
-  return btoa(binary);
-}
 
 function formatCompactTokens(tokens: number): string {
   if (tokens >= 1000) {

@@ -2539,7 +2539,7 @@ export class DurableChatService implements ContextChatDelegate {
 
   /**
    * Built-in composer sources for `threadId`'s worktree (files, folders, symbols, git diff, skills,
-   * `#thread` handoff slices, `@` targets). Built per expanding send; read-only.
+   * `@thread:` handoff slices, agents). Built per expanding send; read-only.
    */
   private composerSkills?: (root: string | null) => Promise<readonly ComposerSkill[]>;
   private agentSkills?: (root: string | null, harnessId: string | null) => Promise<string>;
@@ -2562,8 +2562,7 @@ export class DurableChatService implements ContextChatDelegate {
       const { text, findings } = maskSecretsWithPlaceholders(source.content);
       return { text, tokens: this.tokenCounter.countTokens(text), secrets: findings.length };
     }
-    const resolver = this.composerMentionResolver ?? (await this.defaultComposerResolver(chat));
-    const pill = await resolver.resolve(source.ref, source.kind);
+    const pill = await (await this.composerResolver(chat)).resolve(source.ref, source.kind);
     if (!pill?.content) return null;
     return {
       text: pill.content,
@@ -2572,8 +2571,8 @@ export class DurableChatService implements ContextChatDelegate {
     };
   }
 
-  private async defaultComposerResolver(chat: ChatPlace): Promise<ComposerMentionResolver> {
-    const { threadId } = chat;
+  async composerResolver({ threadId, project }: ChatPlace): Promise<ComposerMentionResolver> {
+    if (this.composerMentionResolver) return this.composerMentionResolver;
     const binding = threadId
       ? await this.worker
           .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
@@ -2589,13 +2588,13 @@ export class DurableChatService implements ContextChatDelegate {
     const threads = (listed?.items ?? []).map((t) => ({ threadId: t.threadId, title: t.title }));
     const root = threadId
       ? (binding?.rootPath ?? this.defaultWorktreeRoot ?? null)
-      : (chat.project ?? null);
+      : (project ?? null);
     const skills = await this.composerSkills?.(root);
     return createDefaultComposerResolver({
       threadId: threadId ?? '',
       root,
       ...(skills ? { skills } : {}),
-      // Linux-form WSL roots need the distro for the Windows Git route (`!diff` would be empty).
+      // Linux-form WSL roots need the distro for the Windows Git route (`@diff` would be empty).
       ...(binding?.distro ? { distro: binding.distro } : {}),
       tokenCounter: this.tokenCounter,
       handoffCompiler: this.handoffCompiler,
@@ -5073,7 +5072,7 @@ export class DurableChatService implements ContextChatDelegate {
           ? this.activeTurns.get(msg.payload.threadId)
           : undefined;
         // What the user submitted, kept for queue replay and `queue.*` responses. Client-supplied
-        // `!file` / `!terminal` content is masked here, so it never persists or replays raw.
+        // `@file:` / `@terminal` content is masked here, so it never persists or replays raw.
         let submittedPayload = msg.payload;
         if (msg.payload.prompt.includes('<context ')) {
           const sanitized = sanitizeUserTurnEnvelope(msg.payload.prompt, {
@@ -5084,11 +5083,9 @@ export class DurableChatService implements ContextChatDelegate {
           }
           // Composer pills: expand bare envelope refs into the *user turn* (never the prefix),
           // within the turn store's prompt limit. Any failure falls back to the sanitized text.
-          const resolver =
-            this.composerMentionResolver ??
-            (await this.defaultComposerResolver({ threadId: msg.payload.threadId }).catch(
-              () => null,
-            ));
+          const resolver = await this.composerResolver({ threadId: msg.payload.threadId }).catch(
+            () => null,
+          );
           const expanded = resolver
             ? await resolver
                 .expandUserTurnEnvelope(sanitized, { maxBytes: THREAD_SEND_PROMPT_MAX_BYTES })

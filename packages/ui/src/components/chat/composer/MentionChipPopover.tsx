@@ -35,8 +35,7 @@ export function MentionChipPopover(props: MentionChipPopoverProps): JSX.Element 
   // Kept while the popover animates out.
   const shown = createMemo<MentionDraftPart | undefined>((prev) => props.part ?? prev);
 
-  const kind = (part: MentionDraftPart): string =>
-    referenceKindLabel(t, part.prefix, part.mentionKind);
+  const kind = (part: MentionDraftPart): string => referenceKindLabel(t, part.mentionKind);
   /** A file's path or a commit's id, unless the chip already says it. A session's id tells nobody anything. */
   const target = (part: MentionDraftPart): string => {
     const value = part.mentionKind === 'thread' ? '' : referenceTarget(part.ref);
@@ -54,7 +53,9 @@ export function MentionChipPopover(props: MentionChipPopoverProps): JSX.Element 
   const excerpt = (part: MentionDraftPart) =>
     clipAttachmentExcerpt(
       part.preview?.text ?? part.content ?? '',
-      part.prefix === '!' && attachmentTextKind('', part.label) !== 'prose',
+      part.mentionKind !== 'skill' &&
+        part.mentionKind !== 'thread' &&
+        attachmentTextKind('', part.label) !== 'prose',
       part.preview?.truncated,
     );
 

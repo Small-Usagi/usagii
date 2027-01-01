@@ -158,7 +158,11 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
   ]);
   const previewText = () =>
     (props.variables ?? []).reduce(
-      (text, variable) => text.replaceAll(variable.token, `‹${variable.label}›`),
+      (text, variable) =>
+        [variable.token, variable.older ?? variable.token].reduce(
+          (out, token) => out.replaceAll(token, `‹${variable.label}›`),
+          text,
+        ),
       props.value,
     );
   const showCount = () =>

@@ -183,14 +183,14 @@ export class HarnessInstaller {
   }
 
   async uninstall(harnessId: string): Promise<void> {
+    if (this.jobs.has(harnessId)) throw new Error(`${harnessId} is being installed`);
     const record = this.installed.get(harnessId);
-    if (!record || this.jobs.has(harnessId)) return;
+    if (!record) return;
     this.installed.delete(harnessId);
     this.save();
     this.removeCommands(record.commands);
     this.announce(harnessId);
-    this.errors.delete(harnessId);
-    this.latest.delete(harnessId);
+    for (const known of [this.errors, this.latest]) known.delete(harnessId);
     // A chat may still run from here; what is locked now goes at the next start.
     await remove(join(this.root, 'agents', record.folder));
     this.emit(harnessId);

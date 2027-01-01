@@ -35,8 +35,10 @@ export interface ComposerInlineEditorProps {
   readonly onActivePosChange: (pos: DraftPosition) => void;
   readonly onPaste: (ev: ClipboardEvent, pos: DraftPosition) => void;
   readonly onKeyDown: (ev: KeyboardEvent) => void;
-  /** A typed `/command`'s arguments still to fill, drawn as ghost text after the caret. */
+  /** Ghost text after the caret: a typed `/command`'s arguments still to fill. */
   readonly argHint?: string | undefined;
+  /** The draft is a `!cmd` for the terminal. */
+  readonly shellLine?: boolean;
   /** Combobox wiring for the `/` command menu. */
   readonly commandMenu?: {
     readonly open: boolean;
@@ -61,17 +63,15 @@ const withoutSpaces = (text: string): string => text.replace(/\s+/g, '');
  * @feature ComposerInlineEditor
  * @invariants
  * - One message box. Text and chips (attached sessions, files, PRs, issues, mentions and pasted images)
- *   share one flow, in the draft's part order, the way OpenChamber shows attachments: a chip sits
- *   in the line where it was attached, and text wraps around it.
+ *   share one flow, in the draft's part order: a chip sits in the line where it was attached.
  * - Attaching or pasting goes in at the caret. Backspace or Delete next to a chip removes it, as
  *   does its own remove button; undo brings it back.
  * - A chip shows a name (a session's title, a file's path), never the reference it sends.
  * - Chips are not editable text. The draft keeps them as their own parts, so a session chip still
  *   sends as a session reference and an image chip as an image.
  * - Browser annotation and mention chips are also buttons that open their preview, by mouse or keyboard.
- * - Pasting takes plain text only; formatting shortcuts do nothing. Enter is the composer's (send,
- *   or the `/` menu); Shift+Enter is a line break.
- * - While an IME composes, the box is never rebuilt, so CJK input is not interrupted.
+ * - Pasting takes plain text only; formatting shortcuts do nothing. Enter is the composer's; Shift+Enter is a line
+ *   break. While an IME composes, the box is never rebuilt, so CJK input is not interrupted.
  * @consumers `<Composer />`
  */
 export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Element {
@@ -97,7 +97,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       : part.kind === 'forge_ref'
         ? t(`chat.composer.attachments.kind.${part.kindTag}`)
         : part.kind === 'mention'
-          ? referenceKindLabel(t, part.prefix, part.mentionKind)
+          ? referenceKindLabel(t, part.mentionKind)
           : part.kind === 'browser_annotation'
             ? t('chat.composer.attachments.kind.browser')
             : '';
@@ -539,7 +539,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         aria-label={t('chat.composer.label')}
         data-placeholder={t('chat.composer.placeholder')}
         data-arg-hint={props.argHint}
-        spellcheck={true}
+        data-shell={props.shellLine ? 'true' : undefined}
+        spellcheck={!props.shellLine}
         onFocus={onFocus}
         onMouseUp={reportCaret}
         onKeyUp={reportCaret}
@@ -623,7 +624,6 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         <span data-icon="browser">
           <Globe class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>
-
         <span data-icon="image">
           <Image class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>

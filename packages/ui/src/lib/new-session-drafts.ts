@@ -1,6 +1,11 @@
 import type { SavedDraft, SavedDraftPart } from '@usagii/shared';
 import type { AppRpc } from './app-rpc';
-import { createOrderedDraft, type DraftPart, type OrderedDraftState } from './ordered-draft';
+import {
+  createOrderedDraft,
+  currentMention,
+  type DraftPart,
+  type OrderedDraftState,
+} from './ordered-draft';
 
 /** A new session's unsent message, as the sessions list shows it. */
 export interface NewSessionDraft {
@@ -55,7 +60,11 @@ export function fromSavedParts(parts: readonly SavedDraftPart[]): OrderedDraftSt
       highest = Math.max(highest, Number(/-(\d{1,9})(?:\.|$)/.exec(id)?.[1] ?? 0));
     }
   }
-  return { ...createOrderedDraft(), parts, nextSeq: highest + 1 };
+  return {
+    ...createOrderedDraft(),
+    parts: parts.map((part) => (part.kind === 'mention' ? currentMention(part) : part)),
+    nextSeq: highest + 1,
+  };
 }
 
 export interface DraftSaver {

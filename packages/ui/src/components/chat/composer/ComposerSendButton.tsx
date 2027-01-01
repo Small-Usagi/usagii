@@ -1,10 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import type { SendQueueMode } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { ArrowRight, ArrowUp, Queue } from '../../../primitives/icon';
+import { ArrowRight, ArrowUp, CornerDownLeft, Queue } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface ComposerSendButtonProps {
+  /** Set while the draft is a `!cmd`: the button runs it in the terminal, also during a turn. */
+  readonly shellLine?: { readonly refused: boolean } | undefined;
   readonly activeOpenTurnId: string | null;
   readonly isAcpUnavailable: boolean;
   readonly canSendCurrent: boolean;
@@ -18,8 +20,29 @@ export interface ComposerSendButtonProps {
   readonly onSendMidStream: (mode: SendQueueMode) => void;
 }
 
-/** Primary Send / Stop / Mid-stream Steer-or-Queue action button in the composer toolbar. */
+/** Send, Stop, Steer or Queue in the composer toolbar; for a shell line, Run. */
 export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  return (
+    <Show when={props.shellLine} fallback={<MessageButton {...props} />}>
+      {(line) => (
+        <button
+          type="button"
+          aria-label={t('chat.composer.shellRun')}
+          data-tooltip={t('chat.composer.shellRun')}
+          data-shortcut="Enter"
+          disabled={line().refused}
+          onClick={() => props.onSendDraft()}
+          class="ura-chat-run ura-btn-kinetic w-8 h-8 shrink-0 rounded-pill border-0 bg-accent-solid hover:bg-accent-solid-hover text-accent-on-solid inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+        >
+          <CornerDownLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+        </button>
+      )}
+    </Show>
+  );
+}
+
+function MessageButton(props: ComposerSendButtonProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const steerFirst = () => props.defaultMidStreamMode === 'steer';
   const modeHint = (steer: boolean): string =>

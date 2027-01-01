@@ -13,11 +13,13 @@ export interface SlashCommandGroup {
 export interface SlashCommandInvocation {
   readonly args: string;
   readonly text: string;
-  /** Named values from the inline `$ARGUMENTS` parameter bar (commands with `argumentsSchema`). */
+  /** Named values from the inline arguments bar (commands with `argumentsSchema`). */
   readonly values?: Readonly<Record<string, string>>;
+  /** Shows the arguments bar again as it was filled in; false when the draft holds something else by now. */
+  readonly reopen?: () => boolean;
 }
 
-/** One declared command argument: a field in the composer's inline `$ARGUMENTS` parameter bar. */
+/** One declared command argument: a field in the composer's inline arguments bar. */
 export interface SlashCommandArgumentSpec {
   readonly name: string;
   readonly description?: string;
@@ -42,7 +44,7 @@ export interface SlashCommandRegistration {
   /** True when the command needs text after it (Enter on the bare command completes instead of running). */
   readonly acceptsArgs?: boolean;
   /**
-   * Declared variables: picking the command opens the inline `$ARGUMENTS` parameter bar (one field
+   * Declared variables: picking the command opens the inline arguments bar (one field
    * each) instead of running at once; `run` receives the filled `values`. Implies `acceptsArgs`.
    */
   readonly argumentsSchema?: readonly SlashCommandArgumentSpec[];
@@ -105,8 +107,8 @@ const INVOKE_RE = /^[/／](\S+)(?:\s+([\s\S]*))?$/;
  *   never match. `hidden` entries never list; `disabled` entries list but cannot be picked.
  * - Namespaced commands (`spawn:explore`) group under their `group`; groups sort by `order`, then
  *   registration order. Re-registering an id replaces it in place; a superseded disposer is a no-op.
- * - Entries may declare `argumentsSchema`; the composer then shows the inline `$ARGUMENTS`
- *   parameter bar and passes the filled `values` to `run`.
+ * - Entries may declare `argumentsSchema`; the composer then shows the inline
+ *   arguments bar and passes the filled `values` to `run`.
  * @consumers `<Composer />` `/` menu (built-in `/rewind`), `bindSpawnSlashCommands` (`/spawn:<role>`),
  *   `bindCustomSlashCommands` (custom `/commands` & saved workflows), `<ComposerArgumentsBar />`
  */
@@ -182,7 +184,7 @@ export function createSlashCommandRegistry(
       return ordered();
     },
     match(text) {
-      const m = TOKEN_RE.exec(text.trimStart());
+      const m = TOKEN_RE.exec(text);
       if (!m) return null;
       const query = (m[1] ?? '').toLowerCase();
       const prefix: SlashCommandMatch[] = [];
@@ -208,7 +210,7 @@ export function createSlashCommandRegistry(
       return [...prefix, ...inner];
     },
     resolve(text) {
-      const m = INVOKE_RE.exec(text.trim());
+      const m = INVOKE_RE.exec(text.trimEnd());
       if (!m) return null;
       const token = (m[1] ?? '').toLowerCase();
       const list = ordered();

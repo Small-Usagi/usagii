@@ -9,7 +9,7 @@ export interface SentReference {
   readonly label: string;
 }
 
-/** The part of a reference after its colon, readable: `src/a b.ts` of `!file:src/a%20b.ts`. */
+/** The part of a reference after its colon, readable: `src/a b.ts` of `@file:src/a%20b.ts`. */
 export function referenceTarget(ref: string): string {
   const colon = ref.indexOf(':');
   return colon < 0 ? '' : decodeComposerRefArg(ref.slice(colon + 1));
@@ -34,7 +34,7 @@ export function sentReferences(prompt: string): ReadonlyMap<string, SentReferenc
 
 /**
  * Regex source that finds these references in a text, or `null` without any. A longer reference that
- * starts the same (`!pr:12` for `!pr:1`) is not one of them.
+ * starts the same (`@pr:12` for `@pr:1`) is not one of them.
  */
 export function referencePattern(refs: Iterable<string>): string | null {
   const escaped = [...refs]

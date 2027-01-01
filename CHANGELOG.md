@@ -5,8 +5,31 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ## Unreleased
 
+### New
+
+- **Run a command from the message box.** Start a message with `!`: `!bun test` runs in the terminal below the chat, and
+  nothing goes to the agent. The box shows which terminal and folder that is, and warns when a file name can't be used
+  safely there. A `!` alone opens the terminal. This replaces `/sh`.
+- **Snippets.** Save a text you often use as a file in `.usagii/snippets`, in a project or your home folder, and type `#`
+  and its name to put it into a message. `{{places}}` in it are filled in one after the other with Tab.
+- **Commands can do more.** A command file can attach files with `@`, use skills and snippets, and run shell commands,
+  written as a `!` with the command in backticks right after it. Before a project's command runs anything, you see
+  what it is and which file it comes from, and decide.
+
 ### Improved
 
+- **Remove any harness.** Every harness in Settings has a bin. Hold Remove to delete a custom one or a copy Usagii
+  installed, and Undo it from the notice that follows. One you installed yourself only leaves the list. The program
+  stays, and Browse puts it back.
+- **More providers opens faster.** The full list no longer stalls the window when it opens. It has a card of its own in
+  Add provider, and Ollama and LM Studio are in there or under Local.
+- **One sign for each thing.** `@` attaches files, changes, terminal output, agents and sessions, `$` skills and `#`
+  snippets. Put a `\` in front to type a sign as plain text. Older chats and drafts still open.
+- **A clearer `@` menu.** Files, changes, running things, agents and sessions each have a tab, and All shows a few of each
+  with the best match first. Type `@file` or `@agents` to see only those. Tab goes to the next tab, and Enter attaches. Rest
+  on a file to see its whole path.
+- **Menu scrolling.** Only the list scrolls. The tabs, the keys below and the heading you are at stay in place.
+- **Faster `$` and `@` menus.** Skills are found several times faster, and typing no longer redraws the whole list.
 - **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
   read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the
   start of the message.
@@ -23,6 +46,11 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   message after the step it is on, and carries on from there.
 - **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
   before it has done anything, the next backup model gets the task. Before, the subagent just failed.
+- **Stop all gets every dev server.** It missed one that was still starting for the first time. The list of dev servers
+  now also says when some projects could not be checked.
+- **Your changes to a model stay.** A model list that was already on its way could hide a model you had just changed.
+- **`! npm test` no longer counts as passed.** With `!` in front, a check that failed could be shortened to "check passed"
+  for the agent.
 
 ## 0.1.0 - 2026-12-30
 

@@ -196,7 +196,7 @@ describe('clipboard error chip', () => {
     fireEvent.click(attach);
     const pill = chat.currentDraft().parts.find((p) => p.kind === 'mention');
     expect(pill).toMatchObject({
-      prefix: '!',
+      prefix: '@',
       mentionKind: 'errors',
       label: 'TypeError in auth.ts:42',
     });

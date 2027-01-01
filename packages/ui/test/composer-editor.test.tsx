@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { render } from '@solidjs/testing-library';
+import { findActiveTrigger } from '@usagii/shared';
 import {
   $getRoot,
   $isElementNode,
@@ -11,109 +12,8 @@ import { flush } from 'solid-js';
 import {
   ComposerEditor,
   type ComposerEditorHandle,
-  detectEditorTrigger,
   type SerializedComposerTurn,
 } from '../src/primitives/editor';
-
-describe('detectEditorTrigger (5-trigger grammar & suppression)', () => {
-  test('enforces all 5 positive trigger rules including colon scoping on !', () => {
-    // `/` at column 0 and immediately after newline
-    expect(detectEditorTrigger('/compact', 8)).toEqual({
-      prefix: '/',
-      start: 0,
-      end: 8,
-      query: 'compact',
-    });
-    expect(detectEditorTrigger('hello\n/rev', 10)).toEqual({
-      prefix: '/',
-      start: 6,
-      end: 10,
-      query: 'rev',
-    });
-
-    // `@` at SOL and after whitespace
-    expect(detectEditorTrigger('@explore', 8)).toEqual({
-      prefix: '@',
-      start: 0,
-      end: 8,
-      query: 'explore',
-    });
-    expect(detectEditorTrigger('ask @verify', 11)).toEqual({
-      prefix: '@',
-      start: 4,
-      end: 11,
-      query: 'verify',
-    });
-
-    // `$` after whitespace/SOL followed by [a-zA-Z]
-    expect(detectEditorTrigger('use $ui-primitives', 18)).toEqual({
-      prefix: '$',
-      start: 4,
-      end: 18,
-      query: 'ui-primitives',
-    });
-
-    // `#` preceded by whitespace
-    expect(detectEditorTrigger('link #right-split-host', 22)).toEqual({
-      prefix: '#',
-      start: 5,
-      end: 22,
-      query: 'right-split-host',
-    });
-
-    // `!` with and without colon scoping
-    expect(detectEditorTrigger('check !diff', 11)).toEqual({
-      prefix: '!',
-      start: 6,
-      end: 11,
-      query: 'diff',
-    });
-    expect(detectEditorTrigger('inspect !file:src/app.ts', 24)).toEqual({
-      prefix: '!',
-      start: 8,
-      end: 24,
-      query: 'file:src/app.ts',
-    });
-    expect(detectEditorTrigger('see !symbol:ComposerEditor', 26)).toEqual({
-      prefix: '!',
-      start: 4,
-      end: 26,
-      query: 'symbol:ComposerEditor',
-    });
-  });
-
-  test('suppresses false positives: paths, emails, decorators, currency, template vars, headings, hex colors, non-null assertions, and code blocks', () => {
-    // File paths must not trigger `/`
-    expect(detectEditorTrigger('edit packages/ui/src', 20)).toBeNull();
-    expect(detectEditorTrigger('  /indented', 11)).toBeNull();
-
-    // Emails and PascalCase decorators must not trigger `@`
-    expect(detectEditorTrigger('contact user@domain.com', 23)).toBeNull();
-    expect(detectEditorTrigger('@Decorator', 10)).toBeNull();
-    expect(detectEditorTrigger('apply @Component', 16)).toBeNull();
-
-    // Currency and template strings must not trigger `$`
-    expect(detectEditorTrigger('costs $100', 10)).toBeNull();
-    expect(detectEditorTrigger('costs $20', 9)).toBeNull();
-    expect(detectEditorTrigger('interpolate ${foo}', 18)).toBeNull();
-
-    // Markdown headings at column 0 and hex colors must not trigger `#`
-    expect(detectEditorTrigger('# Heading', 9)).toBeNull();
-    expect(detectEditorTrigger('#Heading', 8)).toBeNull();
-    expect(detectEditorTrigger('line1\n#Heading', 14)).toBeNull();
-    expect(detectEditorTrigger('color #11100E', 13)).toBeNull();
-
-    // Punctuation and TypeScript non-null assertions must not trigger `!`
-    expect(detectEditorTrigger('Fix this!', 9)).toBeNull();
-    expect(detectEditorTrigger('read user!.id', 13)).toBeNull();
-
-    // Fenced code blocks and inline backticks suppress all 5 triggers
-    const inFence = '```ts\n@explore !diff $skill #proj\n/cmd';
-    expect(detectEditorTrigger(inFence, inFence.length)).toBeNull();
-    expect(detectEditorTrigger('run `use @explore`', 17)).toBeNull();
-    expect(detectEditorTrigger('run `check !diff`', 16)).toBeNull();
-  });
-});
 
 describe('<ComposerEditor /> (vanilla Lexical plain-text + ContextChipNode)', () => {
   test('inserts atomic inline chips, unwraps on Backspace back to raw text, and serializes { text, chips }', async () => {
@@ -136,15 +36,15 @@ describe('<ComposerEditor /> (vanilla Lexical plain-text + ContextChipNode)', ()
 
     editorHandle.setText('Review ');
     editorHandle.insertChip({
-      prefix: '!',
-      rawText: '!diff',
+      prefix: '@',
+      rawText: '@diff',
       label: 'diff',
       kind: 'diff',
       tokenCount: 1_200,
     });
     editorHandle.insertChip({
       prefix: '@',
-      rawText: '@explore',
+      rawText: '@agent:explore',
       label: 'explore',
       kind: 'agent',
     });
@@ -160,21 +60,25 @@ describe('<ComposerEditor /> (vanilla Lexical plain-text + ContextChipNode)', ()
     // Verify atomic chip DOM pills and formatted token badge.
     const chipEls = view.container.querySelectorAll('[data-lexical-context-chip="true"]');
     expect(chipEls).toHaveLength(3);
-    expect(chipEls[0]?.textContent).toContain('!');
+    expect(chipEls[0]?.textContent).toContain('@');
     expect(chipEls[0]?.textContent).toContain('diff');
     expect(chipEls[0]?.textContent).toContain('1.2k tok');
 
     // Dual serialization returns clean prompt text + structured chips array.
     const serialized = editorHandle.getSerializedTurn();
     expect(serialized.text).toContain('Review');
-    expect(serialized.text).toContain('!diff');
-    expect(serialized.chips.map((c) => c.rawText)).toEqual(['!diff', '@explore', '$ui-primitives']);
+    expect(serialized.text).toContain('@diff');
+    expect(serialized.chips.map((c) => c.rawText)).toEqual([
+      '@diff',
+      '@agent:explore',
+      '$ui-primitives',
+    ]);
 
     // Now test Backspace unwrapping: place cursor immediately after a single chip and dispatch KEY_BACKSPACE_COMMAND.
     editorHandle.clear();
     editorHandle.insertChip({
-      prefix: '!',
-      rawText: '!diff',
+      prefix: '@',
+      rawText: '@diff',
       label: 'diff',
       kind: 'diff',
     });
@@ -206,10 +110,31 @@ describe('<ComposerEditor /> (vanilla Lexical plain-text + ContextChipNode)', ()
     await Promise.resolve();
     flush();
 
-    // Chip is unwrapped into editable raw text `!diff` (0 chips left, raw text preserved).
+    // Chip is unwrapped into editable raw text `@diff` (0 chips left, raw text preserved).
     const afterUnwrap = editorHandle.getSerializedTurn();
     expect(afterUnwrap.chips).toHaveLength(0);
-    expect(afterUnwrap.text).toContain('!diff');
+    expect(afterUnwrap.text).toContain('@diff');
+  });
+
+  test('reports the trigger the given grammar finds, up to the caret', async () => {
+    let handle: ComposerEditorHandle | null = null;
+    const seen: unknown[] = [];
+    render(() => (
+      <ComposerEditor
+        onReady={(h) => {
+          handle = h;
+        }}
+        detectTrigger={findActiveTrigger}
+        onTriggerChange={(trigger) => seen.push(trigger)}
+      />
+    ));
+    flush();
+    const editorHandle = handle as unknown as ComposerEditorHandle;
+    editorHandle.setText('see @di');
+    editorHandle.getEditor()?.update(() => $getRoot().selectEnd(), { discrete: true });
+    await Promise.resolve();
+    flush();
+    expect(seen.at(-1)).toEqual({ prefix: '@', start: 4, end: 7, query: 'di' });
   });
 
   test('strips rich HTML formatting on paste and inserts plain text only', async () => {

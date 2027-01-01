@@ -69,18 +69,6 @@
   white-space: nowrap;
 }
 
-/* A session's title or a commit's subject: words, not something to type. */
-.ura-slash-command[data-name] {
-  min-width: 0;
-  overflow: hidden;
-  font-family: inherit;
-  text-overflow: ellipsis;
-}
-
-.ura-slash-command[data-name] + .ura-slash-description {
-  flex: 0 1 auto;
-}
-
 .ura-slash-command mark {
   background: transparent;
   color: var(--ura-accent-fg);
@@ -136,31 +124,85 @@
   font-size: 10.5px;
 }
 
-/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar ===== */
-/* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
-   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with a 18px glyph and
-   the list caps at ~6 rows so the popover stays short above the composer. */
+/* ===== composer triggers (`@` `/` `$` `#`): popovers, pills, arguments bar ===== */
+/* Typed-trigger popover (`ComposerTriggerPopover`): the surface insets 6px 8px (GlassPopover
+   padding="compact") except at its end, where the scrollbar runs (scroll="content"), so each part
+   adds that 8px itself. Rows are 28px with the icon of their kind. The surface sets how tall the
+   menu gets; the list takes what the tabs and the keys leave, and is the only part that scrolls. */
 .ura-cmp-trigger-menu {
-  padding: 0;
+  --ura-cmp-trigger-heading-height: 24px;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ura-cmp-trigger-menu > * {
+  flex: none;
+  margin-inline-end: var(--ura-space-2);
+}
+
+.ura-cmp-trigger-menu > .ura-command-root {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-inline-end: 0;
+}
+
+.ura-cmp-trigger-scroll {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ura-cmp-trigger-scroll > .ura-scrollbar-track {
+  inset-inline-end: 0;
 }
 
 .ura-cmp-trigger-menu .ura-command-list {
-  max-height: min(212px, 40vh);
-  padding: 0;
+  flex: 0 1 auto;
   gap: 0;
+  min-height: 0;
+  max-height: none;
+  padding: 0 var(--ura-space-2) 0 0;
+  scrollbar-width: none;
+  /* A row an arrow key goes to must not end up below the heading. */
+  scroll-padding-top: var(--ura-cmp-trigger-heading-height);
+}
+
+.ura-cmp-trigger-menu .ura-command-group {
+  flex: none;
 }
 
 .ura-cmp-trigger-menu .ura-command-group-heading {
-  padding: var(--ura-space-1) var(--ura-space-2);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--ura-cmp-trigger-heading-height);
+  padding: 0 var(--ura-space-2);
+  container-type: scroll-state;
+}
+
+/* The glass lets rows show through, so a heading gets a solid fill, but only while rows pass below it. */
+@container scroll-state(stuck: top) {
+  .ura-cmp-trigger-menu .ura-command-group-heading::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgb(from var(--ura-glass-floating-bg) r g b / 1);
+    content: "";
+  }
 }
 
 .ura-cmp-trigger-menu .ura-slash-group {
   padding: 0;
 }
 
-/* Each keystroke's search returns fresh candidates, so `<For>` remounts every row: any row
-   entrance (the popover cascade, or `.ura-cmp-row-in`'s own fade) would replay per keystroke.
-   Rows stay still; only the surface blooms on open. */
+/* Rows come and go while someone types, and an entrance on each (the popover cascade) would
+   flicker. Rows stay still; only the surface blooms on open. */
 /* `[role="option"]` matches the cascade rule's (0,3,0) specificity; declared later, this wins. */
 .ura-cmp-trigger-menu .ura-command-item[role="option"] {
   animation: none;
@@ -169,11 +211,72 @@
   justify-content: flex-start;
 }
 
-.ura-cmp-trigger-menu .ura-slash-glyph {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--ura-space-1);
-  font-size: 10px;
+.ura-cmp-trigger-menu .ura-command-group + .ura-command-group {
+  margin-top: var(--ura-space-1_5);
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A heading that can be clicked; `code` in it is what the click types. */
+.ura-command-heading-button {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-command-heading-button code {
+  color: inherit;
+  font-family: var(--ura-font-code);
+  font-weight: 400;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-command-heading-button:hover code {
+  color: var(--ura-accent-fg);
+}
+
+.ura-cmp-trigger-kind {
+  display: inline-flex;
+  flex: none;
+  color: var(--ura-fg-muted);
+}
+
+.ura-command-item[data-selected="true"] .ura-cmp-trigger-kind {
+  color: var(--ura-accent-fg);
+}
+
+/* The name keeps its room; the detail starts right after it and gives way first. */
+.ura-cmp-trigger-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-trigger-match {
+  color: var(--ura-accent-fg);
+  font-weight: 600;
+}
+
+.ura-cmp-trigger-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ura-cmp-trigger-menu .ura-slash-keys {
@@ -181,7 +284,37 @@
   padding: var(--ura-space-1_5) var(--ura-space-2) 2px;
 }
 
-/* `[!diff · 1.2k tok]` cost badge: 9999px mono pill. */
+/* Tabs of the `@` menu, above its list. */
+.ura-cmp-trigger-tabs {
+  padding-bottom: var(--ura-space-1);
+}
+
+/* Japanese labels differ too much in length for equal columns: each takes its own width, and the chosen one carries
+   the fill that otherwise glides behind it. */
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-track {
+  grid-template-columns: repeat(var(--ura-seg-count, 1), auto);
+}
+
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-indicator {
+  display: none;
+}
+
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-btn {
+  padding-inline: var(--ura-space-1_5);
+}
+
+.ura-cmp-trigger-tabs:lang(ja) .ura-segmented-btn[aria-pressed="true"] {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-cmp-trigger-empty {
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+/* `[@diff · 1.2k tok]` cost badge: 9999px mono pill. */
 .ura-cmp-token-badge {
   display: inline-flex;
   align-items: center;
@@ -198,7 +331,7 @@
   white-space: nowrap;
 }
 
-/* Inline `$ARGUMENTS` parameter bar (12px field radius, expo-out reveal). */
+/* Inline parameter bar of a command (12px field radius, expo-out reveal). */
 .ura-cmp-args-bar {
   display: flex;
   flex-wrap: wrap;
@@ -241,5 +374,108 @@
   }
   .ura-slash-row:active:not([aria-disabled="true"]) {
     transform: none;
+  }
+}
+
+/* "Run these commands?": the commands in the order they run, and the file they are from. */
+.ura-cmp-approval-commands {
+  display: grid;
+  gap: var(--ura-space-2);
+  margin: 0;
+  border-radius: var(--ura-radius-control);
+  padding: 10px var(--ura-space-3);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-primary);
+  counter-reset: ura-approval;
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  line-height: 1.55;
+  list-style: none;
+}
+
+.ura-cmp-approval-commands li {
+  position: relative;
+  padding-inline-start: 22px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  counter-increment: ura-approval;
+}
+
+.ura-cmp-approval-commands li::before {
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--ura-fg-muted);
+  content: counter(ura-approval);
+}
+
+.ura-cmp-approval-source {
+  display: flex;
+  gap: var(--ura-space-1_5);
+  margin: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-cmp-approval-source > .ura-icon-frame {
+  margin-top: 2px;
+}
+
+.ura-cmp-approval-source code {
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+  overflow-wrap: anywhere;
+}
+
+/* The composer's toolbar while the draft is a `!cmd`: only what matters to a terminal stays. The other controls are
+   hidden, not removed, so an open choice is still there when the `!` goes. */
+.ura-chat-composer-toolbar[data-shell="true"]
+  :is(
+    .ura-chat-composer-settings,
+    .ura-chat-composer-mode,
+    .ura-chat-composer-overflow,
+    button:has(> .ura-chat-context-ring),
+    .ura-cmp-capsule
+  ) {
+  display: none;
+}
+
+/* Where the line goes: the terminal, then the folder. */
+.ura-cmp-shell-target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+  height: var(--ura-cmp-capsule-height);
+  border-radius: var(--ura-radius-pill);
+  padding: 0 10px;
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-cmp-type-label);
+  font-weight: 500;
+  white-space: nowrap;
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-cmp-shell-project {
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.ura-chat-run:disabled {
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-disabled);
+}
+
+@container chat-composer (max-width: 460px) {
+  .ura-cmp-shell-project {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-shell-target {
+    animation: none;
   }
 }

@@ -39,25 +39,25 @@ describe('kit composer trigger pages', () => {
     }
   });
 
-  test('the trigger demo opens the ! menu with workspace context rows', async () => {
+  test('the trigger demo opens the @ menu with files and kinds of context', async () => {
     const view = render(() => byId('composer-trigger-popover').playground());
-    fireEvent.click(view.getByRole('button', { name: 'Type !' }));
+    fireEvent.click(view.getByRole('button', { name: 'Type @' }));
     flush();
     await waitFor(() =>
       expect(document.body.querySelector('[data-command-item="w-diff"]')).toBeTruthy(),
     );
-    expect(document.body.querySelector('[data-command-item="a-explore"]')).toBeNull();
+    expect(document.body.querySelector('[data-command-item="s-tests"]')).toBeNull();
   });
 
   test('the trigger demo menu works from the keyboard', async () => {
     const view = render(() => byId('composer-trigger-popover').playground());
-    const button = view.getByRole('button', { name: 'Type !' });
+    const button = view.getByRole('button', { name: 'Type @' });
     fireEvent.click(button);
     flush();
     // A menu from an earlier test can still be closing, so read the newest row.
     const row = (id: string) =>
       [...document.body.querySelectorAll(`[data-command-item="${id}"]`)].at(-1);
-    await waitFor(() => expect(row('w-file')?.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(row('w-auth')?.getAttribute('aria-selected')).toBe('true'));
     fireEvent.keyDown(button, { key: 'ArrowDown' });
     fireEvent.keyDown(button, { key: 'ArrowDown' });
     flush();
@@ -67,29 +67,62 @@ describe('kit composer trigger pages', () => {
     fireEvent.keyDown(button, { key: 'ArrowUp' });
     flush();
     // ArrowUp from the first row wraps to the last.
-    await waitFor(() => expect(row('w-terminal')?.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(row('w-docs')?.getAttribute('aria-selected')).toBe('true'));
+    // The last row is not available, so Enter on it does nothing; the one before it is picked.
+    fireEvent.keyDown(button, { key: 'ArrowUp' });
+    flush();
+    await waitFor(() => expect(row('a-agent')?.getAttribute('aria-selected')).toBe('true'));
     fireEvent.keyDown(button, { key: 'Enter' });
     flush();
-    await waitFor(() => expect(view.getByText('Picked !terminal')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('Picked @agent:')).toBeTruthy());
   });
 
   test('Enter on a disabled trigger row is cancelled and keeps the menu open', async () => {
     const view = render(() => byId('composer-trigger-popover').playground());
-    const button = view.getByRole('button', { name: 'Type #' });
+    const button = view.getByRole('button', { name: 'Type @' });
     fireEvent.click(button);
     flush();
     const row = (id: string) =>
       [...document.body.querySelectorAll(`[data-command-item="${id}"]`)].at(-1);
-    await waitFor(() => expect(row('t-login')?.getAttribute('aria-selected')).toBe('true'));
-    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    await waitFor(() => expect(row('w-auth')?.getAttribute('aria-selected')).toBe('true'));
+    fireEvent.keyDown(button, { key: 'ArrowUp' });
     flush();
-    await waitFor(() => expect(row('p-web')?.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(row('w-docs')?.getAttribute('aria-selected')).toBe('true'));
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     button.dispatchEvent(enter);
     flush();
     expect(enter.defaultPrevented).toBe(true);
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(view.queryByText(/^Picked/)).toBeNull();
+  });
+
+  test('the @ tabs demo switches with Tab, keeps the typed text and attaches with Enter', async () => {
+    const example = byId('composer-trigger-popover').examples?.[0];
+    if (!example) throw new Error('missing example');
+    const view = render(() => example.render());
+    const field = view.getByRole('textbox') as HTMLInputElement;
+    const refs = () =>
+      [...document.body.querySelectorAll('[data-trigger-menu="@"]')]
+        .at(-1)
+        ?.querySelectorAll('[data-trigger-ref]');
+    const shown = () => [...(refs() ?? [])].map((el) => el.getAttribute('data-trigger-ref'));
+    await waitFor(() => expect(shown()[0]).toBe('@file:src/auth/login.ts'));
+    fireEvent.keyDown(field, { key: 'Tab' });
+    fireEvent.keyDown(field, { key: 'Tab' });
+    await waitFor(() =>
+      expect(shown()).toEqual([
+        '@diff',
+        '@staged',
+        '@commit:a1b2c3d4e5f6',
+        '@commit:b7c8d9e0f1a2',
+        '@branch:dev',
+        '@branch:feat/login',
+      ]),
+    );
+    expect(field.value).toBe('Look at @');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => expect(view.getByText('Attached @diff')).toBeTruthy());
+    expect(field.value).toBe('Look at @diff ');
   });
 
   test('the arguments demo runs with the default for a cleared field', async () => {

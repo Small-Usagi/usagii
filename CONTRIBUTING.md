@@ -10,7 +10,7 @@ Thank you for your interest in contributing to Usagii! This guide outlines our d
 
 - **Windows 10 or Windows 11 (x64)** with Microsoft Edge WebView2 Runtime
 - **Bun `1.5+`**
-- **Rust `1.90+`** with MSVC C++ Build Tools (required for `src-tauri`)
+- **Rust `1.94+`** with MSVC C++ Build Tools (required for `src-tauri`)
 
 ### Getting Started
 
@@ -41,11 +41,11 @@ bun run verify
 
 `bun run verify` executes:
 
-1. **`bun run check:ui-tokens`** — Verifies UI token usage (`scripts/check-ui-tokens.ts`) and motion boundary rules (`scripts/check-motion-boundaries.ts`). Then `check:file-sizes` (500 lines per source file, with shrinking ceilings for older ones), `check:boundaries` (features import each other only through `index.ts`) and `check:dead-code` (`knip`).
+1. **`bun run check:ui-tokens`** — Verifies UI token usage. Then `check:motion-boundaries` (which files may import motion helpers), `check:file-sizes` (500 lines per source file, with shrinking ceilings for older ones), `check:boundaries` (features import each other only through `index.ts`) and `check:dead-code` (`knip`).
 2. **`oxlint --type-aware`** — Type-aware linting (Oxlint 1.99+ with the Rust `tsrs` 7.1 backend) including `@shadcn/lint` rules on `packages/ui/src/features/**`.
 3. **`biome check .`** — Formatting and lint rules across TypeScript, JSON, and CSS.
 4. **`tsc -b`** — Strict TypeScript 7.1.2 project-reference compilation. This is the canonical typecheck; Oxlint runs with `typeCheck: false`. On a 16 GB machine, `bun run typecheck:low-mem` runs the same check with less memory.
-5. **`bun run test:all`** — Unit, protocol, contrast, and architecture tests, then the integration suite (enforcing the coverage threshold in `bunfig.toml`).
+5. **`bun run test:all`** — Unit, protocol, contrast, and architecture tests, then the integration suite.
 
 If you also modify Rust code under `src-tauri/`, run:
 
@@ -75,7 +75,7 @@ Usagii enforces several strict invariants in CI and tests. Please review them be
 ### 3. Locked Auth & Security Boundary
 
 - **Never harvest, scrape, store, or proxy vendor subscription OAuth tokens.** Consumer subscriptions must only run through official installed vendor CLI binaries (`OfficialBinaryRoute`).
-- Never send secret values (API keys, tokens, credentials) over standard IPC frames, SQLite event journals, or logs. Direct API keys enter via the native Win32 credential prompt and are stored in the OS keychain (`DirectApiKeyRoute`).
+- Never send secret values (API keys, tokens, credentials) over standard IPC frames, SQLite event journals, or logs. Direct API keys go from the password field in Settings to the desktop host through their own Tauri command and are stored in Windows Credential Manager (`DirectApiKeyRoute`).
 - Keep `packages/shared/fixtures/protocol-v1.json`, `packages/shared/src/`, and `src-tauri/src/protocol.rs` in strict 3-way parity when changing IPC frames. Payload rules live only in the Zod schemas; add accepted and rejected examples to `packages/shared/fixtures/request-payloads-v1.jsonl`.
 
 ### 4. Living Documentation Gates
@@ -88,11 +88,12 @@ Usagii enforces several strict invariants in CI and tests. Please review them be
 
 ## Pull Request Process
 
-1. **Keep PRs focused.** One feature, fix, or refactor per pull request. For large changes or UI redesigns, open an issue first to discuss the approach.
-2. **Write tests.** Add or update unit/integration tests for new behavior and regression tests for bug fixes.
-3. **Check localization.** User-facing UI strings should be added across all four locales (`en`, `ja`, `zh-Hans`, `zh-Hant`) in `packages/ui/src/i18n/`.
-4. **Clean commit messages.** Conventional prefixes (`feat(ui): ...`, `fix(engine): ...`, `docs: ...`, `chore: ...`) are encouraged.
-5. **Do not commit local-only files.** Local workspace state, secrets, and `conductor/` scratch docs are gitignored and must not be committed.
+1. **Branch from `dev` and target `dev`.** Name topic branches `feat/<slug>`, `fix/<slug>`, `bug/<slug>`, `chore/<slug>`, `refactor/<slug>`, `docs/<slug>`, or `test/<slug>` and open the PR against `dev` (CI rejects other branch prefixes; `main` only accepts `dev` -> `main` release promotions).
+2. **Keep PRs focused.** One feature, fix, or refactor per pull request. For large changes or UI redesigns, open an issue first to discuss the approach. See [`ARCHITECTURE.md`](ARCHITECTURE.md#where-things-are) and [`AGENTS.md`](AGENTS.md#project-structure) for where new modules and tests belong.
+3. **Write tests.** Add or update unit/integration tests for new behavior and regression tests for bug fixes.
+4. **Check localization.** User-facing UI strings should be added across all four locales (`en`, `ja`, `zh-Hans`, `zh-Hant`) in `packages/ui/src/i18n/`.
+5. **Clean commit messages & release notes.** Conventional prefixes (`feat(ui): ...`, `fix(engine): ...`, `docs: ...`, `chore: ...`) are encouraged. For user-facing changes, add an entry under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md) (format in [`docs/RELEASING.md`](docs/RELEASING.md#release-notes)).
+6. **Do not commit local-only files.** Local workspace state, secrets, and gitignored scratch directories must not be committed.
 
 ---
 

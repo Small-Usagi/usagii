@@ -25,33 +25,54 @@ import {
 import type { MentionCandidate, MentionPrefix } from '../../../registries/mentionRegistry';
 import type { SlashCommandArgumentSpec } from '../../../registries/slashCommandRegistry';
 import type { ComponentDocEntry } from '../types';
+import { contextTabsExamples, contextTabsProp } from './contextTabsDemo';
 
-/* Sample rows for each of the five composer triggers. */
-const SAMPLE_CANDIDATES: Readonly<Record<MentionPrefix, readonly MentionCandidate[]>> = {
+type MenuPrefix = Exclude<MentionPrefix, '!'>;
+const SAMPLE_CANDIDATES: Readonly<Record<MenuPrefix, readonly MentionCandidate[]>> = {
   '@': [
     {
-      id: 'a-explore',
+      id: 'w-auth',
       prefix: '@',
-      kind: 'agent',
-      ref: '@explore',
-      label: 'Explorer',
-      detail: 'Read-only search',
+      kind: 'file',
+      ref: '@file:src/auth/login.ts',
+      label: 'src/auth/login.ts',
     },
     {
-      id: 'a-review',
+      id: 'w-file',
       prefix: '@',
-      kind: 'agent',
-      ref: '@review',
-      label: 'Reviewer',
-      detail: 'Code review',
+      kind: 'file',
+      ref: '@file:',
+      label: 'file',
+      detail: 'Files',
+      scope: true,
     },
     {
-      id: 'h-codex',
+      id: 'w-diff',
       prefix: '@',
-      kind: 'harness',
-      ref: '@codex',
-      label: 'codex',
-      detail: 'Codex CLI',
+      kind: 'diff',
+      ref: '@diff',
+      label: 'diff',
+      detail: 'Working tree diff',
+      estimatedTokens: 1240,
+    },
+    {
+      id: 'a-agent',
+      prefix: '@',
+      kind: 'agent',
+      ref: '@agent:',
+      label: 'agent',
+      detail: 'Agents',
+      scope: true,
+    },
+    {
+      id: 'w-docs',
+      prefix: '@',
+      kind: 'docs',
+      ref: '@docs:',
+      label: 'docs',
+      detail: 'Docs',
+      scope: true,
+      disabled: true,
     },
   ],
   '/': [
@@ -79,61 +100,24 @@ const SAMPLE_CANDIDATES: Readonly<Record<MentionPrefix, readonly MentionCandidat
       kind: 'skill',
       ref: '$write-tests',
       label: 'write-tests',
-      detail: 'Skill',
-    },
-    {
-      id: 's-sig',
-      prefix: '$',
-      kind: 'snippet',
-      ref: '$signature',
-      label: 'signature',
-      detail: 'Snippet',
+      detail: 'Adds the missing tests',
     },
   ],
   '#': [
     {
-      id: 't-login',
+      id: 'n-review',
       prefix: '#',
-      kind: 'thread',
-      ref: '#thread:t1',
-      label: 'Fix the login redirect',
-      detail: 'web',
-    },
-    {
-      id: 'p-web',
-      prefix: '#',
-      kind: 'project',
-      ref: '#web',
-      label: 'web',
-      detail: 'Not available yet',
-      disabled: true,
-    },
-  ],
-  '!': [
-    { id: 'w-file', prefix: '!', kind: 'file', ref: '!file:', label: 'Files', scope: true },
-    { id: 'w-folder', prefix: '!', kind: 'folder', ref: '!folder:', label: 'Folders', scope: true },
-    {
-      id: 'w-diff',
-      prefix: '!',
-      kind: 'diff',
-      ref: '!diff',
-      label: 'Working tree diff',
-      estimatedTokens: 1240,
-    },
-    {
-      id: 'w-terminal',
-      prefix: '!',
-      kind: 'terminal',
-      ref: '!terminal',
-      label: 'Terminal output',
-      estimatedTokens: 860,
+      kind: 'snippet',
+      ref: '#pr-review',
+      label: 'pr-review',
+      detail: 'Review {{file}} for {{risk}}',
     },
   ],
 };
 
 function TriggerPopoverDemo(): JSX.Element {
   let anchor: HTMLDivElement | undefined;
-  const [prefix, setPrefix] = createSignal<MentionPrefix | null>(null);
+  const [prefix, setPrefix] = createSignal<MenuPrefix | null>(null);
   const [active, setActive] = createSignal(0);
   const [picked, setPicked] = createSignal<string>('');
   const candidates = (): readonly MentionCandidate[] => {
@@ -163,7 +147,7 @@ function TriggerPopoverDemo(): JSX.Element {
   return (
     <div class="flex flex-col justify-end gap-3 ura-kit-frame-h-320">
       <div class="flex gap-2">
-        <For each={['@', '/', '$', '#', '!'] as const}>
+        <For each={['@', '/', '$', '#'] as const}>
           {(p) => (
             <Button
               size="xs"
@@ -238,6 +222,9 @@ function AttachMenuDemo(): JSX.Element {
         }}
         onAttachGithub={(first) => {
           setLast(first === 'pr' ? 'Pull request' : 'Issue');
+        }}
+        onInsertTrigger={(prefix) => {
+          setLast(`Types ${prefix}`);
         }}
       />
       <span class="text-caption text-fg-muted">{last()}</span>
@@ -437,14 +424,14 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The menu that opens above the composer when you type one of the five triggers at the start of a word: @ for agents and harnesses, / for commands, $ for skills and snippets, # for sessions and projects, and ! for workspace context such as files, folders, diffs and terminal output.',
+      'The menu that opens above the composer when you type a trigger: @ for files, changes, agents and sessions, / for commands, $ for skills and # for snippets. ! opens no menu: a line that starts with it runs in the terminal.',
     importStatement:
       "import { ComposerTriggerPopover } from '../features/composer/ComposerTriggerPopover';",
     sourcePath: 'packages/ui/src/features/composer/ComposerTriggerPopover.tsx',
     guidelines: {
       doUse: [
         'Drive it from createComposerTriggerController, so the composer keeps focus and owns the arrow keys.',
-        'Put workspace context under ! only. @ is for agents and execution targets.',
+        'Keep each trigger to one thing: skills only under $, snippets only under #, everything else to attach under @.',
         'Show a scope row (Files, Folders) for kinds that need a second step, and a disabled row for a kind that is not available here.',
       ],
       avoid: [
@@ -456,7 +443,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       { name: 'open', type: 'boolean', description: 'Shows the menu.' },
       {
         name: 'prefix',
-        type: "'@' | '/' | '$' | '#' | '!' | null",
+        type: "'@' | '/' | '$' | '#' | null",
         description: 'The trigger being typed; it picks the group heading.',
       },
       {
@@ -470,6 +457,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
         type: '() => HTMLElement | undefined',
         description: 'The composer shell; the menu opens above it.',
       },
+      contextTabsProp,
       {
         name: 'onHover / onPick / onClose',
         type: 'handlers',
@@ -477,7 +465,8 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       },
     ],
     playground: () => <TriggerPopoverDemo />,
-    keywords: ['mention', 'trigger', 'at', 'slash', 'hash', 'bang', 'skill', 'composer'],
+    examples: contextTabsExamples,
+    keywords: ['mention', 'trigger', 'at', 'slash', 'hash', 'snippet', 'skill', 'composer'],
   },
   {
     id: 'composer-attach-menu',
@@ -485,7 +474,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The composer's + button. A small menu with a Context section (Attach file, and Session with a sub-list of up to six other sessions) and a Git section (Pull Request and Git Issue, which open the window for both). Typed triggers (@ / $ # !) are the way to reach registry context; this menu never queries the registries.",
+      "The composer's + button. A small menu with a Context section (Attach file, Session with a sub-list of up to six other sessions, and a row each that types @, $ or # for you) and a Git section (Pull Request and Git Issue, which open the window for both). The menu never queries the registries itself.",
     importStatement:
       "import { ComposerAttachMenu } from '../components/chat/composer/ComposerAttachMenu';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerAttachMenu.tsx',
@@ -508,7 +497,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
         description: 'Enables the Git rows and shows the branch beside Pull Request.',
       },
       {
-        name: 'onAttachFileClick / onAttachSession / onAttachGithub',
+        name: 'onAttachFileClick / onAttachSession / onAttachGithub / onInsertTrigger',
         type: 'handlers',
         description: 'The row actions.',
       },

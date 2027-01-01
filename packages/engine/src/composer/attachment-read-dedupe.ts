@@ -1,7 +1,6 @@
-import { decodeComposerRefArg, parseUserTurnEnvelope } from '@usagii/shared';
+import { fileRefPath, parseUserTurnEnvelope } from '@usagii/shared';
 import type { SessionReadHashTracker, StagedRead } from '../tools/read-hashes';
 
-export const FILE_REF_PREFIX = '!file:';
 /** Markers the resolver, the file source and `fitEnvelopeToBytes` leave on cut content. */
 const CUT_CONTENT_RE =
   /\n\[… (?:\d+ bytes omitted|truncated|trimmed to fit the prompt limit)\]\s*$/;
@@ -12,7 +11,7 @@ const BINARY_PLACEHOLDER = '[binary file omitted]';
  * @invariants
  * - Rewrites only the prompt text handed to one live agent session. The journaled prompt keeps the
  *   full attachment, so retry, handoff, compaction and `<prior_conversation>` replays stay complete.
- * - Replaces only complete `!file` contents in the envelope at the head of the prompt. Cut and
+ * - Replaces only complete `@file:` contents (`!file:` in older chats) in the envelope at the head of the prompt. Cut and
  *   binary attachments are neither replaced nor recorded; everything else stays byte-identical.
  * - Baselines commit through `commit()`, which the caller runs once the agent finished the prompt.
  * @consumers `DurableChatService` (`AcpAdapter` `preparePrompt`), `packages/engine/test/read-hashes.test.ts`
@@ -29,6 +28,7 @@ export function dedupeAttachedFiles(input: {
   let cursor = 0;
   for (const ref of parseUserTurnEnvelope(input.prompt).refs) {
     if (ref.content === undefined) continue;
+    const path = fileRefPath(ref.ref);
     // `ref.content` is a verbatim slice and refs come in order, so this finds that very entry.
     const at = input.prompt.indexOf(`>\n${ref.content}\n</context>`, cursor);
     if (at < 0) break;
@@ -36,13 +36,13 @@ export function dedupeAttachedFiles(input: {
     const end = start + ref.content.length;
     if (
       ref.kind === 'file' &&
-      ref.ref.startsWith(FILE_REF_PREFIX) &&
+      path !== null &&
       ref.content !== BINARY_PLACEHOLDER &&
       !CUT_CONTENT_RE.test(ref.content)
     ) {
       const read = input.tracker.stageRead({
         threadId: input.threadId,
-        filePath: decodeComposerRefArg(ref.ref.slice(FILE_REF_PREFIX.length)),
+        filePath: path,
         ...(input.worktreeRoot ? { worktreeRoot: input.worktreeRoot } : {}),
         content: ref.content,
         turnId: input.turnId,

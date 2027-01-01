@@ -6,9 +6,6 @@ import {
   type AgentEvent,
   agentEventSchema,
   encodeComposerRefArg,
-  expandSlashCommandTemplate,
-  findActiveTrigger,
-  listTemplateVariables,
   parseUserTurnEnvelope,
   resolvedAttachmentPillSchema,
   scanComposerTriggers,
@@ -20,108 +17,29 @@ import { loadSlashCommands, parseCommandFrontmatter } from '../src/composer/comm
 import { createGitDiffProvider } from '../src/composer/default-sources';
 import {
   ComposerMentionResolver,
-  createDiffSources,
   createFileSource,
   createFolderSource,
   createListSource,
   createSymbolSource,
-  createTerminalSource,
   createThreadSource,
   sanitizeUserTurnEnvelope,
 } from '../src/composer/mention-resolver';
+import { createDiffSources, createTerminalSource } from '../src/composer/workspace-sources';
 import type { AstWorkingSetLedger } from '../src/context/ast-ledger';
 import { HandoffCompiler, THREAD_SLICE_MAX_TOKENS } from '../src/context/handoff-compiler';
 import { TokenCounter } from '../src/context/tokenizer';
 import { maskSecretsWithPlaceholders } from '../src/preview/trace-redaction';
 import { TurnQueueController } from '../src/turns/turn-queue';
 
-const raws = (text: string) => scanComposerTriggers(text).map((m) => m.raw);
-
-describe('5-trigger composer grammar: boundary & code-fence suppression', () => {
-  test.each([
-    ['e-mail address', 'mail user@domain.com today'],
-    ['path segment', 'look in packages/ui/src please'],
-    ['money', 'it costs $100 per seat'],
-    ['template literal', 'const s = `${var}` and ${other}'],
-    ['hex colour', 'use #11100E for ink and #fff0 for glass'],
-    ['non-null assertion', 'call user!.id here'],
-    ['markdown heading', '# Title\n## Sub'],
-    ['inequality', 'if a != b'],
-    ['inline backticks', 'run `@explore !diff $skill #thread` now'],
-    ['unclosed inline backtick', 'run `@explore and !diff'],
-    ['fenced block', 'see\n```ts\n@explore !diff\n/compact\n$x #y\n```\n'],
-    ['unclosed fence', 'see\n```\n@explore !diff'],
-    ['slash mid-line', 'please run /compact later'],
-  ])('%s never triggers', (_label, text) => {
-    expect(raws(text)).toEqual([]);
-  });
-
-  test('all five prefixes fire at word boundaries outside code', () => {
-    const text = '/compact\n@explore read !file:src/a.ts, use $tdd and #docs:react (!diff)';
-    expect(raws(text)).toEqual([
-      '/compact',
-      '@explore',
-      '!file:src/a.ts',
-      '$tdd',
-      '#docs:react',
-      '!diff',
-    ]);
-  });
-
-  test('colon-scoped args and namespaced commands parse name + arg; trailing punctuation trimmed', () => {
-    const [commit, spawn] = scanComposerTriggers('!commit:abc123.\n/spawn:explore go');
-    expect(commit).toMatchObject({ prefix: '!', name: 'commit', arg: 'abc123' });
-    expect(spawn).toMatchObject({ prefix: '/', name: 'spawn', arg: 'explore' });
-    expect(raws('ask @explore.')).toEqual(['@explore']);
-  });
-
-  test('code after a closed fence is live again', () => {
-    expect(raws('```\n@no\n```\nthen @yes')).toEqual(['@yes']);
-  });
-
-  test('findActiveTrigger tracks the token under the caret', () => {
-    expect(findActiveTrigger('hi @', 4)).toEqual({ prefix: '@', start: 3, query: '' });
-    expect(findActiveTrigger('read !file:src/', 15)).toEqual({
-      prefix: '!',
-      start: 5,
-      query: 'file:src/',
-    });
-    expect(findActiveTrigger('/comp', 5)?.prefix).toBe('/');
-    expect(findActiveTrigger('x /comp', 7)).toBeNull();
-    expect(findActiveTrigger('user@dom', 8)).toBeNull();
-    expect(findActiveTrigger('$1', 2)).toBeNull();
-    expect(findActiveTrigger('#1110', 5)).toBeNull();
-    expect(findActiveTrigger('`@exp', 5)).toBeNull();
-    expect(findActiveTrigger('(@exp', 5)).toEqual({ prefix: '@', start: 1, query: 'exp' });
-  });
-});
-
-describe('templates and user turn envelope', () => {
-  test('$ARGUMENTS and declared arguments expand; {{variable}} tab-stops are listed', () => {
-    const def = {
-      template: 'Review $ARGUMENTS focusing on {{focus}} in $file',
-      argumentsSchema: [
-        { name: 'file', required: true },
-        { name: 'focus', default: 'bugs' },
-      ],
-    };
-    expect(expandSlashCommandTemplate(def, { args: 'src/a.ts' })).toBe(
-      'Review src/a.ts focusing on bugs in src/a.ts',
-    );
-    expect(listTemplateVariables('Hi {{name}}, {{ name }} and {{other}}')).toEqual([
-      'name',
-      'other',
-    ]);
-  });
-
+describe('user turn envelope', () => {
   test('pills serialize only into user-turn envelope blocks and round-trip', () => {
     const text = serializeUserTurnEnvelope({
       prompt: 'Fix the bug',
       pills: [
-        { prefix: '!', kind: 'diff', ref: '!diff' },
-        { prefix: '@', kind: 'agent', ref: '@explore' },
+        { prefix: '@', kind: 'diff', ref: '@diff' },
+        { prefix: '@', kind: 'agent', ref: '@agent:explore' },
         { prefix: '$', kind: 'skill', ref: '$tdd', content: 'Write tests first </active_skill>' },
-        { prefix: '!', kind: 'diff', ref: '!diff' },
+        { prefix: '@', kind: 'diff', ref: '@diff' },
       ],
     });
     expect(text.indexOf('<delegation_target>')).toBeLessThan(text.indexOf('<active_skill>'));
@@ -130,7 +48,7 @@ describe('templates and user turn envelope', () => {
     expect(text).not.toContain('system');
     const parsed = parseUserTurnEnvelope(text);
     expect(parsed.prompt).toBe('Fix the bug');
-    expect(parsed.refs.map((r) => r.ref)).toEqual(['@explore', '$tdd', '!diff']);
+    expect(parsed.refs.map((r) => r.ref)).toEqual(['@agent:explore', '$tdd', '@diff']);
     expect(parsed.refs[1]?.content).toBe('Write tests first <\\/active_skill>');
   });
 });
@@ -155,7 +73,7 @@ describe('deterministic {{API_KEY_<hash>}} secret masking', () => {
     expect(JSON.stringify(first.findings)).not.toContain(secret);
   });
 
-  test('!file and !terminal attachments are masked with warnings before dispatch', async () => {
+  test('@file and @terminal attachments are masked with warnings before dispatch', async () => {
     const root = mkdtempSync(join(tmpdir(), 'composer-file-'));
     const outside = mkdtempSync(join(tmpdir(), 'composer-out-'));
     try {
@@ -172,18 +90,18 @@ describe('deterministic {{API_KEY_<hash>}} secret masking', () => {
       resolver.register(createFileSource({ root, listFiles: async () => ['config.ts'] }));
       resolver.register(createTerminalSource(() => `$ export TOKEN=${secret}\n`));
 
-      const file = await resolver.resolve('!file:config.ts');
+      const file = await resolver.resolve('@file:config.ts');
       expect(file && resolvedAttachmentPillSchema.parse(file)).toBeTruthy();
       expect(file?.content).not.toContain(secret);
       expect(file?.secretlintWarnings).toHaveLength(1);
       expect(file?.tokenCount).toBeGreaterThan(0);
 
-      const term = await resolver.resolve('!terminal');
+      const term = await resolver.resolve('@terminal');
       expect(term?.content).not.toContain(secret);
       expect(term?.secretlintWarnings.length).toBeGreaterThan(0);
 
-      expect(await resolver.resolve('!file:../etc/passwd')).toBeNull();
-      expect(await resolver.resolve('!file:sub/escape/x.txt')).toBeNull();
+      expect(await resolver.resolve('@file:../etc/passwd')).toBeNull();
+      expect(await resolver.resolve('@file:sub/escape/x.txt')).toBeNull();
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(outside, { recursive: true, force: true });
@@ -217,7 +135,7 @@ function threadRows(turns: number): HandoffSourceRow[] {
   return rows;
 }
 
-describe('#thread-name teleport slice', () => {
+describe('@thread-name teleport slice', () => {
   const counter = new TokenCounter();
   const compiler = new HandoffCompiler({
     astLedger: {} as AstWorkingSetLedger,
@@ -237,7 +155,7 @@ describe('#thread-name teleport slice', () => {
     expect(slice.text).not.toContain('Request 3:');
   });
 
-  test('resolver injects the slice as a #thread pill under 400 tokens into the user turn', async () => {
+  test('resolver injects the slice as a @thread pill under 400 tokens into the user turn', async () => {
     const resolver = new ComposerMentionResolver({ tokenCounter: counter });
     resolver.register(
       createThreadSource({
@@ -246,13 +164,13 @@ describe('#thread-name teleport slice', () => {
         handoffCompiler: compiler,
       }),
     );
-    const rows = await resolver.search('#', 'pars');
+    const rows = await resolver.search('@', 'thread:pars');
     // Picked threads are referenced by stable id; the slug stays the searchable label.
-    expect(rows.map((c) => [c.ref, c.label])).toEqual([['#thread:t1', 'parser-refactor']]);
+    expect(rows.map((c) => [c.ref, c.label])).toEqual([['@thread:t1', 'parser-refactor']]);
     const expanded = await resolver.expandUserTurnEnvelope(
       serializeUserTurnEnvelope({
         prompt: 'continue there',
-        pills: [{ prefix: '#', kind: 'thread', ref: '#thread:t1' }],
+        pills: [{ prefix: '@', kind: 'thread', ref: '@thread:t1' }],
       }),
     );
     expect(expanded.pills).toHaveLength(1);
@@ -286,11 +204,11 @@ describe('review regressions (PR 9)', () => {
         handoffCompiler: compiler,
       }),
     );
-    const rows = await resolver.search('#', 'build');
-    expect(rows.map((r) => r.ref)).toEqual(['#thread:a1', '#thread:b2']);
-    expect((await resolver.resolve('#thread:b2'))?.label).toBe('Build notes');
+    const rows = await resolver.search('@', 'thread:build');
+    expect(rows.map((r) => r.ref)).toEqual(['@thread:a1', '@thread:b2']);
+    expect((await resolver.resolve('@thread:b2'))?.label).toBe('Build notes');
     expect(read).toEqual(['b2']);
-    expect((await resolver.resolve('#build-notes'))?.label).toBe('Build Notes');
+    expect((await resolver.resolve('@thread:build-notes'))?.label).toBe('Build Notes');
     expect(threadSlug('2026 Planning')).toBe('t-2026-planning');
     expect(scanComposerTriggers(`#${threadSlug('2026 Planning')}`)).toHaveLength(1);
   });
@@ -315,7 +233,7 @@ describe('review regressions (PR 9)', () => {
     expect(await resolver.resolve('#billing', 'thread')).not.toBeNull();
   });
 
-  test('!file refs keep paths with spaces; reads are capped at maxFileBytes', async () => {
+  test('@file refs keep paths with spaces; reads are capped at maxFileBytes', async () => {
     const root = mkdtempSync(join(tmpdir(), 'composer-space-'));
     try {
       mkdirSync(join(root, 'docs'));
@@ -330,19 +248,19 @@ describe('review regressions (PR 9)', () => {
           listFiles: async () => ['docs/Release Notes.md', 'big.log'],
         }),
       );
-      const [row] = await resolver.search('!', 'file:Release');
-      expect(row?.ref).toBe(`!file:${encodeComposerRefArg('docs/Release Notes.md')}`);
+      const [row] = await resolver.search('@', 'file:Release');
+      expect(row?.ref).toBe(`@file:${encodeComposerRefArg('docs/Release Notes.md')}`);
       const pill = await resolver.resolve(row?.ref ?? '');
       expect(pill?.content).toBe('release body');
       expect(pill?.label).toBe('docs/Release Notes.md');
-      const big = await resolver.resolve('!file:big.log');
+      const big = await resolver.resolve('@file:big.log');
       expect(big?.content).toBe(`${'x'.repeat(100)}\n[… 9900 bytes omitted]`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
 
-  test('!symbol refs are file-qualified and ledger paths resolve against the worktree root', async () => {
+  test('@symbol refs are file-qualified and ledger paths resolve against the worktree root', async () => {
     const root = mkdtempSync(join(tmpdir(), 'composer-sym-'));
     try {
       mkdirSync(join(root, 'src'));
@@ -360,9 +278,9 @@ describe('review regressions (PR 9)', () => {
       } as unknown as Pick<AstWorkingSetLedger, 'listEntries'>;
       const resolver = new ComposerMentionResolver({ tokenCounter: counter });
       resolver.register(createSymbolSource({ ledger, threadId: () => 't', root }));
-      const rows = await resolver.search('!', 'symbol:parse');
-      expect(rows.map((r) => r.ref)).toEqual(['!symbol:src/a.ts#parse', '!symbol:src/b.ts#parse']);
-      const b = await resolver.resolve('!symbol:src/b.ts#parse');
+      const rows = await resolver.search('@', 'symbol:parse');
+      expect(rows.map((r) => r.ref)).toEqual(['@symbol:src/a.ts#parse', '@symbol:src/b.ts#parse']);
+      const b = await resolver.resolve('@symbol:src/b.ts#parse');
       expect(b?.content).toContain('return "b"');
       expect(b?.content).toContain('// src/b.ts:1');
     } finally {
@@ -370,7 +288,7 @@ describe('review regressions (PR 9)', () => {
     }
   });
 
-  test('a !symbol excerpt is secret-masked like !file', async () => {
+  test('a @symbol excerpt is secret-masked like @file', async () => {
     const root = mkdtempSync(join(tmpdir(), 'composer-sym-mask-'));
     try {
       writeFileSync(
@@ -390,7 +308,7 @@ describe('review regressions (PR 9)', () => {
       } as unknown as Pick<AstWorkingSetLedger, 'listEntries'>;
       const resolver = new ComposerMentionResolver({ tokenCounter: counter });
       resolver.register(createSymbolSource({ ledger, threadId: () => 't', root }));
-      const pill = await resolver.resolve('!symbol:cfg.ts#config');
+      const pill = await resolver.resolve('@symbol:cfg.ts#config');
       expect(pill?.content).toContain('function config()');
       expect(pill?.content).not.toContain('hunter2-secret');
     } finally {
@@ -398,7 +316,7 @@ describe('review regressions (PR 9)', () => {
     }
   });
 
-  test('pre-filled #thread content is capped; a throwing source leaves its ref bare', async () => {
+  test('pre-filled @thread content is capped; a throwing source leaves its ref bare', async () => {
     const resolver = new ComposerMentionResolver({ tokenCounter: counter });
     resolver.register(
       createThreadSource({
@@ -413,14 +331,14 @@ describe('review regressions (PR 9)', () => {
     const text = serializeUserTurnEnvelope({
       prompt: 'go',
       pills: [
-        { prefix: '#', kind: 'thread', ref: '#thread:t' },
-        { prefix: '#', kind: 'thread', ref: '#other', content: 'word '.repeat(2_000) },
-        { prefix: '!', kind: 'terminal', ref: '!terminal', content: `TOKEN=${secret}` },
+        { prefix: '@', kind: 'thread', ref: '@thread:t' },
+        { prefix: '@', kind: 'thread', ref: '#other', content: 'word '.repeat(2_000) },
+        { prefix: '@', kind: 'terminal', ref: '@terminal', content: `TOKEN=${secret}` },
       ],
     });
     const expanded = await resolver.expandUserTurnEnvelope(text);
     const refs = parseUserTurnEnvelope(expanded.text).refs;
-    expect(refs.find((r) => r.ref === '#thread:t')?.content).toBeUndefined();
+    expect(refs.find((r) => r.ref === '@thread:t')?.content).toBeUndefined();
     const other = refs.find((r) => r.ref === '#other')?.content ?? '';
     // The capped excerpt is still there; an empty or bare ref can't pass the size check.
     expect(other.length).toBeGreaterThan(0);
@@ -436,7 +354,7 @@ describe('review regressions (PR 9)', () => {
       resolver.register(createFileSource({ root, listFiles: async () => ['large.txt'] }));
       const text = serializeUserTurnEnvelope({
         prompt: 'summarize',
-        pills: [{ prefix: '!', kind: 'file', ref: '!file:large.txt' }],
+        pills: [{ prefix: '@', kind: 'file', ref: '@file:large.txt' }],
       });
       const expanded = await resolver.expandUserTurnEnvelope(text, { maxBytes: 16_384 });
       expect(Buffer.byteLength(expanded.text)).toBeLessThanOrEqual(16_384);
@@ -446,7 +364,7 @@ describe('review regressions (PR 9)', () => {
       const sanitized = sanitizeUserTurnEnvelope(
         serializeUserTurnEnvelope({
           prompt: 'p',
-          pills: [{ prefix: '!', kind: 'terminal', ref: '!terminal', content: `k=${secret}` }],
+          pills: [{ prefix: '@', kind: 'terminal', ref: '@terminal', content: `k=${secret}` }],
         }),
       );
       expect(sanitized).not.toContain(secret);
@@ -473,7 +391,7 @@ describe('review regressions (PR 9)', () => {
   test('thread slice redacts the title and keeps the visible goal behind an envelope', () => {
     const goal = serializeUserTurnEnvelope({
       prompt: 'Fix the parser',
-      pills: [{ prefix: '!', kind: 'file', ref: '!file:a.ts', content: 'z '.repeat(500) }],
+      pills: [{ prefix: '@', kind: 'file', ref: '@file:a.ts', content: 'z '.repeat(500) }],
     });
     const rows = threadRows(1).map((r) =>
       r.kind === 'turn.started' ? { ...r, payloadJson: JSON.stringify({ prompt: goal }) } : r,
@@ -487,35 +405,16 @@ describe('review regressions (PR 9)', () => {
     expect(slice.text).toContain('Goal: Fix the parser');
   });
 
-  test('grammar: closing fences match the opener; envelopes stop at the prompt separator', () => {
-    expect(raws('````\n```\n@explore\n````\nask @plan')).toEqual(['@plan']);
-    expect(raws('```\na ``` b !diff\n```\n!staged')).toEqual(['!staged']);
+  test('envelopes stop at the prompt separator', () => {
     const literal =
-      '<attached_context>\n<context ref="!x" kind="file"/>\n</attached_context>\nexample';
+      '<attached_context>\n<context ref="@x" kind="file"/>\n</attached_context>\nexample';
     const env = serializeUserTurnEnvelope({
       prompt: literal,
-      pills: [{ prefix: '!', kind: 'diff', ref: '!diff' }],
+      pills: [{ prefix: '@', kind: 'diff', ref: '@diff' }],
     });
     const parsed = parseUserTurnEnvelope(env);
-    expect(parsed.refs.map((r) => r.ref)).toEqual(['!diff']);
+    expect(parsed.refs.map((r) => r.ref)).toEqual(['@diff']);
     expect(parsed.prompt).toBe(literal);
-  });
-
-  test('templates: exact names, literal values, single pass, blank values take the default', () => {
-    const def = {
-      template: '$file|$file-name|{{pattern}}|$unknown|{{dir}}',
-      argumentsSchema: [
-        { name: 'file' },
-        { name: 'file-name' },
-        { name: 'pattern' },
-        { name: 'dir', default: 'src' },
-      ],
-    };
-    expect(
-      expandSlashCommandTemplate(def, {
-        values: { file: 'a.ts', 'file-name': '$file', pattern: '$&', dir: '' },
-      }),
-    ).toBe('a.ts|$file|$&|$unknown|src');
   });
 
   test('command loader: empty frontmatter, full closing delimiter, case-insensitive repo precedence', () => {
@@ -561,7 +460,7 @@ describe('review regressions (PR 9)', () => {
 });
 
 describe('ComposerMentionResolver indexing', () => {
-  test('`!` lists two-step scopes and single items; unbound kinds are disabled hints', async () => {
+  test('`@` lists two-step scopes and single items; unbound kinds are disabled hints', async () => {
     const resolver = new ComposerMentionResolver();
     resolver.register(createFileSource({ root: tmpdir(), listFiles: async () => ['a.ts'] }));
     for (const s of createDiffSources({
@@ -570,16 +469,16 @@ describe('ComposerMentionResolver indexing', () => {
     })) {
       resolver.register(s);
     }
-    const rows = await resolver.search('!', '');
+    const rows = await resolver.search('@', '');
     const file = rows.find((r) => r.kind === 'file');
-    expect(file).toMatchObject({ ref: '!file:', scope: true });
-    expect(rows.find((r) => r.kind === 'diff')).toMatchObject({ ref: '!diff' });
+    expect(file).toMatchObject({ ref: '@file:', scope: true });
+    expect(rows.find((r) => r.kind === 'diff')).toMatchObject({ ref: '@diff' });
     expect(rows.find((r) => r.kind === 'browser')).toMatchObject({ disabled: true });
-    expect((await resolver.search('!', 'file:a')).map((r) => r.ref)).toEqual(['!file:a.ts']);
-    expect((await resolver.resolve('!diff'))?.content).toBe('diff --git a b');
+    expect((await resolver.search('@', 'file:a')).map((r) => r.ref)).toEqual(['@file:a.ts']);
+    expect((await resolver.resolve('@diff'))?.content).toBe('diff --git a b');
   });
 
-  test('git diff sources mask secrets like `!file` does', async () => {
+  test('git diff sources mask secrets like `@file` does', async () => {
     const resolver = new ComposerMentionResolver();
     const leaked = '+DATABASE_URL=postgres://app:violet-river-42@db.example/app';
     for (const s of createDiffSources({
@@ -590,18 +489,18 @@ describe('ComposerMentionResolver indexing', () => {
     })) {
       resolver.register(s);
     }
-    for (const ref of ['!diff', '!staged', '!commit:abcd1234', '!branch:main']) {
+    for (const ref of ['@diff', '@staged', '@commit:abcd1234', '@branch:main']) {
       const pill = await resolver.resolve(ref);
       expect(pill?.content).toBeDefined();
       expect(pill?.content).not.toContain('violet-river-42');
     }
   });
 
-  test('`@` holds agents & execution targets only; workspace kinds are refused there', () => {
+  test('`!` holds no context, and `@agent:` tells subagents and execution targets apart', async () => {
     const resolver = new ComposerMentionResolver();
     expect(() =>
       resolver.register({
-        prefix: '@',
+        prefix: '!',
         kind: 'file',
         mode: 'scoped',
         label: 'x',
@@ -609,16 +508,50 @@ describe('ComposerMentionResolver indexing', () => {
         resolve: () => null,
       }),
     ).toThrow();
+    for (const [kind, names] of [
+      ['agent', ['explore', 'review']],
+      ['harness', ['codex']],
+    ] as const) {
+      resolver.register(
+        createListSource({
+          prefix: '@',
+          kind,
+          scope: 'agent',
+          label: kind,
+          items: () => names,
+          nameOf: (n) => n,
+        }),
+      );
+    }
+    const rows = await resolver.search('@', 'agent:');
+    expect(rows.map((row) => [row.kind, row.ref])).toEqual([
+      ['agent', '@agent:explore'],
+      ['agent', '@agent:review'],
+      ['harness', '@agent:codex'],
+    ]);
+    // One scope row, not a second one for execution targets.
+    expect((await resolver.search('@', '')).filter((row) => row.ref === '@agent:')).toHaveLength(1);
+    expect((await resolver.search('@', '')).some((row) => row.kind === 'harness')).toBe(false);
+    expect((await resolver.resolve('@agent:codex', 'harness'))?.kind).toBe('harness');
+    expect(await resolver.resolve('@agent:codex', 'agent')).toBeNull();
+  });
+
+  test('refs of older chats still resolve and keep their spelling', async () => {
+    const resolver = new ComposerMentionResolver();
+    resolver.register(createTerminalSource(() => 'output'));
     resolver.register(
       createListSource({
         prefix: '@',
         kind: 'agent',
+        scope: 'agent',
         label: 'Agents',
-        items: () => ['explore', 'implement', 'review', 'verify'],
+        items: () => ['explore'],
         nameOf: (n) => n,
       }),
     );
-    expect(resolver.listKinds('@').map((k) => k.kind)).toEqual(['agent', 'harness']);
+    expect(await resolver.resolve('!terminal')).toMatchObject({ prefix: '@', ref: '!terminal' });
+    expect(await resolver.resolve('@explore', 'agent')).toMatchObject({ ref: '@explore' });
+    expect(await resolver.resolve('#gone:x')).toBeNull();
   });
 
   test('custom /commands load from .usagii/commands with argument schemas', () => {
@@ -630,10 +563,16 @@ describe('ComposerMentionResolver indexing', () => {
         '---\ndescription: Review a PR\narguments:\n  - name: number\n    required: true\n---\nReview PR #$number: $ARGUMENTS\n',
       );
       writeFileSync(join(root, '.usagii', 'commands', 'ship.md'), 'Ship it');
+      writeFileSync(join(root, '.usagii', 'commands', 'review', 'Loud.MD'), 'LOUD');
       const cmds = loadSlashCommands({ worktreeRoot: root, userHomeDir: join(root, 'nohome') });
       const pr = cmds.find((c) => c.name === 'review:pr');
       expect(pr).toMatchObject({ source: 'custom', description: 'Review a PR' });
       expect(pr?.argumentsSchema).toEqual([{ name: 'number', required: true }]);
+      expect(pr?.file).toBe('.usagii/commands/review/pr.md');
+      // As it is on disk, where the case can matter.
+      expect(cmds.find((c) => c.name === 'review:Loud')?.file).toBe(
+        '.usagii/commands/review/Loud.MD',
+      );
       expect(cmds.find((c) => c.name === 'ship')?.template).toBe('Ship it');
       expect(parseCommandFrontmatter('---\narguments: [a, b]\n---\nx').arguments).toEqual([
         { name: 'a' },
@@ -785,6 +724,8 @@ describe('review regressions (PR 9, round 3)', () => {
     expect(twice.findings).toEqual([]);
   });
 
+  const raws = (text: string) => scanComposerTriggers(text).map((m) => m.raw);
+
   test('CRLF closing fences close; inline triple-backtick spans do not open a fence', () => {
     expect(raws('```\r\nexample\r\n```\r\n@explore')).toEqual(['@explore']);
     expect(raws('Example ```code``` then @explore')).toEqual(['@explore']);
@@ -815,7 +756,7 @@ describe('review regressions (PR 9, round 3)', () => {
       const bare = (prompt: string) =>
         serializeUserTurnEnvelope({
           prompt,
-          pills: [{ prefix: '!', kind: 'file', ref: '!file:a.txt' }],
+          pills: [{ prefix: '@', kind: 'file', ref: '@file:a.txt' }],
         });
       const pad = max - Buffer.byteLength(bare(''));
       const text = bare('p'.repeat(pad));
@@ -844,7 +785,14 @@ describe('slash command discovery limits', () => {
 
       expect(
         loadSlashCommands({ worktreeRoot: root, userHomeDir: root, maxFileBytes: 32 }),
-      ).toEqual([{ name: 'review-frontend:check', source: 'workflow', template }]);
+      ).toEqual([
+        {
+          name: 'review-frontend:check',
+          source: 'workflow',
+          template,
+          file: '.usagii/workflows/review/frontend/check.md',
+        },
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -1058,7 +1006,7 @@ describe('review regressions (PR 9, round 4)', () => {
         const resolver = new ComposerMentionResolver({ tokenCounter: counter });
         resolver.register(createFileSource({ root, listFiles: async () => ['pipe'] }));
         const started = performance.now();
-        const pill = await resolver.resolve('!file:pipe');
+        const pill = await resolver.resolve('@file:pipe');
         expect(pill).toBeNull();
         expect(performance.now() - started).toBeLessThan(2_000);
       } finally {
@@ -1067,7 +1015,7 @@ describe('review regressions (PR 9, round 4)', () => {
     },
   );
 
-  test('!symbol falls back to the signature when the file grew past the read limit', async () => {
+  test('@symbol falls back to the signature when the file grew past the read limit', async () => {
     const root = mkdtempSync(join(tmpdir(), 'composer-sym-big-'));
     try {
       writeFileSync(
@@ -1087,7 +1035,7 @@ describe('review regressions (PR 9, round 4)', () => {
       } as unknown as Pick<AstWorkingSetLedger, 'listEntries'>;
       const resolver = new ComposerMentionResolver({ tokenCounter: counter });
       resolver.register(createSymbolSource({ ledger, threadId: () => 't', root }));
-      const pill = await resolver.resolve('!symbol:big.ts#parse');
+      const pill = await resolver.resolve('@symbol:big.ts#parse');
       expect(pill?.content).toBe('function parse()');
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -1096,7 +1044,7 @@ describe('review regressions (PR 9, round 4)', () => {
 
   test("a plain prompt that starts like an envelope stays the user's text", async () => {
     const example =
-      '<attached_context>\n<context ref="!file:a.ts" kind="file"/>\n</attached_context>\n\nlike this';
+      '<attached_context>\n<context ref="@file:a.ts" kind="file"/>\n</attached_context>\n\nlike this';
     const wire = serializeUserTurnEnvelope({ prompt: example, pills: [] });
     expect(wire).not.toBe(example);
     const parsed = parseUserTurnEnvelope(wire);

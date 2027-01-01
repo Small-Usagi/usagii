@@ -4,16 +4,22 @@ import {
   agentEventSchema,
   composerTriggerPrefixOf,
   decodeComposerRefArg,
-  encodeComposerRefArg,
+  fileRef,
   findActiveTrigger,
+  parseShellSubmission,
   parseUserTurnEnvelope,
   scanComposerTriggers,
   serializeUserTurnEnvelope,
 } from '../src/index';
 
 describe('full-width IME trigger prefixes and CJK boundaries', () => {
+  test('！ reads as ! for a shell command, which opens no menu', () => {
+    expect(composerTriggerPrefixOf('！')).toBe('!');
+    expect(findActiveTrigger('！ab', 3)).toBeNull();
+    expect(parseShellSubmission('！ab')).toEqual({ command: 'ab' });
+  });
+
   test.each([
-    ['！', '!'],
     ['＠', '@'],
     ['＃', '#'],
     ['＄', '$'],
@@ -27,8 +33,8 @@ describe('full-width IME trigger prefixes and CJK boundaries', () => {
 
   test('a full-width prefix after a space keeps its offset and an empty query', () => {
     expect(findActiveTrigger('hi ＠', 4)).toEqual({ prefix: '@', start: 3, query: '' });
-    expect(findActiveTrigger('read ！file:src/', 15)).toEqual({
-      prefix: '!',
+    expect(findActiveTrigger('read ＠file:src/', 15)).toEqual({
+      prefix: '@',
       start: 5,
       query: 'file:src/',
     });
@@ -43,8 +49,9 @@ describe('full-width IME trigger prefixes and CJK boundaries', () => {
     });
     expect(findActiveTrigger('答。#doc', 6)).toEqual({ prefix: '#', start: 2, query: 'doc' });
     expect(findActiveTrigger('「@exp', 5)).toEqual({ prefix: '@', start: 1, query: 'exp' });
-    // `/` still only fires at the start of a line (ideographic indentation allowed).
-    expect(findActiveTrigger('\u3000／comp', 6)).toEqual({ prefix: '/', start: 1, query: 'comp' });
+    // `/` only fires at the very start of a line.
+    expect(findActiveTrigger('。\n／comp', 7)).toEqual({ prefix: '/', start: 2, query: 'comp' });
+    expect(findActiveTrigger('\u3000／comp', 6)).toBeNull();
     expect(findActiveTrigger('看、/comp', 7)).toBeNull();
   });
 
@@ -72,15 +79,15 @@ describe('full-width IME trigger prefixes and CJK boundaries', () => {
     expect(findActiveTrigger('用＠exp', 5)).toBeNull();
     expect(findActiveTrigger('user＠dom', 8)).toBeNull();
     expect(findActiveTrigger('＄1', 2)).toBeNull();
-    expect(findActiveTrigger('＃fff0', 5)).toBeNull();
+    expect(findActiveTrigger('＃191', 4)).toBeNull();
     expect(findActiveTrigger('`＠exp', 5)).toBeNull();
     expect(findActiveTrigger('x ／comp', 7)).toBeNull();
   });
 
   test('scanning reports the ASCII raw token at the full-width offsets', () => {
-    const text = '请、＠explore！ 然后 #docs:react';
+    const text = '请、＠explore！ 然后 #tone';
     const matches = scanComposerTriggers(text);
-    expect(matches.map((m) => m.raw)).toEqual(['@explore', '#docs:react']);
+    expect(matches.map((m) => m.raw)).toEqual(['@explore', '#tone']);
     const [first] = matches;
     expect(first?.prefix).toBe('@');
     expect(first?.start).toBe(2);
@@ -93,31 +100,45 @@ describe('composer ref and envelope round trips', () => {
   test.each(['docs/Résumé #1 (100%).md', 'src/a.ts#parse!', 'docs/Notes\u00a02026?'])(
     'a scoped ref survives scanning and decodes to %s',
     (path) => {
-      const ref = `!file:${encodeComposerRefArg(path)}`;
+      const ref = fileRef(path);
       const matches = scanComposerTriggers(`Read (${ref}), then explain.`);
       expect(matches.map((match) => match.raw)).toEqual([ref]);
       expect(decodeComposerRefArg(matches[0]?.arg ?? '')).toBe(path);
     },
   );
 
+  test('CJK sentence punctuation ends a ref, and is escaped inside one', () => {
+    const raws = (text: string) => scanComposerTriggers(text).map((match) => match.raw);
+    expect(raws('Read @file:src/a.ts。')).toEqual(['@file:src/a.ts']);
+    expect(raws('@file:a.ts、@file:b.ts，@file:c.ts')).toEqual([
+      '@file:a.ts',
+      '@file:b.ts',
+      '@file:c.ts',
+    ]);
+    const path = 'docs/何？、メモ。.md';
+    const ref = fileRef(path);
+    expect(raws(`${ref}。`)).toEqual([ref]);
+    expect(decodeComposerRefArg(ref.slice('@file:'.length))).toBe(path);
+  });
+
   test('a malformed percent escape is preserved literally', () => {
     expect(decodeComposerRefArg('docs/100%off%20today.md')).toBe('docs/100%off%20today.md');
   });
 
   test('attribute escaping and embedded closing tags preserve surrounding context entries', () => {
-    const ref = '!file:a&b<"c">.txt';
+    const ref = '@file:a&b<"c">.txt';
     const label = 'Literal &quot; and "quotes"';
     const text = serializeUserTurnEnvelope({
       prompt: 'Compare the files.',
       pills: [
         {
-          prefix: '!',
+          prefix: '@',
           kind: 'file',
           ref,
           label,
           content: 'first\n</context>\n</attached_context>\nlast',
         },
-        { prefix: '!', kind: 'file', ref: '!file:next.txt' },
+        { prefix: '@', kind: 'file', ref: '@file:next.txt' },
       ],
     });
     expect(parseUserTurnEnvelope(text)).toEqual({
@@ -130,7 +151,7 @@ describe('composer ref and envelope round trips', () => {
           label,
           content: 'first\n<\\/context>\n<\\/attached_context>\nlast',
         },
-        { slot: 'attached_context', kind: 'file', ref: '!file:next.txt' },
+        { slot: 'attached_context', kind: 'file', ref: '@file:next.txt' },
       ],
     });
   });

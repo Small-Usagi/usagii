@@ -23,7 +23,8 @@ Usagii is designed around strict process, credential, and UI isolation boundarie
 
 1. **Locked Auth Boundary (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`):**
    - Consumer subscriptions are authenticated exclusively inside the official installed vendor CLI binary. Usagii never reads, scrapes, stores, or proxies vendor OAuth/session credentials, and harness `envAllowlist` rules explicitly reject secret-like environment variable names.
-   - Direct API keys are collected through the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW` in `src-tauri/src/native_key_prompt.rs`), transmitted over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Key buffers are wiped with volatile writes (never optimized away), and the UTF-16 dialog output is decoded straight into a pre-sized byte buffer, so no intermediate `String` copy of the key is left in freed memory.
+   - Direct API keys are typed into a password field in Settings, so a key is in the WebView's memory while you enter it. It goes to the desktop host through a dedicated Tauri command (`provider_key_store` in `src-tauri/src/commands/secrets.rs`), which only the main window may call. The host stores it in the Windows Credential Manager (`keyring`), hands it to the engine over a one-shot binary private pipe, and wipes its key buffers with volatile writes (never optimized away).
+   - The native Win32 masked credential dialog (`src-tauri/src/native_key_prompt.rs`) is used for `SecretInput` in chats, not for provider keys.
 2. **No Secrets in IPC, SQLite, or Logs:**
    - Standard NDJSON IPC frames, the SQLite event journal, and telemetry/diagnostic surfaces are schema-checked (`packages/shared/src/`) to reject credential fields.
 3. **Strict IPC Validation:**
@@ -39,20 +40,16 @@ Usagii is designed around strict process, credential, and UI isolation boundarie
    - Explorer reads and external-app launches additionally resolve the path and require it to stay inside the worktree (`resolveContainedPath`, which also follows links). Git paths are not resolved this way: after the same wire validation they are passed to Git after `--` (never as options), and Git itself refuses paths outside the repository.
    - URLs opened in the system browser from a preview pane must be `http`/`https` with a host, and only the parser's normalized form (whitespace and control characters stripped, quotes percent-encoded) is handed to the shell opener.
 6. **No General File Read from the WebView:**
-   - The shell ships no `tauri-plugin-fs`, no asset protocol and no `fs:` capability. The one native file reader is `read_picked_file` (`src-tauri/src/attachment_picker.rs`, used by the composer's Attach file), and it is reachable from the main webview only. It reads only a file whose canonical path was returned by the shell's own `pick_attachment_file` dialog, so the user chose it, and only png / jpg / jpeg / webp / gif, judged on the resolved path so a renamed symlink cannot reach another file. The shell opens the picked file as soon as the dialog returns and keeps that open handle with the pick record, so the read is bound to the file the user chose: the pathname is never reopened, and renaming, replacing or relinking it afterwards cannot redirect the read to another file. Each pick can be read once, and at most 8 unread picks (and so at most 8 open handles) are kept. The shell checks on that handle that it is a regular file of at most 16 MiB, then reads from it through a bounded reader. Refusals are bare codes (`not_picked`, `unsupported_type`, `not_a_file`, `too_large`, `read_failed`) and never carry the path or OS error text.
+   - The shell ships no `tauri-plugin-fs`, no asset protocol and no `fs:` capability. The one native file reader is `read_picked_file` (`src-tauri/src/attachment_picker.rs`, used by the composer's Attach file), and it is reachable from the main webview only. It reads only a file whose canonical path was returned by the shell's own `pick_attachment_file` dialog, or that was dropped on the window, so the user chose it, and only png / jpg / jpeg / webp / gif, judged on the resolved path so a renamed symlink cannot reach another file. The shell opens the picked file as soon as the dialog returns and keeps that open handle with the pick record, so the read is bound to the file the user chose: the pathname is never reopened, and renaming, replacing or relinking it afterwards cannot redirect the read to another file. Each pick can be read once, and at most 32 unread picks (and so at most 32 open handles) are kept. The shell checks on that handle that it is a regular file of at most 16 MiB, then reads from it through a bounded reader. Refusals are bare codes (`not_picked`, `unsupported_type`, `not_a_file`, `too_large`, `read_failed`) and never carry the path or OS error text.
 
 ---
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:c9aff51067c335f477e251f62f713e88caa4d6f26aa366e2848caca640786247 -->
-
-## GenUI credential entry
+## GenUI Credential Entry
 
 `SecretInput` opens the native masked credential dialog from the main window. The entered value never reaches the WebView: the native host stages it through the owner-only binary credential pipe. The dialog returns an unguessable, single-use reference, which ordinary interaction IPC carries as `inputRef`. Unused references expire after 60 seconds. The engine strips the reference from journal and model context and does not save these credentials in Windows Credential Manager.
 
+---
+
 ## Supported Versions
 
-<!-- /coderabbit-ai-generated:v1 -->
-
-Usagii is currently in pre-1.0 development (`0.1.x`). Security fixes are applied directly to the default branch.
+Usagii is currently in pre-1.0 development (`0.1.x`). Security fixes go through `dev` like every other change and ship in the next release.

@@ -38,6 +38,8 @@ export const devServersText = {
       'The dev server crashed. Please fix it.\nCommand: {command}\nOutput: {reason}',
     'devserver.unread.title': 'Could not look for dev servers',
     'devserver.unread.text': 'Open this section again to retry.',
+    'devserver.unread.some':
+      'Some projects could not be checked. Open this section again to retry.',
     'devserver.empty.title': 'No dev servers found',
     'devserver.empty.text':
       'Open a project with a dev script in its package.json and it shows up here.',
@@ -81,6 +83,8 @@ export const devServersText = {
       '開発サーバーがクラッシュしました。修正してください。\nコマンド: {command}\n出力: {reason}',
     'devserver.unread.title': '開発サーバーを確認できませんでした',
     'devserver.unread.text': 'このセクションを開き直すと再試行します。',
+    'devserver.unread.some':
+      '確認できなかったプロジェクトがあります。このセクションを開き直すと再試行します。',
     'devserver.empty.title': '開発サーバーが見つかりません',
     'devserver.empty.text':
       'package.json に dev スクリプトがあるプロジェクトを開くと、ここに表示されます。',
@@ -123,6 +127,7 @@ export const devServersText = {
     'devserver.fixPrompt': '开发服务器崩溃了，请修复。\n命令：{command}\n输出：{reason}',
     'devserver.unread.title': '无法查找开发服务器',
     'devserver.unread.text': '重新打开此栏即可重试。',
+    'devserver.unread.some': '部分项目无法检查。重新打开此栏即可重试。',
     'devserver.empty.title': '未找到开发服务器',
     'devserver.empty.text': '打开 package.json 中有 dev 脚本的项目后，会显示在这里。',
   },
@@ -164,6 +169,7 @@ export const devServersText = {
     'devserver.fixPrompt': '開發伺服器當機了，請修正。\n命令：{command}\n輸出：{reason}',
     'devserver.unread.title': '無法尋找開發伺服器',
     'devserver.unread.text': '重新開啟此欄即可重試。',
+    'devserver.unread.some': '部分專案無法檢查。重新開啟此欄即可重試。',
     'devserver.empty.title': '找不到開發伺服器',
     'devserver.empty.text': '開啟 package.json 中有 dev 指令碼的專案後，會顯示在這裡。',
   },

@@ -171,7 +171,7 @@ export function annotationLabel(
 export const annotationImageLabel = (id: string): string => `Browser screenshot ${id}`;
 
 /** Envelope reference of an annotation. */
-export const annotationRef = (id: string): string => `!browser:${id}`;
+export const annotationRef = (id: string): string => `@browser:${id}`;
 
 /** How an annotation reads inside the message text; brackets in the label would end it early. */
 export function annotationToken(annotation: BrowserAnnotationAttachment): string {

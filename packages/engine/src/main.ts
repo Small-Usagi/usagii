@@ -10,7 +10,7 @@ import { readEnv, readEnvWithLegacy } from './adapters/env-access';
 import type { ActionArbitrator } from './ahp/arbitrator';
 import { arbitratorLifecycle } from './ahp/engine-runtime';
 import { type AhpService, startAhpService } from './ahp/service';
-import { applyPendingRestore } from './app/backup';
+import { applyStartupRestore } from './app/backup';
 import { installEngineLog } from './app/engine-log';
 import { registerAppFeatures } from './app/features';
 import { HostBridge } from './app/host';
@@ -163,7 +163,7 @@ async function main(): Promise<void> {
     prepareProfilePath(path);
     void profiles.removeLeftovers();
     installEngineLog(join(dirname(path), 'logs'));
-    const wasRestored = applyPendingRestore(path);
+    const wasRestored = applyStartupRestore(path);
     worker = new SqliteWorkerClient();
     const opened = await worker.open(path);
     const allProfiles = profiles;
@@ -462,6 +462,7 @@ async function main(): Promise<void> {
       modelFacts,
       keyStore,
       processRunner,
+      inlineShell: shellRunner,
       browserAgent,
       subagents: subagentOrchestrator,
       mcp,
@@ -501,6 +502,5 @@ async function main(): Promise<void> {
 
 void main();
 
-// Production runtime composition is exported for the single in-process entry;
-// main above starts it with the existing CLI/env defaults.
+// Exported for the single in-process entry; main above starts it with the CLI/env defaults.
 export { startEngineRuntime } from './runtime';

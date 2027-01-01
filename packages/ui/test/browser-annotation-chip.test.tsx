@@ -24,16 +24,16 @@ import {
   draftAnnotations,
   draftTitle,
   insertAnnotationAt,
-  insertSentPrompt,
   insertTextAt,
   type OrderedDraftState,
-  rememberAnnotations,
   removePart,
   setAnnotationComment,
   toPlainPrompt,
   toWireParts,
   undo,
 } from '../src/lib/ordered-draft';
+import { draftFromRestoredPrompt } from '../src/lib/restored-prompt';
+import { insertSentPrompt, rememberAnnotations } from '../src/lib/sent-prompt-draft';
 
 afterEach(cleanup);
 
@@ -78,8 +78,8 @@ describe('annotations in the draft', () => {
     const draft = twoNotes();
     const { refs, prompt } = parseUserTurnEnvelope(toPlainPrompt(draft));
     expect(refs.map((ref) => [ref.slot, ref.kind, ref.ref])).toEqual([
-      ['attached_context', 'browser', `!browser:${first.id}`],
-      ['attached_context', 'browser', `!browser:${second.id}`],
+      ['attached_context', 'browser', `@browser:${first.id}`],
+      ['attached_context', 'browser', `@browser:${second.id}`],
     ]);
     expect(refs[0]?.content).toContain('User comment: Fix padding');
     expect(prompt).toBe(
@@ -119,6 +119,30 @@ describe('annotations in the draft', () => {
     const back = insertSentPrompt(createOrderedDraft(), toPlainPrompt(sent));
     expect(toPlainPrompt(back)).toBe(toPlainPrompt(sent));
     expect(draftAnnotations(back).map((part) => part.annotation)).toEqual([first, second]);
+
+    // A marker typed as text is no chip, so sending it again changes nothing.
+    const typed = ' [browser annotation:ann-0123456789abcdef: \\\\@a.ts]';
+    const mixed = insertTextAt(sent, typed);
+    expect(toPlainPrompt(insertSentPrompt(createOrderedDraft(), toPlainPrompt(mixed)))).toBe(
+      toPlainPrompt(mixed),
+    );
+
+    // A rewound issue next to a note keeps its name as it was, once.
+    const issue = ' [issue 12: Escape \\@name]';
+    const both = draftFromRestoredPrompt({
+      prompt: `${toPlainPrompt(sent)}${issue}`,
+      parts: [
+        {
+          kind: 'forge_ref',
+          refId: '12',
+          label: 'Escape \\@name',
+          resourceKind: 'issue',
+          caret: 0,
+        },
+      ],
+    });
+    expect(both.parts.filter((part) => part.kind === 'forge_ref')).toHaveLength(1);
+    expect(toPlainPrompt(both)).toBe(`${toPlainPrompt(sent)}${issue}`);
 
     const unknown = toPlainPrompt(insertAnnotationAt(createOrderedDraft(), note(3, 'Old')));
     expect(insertSentPrompt(createOrderedDraft(), unknown).parts).toMatchObject([

@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
-import { afterEach, describe, expect, test } from 'bun:test';
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -183,6 +183,224 @@ describe('restoring safely', () => {
     expect(store.automaticDue(folder, 'daily', Date.now())).toBe(false);
     expect(store.automaticDue(folder, 'daily', Date.now() + day)).toBe(true);
     expect(store.automaticDue(folder, 'weekly', Date.now() + day)).toBe(false);
+  });
+
+  test('replaces a corrupt live database instead of dropping the restore request', async () => {
+    const dir = tempDir('usagii-backup-corrupt-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const folder = join(dir, 'backups');
+    const store = new BackupFileStore(dir, dbPath, 40);
+    const saved = store.create(folder, 'manual', 7);
+
+    // Corrupt the live database after the backup was created.
+    writeFileSync(dbPath, 'NOT A SQLITE DATABASE - CORRUPTED');
+    const router = new AppRouter();
+    const settings = new AppSettingsService(memoryWorker(), router);
+    await settings.patch('backup', { folder });
+    let restarted = 0;
+    attachBackup({
+      router,
+      store,
+      settings,
+      resetOlderSettings: async () => undefined,
+      openFolder: async () => undefined,
+      restartApp: async () => {
+        restarted += 1;
+      },
+      speedTest: async () => undefined,
+      working: () => 0,
+    });
+
+    expect(await router.call('backups.restore', { id: saved.id })).toEqual({ restarting: true });
+    expect(restarted).toBe(1);
+    expect(applyPendingRestore(dbPath, 40)).toBe(true);
+    expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
+    expect(existsSync(join(dir, 'restore-pending.json.applied'))).toBe(false);
+    expect(marker(dbPath)).toBe('file');
+
+    // A leftover retired marker must never replay over later edits.
+    const db = new Database(dbPath);
+    db.run("UPDATE marker SET value = 'after-restore'");
+    db.close();
+    writeFileSync(
+      join(dir, 'restore-pending.json.applied'),
+      JSON.stringify({ backupPath: join(folder, `${saved.id}.sqlite`) }),
+    );
+    expect(applyPendingRestore(dbPath, 40)).toBe(false);
+    expect(marker(dbPath)).toBe('after-restore');
+  });
+
+  test('a restore that was stopped right before the swap is applied at the next start', async () => {
+    const stopped = () => {
+      const dir = tempDir('usagii-backup-stopped-');
+      const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+      const db = new Database(dbPath);
+      db.run("UPDATE marker SET value = 'live'");
+      db.close();
+      const backupPath = usagiiDb(join(dir, 'backup.sqlite'), 40);
+      const applied = join(dir, 'restore-pending.json.applied');
+      writeFileSync(applied, JSON.stringify({ backupPath }));
+      copyFileSync(backupPath, `${dbPath}.restore.tmp`);
+      return { dbPath, backupPath, applied };
+    };
+    const one = stopped();
+    expect(applyPendingRestore(one.dbPath, 40)).toBe(true);
+    expect(marker(one.dbPath)).toBe('file');
+    expect(existsSync(one.applied)).toBe(false);
+    expect(existsSync(`${one.dbPath}.restore.tmp`)).toBe(false);
+    expect(applyPendingRestore(one.dbPath, 40)).toBe(false);
+
+    // Without its backup the old database goes on, with the changes that were moved aside.
+    const two = stopped();
+    rmSync(two.backupPath);
+    writeFileSync(`${two.dbPath}-wal.restore.bak`, '');
+    expect(applyPendingRestore(two.dbPath, 40)).toBe(false);
+    expect(existsSync(`${two.dbPath}-wal`)).toBe(true);
+    expect(existsSync(two.applied)).toBe(false);
+    expect(marker(two.dbPath)).toBe('live');
+
+    // A request that cannot be taken up again is dropped, so it never replaces what changes after that start.
+    const three = stopped();
+    const rename = spyOn(await import('node:fs'), 'renameSync').mockImplementation(() => {
+      throw new Error('EACCES');
+    });
+    try {
+      expect(applyPendingRestore(three.dbPath, 40)).toBe(false);
+      expect(rename).toHaveBeenCalledTimes(1);
+    } finally {
+      rename.mockRestore();
+    }
+    const edited = new Database(three.dbPath);
+    edited.run("UPDATE marker SET value = 'edited'");
+    edited.close();
+    expect(applyPendingRestore(three.dbPath, 40)).toBe(false);
+    expect(marker(three.dbPath)).toBe('edited');
+  });
+
+  test('what an earlier restore left is never taken for a part of the next one', () => {
+    const dir = tempDir('usagii-backup-leftover-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const pending = join(dir, 'restore-pending.json');
+    // The first one is done, but its marker and the changes it moved aside could not be removed.
+    writeFileSync(
+      `${pending}.applied`,
+      JSON.stringify({ backupPath: usagiiDb(join(dir, 'first.sqlite'), 40) }),
+    );
+    writeFileSync(`${dbPath}-wal.restore.bak`, 'old changes');
+    const db = new Database(dbPath);
+    db.run("UPDATE marker SET value = 'live'");
+    db.close();
+    // The second one staged its copy, was stopped, and then lost its backup.
+    copyFileSync(join(dir, 'first.sqlite'), `${dbPath}.restore.tmp`);
+    writeFileSync(pending, JSON.stringify({ backupPath: join(dir, 'gone.sqlite') }));
+    for (let start = 0; start < 3; start += 1) {
+      expect(applyPendingRestore(dbPath, 40)).toBe(false);
+      expect(existsSync(`${dbPath}-wal`)).toBe(false);
+      expect(marker(dbPath)).toBe('live');
+    }
+  });
+
+  test('refuses queued restores whose hash changed or whose schema is too new', () => {
+    const dir = tempDir('usagii-backup-pending-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const folder = join(dir, 'backups');
+    const store = new BackupFileStore(dir, dbPath, 40);
+    const saved = store.create(folder, 'manual', 7);
+
+    // Swap in a different valid SQLite file after queueing.
+    store.queueRestore(store.verified(folder, saved.id));
+    const replacement = usagiiDb(join(dir, 'other.sqlite'), 40);
+    copyFileSync(replacement, join(folder, `${saved.id}.sqlite`));
+    expect(applyPendingRestore(dbPath, 40)).toBe(false);
+    expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
+
+    // Reject a future schema version when maxSchemaVersion is supplied.
+    const newer = usagiiDb(join(dir, 'future.sqlite'), 41);
+    writeFileSync(join(dir, 'restore-pending.json'), JSON.stringify({ backupPath: newer }));
+    expect(applyPendingRestore(dbPath, 40)).toBe(false);
+    expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
+  });
+
+  test('keeps failing closed when the live database is healthy and backup creation fails', async () => {
+    const dir = tempDir('usagii-backup-healthy-fail-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const folder = join(dir, 'backups');
+    const good = usagiiDb(join(dir, 'good.sqlite'), 40);
+    const blocker = join(dir, 'not-a-dir');
+    writeFileSync(blocker, 'file');
+    const store = new BackupFileStore(dir, dbPath, 40);
+    const router = new AppRouter();
+    const settings = new AppSettingsService(memoryWorker(), router);
+    await settings.patch('backup', { folder: blocker });
+    let restarted = 0;
+    attachBackup({
+      router,
+      store,
+      settings,
+      resetOlderSettings: async () => undefined,
+      openFolder: async () => undefined,
+      restartApp: async () => {
+        restarted += 1;
+      },
+      speedTest: async () => undefined,
+      working: () => 0,
+    });
+
+    await expect(router.call('backups.restoreFile', { path: good })).rejects.toThrow(
+      'backup_write_failed',
+    );
+    expect(restarted).toBe(0);
+    expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  test('fails closed and keeps WAL sidecars when the live database hits a permission error', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return;
+    const { chmodSync } = await import('node:fs');
+    const dir = tempDir('usagii-backup-eacces-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const live = new Database(dbPath);
+    live.run('PRAGMA journal_mode = WAL');
+    live.run("UPDATE marker SET value = 'wal-commit'");
+    const savedWal = join(dir, 'saved.wal');
+    copyFileSync(`${dbPath}-wal`, savedWal);
+    live.close();
+    copyFileSync(savedWal, `${dbPath}-wal`);
+    const folder = join(dir, 'backups');
+    const good = usagiiDb(join(dir, 'good.sqlite'), 40);
+    const store = new BackupFileStore(dir, dbPath, 40);
+    const router = new AppRouter();
+    const settings = new AppSettingsService(memoryWorker(), router);
+    await settings.patch('backup', { folder });
+    let restarted = 0;
+    attachBackup({
+      router,
+      store,
+      settings,
+      resetOlderSettings: async () => undefined,
+      openFolder: async () => undefined,
+      restartApp: async () => {
+        restarted += 1;
+      },
+      speedTest: async () => undefined,
+      working: () => 0,
+    });
+
+    chmodSync(dbPath, 0o000);
+    try {
+      await expect(router.call('backups.restoreFile', { path: good })).rejects.toThrow(
+        'backup_write_failed',
+      );
+      expect(restarted).toBe(0);
+      expect(existsSync(join(dir, 'restore-pending.json'))).toBe(false);
+
+      // Even if a restore was already queued, a non-corruption checkpoint failure keeps -wal intact.
+      store.queueRestore(good);
+      expect(applyPendingRestore(dbPath, 40)).toBe(false);
+      expect(existsSync(`${dbPath}-wal`)).toBe(true);
+    } finally {
+      chmodSync(dbPath, 0o644);
+    }
   });
 });
 

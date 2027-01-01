@@ -65,7 +65,8 @@ export function withUserChanges(
   if (!saved) return found;
   const contextWindow = saved.contextWindow ?? found.contextWindow;
   if (saved.provenance === 'user_override') {
-    return { ...saved, contextWindow, retired: found.retired };
+    // A list can bring it back, but one read before the user changed it can't take it away.
+    return { ...saved, contextWindow, retired: saved.retired && found.retired };
   }
   const { hidden, favorite, lastUsedAt } = saved;
   return { ...found, hidden, favorite, lastUsedAt };

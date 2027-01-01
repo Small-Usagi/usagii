@@ -16,6 +16,7 @@ import {
   type CommandValues,
   cleanName,
   codeOf,
+  EMPTY_COMMAND,
   errorKey,
   fieldProblems,
 } from './commands/command-validation';
@@ -265,7 +266,8 @@ function CommandFields(props: {
         }}
         variables={[
           {
-            token: '$ARGUMENTS',
+            token: '{{arguments}}',
+            older: '$ARGUMENTS',
             label: t('commands.field.prompt.variable'),
             hint: t('commands.field.prompt.note'),
           },
@@ -277,8 +279,6 @@ function CommandFields(props: {
   );
 }
 
-const EMPTY: CommandValues = { name: '', description: '', prompt: '' };
-
 function AddCommand(props: {
   readonly rpc: AppRpc;
   readonly commands: readonly AppCommand[];
@@ -287,7 +287,7 @@ function AddCommand(props: {
   readonly onCreated: () => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [values, setValues] = createSignal(EMPTY);
+  const [values, setValues] = createSignal(EMPTY_COMMAND);
   const [group, setGroup] = createSignal<string>();
   const [tried, setTried] = createSignal(false);
   const [busy, setBusy] = createSignal(false);

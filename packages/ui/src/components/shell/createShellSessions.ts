@@ -83,6 +83,7 @@ import { createPreviewTabOwnership, createPreviewTabSession } from '../../lib/pr
 import { createProfileSession } from '../../lib/profile-session';
 import { createProviderSession } from '../../lib/provider-session';
 import { createSessionRecap } from '../../lib/session-recap';
+import { createSkillSource, createSnippetSource } from '../../lib/snippet-source';
 import { bindSpawnSlashCommands } from '../../lib/spawn-slash-commands';
 import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-prompt';
 import { createSubagentSession, type SubagentSessionIpcPort } from '../../lib/subagent-session';
@@ -569,8 +570,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
         })
       ).paths,
   };
-  // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` sessions/projects, `!`
-  // workspace context) over live session data; pills carry refs the engine expands and masks on send.
+  // What `@`, `$` and `#` list in the composer; the engine expands and masks the picked refs on send.
   onCleanup(
     bindComposerMentionProviders(mentionProviderRegistry, {
       agents: () => subagentSettings.settings().profiles,
@@ -586,7 +586,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
             detail: names.get(homes[threadId] ?? ''),
           }));
       },
-      projects: () => workspaceSession.projects(),
       searchProject: async (kind, query) =>
         (
           await appRpc.call('project.search', {
@@ -606,9 +605,10 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
         ).context,
       commits: () => workspaceSession.commits(),
       hasGitRepo: () => workspaceSession.gitStatus() !== null,
-      // Active terminal's scrollback; the engine masks `!terminal` content before dispatch.
+      // Active terminal's scrollback; the engine masks `@terminal` content before dispatch.
       terminalOutput: () => terminalSessions.activeScrollback(),
-      skills: async () => (await appRpc.call('skills.forChat', { chat: chatPlace() })).skills,
+      skills: createSkillSource(appRpc, chatPlace),
+      snippets: createSnippetSource(appRpc, chatProject.root),
     }),
   );
   /** The roles this repo already has, for Settings > Subagents. */

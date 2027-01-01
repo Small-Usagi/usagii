@@ -1,19 +1,22 @@
 import {
   composerMentionKindSchema,
   composerTriggerPrefixOf,
+  escapeComposerText,
   parseUserTurnEnvelope,
   serializeUserTurnEnvelope,
+  type TextRange,
 } from '@usagii/shared';
 import type { PayloadOf } from './engine-ipc';
 import {
   createOrderedDraft,
+  currentMention,
   type DraftPart,
   draftAnnotations,
   draftHasWords,
-  insertSentPrompt,
   type OrderedDraftState,
   replaceDraftParts,
 } from './ordered-draft';
+import { insertSentPrompt } from './sent-prompt-draft';
 
 export type RestoredPrompt = NonNullable<PayloadOf<'turn.rewind.result'>['restoredPrompt']>;
 /** A draft part without its id; an attachment's `token` is how `toPlainPrompt` wrote it. */
@@ -29,6 +32,21 @@ const nextId = (kind: string): string => `${kind}-restored-${++restoredSeq}`;
 /** True when a rewind would replace something the person wrote or attached. */
 export const draftHasContent = (draft: OrderedDraftState): boolean =>
   draftHasWords(draft) || draft.parts.some((part) => part.kind !== 'text');
+
+/** Where these become chips: a picture or issue once for each time it was attached, a mention wherever it stands. */
+function chipRanges(text: string, attached: readonly Attached[]): TextRange[] {
+  const out: TextRange[] = [];
+  const next = new Map<string, number>();
+  for (const { token, once } of attached) {
+    let at = text.indexOf(token, next.get(token) ?? 0);
+    while (at >= 0) {
+      out.push([at, at + token.length]);
+      next.set(token, at + token.length);
+      at = once ? -1 : text.indexOf(token, at + token.length);
+    }
+  }
+  return out.sort(([a], [b]) => a - b);
+}
 
 function attachedParts(
   restored: RestoredPrompt,
@@ -51,19 +69,22 @@ function attachedParts(
     const make = (id: string): DraftPart => ({ id, kind: 'forge_ref', refId, label, kindTag });
     return [{ token: `[${kindTag} ${refId}: ${label}]`, make, once: true }];
   });
-  const mentions = refs.flatMap(({ ref, kind: rawKind, label }): Attached[] => {
+  const mentions = refs.flatMap(({ ref, kind: rawKind, label, content }): Attached[] => {
     const prefix = composerTriggerPrefixOf(ref.charAt(0));
     const { data: kind } = composerMentionKindSchema.safeParse(rawKind);
     if (!prefix || !kind) return [];
     // No old content: the engine reads the file (or issue, skill…) again on send.
-    const make = (id: string): DraftPart => ({
-      id,
-      kind: 'mention',
-      prefix,
-      mentionKind: kind,
-      ref,
-      label: label ?? ref,
-    });
+    const make = (id: string): DraftPart =>
+      currentMention({
+        id,
+        kind: 'mention',
+        prefix,
+        mentionKind: kind,
+        ref,
+        label: label ?? ref,
+        // Nothing can read a command's output again.
+        ...(kind === 'terminal' && content !== undefined ? { content } : {}),
+      });
     return [{ token: ref, make, once: false }];
   });
   return [...parts, ...mentions];
@@ -80,21 +101,17 @@ function attachedParts(
 export function draftFromRestoredPrompt(restored: RestoredPrompt): OrderedDraftState {
   const { prompt, refs } = parseUserTurnEnvelope(restored.prompt);
   const browser = refs.filter((ref) => ref.kind === 'browser');
-  const annotated = insertSentPrompt(
-    createOrderedDraft(),
-    serializeUserTurnEnvelope({
-      prompt,
-      pills: browser.flatMap(({ ref, label, content }) => {
-        const prefix = composerTriggerPrefixOf(ref.charAt(0));
-        if (!prefix) return [];
-        return [
-          { prefix, kind: 'browser', ref, label: label ?? ref, ...(content ? { content } : {}) },
-        ];
-      }),
+  const annotated = serializeUserTurnEnvelope({
+    prompt,
+    pills: browser.flatMap(({ ref, label, content }) => {
+      const prefix = composerTriggerPrefixOf(ref.charAt(0));
+      if (!prefix) return [];
+      return [
+        { prefix, kind: 'browser', ref, label: label ?? ref, ...(content ? { content } : {}) },
+      ];
     }),
-  );
-  const annotations = draftAnnotations(annotated);
-  const base = annotations.length > 0 ? annotated : createOrderedDraft(prompt);
+  });
+  const annotations = draftAnnotations(insertSentPrompt(createOrderedDraft(), annotated));
   // An annotation chip brings its own screenshot.
   const shots = new Set(annotations.map((part) => part.annotation.screenshot?.digest));
   const attached = attachedParts(
@@ -104,6 +121,12 @@ export function draftFromRestoredPrompt(restored: RestoredPrompt): OrderedDraftS
     },
     refs.filter((ref) => !annotations.length || ref.kind !== 'browser'),
   );
+
+  // Typed again it must stay a message: a `!` or `/` at its start runs nothing. What becomes a chip is left as it is.
+  const base =
+    annotations.length > 0
+      ? insertSentPrompt(createOrderedDraft(), annotated, (text) => chipRanges(text, attached))
+      : createOrderedDraft(escapeComposerText(prompt, chipRanges(prompt, attached)));
 
   const parts: DraftPart[] = [];
   const left = [...attached];

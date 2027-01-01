@@ -4,10 +4,14 @@ import { join, relative, sep } from 'node:path';
 import {
   isAppGroup,
   itemGroupSchema,
+  normalizeCommandTemplate,
   type SlashCommandArgument,
   type SlashCommandDef,
   type SlashCommandSource,
+  SNIPPET_NAME_PATTERN,
+  type Snippet,
   slashCommandDefSchema,
+  snippetSchema,
 } from '@usagii/shared';
 
 /** Where custom `/commands` and saved workflows are read from. */
@@ -23,6 +27,11 @@ export interface LoadCommandsOptions {
   readonly maxFileBytes?: number;
   /** Read the user's own roots too (default true); `false` lists one project only. */
   readonly includeUserRoots?: boolean;
+}
+
+/** A command with its file, from the project or home folder it is in. */
+export interface LoadedSlashCommand extends SlashCommandDef {
+  readonly file: string;
 }
 
 const DEFAULT_MAX_COMMAND_BYTES = 64 * 1024;
@@ -176,6 +185,34 @@ function walkMarkdown(dir: string, depth = 0): string[] {
   return out;
 }
 
+/** One readable `*.md` file below a root. `parts` is its place there, without the extension; `path` as it is on disk. */
+interface TemplateFile {
+  readonly path: string;
+  readonly parts: readonly string[];
+  readonly raw: string;
+}
+
+/** The `*.md` files of one root, by name. One that is too large, unreadable or a link out of the root is left out. */
+function* templateFiles(dir: string, maxBytes: number): Generator<TemplateFile> {
+  let realRoot: string;
+  try {
+    realRoot = realpathSync(dir);
+  } catch {
+    return;
+  }
+  for (const file of walkMarkdown(realRoot)) {
+    try {
+      const real = realpathSync(file);
+      if (!real.startsWith(realRoot + sep) || statSync(real).size > maxBytes) continue;
+      const path = relative(realRoot, real).split(sep).join('/');
+      const parts = path.replace(/\.md$/i, '').split('/');
+      yield { path, parts, raw: readFileSync(real, 'utf8') };
+    } catch {
+      // Removed or unreadable since the folder was listed: keep discovering the rest.
+    }
+  }
+}
+
 /**
  * @primitive loadSlashCommands (custom `/commands` & saved workflows)
  * @invariants
@@ -183,51 +220,80 @@ function walkMarkdown(dir: string, depth = 0): string[] {
  *   nested folders namespace the command (`review/pr.md` -> `/review:pr`). Repo roots win a name clash.
  * - Every file is realpath-contained in its root, size-bounded and validated by
  *   `slashCommandDefSchema`; invalid files are skipped, never thrown.
- * - Frontmatter `arguments` become `argumentsSchema` (the composer's `$ARGUMENTS` parameter bar).
+ * - Frontmatter `arguments` become `argumentsSchema` (the composer's parameter bar). The older `$ARGUMENTS` and
+ *   `$name` placeholders come back as `{{arguments}}` and `{{name}}`.
  * @consumers `ComposerMentionResolver` (`/` index), `packages/engine/test/composer-grammar-queue.test.ts`
  */
-export function loadSlashCommands(options: LoadCommandsOptions = {}): SlashCommandDef[] {
-  const maxBytes = options.maxFileBytes ?? DEFAULT_MAX_COMMAND_BYTES;
-  const byName = new Map<string, SlashCommandDef>();
+export function loadSlashCommands(options: LoadCommandsOptions = {}): LoadedSlashCommand[] {
+  const byName = new Map<string, LoadedSlashCommand>();
   for (const root of resolveCommandRoots(options)) {
-    let realRoot: string;
-    try {
-      realRoot = realpathSync(root.dir);
-    } catch {
-      continue;
-    }
-    for (const file of walkMarkdown(realRoot)) {
+    for (const { path, parts, raw } of templateFiles(
+      root.dir,
+      options.maxFileBytes ?? DEFAULT_MAX_COMMAND_BYTES,
+    )) {
       if (byName.size >= MAX_COMMANDS) break;
-      let real: string;
-      try {
-        real = realpathSync(file);
-        if (!real.startsWith(realRoot + sep)) continue;
-        if (statSync(real).size > maxBytes) continue;
-      } catch {
-        continue;
-      }
-      const rel = relative(realRoot, real).replace(/\.md$/i, '');
-      const parts = rel.split(sep);
-      const name = parts.length > 1 ? `${parts.slice(0, -1).join('-')}:${parts.at(-1)}` : rel;
+      const folder = parts.slice(0, -1).join('-');
+      const name = folder ? `${folder}:${parts.at(-1)}` : (parts[0] ?? '');
       // Case-insensitive like the picker's matching: repo `Review.md` shadows home `review.md`.
       const key = name.toLowerCase();
       if (byName.has(key)) continue;
-      let parsed: ReturnType<typeof parseCommandFrontmatter>;
-      try {
-        parsed = parseCommandFrontmatter(readFileSync(real, 'utf8'));
-      } catch {
-        // Removed or unreadable since `statSync`: skip it, keep discovering the rest.
-        continue;
-      }
+      const parsed = parseCommandFrontmatter(raw);
       const candidate = slashCommandDefSchema.safeParse({
         name,
         source: root.source,
         ...(parsed.description ? { description: parsed.description.slice(0, 2_000) } : {}),
-        template: parsed.body.trim(),
+        template: commandTemplate(parsed),
         ...(parsed.group ? { group: parsed.group } : {}),
         ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
       });
-      if (candidate.success) byName.set(key, candidate.data);
+      if (candidate.success) {
+        const folderOf = root.source === 'workflow' ? 'workflows' : 'commands';
+        const file = `.usagii/${folderOf}/${path}`;
+        byName.set(key, { ...candidate.data, file });
+      }
+    }
+  }
+  return [...byName.values()];
+}
+
+/** The body of a command file, with its placeholders written as `{{…}}`. */
+export function commandTemplate(parsed: ReturnType<typeof parseCommandFrontmatter>): string {
+  return normalizeCommandTemplate(
+    parsed.body.trim(),
+    parsed.arguments.map(({ name }) => name),
+  );
+}
+
+/**
+ * @primitive loadSnippets (`#snippets`)
+ * @invariants
+ * - Reads `*.md` from `<worktree>/.usagii/snippets`, then `~/.usagii/snippets`, with the same limits as commands.
+ *   A repo's snippet wins a name clash.
+ * - A file in a folder is `folder-name`: a `#name` holds no `:`. Names that are no `#name` are left out.
+ * @consumers `registerSnippetsFeature`, `renderCommand` (`#name` in a command file)
+ */
+export function loadSnippets(
+  options: Pick<LoadCommandsOptions, 'worktreeRoot' | 'userHomeDir'> = {},
+): Snippet[] {
+  const byName = new Map<string, Snippet>();
+  const roots = [
+    ...(options.worktreeRoot ? [{ dir: options.worktreeRoot, origin: 'project' as const }] : []),
+    { dir: options.userHomeDir ?? homedir(), origin: 'own' as const },
+  ];
+  for (const { dir, origin } of roots) {
+    const folder = join(dir, '.usagii', 'snippets');
+    for (const { parts, raw } of templateFiles(folder, DEFAULT_MAX_COMMAND_BYTES)) {
+      if (byName.size >= MAX_COMMANDS) break;
+      const name = parts.join('-');
+      if (!SNIPPET_NAME_PATTERN.test(name) || byName.has(name.toLowerCase())) continue;
+      const { description = '', body } = parseCommandFrontmatter(raw);
+      const snippet = snippetSchema.safeParse({
+        name,
+        description: description.slice(0, 2_000),
+        body: body.trim(),
+        origin,
+      });
+      if (snippet.success) byName.set(name.toLowerCase(), snippet.data);
     }
   }
   return [...byName.values()];

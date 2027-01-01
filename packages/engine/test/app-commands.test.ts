@@ -42,7 +42,7 @@ describe('command markdown files', () => {
       name: 'standup',
       source: 'custom',
       description: 'What changed\nsince yesterday: "short"',
-      template: 'Summarize $ARGUMENTS in three points.',
+      template: 'Summarize {{arguments}} in three points.',
     });
     const parsed = parseCommandFrontmatter(readFileSync(join(dir, 'standup.md'), 'utf8'));
     expect(parsed.description).toBe('What changed\nsince yesterday: "short"');
@@ -70,6 +70,7 @@ describe('CommandFileStore', () => {
         description: 'What changed since yesterday.',
         template: 'Summarize my commits since yesterday.',
         origin: 'own',
+        file: '~/.usagii/commands/standup.md',
         revision,
       },
     ]);
@@ -125,6 +126,26 @@ describe('CommandFileStore', () => {
     expect(() =>
       store.create({ name: 'fake', description: '', prompt: 'Go.', group: 'usagii' }),
     ).toThrow(new AppError('reserved_group'));
+  });
+
+  test('the older placeholders are listed as {{…}} and saved that way', () => {
+    const store = new CommandFileStore(tempDir('usagii-cmd-old-'));
+    mkdirSync(store.dir(), { recursive: true });
+    writeFileSync(
+      join(store.dir(), 'old.md'),
+      '---\narguments: [file]\n---\nReview $file: $ARGUMENTS, costs $5, `echo $HOME`',
+    );
+    const [old] = store.list();
+    const template = 'Review {{file}}: {{arguments}}, costs $5, `echo $HOME`';
+    expect(old?.template).toBe(template);
+    store.save({
+      from: 'old',
+      name: 'old',
+      description: '',
+      prompt: template,
+      revision: old?.revision ?? '',
+    });
+    expect(readFileSync(join(store.dir(), 'old.md'), 'utf8')).toContain(template);
   });
 
   test('a broken file is skipped and does not hide the other commands', async () => {

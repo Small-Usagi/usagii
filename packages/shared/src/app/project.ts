@@ -160,7 +160,7 @@ export const PROJECT_METHODS = {
     z.strictObject({ paths: z.array(z.string().max(4096)).max(50) }),
   ),
   /**
-   * What `ref` (such as `!file:src/a.ts`) would send from this chat right now; `null` when there is nothing to
+   * What `ref` (such as `@file:src/a.ts`) would send from this chat right now; `null` when there is nothing to
    * read. `content` is text the window already holds, such as terminal output.
    */
   'project.context': appMethod(

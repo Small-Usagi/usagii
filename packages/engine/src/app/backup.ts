@@ -1,11 +1,9 @@
 import { Database } from 'bun:sqlite';
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -25,14 +23,22 @@ import {
   DEFAULT_USAGE_RAIL_SETTINGS,
 } from '@usagii/shared';
 import { createWorkerHotkeySettingsStore } from '../db/hotkey-settings-store';
+import { MIGRATIONS } from '../db/migrations/index';
 import { createWorkerUsageRailStore } from '../db/usage-rail-store';
+import {
+  isSqliteCorrupt,
+  PENDING_FILE,
+  schemaVersionOf,
+  sha256File,
+  swapPendingRestore,
+  verifySqlite,
+} from './backup-sqlite';
 import { readEngineLog } from './engine-log';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
 import type { AppSettingsService } from './settings';
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const PENDING_FILE = 'restore-pending.json';
 const HOUR = 3_600_000;
 const PERIOD: Readonly<Record<Exclude<BackupSchedule, 'off'>, number>> = {
   daily: 24 * HOUR,
@@ -41,44 +47,6 @@ const PERIOD: Readonly<Record<Exclude<BackupSchedule, 'off'>, number>> = {
 
 /** Set by `applyPendingRestore` at start, cleared when the user closes the message. */
 let restoredAtStart = false;
-
-function verifySqlite(filePath: string): boolean {
-  try {
-    const db = new Database(filePath, { readonly: true });
-    try {
-      const row = db.query<{ integrity_check: string }, []>('PRAGMA integrity_check').get();
-      return row?.integrity_check === 'ok';
-    } finally {
-      db.close();
-    }
-  } catch {
-    return false;
-  }
-}
-
-/** Schema version of a Usagii database, or undefined when the file is something else. */
-function schemaVersionOf(filePath: string): number | undefined {
-  try {
-    const db = new Database(filePath, { readonly: true });
-    try {
-      return (
-        db
-          .query<{ version: number | null }, []>(
-            'SELECT max(version) AS version FROM schema_version',
-          )
-          .get()?.version ?? undefined
-      );
-    } finally {
-      db.close();
-    }
-  } catch {
-    return undefined;
-  }
-}
-
-function sha256File(filePath: string): string {
-  return new Bun.CryptoHasher('sha256').update(readFileSync(filePath)).digest('hex');
-}
 
 interface MetaFile extends BackupEntry {
   readonly schemaVersion: number;
@@ -113,14 +81,17 @@ function readMeta(folder: string, id: string): MetaFile | undefined {
 /**
  * @primitive BackupFileStore
  * @invariants
- * - One backup is `<id>.sqlite` (a consistent `VACUUM INTO` snapshot of the profile database) plus
- *   `<id>.meta.json` (reason, size, timestamp, SHA-256, schema version) in the backup folder.
- * - Every snapshot is integrity-checked before it is listed or restored; a corrupt or mismatched file is refused.
+ * - One backup is `<id>.sqlite` (a consistent `VACUUM INTO` snapshot of `profile.db` only, not `blobs/`
+ *   or Windows Credential Manager keys; encrypted `app_secret` rows are copied but unusable without the key)
+ *   plus `<id>.meta.json` (reason, size, timestamp, SHA-256, schema version) in the backup folder.
+ * - `list()` checks metadata validity and file presence; full SHA-256 and `PRAGMA integrity_check` verification run
+ *   on creation and before restoring (`verified()`, `verifiedFile()`, `applyPendingRestore()`).
  * - Manual backups are never pruned by `keep`; automatic and pre-change backups beyond `keep` are removed oldest first.
  * - Profiles never share a backup folder, so one never lists, prunes or restores the backups of another.
  * - A backup from a newer Usagii is refused, because this version could not open it.
- * - Restore never writes over the live database: it saves a pre-restore backup and writes `restore-pending.json`
- *   next to the database, which `applyPendingRestore` swaps in at the next engine start.
+ * - Restore never writes over the live database: it saves a pre-restore backup (skipped only when the live database
+ *   is confirmed corrupt) and writes `restore-pending.json` (with SHA-256) next to the database, which
+ *   `applyPendingRestore` verifies and swaps in at the next engine start.
  * @consumers `attachBackup`, `registerBackupFeature`, `applyPendingRestore`, `packages/engine/test/app-backup.test.ts`
  */
 export class BackupFileStore {
@@ -177,12 +148,12 @@ export class BackupFileStore {
 
   /** `protect` survives pruning: the backup that is about to be restored. */
   create(folder: string, reason: BackupReason, keep: number, protect?: string): BackupEntry {
-    mkdirSync(folder, { recursive: true });
     const createdAt = Date.now();
     const id = `b-${createdAt}-${crypto.randomUUID().slice(0, 8)}`;
     const fileName = `${id}.sqlite`;
     const destPath = join(folder, fileName);
     try {
+      mkdirSync(folder, { recursive: true });
       const db = new Database(this.dbPath, { readonly: true });
       try {
         db.run('VACUUM INTO ?', [destPath]);
@@ -190,7 +161,7 @@ export class BackupFileStore {
         db.close();
       }
     } catch {
-      rmSync(destPath, { force: true });
+      if (existsSync(destPath)) rmSync(destPath, { force: true });
       throw new AppError('backup_write_failed');
     }
     if (!verifySqlite(destPath)) {
@@ -264,12 +235,18 @@ export class BackupFileStore {
     return path;
   }
 
-  /** Queues a verified file for the next start. */
+  /** Returns `true` only when the live database is confirmed corrupt (not on lock/permission errors). */
+  isLiveCorrupt(): boolean {
+    return isSqliteCorrupt(this.dbPath);
+  }
+
+  /** Queues a verified file for the next start, recording its SHA-256 so swaps detect tampering. */
   queueRestore(file: string): void {
+    const resolved = resolve(file);
     mkdirSync(dirname(this.dbPath), { recursive: true });
     writeFileSync(
       this.pendingPath(),
-      JSON.stringify({ backupPath: resolve(file) }, null, 2),
+      JSON.stringify({ backupPath: resolved, sha256: sha256File(resolved) }, null, 2),
       'utf8',
     );
   }
@@ -297,48 +274,25 @@ export class BackupFileStore {
 }
 
 /**
- * Applies a restore queued by `backups.restore`: swaps the verified snapshot over the database before the
- * engine opens it. Runs once at engine start; a failed swap removes the pending file and leaves the database alone.
+ * Applies a restore queued by `backups.restore`: verifies integrity, SHA-256, and optional
+ * `maxSchemaVersion`, then swaps the snapshot over `dbPath` before the engine opens it.
  * @consumers `main.ts` startup, `BackupFileStore.restore`
  */
-export function applyPendingRestore(dbPath: string): boolean {
-  const pending = join(dirname(dbPath), PENDING_FILE);
-  if (!existsSync(pending)) return false;
-  try {
-    const parsed = JSON.parse(readFileSync(pending, 'utf8')) as { backupPath?: unknown };
-    const backupPath = typeof parsed.backupPath === 'string' ? parsed.backupPath : '';
-    if (!backupPath || !existsSync(backupPath) || !verifySqlite(backupPath)) {
-      rmSync(pending, { force: true });
-      return false;
-    }
-    const tmp = `${dbPath}.restore.tmp`;
-    copyFileSync(backupPath, tmp);
-    if (!verifySqlite(tmp)) {
-      rmSync(tmp, { force: true });
-      rmSync(pending, { force: true });
-      return false;
-    }
-    // Changes the old database had not merged yet live beside it. They are merged first, so a failed swap loses
-    // nothing, and removed, so they are never replayed onto the restored one.
-    if (existsSync(dbPath)) {
-      const old = new Database(dbPath);
-      try {
-        old.run('PRAGMA wal_checkpoint(TRUNCATE)');
-      } finally {
-        old.close();
-      }
-    }
-    rmSync(`${dbPath}-wal`, { force: true });
-    rmSync(`${dbPath}-shm`, { force: true });
-    renameSync(tmp, dbPath);
-    restoredAtStart = true;
-    rmSync(pending, { force: true });
-    return true;
-  } catch {
-    rmSync(`${dbPath}.restore.tmp`, { force: true });
-    rmSync(pending, { force: true });
-    return false;
-  }
+export function applyPendingRestore(dbPath: string, maxSchemaVersion?: number): boolean {
+  const ok = swapPendingRestore(dbPath, maxSchemaVersion);
+  if (ok) restoredAtStart = true;
+  return ok;
+}
+
+/**
+ * @primitive applyStartupRestore
+ * @invariants Enforces this build's schema ceiling (`MIGRATIONS.length`) when applying any queued
+ * restore during engine startup, delegating verification and sidecar-safe replacement to
+ * `applyPendingRestore` / `swapPendingRestore`.
+ * @consumers `packages/engine/src/main.ts`
+ */
+export function applyStartupRestore(dbPath: string): boolean {
+  return applyPendingRestore(dbPath, MIGRATIONS.length);
 }
 
 /** The folder backups go to; an empty setting means Documents. */
@@ -350,9 +304,9 @@ export function folderFor(store: BackupFileStore, folder: string): string {
 /**
  * @primitive attachBackup
  * @invariants Registers `backups.*`; lists/creates/deletes snapshots in the configured folder, queues restores for
- * the next start (`backups.restore` also asks the host to restart), backs up before Reset all settings, makes the
- * automatic backup when `runSchedule` finds it due, writes a
- * key-free report, and emits `backups.changed` after every create/delete.
+ * the next start (`backups.restore` also asks the host to restart; skips the pre-restore backup only when the live
+ * database is unreadable/corrupt), backs up before Reset all settings, makes the automatic backup when `runSchedule`
+ * finds it due, writes a key-free report, and emits `backups.changed` after every create/delete.
  * @consumers `registerBackupFeature`, `packages/engine/test/app-backup.test.ts`
  */
 export function attachBackup(deps: {
@@ -395,12 +349,22 @@ export function attachBackup(deps: {
     return {};
   });
 
-  /** Checks the chosen backup before anything changes, then saves the present, then queues the swap. */
+  /** Checks the chosen backup before anything changes, then saves the present (unless corrupt), then queues the swap. */
   const restore = async (file: string, protect?: string): Promise<{ restarting: boolean }> => {
     const { folder, keep } = await config();
-    store.create(folder, 'before_restore', keep, protect);
+    let backedUp = false;
+    try {
+      store.create(folder, 'before_restore', keep, protect);
+      backedUp = true;
+    } catch (error) {
+      const canSkip =
+        error instanceof AppError &&
+        (error.code === 'backup_write_failed' || error.code === 'backup_integrity_failed') &&
+        store.isLiveCorrupt();
+      if (!canSkip) throw error;
+    }
     store.queueRestore(file);
-    changed();
+    if (backedUp) changed();
     try {
       await deps.restartApp();
       return { restarting: true };
