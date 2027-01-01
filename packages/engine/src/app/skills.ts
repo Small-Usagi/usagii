@@ -272,7 +272,7 @@ const agentPath = (file: string, root: string | null): string =>
 /**
  * @primitive agentSkillList
  * @invariants
- * - Tells an agent which Usagii skills it may pick by itself: name, short description and the file to read. Never the
+ * - Tells an agent which skills it cannot find itself: name, short description and the file to read. Never the
  *   instructions, so unused skills cost a line each. '' when there are none.
  * - Only skills in Usagii's folders (built-in, `~/.usagii/skills`, `<repo>/.usagii/skills`) that are on `auto` and that
  *   the harness does not already find in a folder of its own.
@@ -311,7 +311,7 @@ export function agentSkillList(input: {
   const left = skills.length - AGENT_SKILLS_MAX;
   return [
     '# Usagii skills',
-    'When a task matches one of these descriptions, read its file first and follow it.',
+    'Before you start, check these for a match. If one fits, read its file and follow it.',
     ...skills.slice(0, AGENT_SKILLS_MAX).map((skill) => {
       const text = skill.description.replace(/\s+/g, ' ').trim().slice(0, AGENT_DESCRIPTION_MAX);
       return `- ${skill.name}: ${text} (${agentPath(skill.file, root)})`;

@@ -88,6 +88,7 @@ import {
   questionsToElicitation,
   readNativeAnswers,
 } from './native-questions';
+import { buildPromptContent } from './prompt-content';
 import { createPromptKeepAlive } from './prompt-keepalive';
 import { SkillCalls } from './skill-calls';
 import { AcpSteering, addUsage } from './steering';
@@ -790,14 +791,12 @@ export class AcpAdapter implements AdapterContract {
         } catch {
           // Best effort: the original prompt is always complete.
         }
-        promptParts.push(prepared?.prompt ?? turnInput.prompt);
-        const images = turnInput.images ?? [];
-        if (images.length > 0 && !this.imagesSupported) {
-          promptParts.push(
-            '(The attached images could not be delivered: this agent does not accept images. Tell the user.)',
-          );
-        }
-        const combinedPrompt = promptParts.join('\n\n');
+        const prompt = buildPromptContent({
+          prefix: promptParts,
+          prompt: prepared?.prompt ?? turnInput.prompt,
+          images: turnInput.images ?? [],
+          imagesSupported: this.imagesSupported,
+        });
 
         this.promptSent = true;
         const peer = this.peer;
@@ -811,16 +810,7 @@ export class AcpAdapter implements AdapterContract {
           if (refusal) throw refusal;
           return result;
         };
-        const promptResult = await send({
-          prompt: [
-            { type: 'text', text: combinedPrompt },
-            ...(this.imagesSupported ? images : []).map((image) => ({
-              type: 'image',
-              mimeType: image.mediaType,
-              data: image.dataBase64,
-            })),
-          ],
-        });
+        const promptResult = await send({ prompt });
         this.usageReport = extractUsageReport(promptResult);
         let stopReason = stopReasonOf(promptResult);
         const goOn = async (text: string, extra?: Record<string, unknown>) => {

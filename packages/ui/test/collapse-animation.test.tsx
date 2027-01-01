@@ -310,7 +310,9 @@ describe('Collapse and ThinkingBlock animations (repro)', () => {
     setLive(false);
     const closeAnims = recorded.slice(countBefore);
     const id = view.getByRole('button', { name: /^Worked/ }).getAttribute('aria-controls');
-    const fold = closeAnims.find((anim) => anim.el.id === id);
+    const stack = document.getElementById(id ?? '');
+    expect(stack).toBeTruthy();
+    const fold = closeAnims.find((anim) => stack?.contains(anim.el));
     expect(fold?.keyframes[0]?.height).toBe('120px');
     expect(fold?.keyframes[1]?.height).toBe('0px');
     expect(fold?.el.hidden).toBe(false);

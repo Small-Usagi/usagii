@@ -1590,7 +1590,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     // The turn waits for an answer, so its steps are open.
     expect(view.getAllByText('Planning ACP edit...').length).toBeGreaterThan(0);
-    expect(view.getAllByText('Edit README').length).toBeGreaterThan(0);
+    expect(view.getAllByText('Edited').length).toBeGreaterThan(0);
+    expect(view.getAllByText('README').length).toBeGreaterThan(0);
     fireEvent.click(view.getByRole('button', { name: /^Plan/ }));
     // The plan step shows in the Timeline; the Inspector has no Task list card.
     expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(1);

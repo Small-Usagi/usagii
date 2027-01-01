@@ -24,8 +24,12 @@ export function finishSentences(
   let out: HydratedActivity[] | undefined;
   const last = { thought: -1, message: -1 };
   for (const [index, item] of activity.entries()) {
-    if (item.kind === 'tool') {
+    if (item.kind === 'tool' || item.kind === 'steer') {
       out?.push(item);
+      if (item.kind === 'steer') {
+        last.thought = -1;
+        last.message = -1;
+      }
       continue;
     }
     const at = last[item.kind];

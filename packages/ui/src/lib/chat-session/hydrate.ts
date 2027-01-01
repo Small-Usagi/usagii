@@ -13,6 +13,7 @@ import {
 } from '../genui-store';
 import { applyTurnRow, type MutableTurn, startTurn } from './turn-reducers';
 import type { HydratedApprovalEvent, HydratedToolCall, HydratedTurn } from './types';
+import { readRun } from './utf8-length';
 
 /** Local `/state` ops kept for a block until its thread is hydrated next. */
 export interface DeferredLiveOps {
@@ -40,15 +41,11 @@ export function applyDeferredLiveOps(
 }
 
 /** The finished turn: text in byte order, tools and approvals in the order they first appeared. */
-function finishTurn(
-  t: MutableTurn,
-  parts: readonly HydratedMessagePart[],
-  encoder: TextEncoder,
-): HydratedTurn {
-  const sortedText = [...t.textChunks].sort((a, b) => a.startByte - b.startByte);
-  const assistantText = sortedText.map((c) => c.text).join('');
-  const sortedThought = [...t.thoughtChunks].sort((a, b) => a.startByte - b.startByte);
-  const thoughtText = sortedThought.map((c) => c.text).join('');
+function finishTurn(t: MutableTurn, parts: readonly HydratedMessagePart[]): HydratedTurn {
+  const reply = readRun(t.textRun);
+  const thought = readRun(t.thoughtRun);
+  const assistantText = reply.text;
+  const thoughtText = thought.text;
   const tools = t.toolOrder
     .map((id) => t.tools.get(id))
     .filter((item): item is HydratedToolCall => item !== undefined);
@@ -114,23 +111,35 @@ function finishTurn(
     errorCode: t.errorCode,
     errorMessage: t.errorMessage,
     lastSeq: t.lastSeq,
-    byteEnd: encoder.encode(assistantText).length,
+    byteEnd: reply.bytes,
+    thoughtByteEnd: thought.bytes,
   };
 }
 
-/** Folds committed journal rows into hydrated turns (exported for tests). */
-export function parseRowsIntoTurns(
-  rows: readonly CommittedRow[],
-  partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
-  threadId = '',
-): HydratedTurn[] {
-  const order: string[] = [];
-  const map = new Map<string, MutableTurn>();
-  const genUiOwnerTurn = new Map<string, string>();
+interface TurnFold {
+  order: string[];
+  map: Map<string, MutableTurn>;
+  owners: Map<string, string>;
+  applied: number;
+  anchor: string;
+  turns: HydratedTurn[];
+  parts: Map<string, readonly HydratedMessagePart[] | undefined>;
+}
 
-  for (const row of rows) {
+/** Applies rows from `from` on, and names every turn those rows changed. */
+function applyNewRows(
+  fold: TurnFold,
+  rows: readonly CommittedRow[],
+  from: number,
+  threadId: string,
+): Set<string> {
+  const dirty = new Set<string>();
+  for (let index = from; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (!row) continue;
     const turnId = row.turnId;
     if (!turnId || !row.kind) continue;
+    dirty.add(turnId);
 
     let payload: Record<string, unknown> = {};
     if (row.payloadJson) {
@@ -142,13 +151,13 @@ export function parseRowsIntoTurns(
     }
 
     if (row.kind === 'turn.started') {
-      const existing = map.get(turnId);
-      if (!existing) order.push(turnId);
-      map.set(turnId, startTurn(turnId, row, payload, existing));
+      const existing = fold.map.get(turnId);
+      if (!existing) fold.order.push(turnId);
+      fold.map.set(turnId, startTurn(turnId, row, payload, existing));
       continue;
     }
 
-    const turn = map.get(turnId);
+    const turn = fold.map.get(turnId);
     if (!turn) continue;
     turn.lastSeq = row.seq;
 
@@ -164,11 +173,12 @@ export function parseRowsIntoTurns(
         isComplete: payload.isComplete !== false,
       });
       if (parsedWire.success) {
-        const ownerTurnId = genUiOwnerTurn.get(blockId) ?? turnId;
-        const ownerTurn = map.get(ownerTurnId) ?? turn;
+        const ownerTurnId = fold.owners.get(blockId) ?? turnId;
+        const ownerTurn = fold.map.get(ownerTurnId) ?? turn;
+        dirty.add(ownerTurn.turnId);
         if (!ownerTurn.genUiBlocks.has(blockId)) {
           ownerTurn.genUiOrder.push(blockId);
-          genUiOwnerTurn.set(blockId, ownerTurn.turnId);
+          fold.owners.set(blockId, ownerTurn.turnId);
         }
         ownerTurn.genUiBlocks.set(
           blockId,
@@ -203,12 +213,74 @@ export function parseRowsIntoTurns(
     }
   }
 
-  const encoder = new TextEncoder();
-  return order.map((turnId) => {
-    const t = map.get(turnId);
-    if (!t) {
-      throw new Error('unreachable');
-    }
-    return finishTurn(t, partsByTurn.get(t.turnId) ?? [], encoder);
+  return dirty;
+}
+
+function publish(
+  fold: TurnFold,
+  parts: ReadonlyMap<string, readonly HydratedMessagePart[]>,
+  dirty: Set<string>,
+): HydratedTurn[] {
+  for (const id of fold.order) {
+    const next = parts.get(id);
+    if (next !== fold.parts.get(id)) dirty.add(id);
+    fold.parts.set(id, next);
+  }
+  if (dirty.size === 0 && fold.turns.length === fold.order.length) return fold.turns;
+  fold.turns = fold.order.map((turnId, index) => {
+    const kept = fold.turns[index];
+    if (!dirty.has(turnId) && kept?.turnId === turnId) return kept;
+    const turn = fold.map.get(turnId);
+    if (!turn) throw new Error('unreachable');
+    return finishTurn(turn, parts.get(turnId) ?? []);
   });
+  return fold.turns;
+}
+
+/**
+ * Folds a thread's rows, and keeps the work when later rows are only added at the end.
+ * A rewind, or older rows arriving in front, starts over.
+ */
+export function createTurnFold(
+  threadId: string,
+): (
+  rows: readonly CommittedRow[],
+  parts: ReadonlyMap<string, readonly HydratedMessagePart[]>,
+) => HydratedTurn[] {
+  const fold: TurnFold = {
+    order: [],
+    map: new Map(),
+    owners: new Map(),
+    applied: 0,
+    anchor: '',
+    turns: [],
+    parts: new Map(),
+  };
+  return (rows, parts) => {
+    const extended =
+      fold.applied > 0 &&
+      rows.length >= fold.applied &&
+      rows[fold.applied - 1]?.seq === fold.anchor;
+    if (!extended) {
+      fold.order = [];
+      fold.map = new Map();
+      fold.owners = new Map();
+      fold.applied = 0;
+      fold.turns = [];
+      fold.parts = new Map();
+    }
+    const dirty = applyNewRows(fold, rows, fold.applied, threadId);
+    fold.applied = rows.length;
+    fold.anchor = rows.at(-1)?.seq ?? '';
+    return publish(fold, parts, dirty);
+  };
+}
+
+/** Folds committed journal rows into hydrated turns (exported for tests). */
+export function parseRowsIntoTurns(
+  rows: readonly CommittedRow[],
+  partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
+  threadId = '',
+): HydratedTurn[] {
+  return createTurnFold(threadId)(rows, partsByTurn);
 }

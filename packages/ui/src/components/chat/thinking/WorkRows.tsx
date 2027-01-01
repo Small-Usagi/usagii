@@ -1,5 +1,14 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from 'solid-js';
 import { CircleCheck } from '../../../primitives/icon';
 import { MarkdownStream } from '../../../primitives/markdown';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -14,7 +23,35 @@ import { WorkRowFrame } from './WorkRowFrame';
 import { countedSteps, formatWorkTime } from './work-words';
 
 const ROW_ICON = 'size-4 shrink-0 text-fg-muted';
+/** Rows built before the first paint. More mount only while the tail is near the screen. */
+const OPEN_BATCH = 16;
+/** How far below the scroller a tail still counts as about to be seen. */
+const WINDOW_MARGIN_PX = 640;
 type RowOf<Kind extends WorkRow['kind']> = Extract<WorkRow, { kind: Kind }>;
+
+const scrolls = (el: HTMLElement): boolean => {
+  const overflow = getComputedStyle(el).overflowY;
+  return overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay';
+};
+
+/** The list scrolls with the timeline, or inside a subagent row, not on its own. */
+function scrollParent(el: HTMLElement): HTMLElement {
+  let node = el.parentElement;
+  while (node) {
+    if (scrolls(node)) return node;
+    node = node.parentElement;
+  }
+  return el.ownerDocument.documentElement;
+}
+
+/** Whether the tail is on screen or just below it. A scroller with no layout does not count. */
+function tailInView(tail: HTMLElement, root: HTMLElement): boolean {
+  const box = tail.getBoundingClientRect();
+  if (box.height === 0 && box.width === 0) return false;
+  const view = root.getBoundingClientRect();
+  if (view.height === 0 && view.width === 0) return false;
+  return box.top <= view.bottom + WINDOW_MARGIN_PX;
+}
 
 /** The start of a thought on one line, without its markdown. */
 const plainPreview = (text: string): string =>
@@ -66,9 +103,11 @@ function ThoughtRow(props: { readonly row: RowOf<'thought'>; readonly now: numbe
     >
       <div class="ura-work-thought smart-scroll" ref={follow.box}>
         <div ref={follow.content}>
+          {/* A live thought follows its end; windowing from the start would mount every block behind it. */}
           <MarkdownStream
             content={props.row.text}
             isStreaming={live()}
+            windowed={!live()}
             class="ura-chat-markdown ura-work-thought-text"
           />
         </div>
@@ -190,13 +229,47 @@ export function WorkRows(
   const as = <Kind extends WorkRow['kind']>(row: WorkRow, kind: Kind): RowOf<Kind> | undefined =>
     row.kind === kind ? (row as RowOf<Kind>) : undefined;
   const nonPlanRows = createMemo(() => props.rows.filter((row) => row.kind !== 'plan'));
+  const [shown, setShown] = createSignal(OPEN_BATCH);
+  const [tail, setTail] = createSignal<HTMLLIElement>();
+  createEffect(
+    () => ({ el: tail(), count: nonPlanRows().length }),
+    ({ el, count }) => {
+      if (untrack(shown) > count) setShown(count);
+      if (!el || untrack(shown) >= count) return;
+      const root = scrollParent(el);
+      let frame = 0;
+      const fill = (): void => {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        const node = untrack(tail);
+        const total = untrack(nonPlanRows).length;
+        const current = untrack(shown);
+        if (!node || current >= total || !tailInView(node, root)) return;
+        setShown(Math.min(total, current + OPEN_BATCH));
+        frame = requestAnimationFrame(fill);
+      };
+      fill();
+      root.addEventListener('scroll', fill, { passive: true });
+      // A collapse can open at height 0. The next real size is what fills the screen, not the click.
+      const watch =
+        typeof ResizeObserver === 'function' ? new ResizeObserver(() => fill()) : undefined;
+      watch?.observe(root);
+      if (el.parentElement) watch?.observe(el.parentElement);
+      return () => {
+        cancelAnimationFrame(frame);
+        watch?.disconnect();
+        root.removeEventListener('scroll', fill);
+      };
+    },
+  );
+  const visibleRows = createMemo(() => nonPlanRows().slice(0, shown()));
   const planRow = createMemo(() =>
     props.rows.find((row): row is RowOf<'plan'> => row.kind === 'plan'),
   );
   return (
     <ol class="ura-tool-group-list">
       {/* By position: non-plan rows are only added at the end, so each keeps its open state while its content changes. */}
-      <For keyed={false} each={nonPlanRows()}>
+      <For keyed={false} each={visibleRows()}>
         {(row) => (
           <Switch>
             <Match when={as(row(), 'thought')}>
@@ -225,6 +298,15 @@ export function WorkRows(
           </Switch>
         )}
       </For>
+      <Show when={shown() < nonPlanRows().length}>
+        <li
+          aria-hidden="true"
+          class="ura-tool-group-tail"
+          ref={(el) => {
+            setTail(el);
+          }}
+        />
+      </Show>
       {/* Keep PlanRow in its own stable slot so appended activity never unmounts or resets its open state. */}
       <Show when={planRow()}>{(plan) => <PlanRow row={plan()} />}</Show>
     </ol>

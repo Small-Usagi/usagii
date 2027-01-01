@@ -1,5 +1,6 @@
 import type { ToolOutputRef } from '@usagii/shared';
 import type { HydratedActivity } from '../../../lib/chat-session';
+import { type ToolAction, titleTarget, toolAction } from './tool-action';
 
 export interface ThinkingChip {
   readonly label: string;
@@ -16,6 +17,11 @@ export interface ThinkingStep {
   readonly text?: string;
   readonly detail?: string;
   readonly value?: string;
+  readonly action?: ToolAction;
+  /** What the call works on: a file, pattern, page or command. Missing while that is unknown. */
+  readonly target?: string;
+  /** The folder a search looks in, when that folder is known. */
+  readonly place?: string;
   /** Full workspace-relative file path when the step targets a single file (read/edit). */
   readonly filePath?: string;
   /** Every distinct file path touched by an edit step, in encounter order. */
@@ -170,9 +176,36 @@ export function mapToolSteps(activity: readonly ToolActivity[], live: boolean): 
         ? lastTs - firstTs
         : undefined;
 
+    const action = toolAction(first);
+    const runningTool = tools.find(working);
+    const named = runningTool ? (runningTool.paths ?? []) : paths;
+    const names = [...new Set(named.map(fileName))];
+    const more = names.length - 2;
+    const fileTarget =
+      names.length === 0
+        ? titleTarget(runningTool ?? first)
+        : names.slice(0, 2).join(', ') + (more > 0 ? ` +${more}` : '');
+    const target =
+      action === 'execute'
+        ? (description ?? value)?.replace(/^Run\s+/i, '')
+        : action === 'webPage'
+          ? first.urls?.[0]
+            ? urlLabel(first.urls[0])
+            : titleTarget(first)
+          : action === 'webSearch' || action === 'searchText' || action === 'findFiles'
+            ? (first.query ?? titleTarget(first))
+            : action === 'read' || action === 'edit' || action === 'write'
+              ? fileTarget
+              : undefined;
+    const root = paths[0];
+    const place =
+      action === 'searchText' && root && !/\.[^./\\]+$/.test(root) ? fileName(root) : undefined;
     steps.push({
       id: first.id,
       kind,
+      action,
+      ...(target ? { target } : {}),
+      ...(place ? { place } : {}),
       state: live && tools.some(working) ? 'current' : failed ? 'failed' : 'past',
       failed,
       text: fallbackTitles.join(' · ') || undefined,
@@ -199,7 +232,7 @@ export function mapToolSteps(activity: readonly ToolActivity[], live: boolean): 
   for (const tool of activity) {
     const kind = toolKind(tool);
     const first = tools[0];
-    if (first && ((kind !== 'read' && kind !== 'search') || toolKind(first) !== kind)) flushTools();
+    if (first && (kind !== 'read' || toolKind(first) !== kind)) flushTools();
     tools.push(tool);
   }
   flushTools();

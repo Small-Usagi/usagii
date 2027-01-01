@@ -50,7 +50,9 @@ const rowsOf = (block: TurnBlock | undefined): readonly WorkRow[] =>
   block?.kind === 'group' ? block.rows : [];
 const shape = (blocks: readonly TurnBlock[]) =>
   blocks.map((block) =>
-    block.kind === 'message' ? block.text : block.rows.map((row) => row.kind).join(' '),
+    block.kind === 'message' || block.kind === 'steer'
+      ? block.text
+      : block.rows.map((row) => row.kind).join(' '),
   );
 
 test('thinking and tool calls share a group until the agent writes a message', () => {

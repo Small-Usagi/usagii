@@ -1,3 +1,4 @@
+export { ComposerOverlayDock } from './ComposerOverlayDock';
 export {
   ContextMenu,
   ContextMenuGroup,

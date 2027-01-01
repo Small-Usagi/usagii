@@ -36,6 +36,7 @@ import { insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
 import { appendPromptToDraft, insertSentPrompt } from '../lib/sent-prompt-draft';
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
+import { ComposerOverlayDock } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 
 export interface ChatWorkspaceProps {
@@ -146,6 +147,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
     props.session.activeThreadId() === null && props.session.activeThread() === null;
   const isTurnRunning = () =>
     Boolean(props.session.activeThread()?.turns.some((turn) => turn.status === 'open'));
+  const [composerDockHeight, setComposerDockHeight] = createSignal(0);
   const displayedQueued = (): readonly QueuedFollowUpItem[] =>
     props.queuedFollowUps ?? localQueued().filter((item) => item.threadId === activeThreadId());
   const pendingSteers = (): readonly QueuedFollowUpItem[] =>
@@ -322,7 +324,10 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
       <div
         data-chat-main="true"
         data-chat-blank={isBlankSession() ? 'true' : undefined}
-        class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden"
+        class="relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden"
+        style={{
+          '--ura-composer-dock-h': isBlankSession() ? '0px' : `${composerDockHeight()}px`,
+        }}
       >
         {/* Always mounted with hideHeader so an empty/blank title never collapses it (no layout shift). */}
         <Show when={props.hideHeader}>
@@ -385,18 +390,18 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             }
           />
         </Show>
-        <ComposerStatus
-          onGoToEnd={isBlankSession() ? undefined : goToEnd()}
-          turns={props.session.activeThread()?.turns ?? []}
-          waitingForUser={
-            props.session.pendingApprovals().length > 0 ||
-            (props.session.hasPendingQuestion?.() ?? false)
-          }
-          modelName={(turn) =>
-            turnModelName(props.session.harnesses(), turn, t('chat.composer.model.default'))
-          }
-        />
-        <div class="relative" data-chat-composer-slot="true">
+        <ComposerOverlayDock overlay={!isBlankSession()} onHeight={setComposerDockHeight}>
+          <ComposerStatus
+            onGoToEnd={isBlankSession() ? undefined : goToEnd()}
+            turns={props.session.activeThread()?.turns ?? []}
+            waitingForUser={
+              props.session.pendingApprovals().length > 0 ||
+              (props.session.hasPendingQuestion?.() ?? false)
+            }
+            modelName={(turn) =>
+              turnModelName(props.session.harnesses(), turn, t('chat.composer.model.default'))
+            }
+          />
           <Composer
             session={props.session}
             models={props.composerModels}
@@ -449,7 +454,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
                 : undefined
             }
           />
-        </div>
+        </ComposerOverlayDock>
         <Show when={isBlankSession()}>
           <div class="ura-chat-blank-spacer is-after" aria-hidden="true" />
         </Show>

@@ -483,3 +483,18 @@
   flex: none;
   white-space: nowrap;
 }
+.ura-composer-overlay[data-overlay="true"] {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+.ura-composer-overlay[data-overlay="true"] .ura-chat-composer > * {
+  pointer-events: auto;
+}
+.ura-composer-overlay[data-overlay="true"] .ura-chat-composer-shell {
+  background-color: color-mix(in srgb, var(--ura-glass-floating-bg) 78%, var(--ura-bg-elevated));
+  backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+}

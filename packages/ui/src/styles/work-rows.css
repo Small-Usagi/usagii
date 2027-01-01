@@ -167,7 +167,7 @@
   :where(html:not([data-reduced-motion="true"]))
     .ura-tools-card
     > [data-collapse-open="true"]
-    li.ura-tool-row {
+    li.ura-tool-row:nth-child(-n + 8) {
     animation: ura-work-drop-in 380ms var(--ura-ease-spring-soft) backwards;
   }
 

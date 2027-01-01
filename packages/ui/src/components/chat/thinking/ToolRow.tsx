@@ -7,6 +7,7 @@ import { useChatDetail } from '../chat-detail';
 import { CommandPanel } from './CommandPanel';
 import { FullOutputBlock } from './FullOutputBlock';
 import { type ThinkingStep, visibleThinkingChips } from './thinking-steps';
+import { toolRowTitle } from './tool-row-title';
 import { WorkKindIcon } from './WorkKindIcon';
 import { WorkRowFrame } from './WorkRowFrame';
 import { formatWorkTime } from './work-words';
@@ -88,7 +89,10 @@ export function ToolRow(
   const running = () => props.step.state === 'current';
   const isCommand = () => props.step.kind === 'execute';
 
+  const titled = createMemo(() => (props.step.action ? toolRowTitle(props.step, t) : undefined));
   const title = createMemo((): { verb: string; target?: string; filePath?: string } => {
+    const named = titled();
+    if (named) return { ...named, filePath: named.filePath ?? props.step.filePath };
     const { kind, chips: files, count, text, value, filePath, description } = props.step;
     if (kind === 'other' && /^skill$/i.test(text ?? '')) {
       const verb = t(running() ? 'chat.work.usingSkill' : 'chat.work.usedSkill');
@@ -100,7 +104,7 @@ export function ToolRow(
       if (only?.label) return { verb, target: only.label, filePath: filePath ?? only.detail };
       return {
         verb,
-        target: count === undefined ? text : t('chat.thinking.fileCount', { count }),
+        target: count === undefined ? text : String(count),
       };
     }
     if (kind === 'edit') {
@@ -118,7 +122,10 @@ export function ToolRow(
   /** What a command is for, or that it ran when the agent did not say. */
   const commandName = () =>
     props.step.description ?? t(running() ? 'chat.thinking.verbRunning' : 'chat.thinking.verbRan');
-  const heading = () => [title().verb, title().target].filter(Boolean).join(' ');
+  const heading = () => {
+    const { verb, target } = title();
+    return target ? t('chat.thinking.verbWithTarget', { verb, target }) : verb;
+  };
   const showChips = () =>
     chips().chips.length > 0 &&
     !(props.step.kind === 'read' && props.step.count === 1) &&

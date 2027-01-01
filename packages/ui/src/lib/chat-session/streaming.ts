@@ -2,8 +2,7 @@ import type { ChatSessionIpc } from '../engine-ipc';
 import { createSyncedSignal } from '../sync-signal';
 import type { ChatState } from './state';
 import type { HydratedThread, HydratedTurn } from './types';
-
-const SHARED_TEXT_ENCODER = new TextEncoder();
+import { utf8ByteLength } from './utf8-length';
 
 /** The live text of a turn; own keys only, so an ID such as `constructor` finds nothing. */
 const liveTextOf = (
@@ -26,7 +25,8 @@ export function createStreaming(deps: {
   readonly refreshThreads: () => Promise<void>;
 }) {
   const { ipc, pollIntervalMs, hydrateThread, refreshThreads } = deps;
-  const { activeThreadId, activeThread, pendingApprovals, setPendingApprovals, life } = deps.state;
+  const { activeThreadId, activeThread, pendingApprovals, setPendingApprovals, setThreads, life } =
+    deps.state;
 
   const [streamingTextByTurn, setStreamingTextByTurn] = createSyncedSignal<
     Readonly<Record<string, string>>
@@ -89,22 +89,34 @@ export function createStreaming(deps: {
   };
   /** Catches live text up with loaded history, and drops the live thinking of turns that ended. */
   const syncWithHistory = (turns: readonly HydratedTurn[]): void => {
-    const encoder = SHARED_TEXT_ENCODER;
     for (const turn of turns) {
       if (turn.status === 'open') {
         const currentLive = liveTextOf(streamingTextByTurn(), turn.turnId) ?? turn.assistantText;
-        if (encoder.encode(currentLive).length < turn.byteEnd) {
+        const shown = displayBytes.get(turn.turnId) ?? utf8ByteLength(currentLive);
+        if (shown < turn.byteEnd) {
           setStreamingTextByTurn((prev) => ({ ...prev, [turn.turnId]: turn.assistantText }));
           displayBytes.set(turn.turnId, turn.byteEnd);
         }
-        const thoughtByteEnd = encoder.encode(turn.thoughtText).length;
+        const thoughtByteEnd = turn.thoughtByteEnd ?? utf8ByteLength(turn.thoughtText);
         const currentLiveThought =
           liveTextOf(streamingReasoningByTurn(), turn.turnId) ?? turn.thoughtText;
-        if (encoder.encode(currentLiveThought).length < thoughtByteEnd) {
+        const shownThought =
+          thoughtDisplayBytes.get(turn.turnId) ?? utf8ByteLength(currentLiveThought);
+        if (shownThought < thoughtByteEnd) {
           setStreamingReasoningByTurn((prev) => ({ ...prev, [turn.turnId]: turn.thoughtText }));
           thoughtDisplayBytes.set(turn.turnId, thoughtByteEnd);
         }
       } else {
+        const live = liveTextOf(streamingTextByTurn(), turn.turnId);
+        if (live !== undefined && utf8ByteLength(live) <= turn.byteEnd) {
+          setStreamingTextByTurn((prev) => {
+            if (!Object.hasOwn(prev, turn.turnId)) return prev;
+            const next = { ...prev };
+            delete next[turn.turnId];
+            return next;
+          });
+          displayBytes.delete(turn.turnId);
+        }
         if (Object.hasOwn(streamingReasoningByTurn(), turn.turnId)) {
           setStreamingReasoningByTurn((prev) => {
             const next = { ...prev };
@@ -129,10 +141,11 @@ export function createStreaming(deps: {
     }
     pollingBusy = true;
     try {
-      const encoder = SHARED_TEXT_ENCODER;
       const afterByte = displayBytes.get(openTurn.turnId) ?? openTurn.byteEnd;
       const afterThoughtByte =
-        thoughtDisplayBytes.get(openTurn.turnId) ?? encoder.encode(openTurn.thoughtText).length;
+        thoughtDisplayBytes.get(openTurn.turnId) ??
+        openTurn.thoughtByteEnd ??
+        utf8ByteLength(openTurn.thoughtText);
       const [disp, approvals] = await Promise.all([
         ipc.getTurnDisplay(threadId, openTurn.turnId, afterByte, afterThoughtByte),
         ipc.listApprovals(threadId).catch(() => []),
@@ -168,13 +181,33 @@ export function createStreaming(deps: {
       if (disp.delivery.kind === 'delta') {
         anyDelta = true;
         const deltaText = disp.delivery.text;
-        const deltaBytes = encoder.encode(deltaText).length;
+        const deltaBytes = utf8ByteLength(deltaText);
         const nextEnd = disp.delivery.startByte + deltaBytes;
         displayBytes.set(latestOpenTurn.turnId, nextEnd);
+        const base =
+          liveTextOf(streamingTextByTurn(), latestOpenTurn.turnId) ?? latestOpenTurn.assistantText;
         setStreamingTextByTurn((prev) => ({
           ...prev,
           [latestOpenTurn.turnId]: `${liveTextOf(prev, latestOpenTurn.turnId) ?? latestOpenTurn.assistantText}${deltaText}`,
         }));
+        // The thread list shows the start of the reply. Once that is full, a tick must not copy the rest.
+        const head = base.trimStart();
+        const preview =
+          head.length >= 140
+            ? ''
+            : `${head.slice(0, 140)}${deltaText.slice(0, 160)}`
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 140);
+        if (preview) {
+          setThreads((rows) => {
+            const row = rows.find((item) => item.threadId === threadId);
+            if (!row || row.lastReply === preview) return rows;
+            return rows.map((item) =>
+              item.threadId === threadId ? { ...item, lastReply: preview } : item,
+            );
+          });
+        }
       } else if (disp.delivery.kind === 'reset') {
         displayBytes.delete(latestOpenTurn.turnId);
         setStreamingTextByTurn((prev) => {
@@ -189,7 +222,7 @@ export function createStreaming(deps: {
       if (disp.thoughtDelivery?.kind === 'delta') {
         anyDelta = true;
         const deltaThought = disp.thoughtDelivery.text;
-        const deltaBytes = encoder.encode(deltaThought).length;
+        const deltaBytes = utf8ByteLength(deltaThought);
         const nextEnd = disp.thoughtDelivery.startByte + deltaBytes;
         thoughtDisplayBytes.set(latestOpenTurn.turnId, nextEnd);
         setStreamingReasoningByTurn((prev) => ({
@@ -224,12 +257,17 @@ export function createStreaming(deps: {
       } else if (anyDelta) {
         lastCompletionCheckAt = 0;
       } else if (Date.now() - lastCompletionCheckAt >= 1000) {
-        // Throttle the persisted-completion recheck. Doing this on every 50ms poll replaces the
-        // thread list objects, which recreates sidebar rows (~20x/s): that eats clicks mid-flight
-        // and restarts the Running-pill spinner animation on every frame.
+        // Recheck completion without rebuilding the sidebar every second: that recreates its rows
+        // and restarts the Running pill. The list only needs a refresh when the turn ends or the
+        // title changes.
         lastCompletionCheckAt = Date.now();
+        const before = activeThread();
         await hydrateThread(threadId);
-        await refreshThreads();
+        const after = activeThread();
+        const ended =
+          Boolean(before?.turns.some((turn) => turn.status === 'open')) &&
+          !after?.turns.some((turn) => turn.status === 'open');
+        if (ended || (before && after && before.title !== after.title)) await refreshThreads();
       }
     } catch {
       // Ignore transient poll error; next tick or manual action recovers.
