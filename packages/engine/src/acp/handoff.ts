@@ -166,7 +166,8 @@ export function buildReplayItemsFromRows(
     } else if (row.kind === 'thought.range') {
       const text = typeof payload.text === 'string' ? payload.text : '';
       if (text) turn.thoughts.push(text);
-    } else if (row.kind === 'turn.steer' && typeof payload.prompt === 'string') turn.steers.push(payload.prompt);
+    } else if (row.kind === 'turn.steer' && typeof payload.prompt === 'string')
+      turn.steers.push(payload.prompt);
     else if (row.kind === 'tool.call') {
       const id = typeof payload.toolCallId === 'string' ? payload.toolCallId : `tool-${row.seq}`;
       const title = typeof payload.title === 'string' ? payload.title : id;
