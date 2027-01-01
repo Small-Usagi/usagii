@@ -298,7 +298,7 @@ describe('SideChatPane live status pill', () => {
       <SideChatPane store={store} anchor={ANCHOR} />
     ));
     const pill = () =>
-      container.querySelector('[data-collapse-open="true"] > [data-live-status-pill="true"]');
+      container.querySelector('.ura-composer-status [data-live-status-pill="true"]');
     try {
       await waitFor(() => expect(store.threadId()).toBe(TID));
       fireEvent.input(getByPlaceholderText('Ask a side question…'), { target: { value: 'Hi' } });
