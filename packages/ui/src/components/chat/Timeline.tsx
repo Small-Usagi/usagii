@@ -344,9 +344,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
   onCleanup(() => tailResizeObserver?.disconnect());
 
   const goToEnd = (): void => {
-    scrollToTail({ smooth: true });
     wasAtTail = true;
     setShowJumpToNew(false);
+    scrollToTail({ smooth: true });
   };
   createEffect(showJumpToNew, (away) => props.onAwayFromEnd?.(away ? goToEnd : undefined));
 
@@ -365,17 +365,15 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const handleScroll = (): void => {
     if (!scrollEl) return;
     turnNav.update();
-    const distanceFromBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
-    wasAtTail = distanceFromBottom <= 24;
-    if (wasAtTail && showJumpToNew()) {
-      setShowJumpToNew(false);
-    } else if (
+    if (cancelSmoothScroll) return;
+    wasAtTail = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 24;
+    if (wasAtTail && showJumpToNew()) setShowJumpToNew(false);
+    else if (
       !wasAtTail &&
       rendered.turns.length > 0 &&
       scrollEl.scrollHeight > scrollEl.clientHeight + 24
-    ) {
+    )
       setShowJumpToNew(true);
-    }
   };
 
   // The live Compacting block grows the scroll height without touching turns or the virtual
