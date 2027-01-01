@@ -3,6 +3,28 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## 0.1.1 - 2027-01-01
+
+### Better
+
+- **Long chats do less work.** A long list of thoughts and tool calls builds only the rows on screen and
+  adds the rest as you scroll. A large thought mounts its markdown one screen at a time, and a finished
+  reply is no longer copied on every tick.
+- **Pictures open in a zoom window.** A sent picture shows as a square beside its message and opens when
+  clicked. Typed `[image: …]` markers stay plain text.
+- **The composer floats over the chat.** The message box sits on a denser glass surface, with the jump
+  button at the right above it.
+
+### Fixed
+
+- **Steers stay visible.** A message sent while the agent works sits between the work before and after it,
+  and survives a reload.
+- **Tool rows name their target.** Read, search, edit and browser rows say which file, pattern, page or
+  command they act on, and search has a list icon.
+- **The session list stays calm.** It no longer rebuilds every second while a turn runs.
+- **Skills and comparisons are clearer.** Skills tell the agent to check for a match before starting, and
+  frontier and guided models may draw a card, table or chart for a comparison.
+
 ## 0.1.0 - 2027-01-01
 
 ### New
