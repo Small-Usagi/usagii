@@ -80,6 +80,16 @@ function restoreSidecars(moved: readonly { readonly from: string; readonly bak: 
   }
 }
 
+function removeQuietly(files: readonly string[]): void {
+  for (const file of files) {
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      // The next restore clears what is left.
+    }
+  }
+}
+
 /**
  * @primitive swapPendingRestore
  * @invariants
@@ -95,7 +105,8 @@ function restoreSidecars(moved: readonly { readonly from: string; readonly bak: 
  *   never replay even if post-commit cleanup fails; removes `.bak`/`.applied` best-effort after commit without
  *   rolling back sidecars.
  * - A start that finds `.applied` beside a staged `.restore.tmp` was stopped before that commit: it puts the sidecars
- *   and the request back and applies it from the beginning. Without the staged copy the swap is complete.
+ *   and the request back and applies it from the beginning. Without the staged copy the swap is complete. When the
+ *   request cannot be put back it is dropped with its staged copy, so it never replaces later changes.
  * @consumers `applyPendingRestore` (`packages/engine/src/app/backup.ts`)
  */
 export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): boolean {
@@ -113,6 +124,8 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
     try {
       renameSync(applied, pending);
     } catch {
+      // The app goes on with the old database, so a later start must not put the backup over what changes from here.
+      removeQuietly([applied, tmp]);
       return false;
     }
   }
@@ -197,13 +210,7 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
   } catch {
     restoreSidecars(moved);
     // The request goes before its staged copy: together they would read as a restore that was stopped.
-    for (const file of [applied, pending, tmp]) {
-      try {
-        rmSync(file, { force: true });
-      } catch {
-        // The next restore clears what is left.
-      }
-    }
+    removeQuietly([applied, pending, tmp]);
     return false;
   }
 }
