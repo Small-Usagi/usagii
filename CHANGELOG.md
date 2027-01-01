@@ -43,6 +43,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **Reading GitHub doesn't ask any more.** With "Ask on risky actions", looking at a pull request, an issue or a check
+  with `gh` runs by itself. Merging, creating and commenting still ask.
 - **Steer reaches the agent.** A message sent with Steer was shown in the chat, but the agent never got it. Now it gets the
   message after the step it is on, and carries on from there.
 - **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
