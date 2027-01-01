@@ -40,7 +40,9 @@ for (let i = 0; i < SLUGS.length; i++) {
   const content = `# ${heading}\n\n> Extracted from \`docs/PRIMITIVES.md\`.\n\n${sectionLines.slice(1).join('\n').trimStart()}`;
   writeFileSync(resolve(OUT_DIR, slug), `${content.trimEnd()}\n`, 'utf8');
   const kb = Math.round(Buffer.byteLength(content, 'utf8') / 1024);
-  indexRows.push(`| ${i + 1} | [${heading}](./internals/${slug}) | ${sectionLines.length} | ~${kb} KB |`);
+  indexRows.push(
+    `| ${i + 1} | [${heading}](./internals/${slug}) | ${sectionLines.length} | ~${kb} KB |`,
+  );
 }
 
 const index = [
