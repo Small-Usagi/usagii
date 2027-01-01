@@ -184,12 +184,21 @@ export function createStreaming(deps: {
         const deltaBytes = utf8ByteLength(deltaText);
         const nextEnd = disp.delivery.startByte + deltaBytes;
         displayBytes.set(latestOpenTurn.turnId, nextEnd);
-        const shown = `${liveTextOf(streamingTextByTurn(), latestOpenTurn.turnId) ?? latestOpenTurn.assistantText}${deltaText}`;
+        const base =
+          liveTextOf(streamingTextByTurn(), latestOpenTurn.turnId) ?? latestOpenTurn.assistantText;
         setStreamingTextByTurn((prev) => ({
           ...prev,
           [latestOpenTurn.turnId]: `${liveTextOf(prev, latestOpenTurn.turnId) ?? latestOpenTurn.assistantText}${deltaText}`,
         }));
-        const preview = shown.replace(/\s+/g, ' ').trim().slice(0, 140);
+        // The thread list shows the start of the reply. Once that is full, a tick must not copy the rest.
+        const head = base.trimStart();
+        const preview =
+          head.length >= 140
+            ? ''
+            : `${head.slice(0, 140)}${deltaText.slice(0, 160)}`
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 140);
         if (preview) {
           setThreads((rows) => {
             const row = rows.find((item) => item.threadId === threadId);

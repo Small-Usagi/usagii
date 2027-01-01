@@ -23,9 +23,35 @@ import { WorkRowFrame } from './WorkRowFrame';
 import { countedSteps, formatWorkTime } from './work-words';
 
 const ROW_ICON = 'size-4 shrink-0 text-fg-muted';
-/** Rows built in the open click. The rest follow on later frames, so a long block does not freeze. */
-const OPEN_BATCH = 32;
+/** Rows built before the first paint. More mount only while the tail is near the screen. */
+const OPEN_BATCH = 16;
+/** How far below the scroller a tail still counts as about to be seen. */
+const WINDOW_MARGIN_PX = 640;
 type RowOf<Kind extends WorkRow['kind']> = Extract<WorkRow, { kind: Kind }>;
+
+const scrolls = (el: HTMLElement): boolean => {
+  const overflow = getComputedStyle(el).overflowY;
+  return overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay';
+};
+
+/** The list scrolls with the timeline, or inside a subagent row, not on its own. */
+function scrollParent(el: HTMLElement): HTMLElement {
+  let node = el.parentElement;
+  while (node) {
+    if (scrolls(node)) return node;
+    node = node.parentElement;
+  }
+  return el.ownerDocument.documentElement;
+}
+
+/** Whether the tail is on screen or just below it. A scroller with no layout does not count. */
+function tailInView(tail: HTMLElement, root: HTMLElement): boolean {
+  const box = tail.getBoundingClientRect();
+  if (box.height === 0 && box.width === 0) return false;
+  const view = root.getBoundingClientRect();
+  if (view.height === 0 && view.width === 0) return false;
+  return box.top <= view.bottom + WINDOW_MARGIN_PX;
+}
 
 /** The start of a thought on one line, without its markdown. */
 const plainPreview = (text: string): string =>
@@ -202,18 +228,36 @@ export function WorkRows(
     row.kind === kind ? (row as RowOf<Kind>) : undefined;
   const nonPlanRows = createMemo(() => props.rows.filter((row) => row.kind !== 'plan'));
   const [shown, setShown] = createSignal(OPEN_BATCH);
+  const [tail, setTail] = createSignal<HTMLLIElement>();
   createEffect(
-    () => nonPlanRows().length,
-    (count) => {
-      let frame = 0;
-      const pump = (): void => {
-        const next = Math.min(count, untrack(shown) + OPEN_BATCH);
-        if (next > untrack(shown)) setShown(next);
-        if (next < count) frame = requestAnimationFrame(pump);
-      };
+    () => ({ el: tail(), count: nonPlanRows().length }),
+    ({ el, count }) => {
       if (untrack(shown) > count) setShown(count);
-      else if (untrack(shown) < count) frame = requestAnimationFrame(pump);
-      return () => cancelAnimationFrame(frame);
+      if (!el || untrack(shown) >= count) return;
+      const root = scrollParent(el);
+      let frame = 0;
+      const fill = (): void => {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        const node = untrack(tail);
+        const total = untrack(nonPlanRows).length;
+        const current = untrack(shown);
+        if (!node || current >= total || !tailInView(node, root)) return;
+        setShown(Math.min(total, current + OPEN_BATCH));
+        frame = requestAnimationFrame(fill);
+      };
+      fill();
+      root.addEventListener('scroll', fill, { passive: true });
+      // A collapse can open at height 0. The next real size is what fills the screen, not the click.
+      const watch =
+        typeof ResizeObserver === 'function' ? new ResizeObserver(() => fill()) : undefined;
+      watch?.observe(root);
+      if (el.parentElement) watch?.observe(el.parentElement);
+      return () => {
+        cancelAnimationFrame(frame);
+        watch?.disconnect();
+        root.removeEventListener('scroll', fill);
+      };
     },
   );
   const visibleRows = createMemo(() => nonPlanRows().slice(0, shown()));
@@ -252,6 +296,15 @@ export function WorkRows(
           </Switch>
         )}
       </For>
+      <Show when={shown() < nonPlanRows().length}>
+        <li
+          aria-hidden="true"
+          class="ura-tool-group-tail"
+          ref={(el) => {
+            setTail(el);
+          }}
+        />
+      </Show>
       {/* Keep PlanRow in its own stable slot so appended activity never unmounts or resets its open state. */}
       <Show when={planRow()}>{(plan) => <PlanRow row={plan()} />}</Show>
     </ol>

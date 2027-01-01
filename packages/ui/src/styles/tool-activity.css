@@ -207,9 +207,16 @@
 }
 
 /* Off-screen rows stay in the list, but the browser skips laying them out until they scroll in. */
-.ura-tool-group-list > li {
+.ura-tool-group-list > li.ura-tool-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 28px;
+}
+
+/* Sits on the last built row so growing the list does not add a gap. */
+.ura-tool-group-tail {
+  block-size: 1px;
+  margin-block-start: -1px;
+  pointer-events: none;
 }
 
 .ura-tool-row {
