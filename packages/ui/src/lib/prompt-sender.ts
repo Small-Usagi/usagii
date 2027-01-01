@@ -153,6 +153,8 @@ export function createPromptSender(chat: SenderChat): PromptSender {
             putBackParts.add(whole.parts);
             return {
               ...whole,
+              // The draft may have been emptied since, and started counting again.
+              nextSeq: Math.max(whole.nextSeq, was.nextSeq),
               undoStack: [
                 ...(earlier ? [...prev.undoStack, prev.parts] : []),
                 ...asNow(was.undoStack),

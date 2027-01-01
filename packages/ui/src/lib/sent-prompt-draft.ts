@@ -118,7 +118,8 @@ export function appendPromptToDraft(state: OrderedDraftState, message: string): 
     done = end;
   }
   added.push(...textPart(escaped(done)));
-  return replaceDraftParts(state, [...base.parts, ...added]);
+  // One undo step, but ids go on from the line break's.
+  return replaceDraftParts({ ...state, nextSeq: base.nextSeq }, [...base.parts, ...added]);
 }
 
 /**

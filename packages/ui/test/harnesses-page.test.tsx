@@ -572,6 +572,8 @@ describe('HarnessesPage', () => {
     fireEvent.click(removeMine);
     await Bun.sleep(1300);
     expect(page.removed).toEqual([]);
+    expect(removeMine.isConnected).toBe(true);
+    expect(page.view.container.textContent).not.toContain('My agent removed');
     fireEvent.pointerDown(removeMine, { button: 0 });
     await Bun.sleep(1500);
     // Off the page at once, but only gone for good with the toast.

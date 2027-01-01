@@ -70,16 +70,18 @@ function runLength(text: string, index: number): number {
 
 /**
  * End of the fenced block opened by `count` × `ch` at `from`: the end of the first later line that holds only
- * at least as many of them (CommonMark closing fence), or the end of the text when it is never closed.
+ * at least as many of them (CommonMark closing fence), or the end of the text when it is never closed. That line
+ * is indented by at most three spaces, or exactly like the opening one: a tab counts for more than three.
  */
-function fenceEnd(text: string, from: number, ch: string, count: number): number {
+function fenceEnd(text: string, from: number, ch: string, count: number, indent: string): number {
   let lineStart = text.indexOf('\n', from);
   while (lineStart >= 0) {
     lineStart += 1;
     const nl = text.indexOf('\n', lineStart);
     const lineEnd = nl < 0 ? text.length : nl;
     let i = lineStart;
-    while (i < lineEnd && i - lineStart < 3 && (text[i] === ' ' || text[i] === '\t')) i += 1;
+    while (i < lineEnd && i - lineStart < 3 && text[i] === ' ') i += 1;
+    if (text[i] !== ch && text.startsWith(indent, lineStart)) i = lineStart + indent.length;
     const run = text[i] === ch ? runLength(text, i) : 0;
     // `trim`: a CRLF closing line still closes the fence.
     if (run >= count && text.slice(i + run, lineEnd).trim() === '') return lineEnd;
@@ -117,7 +119,7 @@ export function codeRanges(text: string): readonly TextRange[] {
     const count = runLength(text, i);
     let end = i + count;
     if (opensFence(text, i)) {
-      end = fenceEnd(text, i + count, ch, count);
+      end = fenceEnd(text, i + count, ch, count, text.slice(text.lastIndexOf('\n', i) + 1, i));
       ranges.push([i, end]);
     } else if (ch === '`') {
       const lineEnd = text.indexOf('\n', i);
@@ -159,6 +161,9 @@ const OPENER_CHARS = '([{"\'“‘「『（［｛【〔〈《〝';
 /** CJK separators that end a word the way a space does (CJK text has no spaces), openers included. */
 const CJK_BOUNDARY_CHARS = '、。，；：？「『（［｛【〔〈《〝';
 
+/** CJK sentence punctuation, which ends a reference; one that belongs to its argument is percent-escaped. */
+export const CJK_SENTENCE_CHARS = '、。，；：？！';
+
 /** Whether a token with `prefix` may start at `index`. */
 export function hasTriggerBoundary(
   text: string,
@@ -185,7 +190,10 @@ const PARTIAL_QUERY: Readonly<Record<ComposerTriggerPrefix, RegExp>> = {
 /** The longest complete token after each prefix. */
 const TOKEN: Readonly<Record<ComposerTriggerPrefix, RegExp>> = {
   '/': /^[a-zA-Z][\w.:-]*/,
-  '@': /^(?:[a-z]+:\S+|[\p{L}\p{N}_.][\p{L}\p{N}_.:/%#~+-]*)/u,
+  '@': new RegExp(
+    `^(?:[a-z]+:[^\\s${CJK_SENTENCE_CHARS}]+|[\\p{L}\\p{N}_.][\\p{L}\\p{N}_.:/%#~+-]*)`,
+    'u',
+  ),
   $: /^[a-zA-Z][\w.:-]*/,
   '#': /^[a-zA-Z][\w-]*/,
   '!': /^(?!)/,
