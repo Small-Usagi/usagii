@@ -3,12 +3,38 @@ import type { ChatSessionIpc } from '../engine-ipc';
 import { createSyncedSignal } from '../sync-signal';
 import type { ChatSession } from './api';
 import type { ChatState } from './state';
+import type { HydratedThread } from './types';
+
+/** A steer that left the queue, and the turn that took it. */
+interface TakenSteer {
+  readonly item: QueuedFollowUpItem;
+  readonly turnId: string;
+}
+
+/** The steers taken by a turn that still runs and whose loaded history does not show them yet. */
+function stillArriving(
+  taken: readonly TakenSteer[],
+  items: readonly QueuedFollowUpItem[],
+  thread: HydratedThread | null,
+): readonly QueuedFollowUpItem[] {
+  return taken
+    .filter(({ item, turnId }) => {
+      const turn = thread?.turns.find((entry) => entry.turnId === turnId);
+      return (
+        turn?.status === 'open' &&
+        !items.some((entry) => entry.id === item.id) &&
+        !turn.activity.some((entry) => entry.kind === 'steer' && entry.itemId === item.id)
+      );
+    })
+    .map(({ item }) => item);
+}
 
 /**
  * @primitive createFollowUpQueue
  * @invariants
  * - Follow-ups waiting behind a running turn, per thread. A pushed list always wins over a reply that was asked
  *   for before it.
+ * - A steer the model just took stays listed until its bubble is in the loaded turn, so it never blinks out.
  * @consumers `createChatSession`, `threads.ts`, `sending.ts`
  */
 export function createFollowUpQueue(deps: {
@@ -16,7 +42,7 @@ export function createFollowUpQueue(deps: {
   readonly ipc: ChatSessionIpc;
 }) {
   const { ipc } = deps;
-  const { activeThreadId, setErrorCode, captureError } = deps.state;
+  const { activeThreadId, activeThread, setErrorCode, captureError } = deps.state;
 
   const [queuedByThread, setQueuedByThread] = createSyncedSignal<
     ReadonlyMap<string, readonly QueuedFollowUpItem[]>
@@ -26,7 +52,19 @@ export function createFollowUpQueue(deps: {
   // so an older reply can never overwrite a newer pushed state.
   const queueVersions = new Map<string, number>();
   const queueVersion = (tid: string): number => queueVersions.get(tid) ?? 0;
+  const cancelled = new Set<string>();
+  const [taken, setTaken] = createSyncedSignal<readonly TakenSteer[]>([]);
   const applyQueuePush = (tid: string, items: readonly QueuedFollowUpItem[]): void => {
+    const thread = activeThread();
+    const turnId =
+      thread?.threadId === tid ? thread.turns.find((turn) => turn.status === 'open')?.turnId : null;
+    const left = new Set(items.map((item) => item.id));
+    const gone = (queuedByThread().get(tid) ?? []).filter(
+      (item) => item.mode === 'steer' && !left.has(item.id) && !cancelled.has(item.id),
+    );
+    if (turnId && gone.length > 0) {
+      setTaken((prev) => [...prev, ...gone.map((item) => ({ item, turnId }))]);
+    }
     queueVersions.set(tid, queueVersion(tid) + 1);
     setQueuedByThread((prev) => new Map(prev).set(tid, items));
   };
@@ -40,7 +78,10 @@ export function createFollowUpQueue(deps: {
   };
   const queuedItems = (): readonly QueuedFollowUpItem[] => {
     const tid = activeThreadId();
-    return tid ? (queuedByThread().get(tid) ?? []) : [];
+    if (!tid) return [];
+    const items = queuedByThread().get(tid) ?? [];
+    const arriving = stillArriving(taken(), items, activeThread());
+    return arriving.length > 0 ? [...arriving, ...items] : items;
   };
 
   const listQueue: ChatSession['listQueue'] = async (threadIdOverride) => {
@@ -62,12 +103,15 @@ export function createFollowUpQueue(deps: {
     const since = queueVersion(tid);
     try {
       setErrorCode(null);
+      cancelled.add(itemId);
       const res = await ipc.cancelQueued(tid, itemId);
       applyQueueReply(tid, res.items, since);
       return res.changed ?? true;
     } catch (err) {
       captureError(err);
       return false;
+    } finally {
+      cancelled.delete(itemId);
     }
   };
 

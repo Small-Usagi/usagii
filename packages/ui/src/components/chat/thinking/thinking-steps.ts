@@ -1,12 +1,13 @@
 import type { ToolOutputRef } from '@usagii/shared';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
+import { type ToolAction, titleTarget, toolAction } from './tool-action';
 
 export interface ThinkingChip {
   readonly label: string;
   readonly detail: string;
 }
 
-type StepKind = 'search' | 'read' | 'execute' | 'edit' | 'thought' | 'other' | 'plan';
+type StepKind = 'search' | 'web' | 'read' | 'execute' | 'edit' | 'thought' | 'other' | 'plan';
 
 export interface ThinkingStep {
   readonly id: string;
@@ -16,6 +17,11 @@ export interface ThinkingStep {
   readonly text?: string;
   readonly detail?: string;
   readonly value?: string;
+  readonly action?: ToolAction;
+  /** What the call works on: a file, pattern, page or command. Missing while that is unknown. */
+  readonly target?: string;
+  /** The folder a search looks in. */
+  readonly place?: string;
   /** Full workspace-relative file path when the step targets a single file (read/edit). */
   readonly filePath?: string;
   readonly description?: string;
@@ -175,12 +181,49 @@ function urlLabel(value: string): string {
 }
 
 type Tool = Extract<HydratedActivity, { kind: 'tool' }>;
-const toolKind = (tool: Tool) =>
-  tool.toolKind === 'fetch' || tool.toolKind === 'search'
-    ? 'search'
-    : tool.toolKind === 'read' || tool.toolKind === 'execute' || tool.toolKind === 'edit'
-      ? tool.toolKind
-      : 'other';
+const KIND_OF_ACTION: Readonly<Record<ToolAction, StepKind>> = {
+  read: 'read',
+  edit: 'edit',
+  write: 'edit',
+  execute: 'execute',
+  searchText: 'search',
+  findFiles: 'search',
+  webSearch: 'web',
+  webPage: 'web',
+  other: 'other',
+};
+const toolKind = (tool: Tool) => KIND_OF_ACTION[toolAction(tool)];
+
+const MAX_NAMED_FILES = 2;
+
+/** What a row of calls works on, in as few words as it takes. */
+function stepTarget(
+  tools: readonly Tool[],
+  paths: readonly string[],
+  running: Tool | undefined,
+): string | undefined {
+  const tool = running ?? tools[0];
+  if (!tool) return undefined;
+  switch (toolAction(tool)) {
+    case 'execute':
+    case 'other':
+      return undefined;
+    case 'webPage':
+      return tool.urls?.[0] ? urlLabel(tool.urls[0]) : titleTarget(tool);
+    case 'webSearch':
+    case 'searchText':
+    case 'findFiles':
+      return tool.query ?? titleTarget(tool);
+    default: {
+      // Several files read in a row: the one being read now, or the first few by name.
+      const named = running?.paths?.length ? running.paths : paths;
+      const names = [...new Set(named.map(fileName))];
+      if (names.length === 0) return titleTarget(tool);
+      const more = names.length - MAX_NAMED_FILES;
+      return names.slice(0, MAX_NAMED_FILES).join(', ') + (more > 0 ? ` +${more}` : '');
+    }
+  }
+}
 
 /** Adds thinking text that streamed in after the saved activity. */
 export function mergeLiveThought(
@@ -222,9 +265,9 @@ export function cutActivityAtThought(
   return out;
 }
 
-/** Neighbouring activity of one kind, drawn as one block. */
+/** Neighbouring activity of one kind, drawn as one block. Each message of the user is its own. */
 export interface ActivityRun {
-  readonly kind: 'thought' | 'tool';
+  readonly kind: HydratedActivity['kind'];
   readonly items: readonly HydratedActivity[];
   readonly startedAt?: number;
   /** When the run was over; undefined while that is unknown. */
@@ -241,7 +284,7 @@ export function groupActivityRuns(activity: readonly HydratedActivity[]): Activi
     // Blank thinking shows nothing, so it does not split a row of tool calls.
     if (item.kind === 'thought' && !item.text.trim()) continue;
     const last = groups.at(-1);
-    if (last?.kind === item.kind) last.items.push(item);
+    if (last?.kind === item.kind && item.kind !== 'steer') last.items.push(item);
     else groups.push({ kind: item.kind, items: [item] });
   }
   const firstTime = (items: readonly HydratedActivity[] | undefined) =>
@@ -303,7 +346,8 @@ export function mapThinkingSteps(
     const kind = toolKind(first);
     const outputs = tools.filter(
       (tool) =>
-        !['search', 'fetch', 'read', 'think'].includes(tool.toolKind) &&
+        !['read', 'search', 'web'].includes(kind) &&
+        tool.toolKind !== 'think' &&
         (tool.summary || tool.fullOutput || tool.outputRef || tool.exitCode !== undefined),
     );
     const exitCode =
@@ -318,7 +362,7 @@ export function mapThinkingSteps(
       ),
     ];
     const chips =
-      kind === 'search'
+      kind === 'web' && sources.length > 1
         ? sources.map((detail) => ({ label: urlLabel(detail), detail }))
         : kind === 'read'
           ? paths.map((detail) => ({ label: fileName(detail), detail }))
@@ -346,17 +390,8 @@ export function mapThinkingSteps(
       outputRefs.push(ref);
     }
     const outputRef = outputRefs[0];
-    const fallbackTitles = [
-      ...new Set(
-        tools
-          .filter((tool) => {
-            if (kind === 'search') return !tool.query && !tool.urls?.length;
-            if (kind === 'read') return !tool.paths?.length;
-            return !value;
-          })
-          .map((tool) => tool.title),
-      ),
-    ];
+    // The other kinds say what they work on in their own words.
+    const ownTitle = (kind === 'other' || kind === 'execute') && !value ? first.title : undefined;
     let firstTs: number | undefined;
     let lastTs: number | undefined;
     for (const tool of tools) {
@@ -373,12 +408,20 @@ export function mapThinkingSteps(
         ? lastTs - firstTs
         : undefined;
 
+    const running = tools.find((tool) => tool === current);
+    const action = toolAction(first);
     steps.push({
       id: first.id,
       kind,
-      state: tools.some((tool) => tool === current) ? 'current' : failed ? 'failed' : 'past',
+      action,
+      target:
+        kind === 'execute'
+          ? (description ?? value)?.replace(/^Run\s+/i, '')
+          : stepTarget(tools, paths, running),
+      ...(kind === 'search' && paths[0] ? { place: fileName(paths[0]) } : {}),
+      state: running ? 'current' : failed ? 'failed' : 'past',
       failed,
-      text: fallbackTitles.join(' · ') || undefined,
+      text: ownTitle || undefined,
       value: kind === 'edit' && value ? fileName(value) : value,
       ...(paths[0] && (kind === 'edit' || (kind === 'read' && paths.length === 1))
         ? { filePath: paths[0] }
@@ -403,11 +446,12 @@ export function mapThinkingSteps(
       flushThoughts();
       const kind = toolKind(item);
       const first = tools[0];
-      if (first && ((kind !== 'read' && kind !== 'search') || toolKind(first) !== kind)) {
+      // Reads in a row are one step. Every other call is its own, so the row can name its pattern.
+      if (first && (kind !== 'read' || toolKind(first) !== kind)) {
         flushTools();
       }
       tools.push(item);
-    } else {
+    } else if (item.kind === 'thought') {
       flushTools();
       if (!item.text.trim()) continue;
       if (thoughtBlock) {

@@ -138,7 +138,8 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
   return {
     paths: paths.length > 0 ? paths : previous?.paths,
     urls: urls.length > 0 ? urls : previous?.urls,
-    query: text(payload.query) ?? text(input?.query) ?? previous?.query,
+    query: text(payload.query) ?? text(input?.query) ?? text(input?.pattern) ?? previous?.query,
+    name: previous?.name ?? text(payload.title),
     command:
       text(payload.command) ??
       // Separate lookups, so an empty `command` cannot shadow a populated `cmd`/`script`.
@@ -267,7 +268,7 @@ export function startTurn(
   };
 }
 
-/** Adds a thought to the thought before it, unless a tool ran in between. */
+/** Adds a thought to the thought before it, unless a tool ran or the user steered in between. */
 function applyThoughtRow(turn: MutableTurn, row: CommittedRow, payload: RowPayload): void {
   const startByte = typeof payload.startByte === 'number' ? payload.startByte : 0;
   const text = typeof payload.text === 'string' ? payload.text : '';
@@ -362,6 +363,12 @@ export function applyTurnRow(turn: MutableTurn, row: CommittedRow, payload: RowP
     }
   } else if (row.kind === 'thought.range') {
     applyThoughtRow(turn, row, payload);
+  } else if (row.kind === 'turn.steer') {
+    const itemId = typeof payload.itemId === 'string' ? payload.itemId : row.seq;
+    const text = typeof payload.prompt === 'string' ? payload.prompt : '';
+    const id = `steer:${itemId}`;
+    if (text) turn.activity.set(id, { kind: 'steer', id, itemId, text, createdAt: row.createdAt });
+    turn.lastActivityId = id;
   } else if (row.kind === 'tool.call' || row.kind === 'tool.update') {
     applyToolRow(turn, row, payload);
   } else if (row.kind === AUTO_VERIFY_ROW_KIND) {

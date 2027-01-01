@@ -6,7 +6,6 @@ import {
   fitEnvelopeToBytes,
   type MessagePartDescriptor,
   type PendingApprovalItem,
-  parseUserTurnEnvelope,
   serializeUserTurnEnvelope,
   USER_TURN_PROMPT_MAX_BYTES,
 } from '@usagii/shared';
@@ -20,7 +19,7 @@ import {
   untrack,
 } from 'solid-js';
 import { bytesToBase64 } from '../../lib/bytes-to-base64';
-import { type ChatSession, type HydratedTurn, withoutSessionContext } from '../../lib/chat-session';
+import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import type { FilePickerFn } from '../../lib/file-picker';
 import { type GithubMention, openGithubAttach } from '../../lib/github-attach';
@@ -70,11 +69,12 @@ import { permissionIcon, permissionOptions } from './composer/permission-options
 import { SettingsChangeView, settingsChangeTitle } from './SettingsChangeView';
 import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
+import { sideChatPromptDisplay } from './side-chat-prompt';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
 import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
+import { SentPromptBody } from './timeline/SentPromptBody';
 import { turnModelName } from './timeline/turn-model-name';
-import { MessageImage, MessageText } from './timeline/UserPromptBubble';
 
 type SupportedImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
 
@@ -227,14 +227,8 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     return anchor ? formatAnchoredPassageQuote(anchor) : '';
   });
   const firstTurnId = () => turns()[0]?.turnId;
-  const displayPrompt = (turn: HydratedTurn): string => {
-    const prefix = quotePrefix();
-    const { prompt } = parseUserTurnEnvelope(turn.prompt);
-    if (prefix && turn.turnId === firstTurnId() && prompt.startsWith(prefix)) {
-      return withoutSessionContext(prompt.slice(prefix.length));
-    }
-    return withoutSessionContext(prompt);
-  };
+  const displayTurn = (turn: HydratedTurn) =>
+    sideChatPromptDisplay(turn, quotePrefix(), firstTurnId());
   const harnessName = (id: string | null): string | undefined => {
     if (!id || !props.session) return undefined;
     return props.session.harnesses().find((harness) => harness.harnessId === id)?.displayName;
@@ -447,6 +441,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
 
     const parts: MessagePartDescriptor[] = [];
     const inlineTags: string[] = [];
+    const imageTags: string[] = [];
     const pills: EnvelopePillInput[] = [];
     const attachedSessions: SideThreadAttachedSession[] = [];
 
@@ -465,6 +460,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           height: att.height,
           label: att.label,
         });
+        imageTags.push(`[image: ${att.label}]`);
       } else if (att.kind === 'ref') {
         if (att.kindTag === 'session') {
           const sessionThreadId = att.refId.startsWith('session:')
@@ -490,9 +486,10 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     }
 
     const basePrompt = prefix ? `${prefix}${text}` : text;
+    const appendedTags = [...inlineTags, ...imageTags];
     const promptWithTags =
-      inlineTags.length > 0
-        ? [basePrompt, inlineTags.join(' ')].filter((s) => s.length > 0).join('\n')
+      appendedTags.length > 0
+        ? [basePrompt, appendedTags.join(' ')].filter((s) => s.length > 0).join('\n')
         : basePrompt;
 
     setDraft('');
@@ -705,23 +702,27 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           >
             <div class="ura-sidechat-log">
               <For keyed={false} each={turns()}>
-                {(turn) => (
-                  <SideChatTurnView
-                    turn={turn()}
-                    prompt={displayPrompt(turn())}
-                    store={props.store}
-                    copy={copy}
-                    harnessName={harnessName}
-                    modelName={(sent) =>
-                      turnModelName(
-                        props.session?.harnesses() ?? [],
-                        sent,
-                        t('chat.composer.model.default'),
-                      )
-                    }
-                    readImage={props.session?.readImage}
-                  />
-                )}
+                {(turn) => {
+                  const shown = createMemo(() => displayTurn(turn()));
+                  return (
+                    <SideChatTurnView
+                      turn={turn()}
+                      prompt={shown().prompt}
+                      parts={shown().parts}
+                      store={props.store}
+                      copy={copy}
+                      harnessName={harnessName}
+                      modelName={(sent) =>
+                        turnModelName(
+                          props.session?.harnesses() ?? [],
+                          sent,
+                          t('chat.composer.model.default'),
+                        )
+                      }
+                      readImage={props.session?.readImage}
+                    />
+                  );
+                }}
               </For>
             </div>
           </Show>
@@ -1007,6 +1008,7 @@ type SideChatStatus = 'open' | 'stopped' | 'failed' | 'completed';
 function SideChatTurnView(props: {
   readonly turn: HydratedTurn;
   readonly prompt: string;
+  readonly parts: HydratedTurn['parts'];
   readonly store: SideThreadStore;
   readonly copy: CopyFeedback;
   readonly harnessName: (id: string | null) => string | undefined;
@@ -1068,16 +1070,12 @@ function SideChatTurnView(props: {
     <article class="ura-sidechat-turn">
       <div class="ura-chat-user">
         <ChatBubble class="ura-chat-user-bubble">
-          <For each={props.turn.parts.filter((part) => part.kind === 'image')}>
-            {(part) => (
-              <MessageImage
-                digest={part.digest}
-                label={part.label ?? 'image'}
-                read={props.readImage}
-              />
-            )}
-          </For>
-          <MessageText text={props.prompt} references={sentReferences(props.turn.prompt)} />
+          <SentPromptBody
+            parts={props.parts}
+            prompt={props.prompt}
+            references={sentReferences(props.turn.prompt)}
+            readImage={props.readImage}
+          />
         </ChatBubble>
         <Show when={startedTime()}>
           {(time) => <span class="ura-chat-user-meta ura-chat-user-time">{time()}</span>}

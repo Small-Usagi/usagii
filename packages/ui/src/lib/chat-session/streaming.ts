@@ -211,12 +211,17 @@ export function createStreaming(deps: {
       } else if (anyDelta) {
         lastCompletionCheckAt = 0;
       } else if (Date.now() - lastCompletionCheckAt >= 1000) {
-        // Throttle the persisted-completion recheck. Doing this on every 50ms poll replaces the
-        // thread list objects, which recreates sidebar rows (~20x/s): that eats clicks mid-flight
-        // and restarts the Running-pill spinner animation on every frame.
+        // Recheck completion without rebuilding the sidebar every second: that recreates its rows
+        // and restarts the Running pill. The list only needs a refresh when the turn ends or the
+        // title changes.
         lastCompletionCheckAt = Date.now();
+        const before = activeThread();
         await hydrateThread(threadId);
-        await refreshThreads();
+        const after = activeThread();
+        const ended =
+          Boolean(before?.turns.some((turn) => turn.status === 'open')) &&
+          !after?.turns.some((turn) => turn.status === 'open');
+        if (ended || (before && after && before.title !== after.title)) await refreshThreads();
       }
     } catch {
       // Ignore transient poll error; next tick or manual action recovers.

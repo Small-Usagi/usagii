@@ -1576,7 +1576,12 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('button', { name: /^Thought/ }));
     // The thought is both a timeline step and the raw reasoning text.
     expect(view.getAllByText('Planning ACP edit...').length).toBeGreaterThan(0);
-    expect(view.getAllByText('Edit README').length).toBeGreaterThan(0);
+    expect(
+      view.getAllByText(
+        (_, el) =>
+          (el?.textContent ?? '').includes('Edited') && (el?.textContent ?? '').includes('README'),
+      ).length,
+    ).toBeGreaterThan(0);
     // The plan step shows in the Timeline; the Inspector has no Task list card.
     expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(1);
     const activeInspector = view.getByLabelText('Session Overview');

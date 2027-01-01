@@ -4,6 +4,7 @@
  */
 
 import type { ContextMessage } from '../adapters/contract';
+import { withSteers } from '../context/steer-text';
 import { resolveRowPin } from '../db/event-metadata';
 
 export const DEFAULT_HANDOFF_BUDGET_BYTES = 16_000;
@@ -104,6 +105,7 @@ export function buildReplayItemsFromRows(
     turnPinKind: string | null;
     textChunks: Array<{ startByte: number; text: string }>;
     thoughts: string[];
+    steers: string[];
     tools: Map<
       string,
       {
@@ -142,6 +144,7 @@ export function buildReplayItemsFromRows(
           turnPinKind: rowPin.pinKind,
           textChunks: [],
           thoughts: [],
+          steers: [],
           tools: new Map(),
           checklist: new Map(),
         });
@@ -167,6 +170,8 @@ export function buildReplayItemsFromRows(
     } else if (row.kind === 'thought.range') {
       const text = typeof payload.text === 'string' ? payload.text : '';
       if (text) turn.thoughts.push(text);
+    } else if (row.kind === 'turn.steer') {
+      if (typeof payload.prompt === 'string') turn.steers.push(payload.prompt);
     } else if (row.kind === 'tool.call') {
       const id = typeof payload.toolCallId === 'string' ? payload.toolCallId : `tool-${row.seq}`;
       const title = typeof payload.title === 'string' ? payload.title : id;
@@ -220,7 +225,7 @@ export function buildReplayItemsFromRows(
       seq: turn.seq,
       role: 'user',
       kind: 'turn',
-      text: turn.prompt,
+      text: withSteers(turn.prompt, turn.steers),
       ...(turn.turnPinned ? { isPinned: true, pinKind: turn.turnPinKind } : {}),
     });
 

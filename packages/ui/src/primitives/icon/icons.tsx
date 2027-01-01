@@ -160,6 +160,7 @@ import {
   Rocket01Icon,
   RotateClockwiseIcon,
   Search01Icon,
+  SearchList02Icon,
   SecurityLockIcon,
   SecurityWarningIcon,
   Settings01Icon,
@@ -379,6 +380,7 @@ export const RotateCcw = makeIcon(Undo02Icon);
 export const RotateCw = makeIcon(RefreshIcon);
 export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
 export const Search = makeIcon(Search01Icon);
+export const SearchList = makeIcon(SearchList02Icon);
 export const Settings = makeIcon(Settings01Icon);
 /** @primitive Settings05 @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider settings footer button). */
 export const Settings05 = makeIcon(Settings05Icon);

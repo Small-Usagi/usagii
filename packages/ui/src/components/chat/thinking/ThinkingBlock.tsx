@@ -16,13 +16,9 @@ import {
   BrainIcon,
   Check,
   ChevronRight,
-  File,
   FileTypeIcon,
   Globe,
-  Pencil,
   ShieldAlert,
-  Terminal,
-  Wrench,
 } from '../../../primitives/icon';
 import {
   Collapse,
@@ -33,6 +29,7 @@ import {
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ApprovalRow } from '../ApprovalRow';
 import { useChatDetail } from '../chat-detail';
+import { SteerBubble } from '../timeline/SteerBubble';
 import { CommandDetail, ToolCard } from './ToolCard';
 import {
   groupActivityRuns,
@@ -43,6 +40,7 @@ import {
   type ThinkingStep,
   visibleThinkingChips,
 } from './thinking-steps';
+import { ToolKindIcon, toolRowTitle } from './tool-row-title';
 
 export type ThinkingApprovalDecision = 'allow_once' | 'allow_tool_in_thread' | 'reject_once';
 
@@ -67,7 +65,9 @@ function formatStepDuration(ms: number): string {
 
 /** One block of the turn: a run of activity, plus the plan or approvals it hosts. */
 interface TurnBlock {
-  readonly kind: 'thought' | 'tool';
+  readonly kind: HydratedActivity['kind'];
+  /** What the user wrote, in a `steer` block. */
+  readonly message?: string;
   readonly steps: readonly ThinkingStep[];
   readonly active: boolean;
   readonly startedAt?: number;
@@ -77,6 +77,7 @@ interface TurnBlock {
 }
 
 const NO_APPROVALS: readonly PendingApprovalItem[] = [];
+const QUIET_BLOCK = { steps: [], active: false, approvals: NO_APPROVALS } as const;
 
 /** Draws a turn's thinking and tool calls as separate blocks, in the order they happened. */
 export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
@@ -107,6 +108,10 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
           : lastToolRun;
 
     const out = runs.map((run, index): TurnBlock => {
+      const [only] = run.items;
+      if (only?.kind === 'steer') {
+        return { ...QUIET_BLOCK, kind: 'steer', message: only.text };
+      }
       const newest = index === runs.length - 1;
       const active =
         props.live &&
@@ -157,15 +162,20 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
       {/* By position: blocks are only ever added at the end, so each keeps its open state. */}
       <For keyed={false} each={blocks()}>
         {(block) => (
-          <Show when={block().kind === 'tool'} fallback={<ThoughtDisclosure block={block()} />}>
-            <ToolCallsCard
-              block={block()}
-              onRespondApproval={props.onRespondApproval}
-              asksEveryTime={props.asksEveryTime}
-              onOpenFile={props.onOpenFile}
-              onFetchToolOutput={props.onFetchToolOutput}
-            />
-          </Show>
+          <Switch fallback={<ThoughtDisclosure block={block()} />}>
+            <Match when={block().kind === 'steer'}>
+              <SteerBubble prompt={block().message ?? ''} />
+            </Match>
+            <Match when={block().kind === 'tool'}>
+              <ToolCallsCard
+                block={block()}
+                onRespondApproval={props.onRespondApproval}
+                asksEveryTime={props.asksEveryTime}
+                onOpenFile={props.onOpenFile}
+                onFetchToolOutput={props.onFetchToolOutput}
+              />
+            </Match>
+          </Switch>
         )}
       </For>
     </div>
@@ -429,26 +439,6 @@ function ToolCallsCard(props: {
   );
 }
 
-function ToolKindIcon(props: { kind: ThinkingStep['kind']; class?: string }): JSX.Element {
-  const cls = () => props.class ?? 'size-3 shrink-0';
-  return (
-    <Switch fallback={<Wrench class={cls()} aria-hidden="true" />}>
-      <Match when={props.kind === 'search'}>
-        <Globe class={cls()} aria-hidden="true" />
-      </Match>
-      <Match when={props.kind === 'read'}>
-        <File class={cls()} aria-hidden="true" />
-      </Match>
-      <Match when={props.kind === 'edit'}>
-        <Pencil class={cls()} aria-hidden="true" />
-      </Match>
-      <Match when={props.kind === 'execute'}>
-        <Terminal class={cls()} aria-hidden="true" />
-      </Match>
-    </Switch>
-  );
-}
-
 function formatByteSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '';
   const trimDecimal = (value: number): string => String(Number.parseFloat(value.toFixed(1)));
@@ -677,57 +667,7 @@ function BorderlessToolRow(props: {
     props.step.kind === 'read' && props.step.count === 1 && Boolean(props.step.chips[0]?.label);
   const showChips = () => chips().chips.length > 0 && !isSingleFileRead();
 
-  const titleParts = createMemo(
-    (): {
-      verb: string;
-      target?: string;
-      filePath?: string;
-    } => {
-      const item = props.step;
-      const active = item.state === 'current';
-      if (item.kind === 'read') {
-        if (item.count === 1 && item.chips[0]?.label) {
-          return {
-            verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
-            target: item.chips[0].label,
-            filePath: item.filePath ?? item.chips[0].detail,
-          };
-        }
-        if (item.count !== undefined) {
-          return {
-            verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
-            target: t('chat.thinking.fileCount', { count: item.count }),
-          };
-        }
-        return {
-          verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
-          target: item.text,
-        };
-      }
-      if (item.kind === 'edit') {
-        return {
-          verb: t(active ? 'chat.thinking.verbEditing' : 'chat.thinking.verbEdited'),
-          target: item.value ?? item.text,
-          filePath: item.filePath,
-        };
-      }
-      if (item.kind === 'search') {
-        return {
-          verb: t(active ? 'chat.thinking.verbSearching' : 'chat.thinking.verbSearched'),
-          target: item.value ?? item.text,
-        };
-      }
-      if (item.kind === 'execute') {
-        const raw = item.description || item.value || item.text || '';
-        const cleaned = raw.replace(/^Run\s+/i, '');
-        return {
-          verb: t(active ? 'chat.thinking.verbRunning' : 'chat.thinking.verbRan'),
-          target: cleaned || undefined,
-        };
-      }
-      return { verb: item.text ?? item.kind };
-    },
-  );
+  const titleParts = createMemo(() => toolRowTitle(props.step, t));
 
   const heading = () => {
     const p = titleParts();
@@ -748,11 +688,7 @@ function BorderlessToolRow(props: {
       (Boolean(props.step.value) ||
         Boolean(props.step.description) ||
         props.step.exitCode !== undefined)) ||
-    showChips() ||
-    // A grouped read keeps its title-only fallback text, which the detail panel shows below.
-    ((props.step.kind === 'search' || props.step.kind === 'read') &&
-      props.step.text !== heading() &&
-      Boolean(props.step.text));
+    showChips();
 
   // Whole seconds while it runs; the exact time, with a decimal, once it is done.
   const durationLabel = () => {
@@ -927,15 +863,6 @@ function BorderlessToolRow(props: {
             <Show when={props.step.detail}>
               {(detail) => <div class="ura-thinking-detail">{detail()}</div>}
             </Show>
-            <Show
-              when={
-                (props.step.kind === 'search' || props.step.kind === 'read') &&
-                props.step.text !== heading() &&
-                props.step.text
-              }
-            >
-              {(text) => <div class="ura-thinking-detail">{text()}</div>}
-            </Show>
             <Show when={showChips()}>
               <div class="ura-thinking-chips">
                 <For each={chips().chips}>
@@ -943,21 +870,21 @@ function BorderlessToolRow(props: {
                     // biome-ignore lint/a11y/noStaticElementInteractions: the chip takes role="link" and tabindex whenever it opens a file
                     <span
                       class={
-                        props.step.kind !== 'search' && props.onOpenFile
+                        props.step.kind !== 'web' && props.onOpenFile
                           ? 'ura-thinking-chip ura-tool-row-file-link'
                           : 'ura-thinking-chip'
                       }
-                      role={props.step.kind !== 'search' && props.onOpenFile ? 'link' : undefined}
-                      tabindex={props.step.kind !== 'search' && props.onOpenFile ? 0 : undefined}
+                      role={props.step.kind !== 'web' && props.onOpenFile ? 'link' : undefined}
+                      tabindex={props.step.kind !== 'web' && props.onOpenFile ? 0 : undefined}
                       title={chip.detail}
                       onClick={(e) => {
-                        if (props.step.kind !== 'search' && props.onOpenFile && chip.detail) {
+                        if (props.step.kind !== 'web' && props.onOpenFile && chip.detail) {
                           openFileTarget(chip.detail, e);
                         }
                       }}
                       onKeyDown={(e) => {
                         if (
-                          props.step.kind !== 'search' &&
+                          props.step.kind !== 'web' &&
                           props.onOpenFile &&
                           chip.detail &&
                           (e.key === 'Enter' || e.key === ' ')
@@ -968,7 +895,7 @@ function BorderlessToolRow(props: {
                       }}
                     >
                       <Show
-                        when={props.step.kind === 'search'}
+                        when={props.step.kind === 'web'}
                         fallback={<FileTypeIcon path={chip.detail || chip.label} />}
                       >
                         <Globe class="size-3 shrink-0" aria-hidden="true" />

@@ -4,7 +4,7 @@ import { trimMarkdownHighlightCache } from '../markdown';
 import { createSyncedSignal } from '../sync-signal';
 import type { ComposerSelection } from './composer-selection';
 import type { GenUiLive } from './genui-live';
-import { applyDeferredLiveOps, parseRowsIntoTurns } from './hydrate';
+import { applyDeferredLiveOps, createTurnFold } from './hydrate';
 import type { ChatState } from './state';
 import type { Streaming } from './streaming';
 import { createThreadRowReader, type ThreadRows } from './thread-rows';
@@ -68,12 +68,15 @@ export function createThreadHydration(deps: {
     readonly shellRuns: readonly InlineShellRun[];
   }
   const parsedRows = new WeakMap<ThreadRows, ParsedRows>();
+  const folds = new WeakMap<ThreadRows, ReturnType<typeof createTurnFold>>();
   const parse = (source: ThreadRows): ParsedRows => {
     const known = parsedRows.get(source);
     if (known?.version === source.version) return known;
+    const fold = folds.get(source) ?? createTurnFold(source.threadId);
+    folds.set(source, fold);
     const parsed = {
       version: source.version,
-      turns: parseRowsIntoTurns(source.rows, source.parts, source.threadId),
+      turns: fold(source.rows, source.parts),
       shellRuns: parseShellRunRows(source.rows),
     };
     parsedRows.set(source, parsed);

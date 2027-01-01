@@ -757,7 +757,7 @@ test('grouped read tools render one full-output block per outputRef, toggled ind
   expect(buttons).toHaveLength(2);
   expect(buttons[0]?.textContent).toContain('· 1 KB');
   expect(buttons[1]?.textContent).toContain('· 2 KB');
-  expect(visibleText(view.container)).toContain('Read 2 files');
+  expect(visibleText(view.container)).toContain('Read a.ts, b.ts');
   expect(view.queryByText('FULL OUTPUT A')).toBeNull();
   expect(view.queryByText('FULL OUTPUT B')).toBeNull();
   expect(seenDigests).toEqual([]);

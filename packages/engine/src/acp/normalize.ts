@@ -131,6 +131,8 @@ function extractToolMetadata(
         ...locationPaths,
         ...stringItems(input?.path),
         ...stringItems(input?.filePath),
+        ...stringItems(input?.file_path),
+        ...stringItems(input?.absolute_path),
         ...stringItems(input?.paths),
       ]
         .map((entry) => safePathLabel(entry))
@@ -146,7 +148,9 @@ function extractToolMetadata(
     ),
   ];
 
-  const rawQuery = typeof input?.query === 'string' ? sanitizeToolText(input.query) : '';
+  // Search tools name what they look for `query` (web) or `pattern` (grep, glob).
+  const sought = [input?.query, input?.pattern].find((v) => typeof v === 'string' && v.trim());
+  const rawQuery = typeof sought === 'string' ? sanitizeToolText(sought) : '';
   const rawCommand =
     extractCommandText(input?.command) ||
     extractCommandText(input?.cmd) ||

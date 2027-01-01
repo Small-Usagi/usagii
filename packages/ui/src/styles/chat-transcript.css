@@ -80,9 +80,8 @@
 
 .ura-chat-jump-btn {
   position: absolute;
-  inset-block-end: var(--ura-space-3);
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  inset-block-end: calc(var(--ura-composer-dock-h, 0px) + var(--ura-space-3));
+  inset-inline-end: var(--ura-space-4);
   z-index: 7;
   display: inline-flex;
   align-items: center;
@@ -96,28 +95,21 @@
   color: var(--ura-fg-primary);
   box-shadow: var(--ura-shadow-sm);
   cursor: pointer;
-  animation: uraJumpBtnIn 220ms var(--ura-ease-spring-expressive) backwards;
   transition:
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
-@keyframes uraJumpBtnIn {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(8px) scale(0.84);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
-  }
+/* The composer floats over the feed, so the tail keeps its height clear. */
+[data-timeline-tail="true"] {
+  min-block-size: calc(var(--ura-composer-dock-h, 0px) + var(--ura-space-6));
 }
 
 .ura-chat-jump-btn:hover {
   background: var(--ura-bg-elevated);
   border-color: var(--ura-border-strong);
-  transform: translateX(-50%) translateY(-1px);
+  transform: translateY(-1px);
 }
 
 .ura-chat-jump-btn:focus-visible {

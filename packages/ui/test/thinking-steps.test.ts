@@ -34,10 +34,11 @@ test('groups consecutive search and read calls but not across thought boundaries
     [],
     false,
   );
-  expect(steps.map(({ kind }) => kind)).toEqual(['search', 'thought', 'read', 'search']);
-  expect(steps[0]?.chips.map(({ label }) => label)).toEqual(['Lisbon', 'example.com/trips']);
-  expect(steps[1]?.text).toBe('Compare options.\nFull reasoning.');
-  expect(steps[2]?.chips.map(({ label }) => label)).toEqual(['a.ts', 'b.ts']);
+  expect(steps.map(({ kind }) => kind)).toEqual(['search', 'web', 'thought', 'read', 'web']);
+  expect(steps[0]?.target).toBe('Lisbon');
+  expect(steps[1]?.target).toBe('example.com/trips');
+  expect(steps[2]?.text).toBe('Compare options.\nFull reasoning.');
+  expect(steps[3]?.chips.map(({ label }) => label)).toEqual(['a.ts', 'b.ts']);
 });
 
 test('coalesces consecutive thought chunks, splits paragraphs, and extracts bold headings', () => {

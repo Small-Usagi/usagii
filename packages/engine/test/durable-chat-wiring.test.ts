@@ -357,8 +357,11 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       const { rows } = (await chat.handleCommand(open)).payload as {
         rows: { kind: string; payloadJson?: string }[];
       };
-      const thoughts = rows.filter((row) => row.kind === 'thought.range');
-      expect(thoughts.some((row) => row.payloadJson?.includes('steer me'))).toBe(!attached);
+      const steers = rows.filter((row) => row.kind === 'turn.steer');
+      expect(steers.map((row) => JSON.parse(row.payloadJson ?? '{}').prompt)).toEqual(
+        attached ? [] : ['steer me'],
+      );
+      expect(rows.some((row) => row.kind === 'thought.range')).toBe(false);
       if (!attached) continue;
       expect(captured[1]?.prompt).toContain('steer me');
       expect(captured[1]?.images?.map((sent) => sent.dataBase64)).toEqual([contentBase64]);

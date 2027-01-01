@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { type ContextExclusion, prunePrompt, pruneStub } from '../context/exclusions';
+import { withSteers } from '../context/steer-text';
 import { visibleTurnSql } from './visible-turns';
 
 export interface TurnContextRange {
@@ -54,6 +55,15 @@ export function readTurnContextMessages(
       .all(threadId)
       .map((pin) => pin.target),
   );
+  const steers = new Map<string, string[]>();
+  for (const row of db
+    .query<{ turn_id: string; prompt: string | null }, [string]>(
+      `SELECT turn_id, json_extract(payload_json, '$.prompt') AS prompt FROM event_log
+         WHERE thread_id = ? AND kind = 'turn.steer' ORDER BY seq ASC`,
+    )
+    .all(threadId)) {
+    if (row.prompt) steers.set(row.turn_id, [...(steers.get(row.turn_id) ?? []), row.prompt]);
+  }
   const pruned = exclusions.filter((e) => e.state === 'active');
   const prunedReply = (turnId: string): string | null => {
     if (pruned.length === 0) return null;
@@ -85,7 +95,10 @@ export function readTurnContextMessages(
         const parts = pruned.filter((e) => e.eventId === startEv.event_id);
         context.push({
           role: 'user',
-          content: prunePrompt(parsed.prompt, String(startEv.seq), parts),
+          content: withSteers(
+            prunePrompt(parsed.prompt, String(startEv.seq), parts),
+            steers.get(row.turn_id),
+          ),
           ...(pins.has(`turn:${row.turn_id}:user`) ? { pinned: true } : {}),
         });
       }

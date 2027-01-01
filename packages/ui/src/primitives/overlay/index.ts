@@ -1,4 +1,8 @@
 export {
+  ComposerOverlayDock,
+  type ComposerOverlayDockProps,
+} from './ComposerOverlayDock';
+export {
   ContextMenu,
   ContextMenuGroup,
   type ContextMenuGroupProps,

@@ -333,7 +333,7 @@ import {
   rewindUndoReply,
   type ThreadRewindResult,
 } from './rewind/rewind-reply';
-import { steerAfterStep, takeSteer } from './steer-turn';
+import { createSteerLog, steerAfterStep, takeSteer } from './steer-turn';
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
@@ -10158,9 +10158,11 @@ export class DurableChatService implements ContextChatDelegate {
       });
       active.committedSeq = appended.seq;
     });
+    const queue = this.turnQueueController;
+    const steered = createSteerLog(this.worker, this.principalId, queue, active);
     const flushes = createFlushQueue(async () => {
       await writeText(active.chunks, active.totalBytes);
-      await writeThoughts(active.thoughtChunks, active.thoughtTotalBytes);
+      await steered.write(writeThoughts);
     });
 
     const pendingGenUiFrames: Message[] = [];
@@ -10432,13 +10434,6 @@ export class DurableChatService implements ContextChatDelegate {
           active.thoughtTailBytes = nextThoughtTail.tailBytes;
           this.displayController.push(`${input.turnId}:thought`, text);
         };
-        const { threadId, turnId } = input;
-        const steered = {
-          queue: this.turnQueueController,
-          threadId,
-          turnId,
-          record: pushThoughtText,
-        };
 
         const genUiBlockAccum = new Map<
           string,
@@ -10672,6 +10667,8 @@ export class DurableChatService implements ContextChatDelegate {
             drainSteerNotes: () => takeSteer(steered),
           },
         )) {
+          // The user's notes go before whatever the harness did with them.
+          if (steered.waiting()) await flushes.flush().catch(() => undefined);
           if (this.pendingAgentTitles.has(input.threadId)) {
             void this.forwardTitleToAgent(input.threadId, adapter);
           }

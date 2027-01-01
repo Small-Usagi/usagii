@@ -273,3 +273,12 @@ button.ura-chat-ref-chip-label[aria-haspopup="dialog"] {
 .ura-chat-ref-chips + .ura-scrollbar-frame .ura-chat-textarea {
   padding-top: var(--ura-space-1_5);
 }
+
+/* A sent prompt's pictures, above its text where their inline chips point back to them. */
+.ura-chat-user-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+  margin-bottom: var(--ura-space-2);
+}
