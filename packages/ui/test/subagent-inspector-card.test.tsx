@@ -313,6 +313,39 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(queryByRole('button', { name: 'Allow' })).not.toBeNull();
   });
 
+  test('a run on a backup model shows that one, not the model of its role', () => {
+    const ranOn = { harnessId: 'claude-code', modelId: 'claude-sonnet-4-5' };
+    const { container } = render(() => (
+      <SubagentInspectorCard
+        run={makeLiveRun({ ranOn })}
+        profile={EXPLORE_PROFILE}
+        defaultCollapsed
+        onOpenSideChat={() => undefined}
+      />
+    ));
+    expect(container.querySelector('.ura-sa-subline')?.textContent).toBe('Sonnet 4.5');
+    expect(container.querySelector('.ura-role-tint')?.innerHTML).toContain('claude');
+  });
+
+  test('a role that follows the chat shows the model that ran, with its own icon', () => {
+    const profile = { ...EXPLORE_PROFILE, harnessId: 'inherit' };
+    const card = (modelId: string) =>
+      render(() => (
+        <SubagentInspectorCard
+          run={makeLiveRun({ ranOn: { harnessId: 'claude-code', modelId } })}
+          profile={profile}
+          defaultCollapsed
+          onOpenSideChat={() => undefined}
+        />
+      ));
+    const named = card('claude-sonnet-4-5').container;
+    expect(named.querySelector('.ura-sa-subline')?.textContent).toBe('Sonnet 4.5');
+    expect(named.querySelector('.ura-role-tint')?.hasAttribute('data-role-color')).toBe(true);
+    expect(card('default').container.querySelector('.ura-sa-subline')?.textContent).toBe(
+      'Inherit current',
+    );
+  });
+
   test('a subagent of the harness shows its agent, model, icon and colour', () => {
     const run = {
       ...makeLiveRun({ runId: 'call:t:1', profileId: 'explore', profileName: 'Read the README' }),

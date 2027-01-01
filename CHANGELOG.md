@@ -60,6 +60,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **A subagent shows the model that did the work.** When a backup model took over, its card still named the role's own
+  model.
 - **Folding steps no longer makes the chat jump.** The line under a turn and "Where you left off" move along smoothly,
   and the dashed line stays visible.
 - **OpenCode no longer stops while its subagents work.** When it left a subagent in the background, the turn ended and the

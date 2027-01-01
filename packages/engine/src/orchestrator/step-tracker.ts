@@ -6,7 +6,7 @@ import type {
   SubagentRunState,
   SubagentStep,
 } from '@usagii/shared';
-import { subagentAdvanceStepInputSchema } from '@usagii/shared';
+import { SUBAGENT_HARNESS_DEFAULT_MODEL_ID, subagentAdvanceStepInputSchema } from '@usagii/shared';
 
 export const STEP_TRACKER_BATCH_MS = 16;
 export const STEP_TRACKER_MAX_STEPS = 5;
@@ -172,6 +172,7 @@ export class StepTracker {
   private readonly steps: TrackedStep[];
   private currentStep = 1;
   private status: SubagentRunState['status'] = 'running';
+  private ranOn?: SubagentRunState['ranOn'];
   private activeToolActivity?: string;
   private returnEnvelope?: string;
   private readonly startedAt: number;
@@ -226,6 +227,7 @@ export class StepTracker {
       ...(this.parentThreadId ? { parentThreadId: this.parentThreadId } : {}),
       ...(this.parentTurnId ? { parentTurnId: this.parentTurnId } : {}),
       ...(this.executionMode ? { executionMode: this.executionMode } : {}),
+      ...(this.ranOn ? { ranOn: { ...this.ranOn } } : {}),
       status: this.status,
       currentStep: this.currentStep,
       totalSteps: this.totalSteps,
@@ -243,6 +245,13 @@ export class StepTracker {
       startedAt: this.startedAt,
       ...(this.finishedAt !== undefined ? { finishedAt: this.finishedAt } : {}),
     };
+  }
+
+  /** Records what the worker starts on (`null`: the harness's default model); called again for a backup model. */
+  useModel(harnessId: string, modelId: string | null): void {
+    if (this.terminalFlushed) return;
+    this.ranOn = { harnessId, modelId: modelId ?? SUBAGENT_HARNESS_DEFAULT_MODEL_ID };
+    this.scheduleEmit();
   }
 
   /** Records live tool activity (e.g., `Editing protocol.ts…`) and coalesces emission on 16ms cadence. */
