@@ -123,7 +123,7 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
 
       // Rapid burst of updates coalesces into a single 16ms timer callback and 0 DB writes
       const ranOn = { harnessId: 'codex', modelId: 'gpt-5' };
-      tracker.useModel(ranOn);
+      tracker.useModel(ranOn.harnessId, ranOn.modelId);
       tracker.advanceStep({ summary: 'Inspected schema' });
       tracker.recordToolActivity('edit_file', { filePath: 'packages/shared/src/protocol.ts' });
       expect(pendingCallbacks.length).toBe(1);

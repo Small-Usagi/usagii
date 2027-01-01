@@ -8005,7 +8005,6 @@ export class DurableChatService implements ContextChatDelegate {
           // Model / effort / read-only args come from the candidate. An `'inherit'` one runs on the parent's
           // harness, where a model id means nothing; `'default'` is the harness's own model (no model arg).
           const makeChildAdapter = (candidate: (typeof candidates)[number]): AdapterContract => {
-            ctx.tracker.useModel(candidate.ref);
             const effort = candidate.reasoningEffort ?? profile.reasoningEffort;
             const childControls: TurnControls = {
               modelId: candidate.inherits
@@ -8018,6 +8017,7 @@ export class DurableChatService implements ContextChatDelegate {
               effort: effort === 'default' ? null : effort,
               permission: readOnlyChild ? 'read_only' : bridge.permission,
             };
+            ctx.tracker.useModel(candidate.harnessId, childControls.modelId ?? null);
             const { launch, endpointEnv } = applySubagentEndpoint(
               withTurnArgs(candidate.launch, childControls),
               candidate.endpoint,

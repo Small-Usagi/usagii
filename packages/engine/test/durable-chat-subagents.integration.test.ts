@@ -569,7 +569,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     };
 
     test('typing /spawn: for a write role starts it without a card; its first edit still asks', async () => {
-      const { chat, threadId, updates, launchParent, waitForPending, pendingApprovals } =
+      const { chat, threadId, updates, launches, launchParent, waitForPending, pendingApprovals } =
         await setup({ childScript: editingChild });
       // Establish the thread's harness + `ask` permission, then let the thread go idle.
       const parent = await launchParent('ask');
@@ -594,6 +594,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       );
       expect(resolved.applied).toBe(true);
       const run = await settledRun(updates, res.runId);
+      // A role that follows the chat records the harness that ran, not "inherit".
+      expect(run?.ranOn?.harnessId).toBe(launches.at(-1)?.harnessId);
+      expect(run?.ranOn?.harnessId).not.toBe('inherit');
       expect(run?.status).toBe('completed');
       expect(await pendingApprovals()).toEqual([]);
     });
