@@ -102,7 +102,7 @@ function turnRuns(turn: HydratedTurn): readonly SubagentRunState[] {
         : [{ ...toStep(agent, 1, live), label: task.slice(0, 160) }];
     const report = agent.fullOutput ?? agent.summary;
     return {
-      runId: `call:${agent.toolCallId}`,
+      runId: `call:${turn.turnId}:${agent.toolCallId}`,
       profileId: HARNESS_PROFILE,
       profileName: task.slice(0, 80),
       parentTurnId: turn.turnId,

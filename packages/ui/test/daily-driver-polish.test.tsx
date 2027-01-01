@@ -395,7 +395,8 @@ describe('live session titles', () => {
   test('a list asked for before a rename does not bring the old name back', async () => {
     const { ipc } = createStatefulChatIpc();
     let saved: string | undefined;
-    let held: Promise<void> | undefined;
+    let hold = false;
+    const answers: (() => void)[] = [];
     const chat = await openSession({
       async setThreadTitle(threadId, title) {
         saved = title;
@@ -404,23 +405,26 @@ describe('live session titles', () => {
       async listThreads(cursor, limit) {
         const title = saved;
         const page = await ipc.listThreads(cursor, limit);
-        await held;
+        if (hold) await new Promise<void>((resolve) => answers.push(resolve));
         const renamed = page.items.map((item) =>
           title && item.threadId === THREAD ? { ...item, title } : item,
         );
         return { ...page, items: renamed };
       },
     });
-    let release = (): void => {};
-    held = new Promise((resolve) => {
-      release = resolve;
-    });
+    const shown = () => chat.threads().find((t) => t.threadId === THREAD)?.title;
+    hold = true;
     const refreshed = chat.refreshThreads();
     await chat.renameThread?.(THREAD, 'New name');
-    release();
+    // The old list comes in while the new one is still on its way.
+    answers[0]?.();
+    await settle();
+    expect(answers.length).toBe(2);
+    expect(shown()).toBe('New name');
+    answers[1]?.();
     await refreshed;
     await settle();
-    expect(chat.threads().find((t) => t.threadId === THREAD)?.title).toBe('New name');
+    expect(shown()).toBe('New name');
   });
 
   test('older device-only renames move to the engine once; an unreachable engine loses none', async () => {

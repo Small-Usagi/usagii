@@ -92,6 +92,7 @@ export class BackgroundSubagents {
       const update = asObject(asObject(params).update);
       if (/^(?:agent_|tool_call)/.test(asText(update.sessionUpdate))) this.owed = false;
       if (update.sessionUpdate === 'agent_message_chunk') return [this.apart(params, update)];
+      this.trackTool(update);
       return [this.keepOpen(params)];
     }
     if (method !== CHILD_UPDATE_METHOD) return [];
@@ -106,6 +107,8 @@ export class BackgroundSubagents {
       return [];
     }
     child.open = false;
+    // What it was still running ended with it.
+    for (const id of this.tools) if (id.startsWith(`${childSessionId}:`)) this.tools.delete(id);
     this.owed = true;
     this.resumed = true;
     this.endedAt = Date.now();
@@ -140,20 +143,35 @@ export class BackgroundSubagents {
     while (!turn.stopped()) {
       if (peer.terminalError) throw peer.terminalError;
       const now = Date.now();
-      const silent = now - this.lastAt;
       if (this.anyOpen() || turn.asking()) {
-        const limit = this.tools.size > 0 ? TOOL_LIMIT_MS : SILENT_LIMIT_MS;
-        if (!turn.asking() && silent > limit) throw new AcpTimeoutError('subagent', limit);
+        if (!turn.asking()) this.checkSilence();
       } else if (now - this.endedAt >= HANDOVER_MS && now - askedAt >= ASK_EVERY_MS) {
         askedAt = now;
         const busy = await isBusy(peer, sessionId);
-        // A subagent may have started while it answered.
-        if (busy === false && !this.anyOpen() && Date.now() - this.endedAt >= HANDOVER_MS) return;
-        if (busy === null && silent > QUIET_MS) return;
-        if (busy && silent > TOOL_LIMIT_MS) throw new AcpTimeoutError('subagent', TOOL_LIMIT_MS);
+        if (turn.stopped()) return;
+        if (peer.terminalError) throw peer.terminalError;
+        // A subagent may have started or ended, or the main agent gone on, while it answered.
+        if (!this.anyOpen()) {
+          if (busy === false && Date.now() - this.endedAt >= HANDOVER_MS) return;
+          if (busy === null && Date.now() - this.lastAt > QUIET_MS) return;
+          if (busy) this.checkSilence();
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, TICK_MS));
     }
+  }
+
+  private checkSilence(): void {
+    const limit = this.tools.size > 0 ? TOOL_LIMIT_MS : SILENT_LIMIT_MS;
+    if (Date.now() - this.lastAt > limit) throw new AcpTimeoutError('subagent', limit);
+  }
+
+  /** Remembers which tools run, of the main agent and of its subagents. */
+  private trackTool(update: Json): void {
+    const { sessionUpdate: kind, status } = update;
+    const id = asText(update.toolCallId);
+    if (status === 'completed' || status === 'failed') this.tools.delete(id);
+    else if (kind === 'tool_call' || (kind === 'tool_call_update' && status)) this.tools.add(id);
   }
 
   /** What the main agent writes after a result is a new paragraph: nothing else may stand between the two. */
@@ -191,9 +209,7 @@ export class BackgroundSubagents {
       return [];
     }
     if (kind !== 'tool_call' && kind !== 'tool_call_update') return [];
-    const id = asText(update.toolCallId);
-    if (update.status === 'completed' || update.status === 'failed') this.tools.delete(id);
-    else this.tools.add(id);
+    this.trackTool(update);
     return [this.keepOpen({ sessionId, update })];
   }
 

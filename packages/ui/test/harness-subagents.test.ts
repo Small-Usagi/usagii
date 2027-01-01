@@ -53,7 +53,7 @@ test("the overview lists the subagents of the agent's own program, with their la
   const [run, ...others] = runsOf(turn('open', [agent({ status: 'in_progress' }), ...calls]));
   expect(others).toEqual([]);
   expect(run).toMatchObject({
-    runId: 'call:call_1',
+    runId: 'call:t:call_1',
     profileName: 'Find the composer',
     status: 'running',
     startedAt: 10,
@@ -77,6 +77,11 @@ test('a finished one has its report; one its turn left behind was stopped', () =
   });
   const [cut] = runsOf(turn('stopped', [agent({ status: 'in_progress' })]));
   expect(cut).toMatchObject({ status: 'cancelled', steps: [{ status: 'skipped' }] });
+});
+
+test('two turns that use the same call id stay two subagents', () => {
+  const ids = ['a', 'b'].map((turnId) => ({ ...turn('completed', [agent()]), turnId }));
+  expect(runsOf(...ids).map((run) => run.runId)).toEqual(['call:a:call_1', 'call:b:call_1']);
 });
 
 test('the list stays the same object while only text is added', () => {
