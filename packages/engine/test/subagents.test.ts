@@ -122,6 +122,8 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
       });
 
       // Rapid burst of updates coalesces into a single 16ms timer callback and 0 DB writes
+      const ranOn = { harnessId: 'codex', modelId: 'gpt-5' };
+      tracker.useModel(ranOn);
       tracker.advanceStep({ summary: 'Inspected schema' });
       tracker.recordToolActivity('edit_file', { filePath: 'packages/shared/src/protocol.ts' });
       expect(pendingCallbacks.length).toBe(1);
@@ -143,6 +145,7 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
       expect(terminalFlushes).toBe(1);
       const persisted = store.getRun('run-step-1');
       expect(persisted?.status).toBe('completed');
+      expect(persisted?.ranOn).toEqual(ranOn);
       expect(persisted?.parentThreadId).toBe('thread-parent-1');
       expect(persisted?.parentTurnId).toBe('turn-parent-1');
 

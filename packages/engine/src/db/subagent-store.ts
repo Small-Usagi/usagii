@@ -120,15 +120,18 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
   const upsertRunStmt = db.query(`
     INSERT INTO subagent_runs (
       run_id, parent_thread_id, parent_turn_id, profile_id, role_kind, execution_mode,
-      status, current_step, total_steps, steps_json, return_envelope, started_at, finished_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      status, current_step, total_steps, steps_json, return_envelope, started_at, finished_at,
+      ran_on_harness_id, ran_on_model_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(run_id) DO UPDATE SET
       status = excluded.status,
       current_step = excluded.current_step,
       total_steps = excluded.total_steps,
       steps_json = excluded.steps_json,
       return_envelope = excluded.return_envelope,
-      finished_at = excluded.finished_at
+      finished_at = excluded.finished_at,
+      ran_on_harness_id = excluded.ran_on_harness_id,
+      ran_on_model_id = excluded.ran_on_model_id
   `);
 
   interface RunRow {
@@ -145,6 +148,8 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
     return_envelope: string | null;
     started_at: number;
     finished_at: number | null;
+    ran_on_harness_id: string | null;
+    ran_on_model_id: string | null;
   }
 
   const getRunStmt = db.query<RunRow, [string]>('SELECT * FROM subagent_runs WHERE run_id = ?');
@@ -167,6 +172,9 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
       parentThreadId: row.parent_thread_id,
       parentTurnId: row.parent_turn_id,
       executionMode: row.execution_mode,
+      ...(row.ran_on_harness_id !== null && row.ran_on_model_id !== null
+        ? { ranOn: { harnessId: row.ran_on_harness_id, modelId: row.ran_on_model_id } }
+        : {}),
       status: row.status,
       currentStep: row.current_step,
       totalSteps: row.total_steps,
@@ -227,6 +235,8 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
         state.returnEnvelope ?? null,
         state.startedAt ?? ts,
         state.finishedAt ?? (state.status === 'running' || state.status === 'pending' ? null : ts),
+        state.ranOn?.harnessId ?? null,
+        state.ranOn?.modelId ?? null,
       );
     },
 

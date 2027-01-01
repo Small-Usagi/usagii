@@ -818,6 +818,8 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       const run = await settledRun(updates, res.runId);
       expect(run?.status).toBe('completed');
       expect(run?.returnEnvelope).toContain('ran on codex');
+      // The run says which model did the work, not which the role prefers.
+      expect(run?.ranOn).toEqual({ harnessId: 'codex', modelId: 'gpt-5' });
       expect(launches.slice(before).map((l) => l.harnessId)).toEqual(['claude-code', 'codex']);
       expect(stoppedChildren).toEqual(['claude-code']);
     });

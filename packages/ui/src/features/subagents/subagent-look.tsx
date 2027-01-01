@@ -61,28 +61,35 @@ export function formatSubagentModelLabel(
 
 /**
  * The line under a subagent's name. For one of the agent's own program the name is its task, so this says which agent
- * it is and its real model ("Explore · DeepSeek V4.1 Flash"); for one of Usagii's it is the model alone.
+ * it is and its real model ("Explore · DeepSeek V4.1 Flash"); for one of Usagii's it is the model alone: the one it
+ * ran on, or the profile's in a run from before that was saved.
  */
 export function subagentSubtitle(
   run: SubagentRunState,
   profile: SubagentProfile | undefined,
   inheritLabel: string,
 ): string {
-  if (!isHarnessRun(run)) return formatSubagentModelLabel(undefined, profile, inheritLabel);
+  if (!isHarnessRun(run)) {
+    const ran = run.ranOn ?? profile;
+    if (!ran) return '';
+    return isSubagentInheritHarnessId(ran.harnessId)
+      ? inheritLabel
+      : formatSubagentModelLabel(ran.modelId);
+  }
   const id = run.profileId.replace(/[-_]+/g, ' ');
   const agent =
     id === 'subagent' ? '' : (profile?.name ?? id.charAt(0).toUpperCase() + id.slice(1));
   return [agent, run.modelName ?? formatSubagentModelLabel(run.model)].filter(Boolean).join(' · ');
 }
 
-/** Who works: the icon and colour the subagent has in Settings, or the logo of the harness its profile is tied to. */
+/** Who works: the icon and colour the subagent has in Settings, or the logo of the harness it runs on. */
 export function SubagentMark(props: {
   readonly run: SubagentRunState;
   readonly profile?: SubagentProfile;
 }): JSX.Element {
   const look = () => props.profile ?? { id: props.run.profileId, roleKind: props.run.roleKind };
   const logo = (): string | undefined => {
-    const id = props.profile?.harnessId;
+    const id = (props.run.ranOn ?? props.profile)?.harnessId;
     if (!id || isHarnessRun(props.run) || isSubagentInheritHarnessId(id)) return undefined;
     return getHarnessIconSpec(id).assetPath ? id : undefined;
   };
