@@ -141,6 +141,9 @@ const JQ_ENV_RE = /(?<![\w.$])env\b/;
 const JQ_WITH_FILES_RE =
   /^(\s*jq(?:\s+-[rcnesSCMajR]+)*\s+(?:[^\s"'-][^\s"']*|'[^']*'|"[^"\\]*"))(?:\s+(?!-)[\w./-]+)+\s*$/i;
 
+/** A filter, or functions for it, from a file nobody has read. */
+const JQ_FILTER_FILE_RE = /\s-(?:[a-zA-Z]*[fL]|-from-file|-library-path)/;
+
 /** True when a filter could print the environment, also with quotes put inside the word. */
 const readsEnv = (filter: string): boolean =>
   JQ_ENV_RE.test(filter) || JQ_ENV_RE.test(filter.replace(/["'\\^]/g, ''));
@@ -246,7 +249,12 @@ function isHarmlessSegment(segment: string): boolean {
       name,
     );
   }
-  if (name === 'jq') return !readsEnv(JQ_WITH_FILES_RE.exec(segment)?.[1] ?? segment);
+  if (name === 'jq') {
+    return (
+      !JQ_FILTER_FILE_RE.test(segment.replace(/["'\\^]/g, '')) &&
+      !readsEnv(JQ_WITH_FILES_RE.exec(segment)?.[1] ?? segment)
+    );
+  }
   if (READS.has(name) || FILE_WORK.has(name)) {
     return TEXT_READS.has(name) || !ENV_DRIVE_RE.test(segment.replace(/["']/g, ''));
   }

@@ -26,6 +26,7 @@ import {
 } from '@usagii/shared';
 import { parseMacroSpec } from './baml-sap';
 import { OPENUI_GENUI_JSON_SCHEMA } from './catalog-compiler';
+import { outsideCodeSpans } from './code-spans';
 import { normalizeMcpUiToolResult } from './mcp-ui-resource';
 import { OPENUI_EXTENDED_JSON_SCHEMA } from './mock-catalog';
 import { mergeOpenUiPatchSafe } from './openui-patch';
@@ -53,8 +54,6 @@ export interface GenerativeUiStreamTransformerOptions {
 const SPEC_FENCE_OPEN_RE = /^\s*```spec\s*$/;
 const OPENUI_FENCE_OPEN_RE = /^\s*```(?:openui|openui-lang)\s*$/;
 const CODE_FENCE_OPEN_RE = /^\s*```/;
-/** A whole code span: it ends at a run of as many backticks as it began with. */
-const CODE_SPAN_RE = /(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)/g;
 const FENCE_CLOSE_RE = /^\s*```\s*$/;
 const ELEMENT_PATH_RE = /^\/elements\/([^/]+)$/;
 
@@ -238,7 +237,7 @@ export class GenerativeUiStreamTransformer {
   settleProse(): void {
     const tail = this.lineBuffer;
     if (this.mode !== 'prose' || this.hiddenHtmlTag !== null || !tail.trim()) return;
-    if (/<|^\s*```/.test(tail) || tail.replace(CODE_SPAN_RE, '').includes('`')) return;
+    if (/^\s*```/.test(tail) || /[<`]/.test(outsideCodeSpans(tail))) return;
     this.lineBuffer = '';
     this.processLine(tail, false);
   }

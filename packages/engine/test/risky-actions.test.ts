@@ -129,6 +129,12 @@ describe('isRiskyCommand', () => {
     "gh pr view 1 --json title --jq '.title | env'",
     'jq -n env',
     "jq -n 'env.json'",
+    // Nobody has read the filter in the file.
+    'jq -n -f filter.jq',
+    'jq -nf filter.jq',
+    'jq -n --from-file=filter.jq',
+    'jq -n -"f" filter.jq',
+    'jq -L lib . a.json',
     'jq --arg a b env.json',
     'jq -n e"nv"',
     'gci env:',
