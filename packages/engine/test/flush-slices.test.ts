@@ -213,4 +213,64 @@ describe('createFlushQueue', () => {
     await queue.flush();
     expect(saved).toEqual(['thought:Plan first.', 'text:Now reply.']);
   });
+
+  test('half a line that a parser holds back is stored before the tool call and the thought after it', async () => {
+    const { ThinkTagSplitter } = await import('../src/turns/think-splitter');
+    const { createSplitPieceFlusher } = await import('../src/turns/flush-slices');
+    const { GenerativeUiStreamTransformer } = await import('../src/genui/stream-parser');
+    const saved: string[] = [];
+    let thought = '';
+    let text = '';
+    const queue = createFlushQueue(async () => {
+      if (text) saved.push(`text:${text}`);
+      if (thought) saved.push(`thought:${thought}`);
+      text = '';
+      thought = '';
+    });
+    const split = createSplitPieceFlusher(
+      queue.beforeEvent,
+      (piece) => {
+        thought += piece;
+      },
+      (piece) => {
+        text += piece;
+      },
+      () => transformer.settleProse(),
+    );
+    const transformer = new GenerativeUiStreamTransformer({
+      turnId: 't',
+      sourceTier: 'frontier-spec',
+      onProse: split.emitProse,
+      onPatch: () => {},
+    });
+    const splitter = new ThinkTagSplitter({
+      onThought: split.emitThought,
+      onProse: (piece) => transformer.push(piece),
+    });
+    const push = (piece: string): void => splitter.push(piece);
+    await split.handle({ kind: 'text', text: 'Checking `a.ts` first.' }, push);
+    await split.handle({ kind: 'usage' }, push);
+    expect(text).toBe('');
+    await split.handle({ kind: 'tool_call' }, push);
+    saved.push('[tool]');
+    await split.handle({ kind: 'text', text: 'Before<think>Reason</think>After\n' }, push);
+    await queue.flush();
+    expect(saved).toEqual([
+      'text:Checking `a.ts` first.',
+      '[tool]',
+      'text:Before',
+      'thought:Reason',
+      'text:After\n',
+    ]);
+
+    // What may still turn into a tag, a code span or a fence waits for the rest of its line.
+    for (const held of ['a <scr', 'run `rm', '```open']) {
+      saved.length = 0;
+      await split.handle({ kind: 'text', text: held }, push);
+      await split.handle({ kind: 'tool_call' }, push);
+      expect(saved).toEqual([]);
+      transformer.flush();
+      await queue.flush();
+    }
+  });
 });

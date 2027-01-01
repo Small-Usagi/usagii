@@ -180,10 +180,7 @@ export function createChatSession(
       appModel: composer.appModel,
       isLocalFavorite: composer.isLocalFavorite,
       pendingApprovals: state.pendingApprovals,
-      hasPendingQuestion: () => {
-        const tid = state.activeThreadId();
-        return tid ? (state.pendingQuestionsByThread().get(tid)?.size ?? 0) > 0 : false;
-      },
+      hasPendingQuestion: () => state.pendingQuestions.isWaiting(state.activeThreadId()),
       lastHandoff: state.lastHandoff,
       switchReplayOverride: state.switchReplayOverride,
       currentDraft: drafts.currentDraft,

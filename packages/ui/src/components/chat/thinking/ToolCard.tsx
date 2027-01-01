@@ -20,6 +20,8 @@ interface ToolCardProps {
   /** Mark after the time: a tick, or a spinner. */
   readonly status?: JSX.Element;
   readonly open: boolean;
+  /** Nothing to show yet: no arrow and no body, until there is. The header stays the same button, so nothing jumps. */
+  readonly empty?: boolean;
   /** Without it the card has nothing to open: no arrow and no button. */
   readonly onToggle?: () => void;
   readonly children?: JSX.Element;
@@ -36,6 +38,7 @@ interface ToolCardProps {
 export function ToolCard(props: ToolCardProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const id = createUniqueId();
+  const open = () => props.open && !props.empty;
   const header = (): JSX.Element => (
     <>
       <span class="ura-tools-hdr-left">
@@ -56,7 +59,7 @@ export function ToolCard(props: ToolCardProps): JSX.Element {
         </Show>
         <span class="ura-tool-status-slot">{props.status}</span>
         <span class="ura-tool-chevron-slot" aria-hidden="true">
-          <Show when={props.onToggle}>
+          <Show when={props.onToggle && !props.empty}>
             <ChevronRight class="ura-work-arrow size-4 shrink-0" />
           </Show>
         </span>
@@ -66,7 +69,7 @@ export function ToolCard(props: ToolCardProps): JSX.Element {
   return (
     <div
       class="ura-tools-card"
-      data-expanded={props.open ? 'true' : 'false'}
+      data-expanded={open() ? 'true' : 'false'}
       data-live={props.active ? 'true' : 'false'}
     >
       <Show
@@ -80,13 +83,15 @@ export function ToolCard(props: ToolCardProps): JSX.Element {
         <button
           type="button"
           class="ura-tools-hdr"
-          aria-expanded={props.open ? 'true' : 'false'}
+          data-static={props.empty ? 'true' : undefined}
+          disabled={props.empty}
+          aria-expanded={open() ? 'true' : 'false'}
           aria-controls={id}
           onClick={() => props.onToggle?.()}
         >
           {header()}
         </button>
-        <Collapse id={id} open={props.open} lazy>
+        <Collapse id={id} open={open()} lazy>
           <div class="ura-tools-body">{props.children}</div>
         </Collapse>
       </Show>

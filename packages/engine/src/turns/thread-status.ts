@@ -105,3 +105,7 @@ export function enrichLiveThreadList<T extends { readonly items: readonly Thread
   });
   return { ...list, items };
 }
+
+/** Pending questions as the gate ids the AHP frames use. */
+export const questionGateIds = (questions: readonly { readonly blockId: string }[]): string[] =>
+  questions.map(({ blockId }) => `question:${blockId}`);

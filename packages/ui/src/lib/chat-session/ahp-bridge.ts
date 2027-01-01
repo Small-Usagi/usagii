@@ -3,7 +3,7 @@ import type { AhpEnvelope, AhpErrorCode, ApprovalDecision } from '@usagii/shared
 import type { AhpClient, AhpDispatchResult } from '../ahp-client';
 import type { ChatSessionIpc } from '../engine-ipc';
 import type { TurnSelection } from './composer-selection';
-import { type ChatState, replacePendingQuestions, updatePendingQuestion, withoutKey } from './state';
+import type { ChatState } from './state';
 
 export const AHP_GATE_DECISION: Readonly<
   Record<ApprovalDecision, 'allow' | 'deny' | 'allow_for_session'>
@@ -69,7 +69,7 @@ export function subscribeAhp(deps: {
     life,
     pendingApprovals,
     setPendingApprovals,
-    setPendingQuestionsByThread,
+    pendingQuestions,
   } = deps.state;
   /** One v1 refresh per AHP tick: frames say *what* changed; v1 stays the source of truth. */
   const onAhpEnvelopes = async (envelopes: readonly AhpEnvelope[]): Promise<void> => {
@@ -84,13 +84,9 @@ export function subscribeAhp(deps: {
       const kind = payload.kind;
       if (kind === 'gate.status' && payload.gateId.startsWith('question:')) {
         const pending = payload.status === 'pending';
-        setPendingQuestionsByThread((prev) =>
-          updatePendingQuestion(prev, envelope.threadId, payload.gateId, pending),
-        );
+        pendingQuestions.change(envelope.threadId, payload.gateId, pending);
       } else if (kind === 'turn.status' && payload.status !== 'started') {
-        setPendingQuestionsByThread((prev) =>
-          prev.has(envelope.threadId) ? withoutKey(prev, envelope.threadId) : prev,
-        );
+        pendingQuestions.endTurn(envelope.threadId);
       }
       if (envelope.threadId !== active) {
         if (kind === 'turn.status' || kind === 'gate.status') otherThreadChanged = true;
@@ -122,18 +118,16 @@ export function subscribeAhp(deps: {
     },
     fullReload: () => {
       const active = activeThreadId();
-      const targets = new Set<string>(deps.state.pendingQuestionsByThread().keys());
+      const targets = new Set(pendingQuestions.threadIds());
       if (active) targets.add(active);
-      if (ipc.listPendingQuestions && targets.size > 0) {
-        const fetchPending = ipc.listPendingQuestions;
-        void Promise.all(
-          [...targets].map(async (tid) => {
-            const ids = await fetchPending(tid).catch(() => null);
-            if (!life.disposed && ids !== null) {
-              setPendingQuestionsByThread((prev) => replacePendingQuestions(prev, tid, ids));
-            }
-          }),
-        );
+      for (const threadId of targets) {
+        const apply = pendingQuestions.startRead(threadId);
+        void ipc
+          .listPendingQuestions?.(threadId)
+          .then((ids) => {
+            if (ids && !life.disposed) apply(ids);
+          })
+          .catch(() => undefined);
       }
       if (active) void hydrateThread(active);
       void refreshThreads();

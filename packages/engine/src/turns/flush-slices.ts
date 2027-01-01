@@ -128,6 +128,8 @@ export type SplitPieceKind = 'thought' | 'text';
  *   and flushes each piece through `beforeEvent(piece.kind)` in emission order before pushing it,
  *   preserving thought-before-message order when one incoming `text` event yields both kinds.
  * - Calls to `run` and `handle` must be serialized (never overlapped) while `active` captures pieces.
+ * - `settleProse` runs before a thought and before an event the order counts for: it emits prose that a parser still
+ *   holds back, so that lands in front of them.
  * - Outside an active `run`/`handle` call, `emitThought` and `emitProse` forward immediately; empty
  *   strings are ignored.
  * - Public methods: `emitThought(text)`, `emitProse(text)`, `run(fn)`, `handle(ev, pushText)`.
@@ -137,6 +139,7 @@ export function createSplitPieceFlusher(
   beforeEvent: (kind: string) => Promise<void>,
   pushThought: (text: string) => void,
   pushProse: (text: string) => void,
+  settleProse: () => void = () => {},
 ) {
   let active: Array<{ readonly kind: SplitPieceKind; readonly text: string }> | null = null;
   const emit = (kind: SplitPieceKind, text: string): void => {
@@ -160,7 +163,11 @@ export function createSplitPieceFlusher(
     }
   };
   return {
-    emitThought: (text: string): void => emit('thought', text),
+    emitThought: (text: string): void => {
+      if (text.length === 0) return;
+      settleProse();
+      emit('thought', text);
+    },
     emitProse: (text: string): void => emit('text', text),
     run,
     async handle(
@@ -171,10 +178,12 @@ export function createSplitPieceFlusher(
         if (ev.text) await run(() => pushText(ev.text as string));
       } else if (ev.kind === 'thought') {
         if (ev.text) {
+          await run(settleProse);
           await beforeEvent('thought');
           pushThought(ev.text);
         }
       } else {
+        if (ORDERED_KINDS.has(ev.kind)) await run(settleProse);
         await beforeEvent(ev.kind);
       }
     },

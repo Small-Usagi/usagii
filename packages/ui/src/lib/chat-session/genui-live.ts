@@ -10,7 +10,7 @@ import {
 } from '../genui-store';
 import { createSyncedSignal } from '../sync-signal';
 import { type LocalOpLedger, localBlockKey } from './genui-local-ops';
-import { type ChatState, updatePendingQuestion } from './state';
+import type { ChatState } from './state';
 
 /**
  * Drops copies of one block stored under turn keys other than `keepTurnId`. A block edited while
@@ -59,7 +59,7 @@ export function createGenUiLive(deps: {
   readonly refreshThreads?: () => Promise<void>;
 }) {
   const { ipc, rehydrate, refreshThreads } = deps;
-  const { activeThreadId, activeThread, setPendingQuestionsByThread, life } = deps.state;
+  const { activeThreadId, activeThread, pendingQuestions, life } = deps.state;
   const { failedLocalOps, failedLocalVersion } = deps.ledger;
   const [liveGenUiByTurn, setLiveGenUiByTurn] = createSyncedSignal<
     ReadonlyMap<string, readonly GenUiBlockState[]>
@@ -205,9 +205,7 @@ export function createGenUiLive(deps: {
           applyUiActionResultToBlock(existing, result, input.value, componentKey),
         );
         if (result.status === 'ok') {
-          setPendingQuestionsByThread((prev) =>
-            updatePendingQuestion(prev, threadId, `question:${input.blockId}`, false),
-          );
+          pendingQuestions.change(threadId, `question:${input.blockId}`, false);
           void rehydrate(threadId).catch(() => undefined);
           void refreshThreads?.().catch(() => undefined);
         }

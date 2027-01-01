@@ -335,7 +335,7 @@ import {
 } from './rewind/rewind-reply';
 import { steerAfterStep, takeSteer } from './steer-turn';
 import { ThinkTagSplitter } from './think-splitter';
-import { enrichLiveThreadList } from './thread-status';
+import { enrichLiveThreadList, questionGateIds } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 import {
@@ -6436,7 +6436,8 @@ export class DurableChatService implements ContextChatDelegate {
           type: 'approval.list.result',
           payload: {
             threadId: msg.payload.threadId,
-            pending, pendingQuestionIds: this.genUiCoordinator.listPending(threadId).map((q) => `question:${q.blockId}`),
+            pending,
+            pendingQuestionIds: questionGateIds(this.genUiCoordinator.listPending(threadId)),
           },
         };
       }
@@ -10513,6 +10514,7 @@ export class DurableChatService implements ContextChatDelegate {
           flushes.beforeEvent,
           pushThoughtText,
           pushProseText,
+          () => streamTransformer?.settleProse(),
         );
 
         const streamTransformer =
@@ -10532,10 +10534,8 @@ export class DurableChatService implements ContextChatDelegate {
 
         const thinkSplitter = new ThinkTagSplitter({
           onThought: splitFlusher.emitThought,
-          onProse: (text) => {
-            if (streamTransformer) streamTransformer.push(text);
-            else splitFlusher.emitProse(text);
-          },
+          onProse: (text) =>
+            streamTransformer ? streamTransformer.push(text) : splitFlusher.emitProse(text),
         });
 
         const toolBridge =

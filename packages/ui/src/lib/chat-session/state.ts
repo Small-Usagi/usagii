@@ -7,6 +7,7 @@ import type {
 import { AppearanceIpcError, type PayloadOf } from '../engine-ipc';
 import { createSyncedSignal } from '../sync-signal';
 import type { DeferredLiveOps } from './hydrate';
+import { createPendingQuestions } from './pending-questions';
 import type { HydratedThread } from './types';
 
 /** A copy of `map` without `key`, for signals that hold a table: always a new map. */
@@ -14,46 +15,6 @@ export function withoutKey<T>(map: ReadonlyMap<string, T>, key: string): Readonl
   const next = new Map(map);
   next.delete(key);
   return next;
-}
-
-/** Adds or removes one blocking-question gate id for a thread, returning `map` when unchanged. */
-export function updatePendingQuestion(
-  map: ReadonlyMap<string, ReadonlySet<string>>,
-  threadId: string,
-  gateId: string,
-  pending: boolean,
-): ReadonlyMap<string, ReadonlySet<string>> {
-  const existing = map.get(threadId);
-  if (pending) {
-    if (existing?.has(gateId)) return map;
-    const nextSet = new Set(existing);
-    nextSet.add(gateId);
-    return new Map(map).set(threadId, nextSet);
-  }
-  if (!existing?.has(gateId)) return map;
-  const next = new Map(map);
-  if (existing.size === 1) {
-    next.delete(threadId);
-  } else {
-    const nextSet = new Set(existing);
-    nextSet.delete(gateId);
-    next.set(threadId, nextSet);
-  }
-  return next;
-}
-
-/** Replaces one thread's pending-question gate IDs with an authoritative snapshot, returning `map` when unchanged. */
-export function replacePendingQuestions(
-  map: ReadonlyMap<string, ReadonlySet<string>>,
-  threadId: string,
-  gateIds: readonly string[],
-): ReadonlyMap<string, ReadonlySet<string>> {
-  const existing = map.get(threadId);
-  if (gateIds.length === 0) return existing ? withoutKey(map, threadId) : map;
-  if (existing && existing.size === gateIds.length && gateIds.every((id) => existing.has(id))) {
-    return map;
-  }
-  return new Map(map).set(threadId, new Set(gateIds));
 }
 
 /**
@@ -72,9 +33,7 @@ export function createChatState() {
   const [pendingApprovals, setPendingApprovals] = createSyncedSignal<
     readonly PendingApprovalItem[]
   >([]);
-  const [pendingQuestionsByThread, setPendingQuestionsByThread] = createSyncedSignal<
-    ReadonlyMap<string, ReadonlySet<string>>
-  >(new Map());
+  const pendingQuestions = createPendingQuestions();
   const [lastHandoff, setLastHandoff] = createSyncedSignal<PayloadOf<'harness.switched'> | null>(
     null,
   );
@@ -115,8 +74,7 @@ export function createChatState() {
     setActiveThread,
     pendingApprovals,
     setPendingApprovals,
-    pendingQuestionsByThread,
-    setPendingQuestionsByThread,
+    pendingQuestions,
     lastHandoff,
     setLastHandoff,
     switchReplayOverride,

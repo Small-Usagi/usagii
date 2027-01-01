@@ -875,3 +875,19 @@ test('a subagent row with no child calls exposes its own summary and full output
   await flushMicrotasks();
   expect(view.getByText('SUBAGENT FULL OUTPUT')).toBeTruthy();
 });
+
+test('a turn that has done nothing yet is a header without an empty body under it', () => {
+  const [items, setItems] = createSignal<readonly HydratedActivity[]>([]);
+  const view = render(() => <ThinkingBlock live activity={items()} plan={[]} thoughtText="" />);
+  const header = view.container.querySelector('.ura-tools-hdr') as HTMLButtonElement;
+  expect(header.disabled).toBe(true);
+  expect(header.getAttribute('aria-expanded')).toBe('false');
+  expect(view.container.querySelector('.ura-tools-body')).toBeNull();
+  expect(view.container.querySelector('.ura-work-arrow')).toBeNull();
+
+  setItems([executeTool({ status: 'in_progress' })]);
+  expect(view.container.querySelector('.ura-tools-hdr')).toBe(header);
+  expect(header.disabled).toBe(false);
+  expect(header.getAttribute('aria-expanded')).toBe('true');
+  expect(view.container.querySelectorAll('.ura-tools-body .ura-tool-row')).toHaveLength(1);
+});

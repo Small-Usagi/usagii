@@ -5,7 +5,7 @@ import { createSyncedSignal } from '../sync-signal';
 import type { ComposerSelection } from './composer-selection';
 import type { GenUiLive } from './genui-live';
 import { applyDeferredLiveOps, parseRowsIntoTurns } from './hydrate';
-import { type ChatState, replacePendingQuestions, withoutKey } from './state';
+import type { ChatState } from './state';
 import type { Streaming } from './streaming';
 import { createThreadRowReader, type ThreadRows } from './thread-rows';
 import { parseShellRunRows } from './turn-reducers';
@@ -41,7 +41,7 @@ export function createThreadHydration(deps: {
     activeThread,
     setActiveThread,
     setPendingApprovals,
-    setPendingQuestionsByThread,
+    pendingQuestions,
     setChecklistTurnId,
     setChecklistItems,
     setChecklistStale,
@@ -196,9 +196,7 @@ export function createThreadHydration(deps: {
     }
     syncWithHistory(turns);
     if (!publishedTurns.some((t) => t.status === 'open')) {
-      setPendingQuestionsByThread((prev) =>
-        prev.has(threadId) ? withoutKey(prev, threadId) : prev,
-      );
+      pendingQuestions.forget(threadId);
     }
   };
 
@@ -306,12 +304,13 @@ export function createThreadHydration(deps: {
     const { turns } = parse(source);
     const latestTurn = turns[turns.length - 1] ?? null;
     const nextChecklistTurnId = latestTurn?.turnId ?? null;
+    const applyQuestions = pendingQuestions.startRead(threadId);
     const [checklist, approvals, pendingQuestionIds] = await Promise.all([
       nextChecklistTurnId !== null
         ? ipc.getChecklist(threadId, nextChecklistTurnId).catch(() => [])
         : Promise.resolve([]),
       ipc.listApprovals(threadId).catch(() => []),
-      ipc.listPendingQuestions ? ipc.listPendingQuestions(threadId).catch(() => null) : Promise.resolve(null),
+      ipc.listPendingQuestions?.(threadId).catch(() => undefined),
     ]);
 
     if (!isCurrent()) return;
@@ -322,11 +321,7 @@ export function createThreadHydration(deps: {
     setChecklistItems(checklist);
     setChecklistStale(false);
     setPendingApprovals(approvals);
-    if (pendingQuestionIds !== null) {
-      setPendingQuestionsByThread((prev) =>
-        replacePendingQuestions(prev, threadId, pendingQuestionIds),
-      );
-    }
+    if (pendingQuestionIds) applyQuestions(pendingQuestionIds);
 
     await hydrateAttachmentsForThread(threadId, isCurrent);
     if (!isCurrent()) return;

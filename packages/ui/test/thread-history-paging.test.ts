@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { CommittedRow } from '@usagii/shared';
 import { type ChatSession, createChatSession } from '../src/lib/chat-session';
+import { createPendingQuestions } from '../src/lib/chat-session/pending-questions';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
 
@@ -551,6 +552,25 @@ describe('reading a long thread', () => {
     triggerFullReload?.();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(session.hasPendingQuestion?.()).toBe(false);
+  });
+
+  test('what a gate event says is not undone by a list that was asked for before it', () => {
+    const questions = createPendingQuestions();
+    questions.change(A, 'question:answered', true);
+    const apply = questions.startRead(A);
+    questions.change(A, 'question:answered', false);
+    questions.change(A, 'question:new', true);
+    apply(['question:answered']);
+    expect(questions.isWaiting(A)).toBe(true);
+    questions.change(A, 'question:new', false);
+    expect(questions.isWaiting(A)).toBe(false);
+
+    const late = questions.startRead(A);
+    questions.endTurn(A);
+    late(['question:new']);
+    expect(questions.isWaiting(A)).toBe(false);
+    questions.startRead(A)(['question:open']);
+    expect(questions.isWaiting(A)).toBe(true);
   });
 
   test('ready guided-tools card alone does not mark hasPendingQuestion without a pending gate', async () => {

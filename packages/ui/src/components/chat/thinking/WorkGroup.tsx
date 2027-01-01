@@ -123,6 +123,7 @@ export function WorkGroup(
         </Show>
       }
       open={open()}
+      empty={props.group.rows.length === 0 && approvals().length === 0}
       onToggle={() => setOverride(!open())}
     >
       <Show when={props.group.rows.length > 0}>
