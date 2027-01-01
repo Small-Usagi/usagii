@@ -89,7 +89,11 @@ export function ToolRow(
   const isCommand = () => props.step.kind === 'execute';
 
   const title = createMemo((): { verb: string; target?: string; filePath?: string } => {
-    const { kind, chips: files, count, text, value, filePath } = props.step;
+    const { kind, chips: files, count, text, value, filePath, description } = props.step;
+    if (kind === 'other' && /^skill$/i.test(text ?? '')) {
+      const verb = t(running() ? 'chat.work.usingSkill' : 'chat.work.usedSkill');
+      return { verb, target: description ?? t('chat.work.aSkill') };
+    }
     if (kind === 'read') {
       const verb = t(running() ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead');
       const only = count === 1 ? files[0] : undefined;
@@ -107,7 +111,9 @@ export function ToolRow(
       const verb = t(running() ? 'chat.thinking.verbSearching' : 'chat.thinking.verbSearched');
       return { verb, target: files.length === 1 ? files[0]?.label : text };
     }
-    return { verb: text ?? kind };
+    const name = text ?? kind;
+    // A plain word ("websearch") reads as a sentence; a tool's own id stays as it is.
+    return { verb: /^[a-z]+$/.test(name) ? name.charAt(0).toUpperCase() + name.slice(1) : name };
   });
   /** What a command is for, or that it ran when the agent did not say. */
   const commandName = () =>

@@ -1,0 +1,213 @@
+import { AcpAgentError, AcpTimeoutError } from '../../acp/transport/errors';
+import type { AdapterEvent } from '../contract';
+
+/** Sent to a client that set `opencode/child-session-updates` (`OPENCODE_ACP_DIALECT.clientMeta`). */
+const CHILD_UPDATE_METHOD = 'opencode/session/child_update';
+
+const TICK_MS = 250;
+/** OpenCode hands a result to the main agent right after the subagent ends; idle before this may be too early. */
+const HANDOVER_MS = 1_500;
+const ASK_EVERY_MS = 1_000;
+/** No word from anyone for this long, with no tool running: something hangs. */
+const SILENT_LIMIT_MS = 10 * 60_000;
+const TOOL_LIMIT_MS = 60 * 60_000;
+/** For an agent that can't say whether it is busy: quiet for this long means it is done. */
+const QUIET_MS = 20_000;
+const REPORT_CHARS = 16_000;
+
+type Json = Readonly<Record<string, unknown>>;
+const asObject = (value: unknown): Json =>
+  typeof value === 'object' && value !== null ? (value as Json) : {};
+const asText = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+interface Child {
+  open: boolean;
+  /** The calls that started it or sent it more work, still shown as running. */
+  readonly calls: Set<string>;
+  messageId: string;
+  /** Its latest message: what it reports back. */
+  report: string;
+}
+
+interface Peer {
+  readonly terminalError: Error | undefined;
+  request(method: string, params: unknown, options: { timeoutMs: number }): Promise<unknown>;
+}
+
+/**
+ * Whether the agent works outside a prompt, without disturbing it. OpenCode's steering request answers
+ * `promptRequired` when nothing runs; otherwise it gets to this image without data and refuses it. `null`: can't say.
+ */
+async function isBusy(peer: Peer, sessionId: string): Promise<boolean | null> {
+  const prompt = [{ type: 'image', data: '', mimeType: 'image/png' }];
+  try {
+    const answer = await peer.request(
+      '_session/steering',
+      { sessionId, prompt },
+      { timeoutMs: 5_000 },
+    );
+    return asObject(answer).outcome === 'promptRequired' ? false : null;
+  } catch (error) {
+    return error instanceof AcpAgentError && error.code === -32602 ? true : null;
+  }
+}
+
+/**
+ * @primitive BackgroundSubagents (`packages/engine/src/adapters/acp/background-subagents.ts`)
+ * @invariants
+ * - OpenCode's subagents work in the background: the call that starts one ends at once, and the prompt may end while
+ *   they still run. OpenCode then hands the main agent each result and lets it go on, outside any prompt.
+ * - `read` turns one notification into the `session/update`s the turn should see. The call that started a subagent
+ *   stays `in_progress` until the subagent ends, and then holds its report. A subagent's own text never mixes with the
+ *   main agent's; its tool calls come through as `ses_<child>:<call>`.
+ * - `settle` keeps the turn open until every subagent has ended and the main agent has answered. It returns at once
+ *   when there is nothing to wait for, and when `stopped` says so.
+ * - An agent that never sends child updates is not affected.
+ * @consumers `AcpAdapter`, `packages/engine/test/background-subagents.test.ts`
+ */
+export class BackgroundSubagents {
+  private readonly children = new Map<string, Child>();
+  private readonly tools = new Set<string>();
+  private readonly launched = new Set<string>();
+  /** A subagent ended and the main agent has not done anything since. */
+  private owed = false;
+  /** The main agent's last message, and whether a subagent ended since. */
+  private said = '';
+  private resumed = false;
+  private endedAt = 0;
+  private lastAt = 0;
+
+  reset(): void {
+    this.children.clear();
+    this.tools.clear();
+    this.launched.clear();
+    this.owed = false;
+    this.said = '';
+    this.resumed = false;
+  }
+
+  read(method: string, params: unknown): readonly unknown[] {
+    if (method === 'session/update') {
+      this.lastAt = Date.now();
+      const update = asObject(asObject(params).update);
+      if (/^(?:agent_|tool_call)/.test(asText(update.sessionUpdate))) this.owed = false;
+      if (update.sessionUpdate === 'agent_message_chunk') return [this.apart(params, update)];
+      return [this.keepOpen(params)];
+    }
+    if (method !== CHILD_UPDATE_METHOD) return [];
+    this.lastAt = Date.now();
+    const { rootSessionId: sessionId, childSessionId, type, status, update } = asObject(params);
+    if (typeof childSessionId !== 'string') return [];
+    const child = this.child(childSessionId);
+    if (type === 'update') return this.childUpdate(child, sessionId, asObject(update));
+    if (type !== 'status') return [];
+    if (status === 'created' || status === 'running') {
+      child.open = true;
+      return [];
+    }
+    child.open = false;
+    this.owed = true;
+    this.resumed = true;
+    this.endedAt = Date.now();
+    const error = asText(asObject(asObject(params).error).message);
+    const output = error || child.report.trim();
+    const calls = [...child.calls];
+    child.calls.clear();
+    return calls.map((toolCallId) => {
+      this.launched.delete(toolCallId);
+      return {
+        sessionId,
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          status: status === 'completed' ? 'completed' : 'failed',
+          ...(output ? { rawOutput: { output } } : {}),
+        },
+      };
+    });
+  }
+
+  /** The event as the harness meant it: starting a subagent is over at once, so it must not hold back a steer. */
+  asSent(ev: AdapterEvent): AdapterEvent {
+    return ev.kind === 'tool_call_update' && this.launched.has(ev.toolCallId)
+      ? { ...ev, status: 'completed' }
+      : ev;
+  }
+
+  async settle(peer: Peer, sessionId: string, turn: { stopped(): boolean; asking(): boolean }) {
+    if (!this.owed && !this.anyOpen()) return;
+    let askedAt = 0;
+    while (!turn.stopped()) {
+      if (peer.terminalError) throw peer.terminalError;
+      const now = Date.now();
+      const silent = now - this.lastAt;
+      if (this.anyOpen() || turn.asking()) {
+        const limit = this.tools.size > 0 ? TOOL_LIMIT_MS : SILENT_LIMIT_MS;
+        if (!turn.asking() && silent > limit) throw new AcpTimeoutError('subagent', limit);
+      } else if (now - this.endedAt >= HANDOVER_MS && now - askedAt >= ASK_EVERY_MS) {
+        askedAt = now;
+        const busy = await isBusy(peer, sessionId);
+        // A subagent may have started while it answered.
+        if (busy === false && !this.anyOpen() && Date.now() - this.endedAt >= HANDOVER_MS) return;
+        if (busy === null && silent > QUIET_MS) return;
+        if (busy && silent > TOOL_LIMIT_MS) throw new AcpTimeoutError('subagent', TOOL_LIMIT_MS);
+      }
+      await new Promise((resolve) => setTimeout(resolve, TICK_MS));
+    }
+  }
+
+  /** What the main agent writes after a result is a new paragraph: nothing else may stand between the two. */
+  private apart(params: unknown, update: Json): unknown {
+    const messageId = asText(update.messageId);
+    const fresh = this.resumed && this.said !== '' && messageId !== this.said;
+    if (messageId !== this.said) this.resumed = false;
+    this.said = messageId;
+    if (!fresh) return params;
+    const content = asObject(update.content);
+    const text = `\n\n${asText(content.text)}`;
+    return { ...asObject(params), update: { ...update, content: { ...content, text } } };
+  }
+
+  private anyOpen(): boolean {
+    for (const child of this.children.values()) if (child.open) return true;
+    return false;
+  }
+
+  private child(id: string): Child {
+    const known = this.children.get(id);
+    if (known) return known;
+    const child: Child = { open: true, calls: new Set(), messageId: '', report: '' };
+    this.children.set(id, child);
+    return child;
+  }
+
+  private childUpdate(child: Child, sessionId: unknown, update: Json): readonly unknown[] {
+    const kind = update.sessionUpdate;
+    if (kind === 'agent_message_chunk') {
+      const messageId = asText(update.messageId);
+      if (messageId !== child.messageId) child.report = '';
+      child.messageId = messageId;
+      child.report = (child.report + asText(asObject(update.content).text)).slice(0, REPORT_CHARS);
+      return [];
+    }
+    if (kind !== 'tool_call' && kind !== 'tool_call_update') return [];
+    const id = asText(update.toolCallId);
+    if (update.status === 'completed' || update.status === 'failed') this.tools.delete(id);
+    else this.tools.add(id);
+    return [this.keepOpen({ sessionId, update })];
+  }
+
+  /** The call that started a subagent is done when the subagent is. */
+  private keepOpen(params: unknown): unknown {
+    const update = asObject(asObject(params).update);
+    if (update.sessionUpdate !== 'tool_call_update' || update.status !== 'completed') return params;
+    const { sessionID, status } = asObject(asObject(update.rawOutput).metadata);
+    const child = typeof sessionID === 'string' ? this.children.get(sessionID) : undefined;
+    const id = asText(update.toolCallId);
+    if (status !== 'running' || !child?.open || !id) return params;
+    child.calls.add(id);
+    this.launched.add(id);
+    const { rawOutput: _started, content: _note, ...rest } = update;
+    return { ...asObject(params), update: { ...rest, status: 'in_progress' } };
+  }
+}

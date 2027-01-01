@@ -55,6 +55,7 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
+import { BackgroundSubagents } from './background-subagents';
 import { ApprovedCalls, coveredCall } from './call-key';
 import {
   buildAcpInitializeParams,
@@ -62,6 +63,8 @@ import {
   fsReadSchema,
   fsWriteSchema,
   getProtocolVersionMismatch,
+  normalizeWithDialect,
+  refusalError,
   shouldSpillTerminalOutput,
   supportsImages,
   supportsMcpHttp,
@@ -86,6 +89,7 @@ import {
   readNativeAnswers,
 } from './native-questions';
 import { createPromptKeepAlive } from './prompt-keepalive';
+import { SkillCalls } from './skill-calls';
 import { AcpSteering, addUsage } from './steering';
 
 /**
@@ -476,15 +480,6 @@ interface OpenedSession {
   readonly configOptions?: unknown;
 }
 
-/** CodeBuddy reports a failed request (such as an unavailable model) as a refusal with the error in `_meta`. */
-function refusalError(result: unknown): AcpAgentError | null {
-  const reply = result as { stopReason?: unknown; _meta?: Record<string, unknown> } | null;
-  const message = reply?._meta?.['codebuddy.ai/errorMessage'];
-  return reply?.stopReason === 'refusal' && typeof message === 'string'
-    ? new AcpAgentError(-32603, message)
-    : null;
-}
-
 export class AcpAdapter implements AdapterContract {
   private readonly spawnImpl: typeof spawn;
   private readonly broker: WorktreeBroker;
@@ -520,6 +515,8 @@ export class AcpAdapter implements AdapterContract {
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
   private readonly announcedTools = new AnnouncedToolCalls();
   private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
+  private readonly subagents = new BackgroundSubagents();
+  private readonly skills = new SkillCalls();
   private readonly steering = new AcpSteering(() => this.sendCancel());
   private readonly keepAlive = createPromptKeepAlive(this.steering, () => this.options.launch);
   /** The teardown currently running (see `teardownProcess`), or `null`. */
@@ -708,6 +705,7 @@ export class AcpAdapter implements AdapterContract {
     this.announcedTools.clear();
     this.approvedCalls.clear();
     this.steering.reset();
+    this.subagents.reset();
     const queue = new AsyncEventQueue<AdapterEvent>();
     this.eventQueue = queue;
 
@@ -853,6 +851,11 @@ export class AcpAdapter implements AdapterContract {
           await goOnSteered();
         }
 
+        await this.subagents.settle(peer, sessionId, {
+          stopped: () => this.stopRequested,
+          asking: this.asking,
+        });
+
         const outcome =
           this.stopRequested || stopReason === 'cancelled' || stopReason === 'refusal'
             ? 'stopped'
@@ -912,9 +915,11 @@ export class AcpAdapter implements AdapterContract {
 
   /** See `AdapterContract.steer`. */
   steer(take: () => string | null): boolean {
-    const asking = this.options.approvals.listPending(this.options.threadId).length > 0;
-    return !this.stopRequested && !asking && this.steering.steer(take);
+    return !this.stopRequested && !this.asking() && this.steering.steer(take);
   }
+
+  private readonly asking = (): boolean =>
+    this.options.approvals.listPending(this.options.threadId).length > 0;
 
   async requestStop(): Promise<StopStatus> {
     if (this.settled) {
@@ -1173,32 +1178,36 @@ export class AcpAdapter implements AdapterContract {
       throw new Error('ACP child missing stdio');
     }
 
+    const receive = (params: unknown): void => {
+      // Keep alive only the requests of the session this update belongs to. ACP requires
+      // `sessionId` on session/update; an agent that omits it is attributed to our session.
+      const { sessionId } = (params ?? {}) as { sessionId?: unknown };
+      const updateSessionId = typeof sessionId === 'string' ? sessionId : this.activeSessionId;
+      if (updateSessionId) this.peer?.touchIdleKey(updateSessionId);
+      const mappedParams = normalizeWithDialect(this.options.dialect, params);
+      // Before anything can drop the update: a rule has to see its command even when the chat can't show it.
+      this.announcedTools.remember(mappedParams);
+      const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
+      if (!ev) return;
+      this.steering.track(this.subagents.asSent(ev));
+      if (ev.kind === 'tool_call') {
+        this.promptActivity.toolCallCount += 1;
+        this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);
+      } else if (ev.kind === 'thought') {
+        this.promptActivity.thoughtText += ev.text;
+      } else if (ev.kind === 'text') {
+        this.promptActivity.visibleText += ev.text;
+      }
+      queue.push(ev);
+    };
     this.peer = new AcpJsonRpcPeer(
       proc.stdout,
       proc.stdin,
       {
         onNotification: (method, params) => {
-          if (this.loadingSession || method !== 'session/update') return;
-          // Keep alive only the requests of the session this update belongs to. ACP requires
-          // `sessionId` on session/update; an agent that omits it is attributed to our session.
-          const { sessionId } = (params ?? {}) as { sessionId?: unknown };
-          const updateSessionId = typeof sessionId === 'string' ? sessionId : this.activeSessionId;
-          if (updateSessionId) this.peer?.touchIdleKey(updateSessionId);
-          const mappedParams = this.applyDialectUpdate(params);
-          // Before anything can drop the update: a rule has to see its command even when the chat can't show it.
-          this.announcedTools.remember(mappedParams);
-          const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
-          if (!ev) return;
-          this.steering.track(ev);
-          if (ev.kind === 'tool_call') {
-            this.promptActivity.toolCallCount += 1;
-            this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);
-          } else if (ev.kind === 'thought') {
-            this.promptActivity.thoughtText += ev.text;
-          } else if (ev.kind === 'text') {
-            this.promptActivity.visibleText += ev.text;
-          }
-          queue.push(ev);
+          const named = this.skills.read(params);
+          if (this.loadingSession) return;
+          for (const update of this.subagents.read(method, named)) receive(update);
         },
         onOtherLine: (line) => {
           if (this.options.dialect.detectSignInPrompt?.(line)) {
@@ -1216,7 +1225,11 @@ export class AcpAdapter implements AdapterContract {
 
     const initRes = await this.peer.request<unknown>(
       'initialize',
-      buildAcpInitializeParams(ACP_PROTOCOL_VERSION, Boolean(this.options.onElicitation)),
+      buildAcpInitializeParams(
+        ACP_PROTOCOL_VERSION,
+        Boolean(this.options.onElicitation),
+        this.options.dialect.clientMeta,
+      ),
     );
 
     const mismatch = getProtocolVersionMismatch(initRes, ACP_PROTOCOL_VERSION);
@@ -1371,19 +1384,6 @@ export class AcpAdapter implements AdapterContract {
       signal,
     );
     return response ? readNativeAnswers(questions, response) : { kind: 'cancelled' };
-  }
-
-  private applyDialectUpdate(params: unknown): unknown {
-    if (typeof params !== 'object' || params === null || !('update' in params)) {
-      return params;
-    }
-    const rec = params as Record<string, unknown>;
-    const update = rec.update;
-    if (typeof update !== 'object' || update === null) {
-      return params;
-    }
-    const normalized = this.options.dialect.normalizeToolUpdate(update as Record<string, unknown>);
-    return normalized === update ? params : { ...rec, update: normalized };
   }
 
   private async handleClientCallback(

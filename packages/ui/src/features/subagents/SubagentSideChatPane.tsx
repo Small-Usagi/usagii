@@ -7,6 +7,7 @@ import type {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyBody';
+import { isHarnessRun } from '../../lib/harness-subagents';
 import { Button } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Bot, BrainIcon, Lock, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
@@ -403,7 +404,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                   <Lock class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <p class="ura-sa-sidechat-readonly-copy">{t('subagents.sideChat.readOnly')}</p>
                   <div class="ura-sa-sidechat-readonly-actions">
-                    <Show when={isRunning() && props.onAbort}>
+                    <Show when={isRunning() && !isHarnessRun(run()) && props.onAbort}>
                       {(abort) => (
                         <Button
                           variant="secondary"
@@ -419,7 +420,9 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                     </Show>
                     <Show
                       when={
-                        (run().status === 'failed' || run().status === 'cancelled') && props.onRetry
+                        (run().status === 'failed' || run().status === 'cancelled') &&
+                        !isHarnessRun(run()) &&
+                        props.onRetry
                       }
                     >
                       {(retry) => (

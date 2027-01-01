@@ -1,5 +1,6 @@
 import type { PendingApprovalItem } from '@usagii/shared';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
+import { findChildCalls } from '../../../lib/harness-subagents';
 import { finishSentences } from './finish-sentences';
 import {
   mapToolSteps,
@@ -93,58 +94,6 @@ export function countRows(rows: readonly WorkRow[]): ReadonlyMap<WorkKind, numbe
     counts.set(kind, (counts.get(kind) ?? 0) + rowSize(row));
   }
   return counts;
-}
-
-const CHILD_CALL_RE = /^(ses_[^:]+):/;
-const isSubagent = (tool: ToolActivity): boolean =>
-  /^(?:subagent|task|agent)$/i.test(tool.title) &&
-  !['execute', 'read', 'edit', 'search', 'fetch'].includes(tool.toolKind);
-
-/** The call without its subagent's name in front of the title; the same object every time. */
-const childCalls = new WeakMap<ToolActivity, ToolActivity>();
-function childCall(tool: ToolActivity, owner: ToolActivity): ToolActivity {
-  const known = childCalls.get(tool);
-  if (known) return known;
-  const start = `${owner.description}: `;
-  const child = tool.title.startsWith(start)
-    ? { ...tool, title: tool.title.slice(start.length) }
-    : tool;
-  childCalls.set(tool, child);
-  return child;
-}
-
-/**
- * OpenCode mixes the calls of its subagents into the turn as `ses_<subagent>:<call>`, titled `<task>: <title>`. This
- * finds the call that started each of them. Without a stable parent id in the stream, sessions whose title matches
- * multiple parents with the same description stay unattached rather than guessing by arrival order.
- */
-function findChildCalls(
-  activity: readonly HydratedActivity[],
-): ReadonlyMap<ToolActivity, readonly ToolActivity[]> {
-  const agents = new Map<ToolActivity, ToolActivity[]>();
-  const bySession = new Map<string, ToolActivity>();
-  for (const item of activity) {
-    if (item.kind !== 'tool') continue;
-    const session = CHILD_CALL_RE.exec(item.toolCallId)?.[1];
-    if (!session) {
-      if (isSubagent(item)) agents.set(item, []);
-      continue;
-    }
-    let owner = bySession.get(session);
-    if (!owner) {
-      const taken = new Set(bySession.values());
-      const matches = [...agents.keys()].filter(
-        (agent) => agent.description && item.title.startsWith(`${agent.description}: `),
-      );
-      if (matches.length !== 1) continue;
-      const [candidate] = matches;
-      if (!candidate || taken.has(candidate)) continue;
-      owner = candidate;
-      bySession.set(session, owner);
-    }
-    agents.get(owner)?.push(childCall(item, owner));
-  }
-  return agents;
 }
 
 /** Neighbouring items drawn together: one joined thought, a row of tool calls, or a subagent followed by its calls. */
