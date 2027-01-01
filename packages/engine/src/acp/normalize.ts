@@ -106,6 +106,8 @@ function extractToolMetadata(
   query?: string;
   command?: string;
   description?: string;
+  agent?: string;
+  model?: string;
 } {
   const input =
     typeof rawInput === 'object' && rawInput !== null
@@ -160,6 +162,11 @@ function extractToolMetadata(
           ? input.reason
           : '';
   const rawDescription = rawDescSource ? sanitizeToolText(rawDescSource) : '';
+  const shortText = (value: unknown): string =>
+    typeof value === 'string' ? sanitizeToolText(value).slice(0, 128) : '';
+  // A call that starts a subagent names it, and sometimes its model.
+  const agent = shortText(input?.agent) || shortText(input?.subagent_type);
+  const model = agent ? shortText(input?.model) : '';
 
   return {
     ...(paths.length > 0 ? { paths } : {}),
@@ -167,6 +174,8 @@ function extractToolMetadata(
     ...(rawQuery ? { query: rawQuery } : {}),
     ...(rawCommand ? { command: rawCommand } : {}),
     ...(rawDescription ? { description: rawDescription } : {}),
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
   };
 }
 
@@ -260,7 +269,10 @@ function summarizeRawOutput(rawOutput: unknown): {
         ? rec.outputSummary
         : typeof rec.output === 'string'
           ? rec.output
-          : undefined;
+          : // Why a call failed, when that is all it has.
+            typeof rec.error === 'string'
+            ? rec.error
+            : undefined;
     const fullStr =
       typeof rec.outputFull === 'string'
         ? rec.outputFull

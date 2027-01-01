@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { HarnessSummary } from '@usagii/shared';
 import { createRoot, createSignal, flush } from 'solid-js';
 import type { HydratedActivity, HydratedThread, HydratedTurn } from '../src/lib/chat-session/types';
 import { createActiveSubagentRuns, isHarnessRun } from '../src/lib/harness-subagents';
@@ -27,6 +28,13 @@ const turn = (
   activity: readonly HydratedActivity[],
 ): HydratedTurn => ({ turnId: 't', status, activity }) as unknown as HydratedTurn;
 
+const harnesses = [
+  {
+    harnessId: 'opencode',
+    models: [{ modelId: 'zen/deepseek-flash', displayName: 'OpenCode Zen / DeepSeek Flash' }],
+  },
+] as unknown as readonly HarnessSummary[];
+
 function runsOf(...turns: HydratedTurn[]) {
   return createRoot((dispose) => {
     const runs = createActiveSubagentRuns(
@@ -34,6 +42,7 @@ function runsOf(...turns: HydratedTurn[]) {
       {
         activeThreadId: () => 'th',
         activeThread: () => ({ turns }) as unknown as HydratedThread,
+        harnesses: () => harnesses,
       },
     )();
     dispose();
@@ -79,6 +88,22 @@ test('a finished one has its report; one its turn left behind was stopped', () =
   expect(cut).toMatchObject({ status: 'cancelled', steps: [{ status: 'skipped' }] });
 });
 
+test('a run says which agent and model it is, and why a step failed', () => {
+  const failed = tool('ses_a:1', {
+    title: 'Find the composer: grep',
+    status: 'failed',
+    summary: 'Search path does not exist: README',
+  });
+  const started = agent({ agent: 'explore', model: 'zen/deepseek-flash' });
+  const [run] = runsOf({ ...turn('completed', [started, failed]), harnessId: 'opencode' });
+  expect(run).toMatchObject({
+    profileId: 'explore',
+    model: 'zen/deepseek-flash',
+    modelName: 'DeepSeek Flash',
+    steps: [{ status: 'failed', summary: 'Search path does not exist: README' }],
+  });
+});
+
 test('two turns that use the same call id stay two subagents', () => {
   const ids = ['a', 'b'].map((turnId) => ({ ...turn('completed', [agent()]), turnId }));
   expect(runsOf(...ids).map((run) => run.runId)).toEqual(['call:a:call_1', 'call:b:call_1']);
@@ -90,7 +115,7 @@ test('the list stays the same object while only text is added', () => {
     const [thread, set] = createSignal({ turns: [first] } as unknown as HydratedThread);
     const list = createActiveSubagentRuns(
       { runsForThread: () => [] },
-      { activeThreadId: () => 'th', activeThread: thread },
+      { activeThreadId: () => 'th', activeThread: thread, harnesses: () => harnesses },
     );
     return { runs: list, setThread: set, dispose: end };
   });

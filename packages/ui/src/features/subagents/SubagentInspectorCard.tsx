@@ -1,12 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import {
-  isSubagentInheritHarnessId,
-  type PendingApprovalItem,
-  type SubagentProfile,
-  type SubagentRoleKind,
-  type SubagentRunState,
-  type SubagentStep,
-  type SubagentStepStatus,
+import type {
+  PendingApprovalItem,
+  SubagentProfile,
+  SubagentRunState,
+  SubagentStep,
+  SubagentStepStatus,
 } from '@usagii/shared';
 import {
   createEffect,
@@ -17,30 +15,19 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
-import { HarnessLogo } from '../../lib/HarnessLogo';
-import { getHarnessIconSpec } from '../../lib/harness-icon-catalog';
 import { Button } from '../../primitives';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { IconButton } from '../../primitives/controls/IconButton';
-import {
-  Bot,
-  Check,
-  Code,
-  Compass,
-  FileText,
-  FlaskConical,
-  GitBranch,
-  Menu01,
-  RotateCcw,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  X,
-} from '../../primitives/icon';
+import { Check, Menu01, RotateCcw, ShieldAlert, X } from '../../primitives/icon';
 import { canAnimate, isReducedMotion, motionAnimate, stopMotion } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import {
+  inferSubagentStepToolKind,
+  renderSubagentToolIcon,
+  SubagentMark,
+  subagentSubtitle,
+} from './subagent-look';
 
 const EASE_EXPO = [0.16, 1, 0.3, 1] as const;
 const EASE_POP = [0.34, 1.24, 0.64, 1] as const;
@@ -62,48 +49,9 @@ function easeOutCubic(x: number): number {
 }
 
 /** Compact collapsed tile shows up to 4 tool-chip slots (3 icons + `+N` overflow pill when >4). */
-export const MAX_COMPACT_CHIPS = 4;
+export const MAX_COMPACT_CHIPS = 3;
 
 export type SubagentDisplayStatus = 'running' | 'needs_you' | 'completed' | 'failed' | 'cancelled';
-
-export type SubagentStepToolKind = 'search' | 'file' | 'terminal' | 'git' | 'shield' | 'check';
-
-const KNOWN_MODEL_LABELS: Readonly<Record<string, string>> = {
-  'gemini-2.5-flash': 'Gemini 2.5 Flash',
-  'gemini-2.5-pro': 'Gemini 2.5 Pro',
-  'claude-sonnet-4-5': 'Sonnet 4.5',
-  'claude-opus-4-5': 'Opus 4.5',
-  'claude-haiku-4-5': 'Haiku 4.5',
-  'gpt-5-mini': 'GPT-5 Mini',
-  'gpt-5': 'GPT-5',
-  'o4-mini': 'o4-mini',
-};
-
-/**
- * Formats a clean, jargon-free model subtitle for Inspector subagent cards (e.g.
- * `google/gemini-2.5-flash` -> `Gemini 2.5 Flash`, `claude-sonnet-4-5` -> `Sonnet 4.5`).
- * Never exposes internal `in-process` or `sub-01` identifiers. An `'inherit'` profile (legacy
- * `'direct-api'`) runs on the parent chat's harness with that harness's own model, so without an
- * explicit `modelId` it shows `inheritLabel` ("Inherit current") instead of its unused profile model.
- */
-export function formatSubagentModelLabel(
-  modelId?: string,
-  profile?: SubagentProfile,
-  inheritLabel = '',
-): string {
-  if (modelId === undefined && profile && isSubagentInheritHarnessId(profile.harnessId)) {
-    return inheritLabel;
-  }
-  const raw = (modelId ?? profile?.modelId ?? '').trim();
-  if (!raw) return '';
-  const stripped = raw.includes('/') ? (raw.split('/').pop() ?? raw) : raw;
-  const known = KNOWN_MODEL_LABELS[stripped.toLowerCase()];
-  if (known) return known;
-  return stripped
-    .replace(/^claude-/i, '')
-    .replace(/[-_]+/g, ' ')
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
-}
 
 /** Formats how long a step took or has run: `2.6s`, `14s`, `1m 04s`. */
 export function formatSubagentStepDuration(sec: number): string {
@@ -128,59 +76,6 @@ export function formatSubagentElapsed(
   return `${mins}:${secs < 10 ? `0${secs}` : String(secs)}`;
 }
 
-/** Infers the semantic tool-call icon kind for a subagent step or live tool activity. */
-export function inferSubagentStepToolKind(
-  label: string,
-  activity?: string,
-  status?: SubagentStepStatus,
-): SubagentStepToolKind {
-  const text = `${label} ${activity ?? ''}`.toLowerCase();
-  if (
-    text.includes('search') ||
-    text.includes('grep') ||
-    text.includes('find') ||
-    text.includes('scan') ||
-    text.includes('explor') ||
-    text.includes('map')
-  ) {
-    return 'search';
-  }
-  if (
-    text.includes('test') ||
-    text.includes('run ') ||
-    text.includes('bash') ||
-    text.includes('shell') ||
-    text.includes('cmd') ||
-    text.includes('build') ||
-    text.includes('verify')
-  ) {
-    return 'terminal';
-  }
-  if (
-    text.includes('git') ||
-    text.includes('worktree') ||
-    text.includes('branch') ||
-    text.includes('diff') ||
-    text.includes('merge') ||
-    text.includes('commit')
-  ) {
-    return 'git';
-  }
-  if (
-    text.includes('approv') ||
-    text.includes('perm') ||
-    text.includes('guard') ||
-    text.includes('review') ||
-    text.includes('audit')
-  ) {
-    return 'shield';
-  }
-  if (status === 'completed' && (text.includes('return') || text.includes('summar'))) {
-    return 'check';
-  }
-  return 'file';
-}
-
 /**
  * Matches a parent-thread pending approval item belonging to a specific subagent run
  * (`SubagentApprovalScope` stamps `requestId: "apr-sub-<runId>-…"`, `toolCallId: "subagent:<runId>:…"`,
@@ -202,46 +97,6 @@ export function matchPendingApprovalForRun(
     return pendingApprovals.find((item) => item.toolKey === spawnKey);
   }
   return undefined;
-}
-
-export function renderSubagentRoleIcon(roleKind?: SubagentRoleKind, compact = false): JSX.Element {
-  const cls = compact ? 'stroke-icon w-3 h-3 shrink-0' : 'stroke-icon w-3.5 h-3.5 shrink-0';
-  switch (roleKind) {
-    case 'explore':
-      return <Compass class={cls} aria-hidden="true" />;
-    case 'implement':
-      return <Code class={cls} aria-hidden="true" />;
-    case 'review':
-      return <ShieldCheck class={cls} aria-hidden="true" />;
-    case 'verify':
-      return <FlaskConical class={cls} aria-hidden="true" />;
-    default:
-      return <Bot class={cls} aria-hidden="true" />;
-  }
-}
-
-export function renderSubagentToolIcon(
-  kind: SubagentStepToolKind,
-  status?: SubagentStepStatus,
-): JSX.Element {
-  const cls = 'stroke-icon w-3 h-3 shrink-0';
-  if (status === 'failed') {
-    return <X class={cls} aria-hidden="true" />;
-  }
-  switch (kind) {
-    case 'search':
-      return <Search class={cls} aria-hidden="true" />;
-    case 'terminal':
-      return <Terminal class={cls} aria-hidden="true" />;
-    case 'git':
-      return <GitBranch class={cls} aria-hidden="true" />;
-    case 'shield':
-      return <ShieldCheck class={cls} aria-hidden="true" />;
-    case 'check':
-      return <Check class={cls} aria-hidden="true" />;
-    default:
-      return <FileText class={cls} aria-hidden="true" />;
-  }
 }
 
 export interface SubagentInspectorCardProps {
@@ -273,13 +128,15 @@ type PopoverTarget =
  * - Proportional `5px` segmented progress bar has zero layout/height shift on hover; hovering a segment, step row, or compact `+N` overflow chip blooms a left-anchored `<GlassPopover role="tooltip" placement="left" />` linked through the anchor's `aria-describedby`; moving between anchors while it is open glides the tooltip there (`glide`).
  * - The tooltip stores the step's `index` (never the object) and re-reads it from `props.run`; steps render through `<For keyed={false}>` so live `subagent.update` frames patch the DOM in place. Every collapse/expand closes the tooltip and cancels its close timer.
  * - The bar shows only steps that have started: one segment per finished step, sized by how long it took, plus the active step, which grows with its own clock. Steps that haven't started get no segment, so a new run starts as one full-width bar that splits as steps finish.
- * - Collapsed compact tile caps tool-call chips at `MAX_COMPACT_CHIPS = 4` (`[ic][ic][ic][+N]` with right-aligned `+N` pill matching chip height).
+ * - Collapsed compact tile caps tool-call chips at `MAX_COMPACT_CHIPS = 3` (`[ic][ic][+N]` with right-aligned `+N` pill matching chip height).
  * - Composes strictly from `<Button />`, `<IconButton />`, `<GlassPopover />`, and `<Icon />` primitives with zero raw interactive tags or hardcoded literals.
  * @consumers `SubagentsListCard.tsx`, `SubagentSideChatPane.tsx`, kit page (`dev/kit/docs/motionAndBlocks.tsx`), `packages/ui/test/subagent-inspector-card.test.tsx`
  */
 export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [collapsed, setCollapsedState] = createSignal(Boolean(props.defaultCollapsed));
+  const [collapsed, setCollapsedState] = createSignal(
+    Boolean(props.defaultCollapsed) && !props.pendingApproval,
+  );
   const [nowMs, setNowMs] = createSignal(Date.now());
   const [popoverTarget, setPopoverTarget] = createSignal<PopoverTarget | null>(null);
   const [displayedTarget, setDisplayedTarget] = createSignal<PopoverTarget | null>(null);
@@ -334,6 +191,14 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     setCollapsedState(next);
   };
 
+  // A question can only be answered in the open card.
+  createEffect(
+    () => props.pendingApproval?.requestId,
+    (asked) => {
+      if (asked) setCollapsed(false);
+    },
+  );
+
   const openStepPopover = (stepIndex: number, anchor: HTMLElement): void => {
     cancelPopoverClose();
     setPopoverTarget({ kind: 'step', stepIndex, anchor });
@@ -383,21 +248,6 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     }
   });
 
-  /** The harness's own mark (Claude, Gemini, …) when the profile names one that has a logo; else the role icon shows. */
-  const harnessMarkId = (): string | undefined => {
-    const id = props.profile?.harnessId;
-    if (!id || isSubagentInheritHarnessId(id)) return undefined;
-    return getHarnessIconSpec(id).assetPath ? id : undefined;
-  };
-  const renderIdentityMark = (compact: boolean): JSX.Element => (
-    <Show
-      when={harnessMarkId()}
-      fallback={renderSubagentRoleIcon(props.run.roleKind ?? props.profile?.roleKind, compact)}
-    >
-      {(id) => <HarnessLogo harnessId={id()} compact />}
-    </Show>
-  );
-
   /**
    * While a permission waits: Esc declines only with focus on the Allow/Decline controls (Esc
    * elsewhere in the card, such as closing a popover, leaves the request pending), and Enter allows
@@ -424,12 +274,22 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
 
   const modelSubtitle = createMemo((): string => {
     if (props.modelLabel !== undefined) return props.modelLabel;
-    return formatSubagentModelLabel(
-      undefined,
-      props.profile,
-      t('subagents.settings.harness.inherit'),
-    );
+    return subagentSubtitle(props.run, props.profile, t('subagents.settings.harness.inherit'));
   });
+
+  const identity = (): JSX.Element => (
+    <>
+      <SubagentMark run={props.run} profile={props.profile} />
+      <div class="ura-sa-name-col">
+        <span class="ura-sa-role">{roleName()}</span>
+        <Show when={modelSubtitle().length > 0}>
+          <span class="ura-sa-subline" data-subagent-model-subtitle="true" title={modelSubtitle()}>
+            {modelSubtitle()}
+          </span>
+        </Show>
+      </div>
+    </>
+  );
 
   const elapsedLabel = createMemo((): string =>
     formatSubagentElapsed(props.run.startedAt, props.run.finishedAt, nowMs()),
@@ -1061,10 +921,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 onClick={() => setCollapsed(false)}
               />
             </div>
-            <span class="ura-sa-compact-left">
-              <span class="ura-sa-compact-vendor">{renderIdentityMark(true)}</span>
-              <span class="ura-sa-compact-name">{roleName()}</span>
-            </span>
+            <span class="ura-sa-compact-left">{identity()}</span>
 
             <div class="ura-sa-chip-strip" data-subagent-compact-chips={props.run.runId}>
               <For keyed={false} each={compactChips().visible}>
@@ -1162,31 +1019,19 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 onClick={() => setCollapsed(true)}
               />
             </div>
-            <div class="ura-sa-ident">
-              <span class="ura-sa-vendor-box">{renderIdentityMark(false)}</span>
-              <div class="ura-sa-name-col">
-                <span class="ura-sa-role">{roleName()}</span>
-                <Show when={modelSubtitle().length > 0}>
-                  <span class="ura-sa-subline" data-subagent-model-subtitle="true">
-                    {modelSubtitle()}
-                  </span>
-                </Show>
-              </div>
-            </div>
+            <div class="ura-sa-ident">{identity()}</div>
 
             <div class="ura-sa-top-right">
               {/* Every status shows as its dot alone (name in the tooltip and for screen readers):
                   a word badge was cutting off the name and model, and one style keeps cards alike. */}
               <span
-                class="ura-sa-badge"
+                class="ura-sa-dot-only"
                 ref={badgeRef}
                 data-status={displayStatus()}
-                data-dot-only="true"
+                aria-hidden="true"
                 title={statusLabel()}
-              >
-                <span class="ura-sa-badge-dot" aria-hidden="true" />
-                <span class="sr-only">{statusLabel()}</span>
-              </span>
+              />
+              <span class="sr-only">{statusLabel()}</span>
               <IconButton
                 size="xs"
                 variant="ghost"

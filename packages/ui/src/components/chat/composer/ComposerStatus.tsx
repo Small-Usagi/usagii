@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, Show } from 'solid-js';
 import type { HydratedTurn } from '../../../lib/chat-session';
 import { getProviderIcon } from '../../../lib/provider-icon-catalog';
+import { ArrowDown } from '../../../primitives/icon';
 import { Collapse, LiveStatusPill } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { formatModelThinkingLabel } from '../thinking/thinking-phrases';
@@ -25,6 +26,7 @@ function modelMarkId(turn: Pick<HydratedTurn, 'providerId' | 'model'>): string |
  * @invariants
  * - "<model> is composing", held above the composer at its left edge for as long as a turn runs, wherever the chat is
  *   scrolled. Gone while the agent waits for the user: then it is not the model that is busy.
+ * - The way back to the end of the chat sits at the right of the same line, over the chat, so it moves nothing.
  * - Opens and folds with `<Collapse />`, and keeps the last model's name while it folds.
  * @consumers `ChatWorkspace`, `SideChatPane`
  */
@@ -32,6 +34,8 @@ export function ComposerStatus(props: {
   readonly turns: readonly HydratedTurn[];
   readonly waitingForUser: boolean;
   readonly modelName: (turn: HydratedTurn) => string;
+  /** Given while the reader is away from the end of the chat. */
+  readonly onGoToEnd?: () => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const open = createMemo(() => props.turns.findLast((turn) => turn.status === 'open'));
@@ -57,6 +61,19 @@ export function ComposerStatus(props: {
           )}
         </Show>
       </Collapse>
+      <div class="ura-chat-column relative">
+        <Show when={props.onGoToEnd}>
+          <button
+            type="button"
+            class="ura-chat-jump-btn"
+            aria-label={t('chat.timeline.newOutput')}
+            data-tooltip={t('chat.timeline.newOutput')}
+            onClick={() => props.onGoToEnd?.()}
+          >
+            <ArrowDown class="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </Show>
+      </div>
     </div>
   );
 }

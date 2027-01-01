@@ -403,6 +403,12 @@
   flex-shrink: 0;
 }
 
+.ura-sa-vendor-box[data-role-color] {
+  background: var(--ura-role-bg);
+  border-color: transparent;
+  color: var(--ura-role-fg);
+}
+
 .ura-sa-name-col {
   display: flex;
   flex-direction: column;
@@ -474,17 +480,6 @@
 .ura-sa-badge[data-status="needs_you"] {
   background: var(--ura-safety-warning-bg);
   color: var(--ura-safety-warning-fg);
-}
-
-.ura-sa-badge[data-dot-only="true"] {
-  width: 20px;
-  padding: 0;
-  justify-content: center;
-}
-
-.ura-sa-badge[data-dot-only="true"] .ura-sa-badge-dot {
-  width: 7px;
-  height: 7px;
 }
 
 .ura-sa-badge[data-status="needs_you"] .ura-sa-badge-dot {
@@ -701,7 +696,7 @@
 }
 
 .ura-sa-seg-hit[data-state="failed"] .ura-sa-seg-bar {
-  background: var(--ura-safety-error-border);
+  background: var(--ura-safety-warning-border);
 }
 
 /* A finished step's segment falling into its new list row (positioned at the row's icon, moved by transform). */
@@ -746,7 +741,7 @@
 }
 
 .ura-sa-drop-ghost[data-state="failed"] {
-  background: var(--ura-safety-error-border);
+  background: var(--ura-safety-warning-border);
 }
 
 .ura-sa-seg-fill {
@@ -1004,27 +999,6 @@
   flex: 1;
 }
 
-.ura-sa-compact-vendor {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--ura-element-fill-rest);
-  border: var(--ura-hairline) solid var(--ura-edge-container);
-  color: var(--ura-fg-secondary);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.ura-sa-compact-name {
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-heading-weight);
-  color: var(--ura-fg-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Collapsed tile chips sit in an overlapping stack and fan out while the pointer or focus is on them.
    Each chip has an opaque backing and a ring in the card colour so the overlap reads cleanly. */
 .ura-sa-chip-strip {
@@ -1100,8 +1074,8 @@
 }
 
 .ura-sa-mini-chip-inner[data-state="failed"] {
-  color: var(--ura-safety-error-fg);
-  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-warning-fg);
+  background: var(--ura-safety-warning-bg);
 }
 
 .ura-sa-mini-overflow-label {
@@ -1283,7 +1257,7 @@
 }
 
 .ura-sa-pop-state[data-tone="failed"] {
-  color: var(--ura-safety-error-fg);
+  color: var(--ura-safety-warning-fg);
 }
 
 .ura-sa-pop-track {
@@ -1308,7 +1282,7 @@
 }
 
 .ura-sa-pop-track-seg[data-current="true"][data-state="failed"] {
-  background: var(--ura-safety-error-fg);
+  background: var(--ura-safety-warning-fg);
 }
 
 /* One line of figures: label muted, value in full colour. */

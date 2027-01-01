@@ -72,6 +72,7 @@ export function SubagentsListCard(props: SubagentsListCardProps): JSX.Element {
               {(run) => (
                 <SubagentInspectorCard
                   run={run()}
+                  defaultCollapsed
                   profile={subagentProfilesById().get(run().profileId)}
                   pendingApproval={matchPendingApprovalForRun(
                     run(),

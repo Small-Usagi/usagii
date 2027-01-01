@@ -299,6 +299,8 @@
 /* Above the composer, at its left edge; the gap folds away with it. */
 .ura-composer-status .ura-live-status-pill {
   display: flex;
+  /* Room for the way back to the end, at the right. */
+  max-inline-size: calc(100% - 36px);
   margin-block-start: var(--ura-space-2);
 }
 

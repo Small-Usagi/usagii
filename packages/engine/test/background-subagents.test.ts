@@ -99,6 +99,44 @@ test('the call that started a subagent runs until the subagent ends, and then ho
   ]);
 });
 
+test('the call gets the agent and model of its subagent, asked for once', async () => {
+  const { agents, status, child } = setup();
+  const asked: unknown[] = [];
+  const peer = {
+    terminalError: undefined,
+    async request(method: string, params: unknown): Promise<unknown> {
+      asked.push([method, params]);
+      return {
+        configOptions: [
+          { id: 'model', currentValue: 'zen/deepseek-flash' },
+          { id: 'mode', currentValue: 'explore' },
+        ],
+      };
+    },
+  };
+  agents.attach(peer, 'C:/repo');
+  status('created');
+  agents.read('session/update', launch);
+  await after(0);
+  const call = { sessionUpdate: 'tool_call', toolCallId: `${CHILD}:c`, title: 'Find it: grep' };
+  const about = { agent: 'explore', model: 'zen/deepseek-flash' };
+  expect(child(call)).toEqual([
+    main({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_1',
+      status: 'in_progress',
+      rawInput: about,
+    }),
+    main(call),
+  ]);
+  expect(child(call)).toEqual([main(call)]);
+  expect(asked).toEqual([['session/resume', { sessionId: CHILD, cwd: 'C:/repo', mcpServers: [] }]]);
+  // The question makes OpenCode list the subagent's commands, which are not the main agent's.
+  const commands = { sessionId: CHILD, update: { sessionUpdate: 'available_commands_update' } };
+  expect(agents.read('session/update', commands)).toEqual([]);
+  expect(status('completed')).toMatchObject([{ update: { rawInput: about } }]);
+});
+
 test('a subagent that failed or was cut off marks its call as failed', () => {
   const { agents, status } = setup();
   status('created');

@@ -66,6 +66,9 @@ export type HydratedActivity =
       readonly urls?: readonly string[];
       readonly command?: string;
       readonly description?: string;
+      /** The subagent this call starts, and the model it runs on. */
+      readonly agent?: string;
+      readonly model?: string;
     });
 
 export interface HydratedPlanEntry {

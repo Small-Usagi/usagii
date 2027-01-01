@@ -704,9 +704,7 @@ export class AcpAdapter implements AdapterContract {
     this.settled = false;
     this.announcedTools.clear();
     this.approvedCalls.clear();
-    this.steering.reset();
-    this.subagents.reset();
-    this.skills.reset();
+    for (const part of [this.steering, this.subagents, this.skills]) part.reset();
     const queue = new AsyncEventQueue<AdapterEvent>();
     this.eventQueue = queue;
 
@@ -1248,6 +1246,7 @@ export class AcpAdapter implements AdapterContract {
     this.sessionTitleSupported = supportsSessionTitle(initRes);
     this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
+    this.subagents.attach(this.peer, sessionCwd);
     // ACP wants env/headers as a list of names and values, always present; strict harnesses refuse the session otherwise.
     const allowHttpMcp = supportsMcpHttp(initRes);
     const mcpServers = (this.options.mcpServers ?? [])

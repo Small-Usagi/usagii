@@ -5,12 +5,12 @@ import type { PendingApprovalItem, SubagentProfile, SubagentRunState } from '@us
 import { createSignal, flush } from 'solid-js';
 import { InspectorContent } from '../src/features/inspector';
 import {
-  formatSubagentModelLabel,
   MAX_COMPACT_CHIPS,
   matchPendingApprovalForRun,
   SubagentInspectorCard,
 } from '../src/features/subagents/SubagentInspectorCard';
 import { SubagentSideChatPane } from '../src/features/subagents/SubagentSideChatPane';
+import { formatSubagentModelLabel } from '../src/features/subagents/subagent-look';
 import type { ChatSession } from '../src/lib/chat-session';
 
 /** A fixed clock for the timing tests, so a slow machine can't move the widths they check. */
@@ -129,8 +129,8 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(pane.container.textContent).not.toContain('direct-api');
   });
 
-  test('caps compact collapsed tile at 4 slots (3 tool chips + right-aligned +N overflow pill)', () => {
-    expect(MAX_COMPACT_CHIPS).toBe(4);
+  test('caps compact collapsed tile at 3 slots (2 tool chips + right-aligned +N overflow pill)', () => {
+    expect(MAX_COMPACT_CHIPS).toBe(3);
 
     const { container } = render(() => (
       <SubagentInspectorCard
@@ -145,8 +145,8 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(strip).not.toBeNull();
     const iconChips = strip?.querySelectorAll('[data-subagent-chip="true"]') ?? [];
     const overflowPill = strip?.querySelector('[data-subagent-overflow-pill="true"]');
-    expect(iconChips.length).toBe(3);
-    expect(overflowPill?.textContent?.trim()).toBe('+2');
+    expect(iconChips.length).toBe(2);
+    expect(overflowPill?.textContent?.trim()).toBe('+3');
   });
 
   test('renders Needs you approval gate with full-width Decline and Allow buttons', () => {
@@ -182,11 +182,10 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     ));
 
     expect(container.querySelector('[data-status="needs_you"]')).not.toBeNull();
-    // The header badge shrinks to its dot; the words stay for screen readers and on hover.
-    const badge = container.querySelector<HTMLElement>('.ura-sa-badge');
-    expect(badge?.dataset.dotOnly).toBe('true');
+    // The header shows the status as a dot; the words stay for screen readers and on hover.
+    const badge = container.querySelector<HTMLElement>('.ura-sa-dot-only');
     expect(badge?.getAttribute('title')).toBe('Needs you');
-    expect(badge?.querySelector('.sr-only')?.textContent).toBe('Needs you');
+    expect(badge?.nextElementSibling?.textContent).toBe('Needs you');
     fireEvent.click(getByRole('button', { name: 'Decline' }));
     fireEvent.click(getByRole('button', { name: 'Allow' }));
     expect(responses).toEqual([
@@ -277,15 +276,61 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
 
     const card = container.querySelector('[data-subagent-worker="run-live"]');
     expect(card).not.toBeNull();
-    fireEvent.click(getByRole('button', { name: 'Collapse Explore' }));
     expect(card?.getAttribute('data-collapsed')).toBe('true');
+    fireEvent.click(getByRole('button', { name: 'Expand Explore' }));
+    expect(card?.getAttribute('data-collapsed')).not.toBe('true');
 
     setRuns([makeLiveRun({ activeToolActivity: 'grep revertHunk' })]);
     setRuns([makeLiveRun({ currentStep: 3, activeToolActivity: 'read protocol.rs' })]);
 
     const after = container.querySelector('[data-subagent-worker="run-live"]');
     expect(after).toBe(card);
-    expect(after?.getAttribute('data-collapsed')).toBe('true');
+    expect(after?.getAttribute('data-collapsed')).not.toBe('true');
+  });
+
+  test('a closed card opens when its subagent asks for permission', () => {
+    const [approval, setApproval] = createSignal<PendingApprovalItem | undefined>(undefined);
+    const { container, queryByRole } = render(() => (
+      <SubagentInspectorCard
+        run={makeLiveRun()}
+        defaultCollapsed
+        pendingApproval={approval()}
+        onOpenSideChat={() => undefined}
+        onRespondApproval={() => undefined}
+      />
+    ));
+    expect(container.querySelector('[data-collapsed="true"]')).not.toBeNull();
+    setApproval({
+      requestId: 'apr-sub-run-live-1',
+      turnId: 'turn-1',
+      toolCallId: 'subagent:run-live:tc-1',
+      toolKey: 'write_file',
+      title: 'Edit a file',
+      toolKind: 'edit',
+    });
+    flush();
+    expect(container.querySelector('[data-collapsed="true"]')).toBeNull();
+    expect(queryByRole('button', { name: 'Allow' })).not.toBeNull();
+  });
+
+  test('a subagent of the harness shows its agent, model, icon and colour', () => {
+    const run = {
+      ...makeLiveRun({ runId: 'call:t:1', profileId: 'explore', profileName: 'Read the README' }),
+      roleKind: undefined,
+      harnessId: 'opencode',
+      model: 'zen/deepseek-flash',
+      modelName: 'DeepSeek Flash',
+    } as SubagentRunState;
+    const { container } = render(() => (
+      <SubagentInspectorCard run={run} defaultCollapsed onOpenSideChat={() => undefined} />
+    ));
+    expect(container.querySelector('.ura-sa-role')?.textContent).toBe('Read the README');
+    expect(container.querySelector('.ura-sa-subline')?.textContent).toBe(
+      'Explore · DeepSeek Flash',
+    );
+    expect(container.querySelector('.ura-role-tint')?.getAttribute('data-role-color')).toBe(
+      'honey',
+    );
   });
 
   test('step tooltip shows the state, the step slice of the run and a facts line', () => {
