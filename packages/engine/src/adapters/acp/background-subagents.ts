@@ -76,6 +76,8 @@ export class BackgroundSubagents {
   private resumed = false;
   private endedAt = 0;
   private lastAt = 0;
+  /** How many notifications came in. */
+  private heard = 0;
 
   reset(): void {
     this.children.clear();
@@ -87,6 +89,7 @@ export class BackgroundSubagents {
   }
 
   read(method: string, params: unknown): readonly unknown[] {
+    this.heard += 1;
     if (method === 'session/update') {
       this.lastAt = Date.now();
       const update = asObject(asObject(params).update);
@@ -147,14 +150,15 @@ export class BackgroundSubagents {
         if (!turn.asking()) this.checkSilence();
       } else if (now - this.endedAt >= HANDOVER_MS && now - askedAt >= ASK_EVERY_MS) {
         askedAt = now;
+        const heard = this.heard;
         const busy = await isBusy(peer, sessionId);
         if (turn.stopped()) return;
         if (peer.terminalError) throw peer.terminalError;
-        // A subagent may have started or ended, or the main agent gone on, while it answered.
-        if (!this.anyOpen()) {
-          if (busy === false && Date.now() - this.endedAt >= HANDOVER_MS) return;
-          if (busy === null && Date.now() - this.lastAt > QUIET_MS) return;
-          if (busy) this.checkSilence();
+        // Something happened while it answered, so the answer may be old: ask again.
+        if (heard === this.heard) {
+          if (busy === false) return;
+          if (busy === null && this.tools.size === 0 && now - this.lastAt > QUIET_MS) return;
+          this.checkSilence();
         }
       }
       await new Promise((resolve) => setTimeout(resolve, TICK_MS));

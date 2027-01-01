@@ -72,7 +72,7 @@ test('the name also counts in an update that no longer says "skill"', () => {
   });
 });
 
-test('a result the harness gives is kept', () => {
+test('a text result the harness gives is kept', () => {
   for (const rawOutput of [
     'A result',
     { output: 'A result' },

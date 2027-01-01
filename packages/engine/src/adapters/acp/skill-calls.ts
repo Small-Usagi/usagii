@@ -9,7 +9,7 @@ const asText = (value: unknown): string => (typeof value === 'string' ? value.tr
  * - A harness calls its skill tool just "skill" and names the skill only in the input. `read` puts that name in the
  *   call's `description`, where the chat reads it, and what the skill is for in the output of a call that has none.
  * - What a skill is for comes from the harness's own command list (`available_commands_update`).
- * - A result the harness gives is kept. OpenCode puts the skill's own instructions in `content`, which is not one.
+ * - A text result (`rawOutput` itself, its `output` or its `metadata.output`) is kept. OpenCode puts the skill's own instructions in `content`, which is not one.
  * - `reset` forgets the calls of the turn before: an id is only unique within a session.
  * - Any other update comes back as it is.
  * @consumers `AcpAdapter`, `packages/engine/test/skill-calls.test.ts`

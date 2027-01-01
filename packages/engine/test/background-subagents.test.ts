@@ -258,3 +258,49 @@ test('a main agent that hangs after the last result gets ten minutes', async () 
   ).rejects.toThrow('timed out');
   clearTimeout(giveUp);
 });
+
+test('an answer that is older than the last update is asked again', async () => {
+  const { agents, status } = setup();
+  status('created');
+  status('completed');
+  later(2_000);
+  let asked = 0;
+  const peer = {
+    terminalError: undefined,
+    async request(): Promise<unknown> {
+      asked += 1;
+      if (asked === 1)
+        agents.read('session/update', main({ sessionUpdate: 'agent_message_chunk' }));
+      later(2_000);
+      return { outcome: 'promptRequired' };
+    },
+  };
+  await agents.settle(peer, ROOT, turn);
+  expect(asked).toBe(2);
+});
+
+test('a running tool keeps the turn open when the agent cannot say whether it is busy', async () => {
+  const { agents, status } = setup();
+  const tool = { toolCallId: 'build', title: 'shell' };
+  agents.read('session/update', main({ sessionUpdate: 'tool_call', ...tool, status: 'pending' }));
+  status('created');
+  status('completed');
+  later(21_000);
+  let stopped = false;
+  let ended = false;
+  const peer = {
+    terminalError: undefined,
+    async request(): Promise<unknown> {
+      throw new Error('unknown method');
+    },
+  };
+  const settled = agents
+    .settle(peer, ROOT, { stopped: () => stopped, asking: () => false })
+    .then(() => {
+      ended = true;
+    });
+  await after(400);
+  expect(ended).toBe(false);
+  stopped = true;
+  await settled;
+});
