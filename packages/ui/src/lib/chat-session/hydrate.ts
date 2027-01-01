@@ -13,6 +13,7 @@ import {
 } from '../genui-store';
 import { applyTurnRow, type MutableTurn, startTurn } from './turn-reducers';
 import type { HydratedApprovalEvent, HydratedToolCall, HydratedTurn } from './types';
+import { readRun } from './utf8-length';
 
 /** Local `/state` ops kept for a block until its thread is hydrated next. */
 export interface DeferredLiveOps {
@@ -40,15 +41,11 @@ export function applyDeferredLiveOps(
 }
 
 /** The finished turn: text in byte order, tools and approvals in the order they first appeared. */
-function finishTurn(
-  t: MutableTurn,
-  parts: readonly HydratedMessagePart[],
-  encoder: TextEncoder,
-): HydratedTurn {
-  const sortedText = [...t.textChunks].sort((a, b) => a.startByte - b.startByte);
-  const assistantText = sortedText.map((c) => c.text).join('');
-  const sortedThought = [...t.thoughtChunks].sort((a, b) => a.startByte - b.startByte);
-  const thoughtText = sortedThought.map((c) => c.text).join('');
+function finishTurn(t: MutableTurn, parts: readonly HydratedMessagePart[]): HydratedTurn {
+  const reply = readRun(t.textRun);
+  const thought = readRun(t.thoughtRun);
+  const assistantText = reply.text;
+  const thoughtText = thought.text;
   const tools = t.toolOrder
     .map((id) => t.tools.get(id))
     .filter((item): item is HydratedToolCall => item !== undefined);
@@ -114,7 +111,8 @@ function finishTurn(
     errorCode: t.errorCode,
     errorMessage: t.errorMessage,
     lastSeq: t.lastSeq,
-    byteEnd: encoder.encode(assistantText).length,
+    byteEnd: reply.bytes,
+    thoughtByteEnd: thought.bytes,
   };
 }
 
@@ -126,7 +124,6 @@ interface TurnFold {
   anchor: string;
   turns: HydratedTurn[];
   parts: Map<string, readonly HydratedMessagePart[] | undefined>;
-  encoder: TextEncoder;
 }
 
 /** Applies rows from `from` on, and names every turn those rows changed. */
@@ -235,7 +232,7 @@ function publish(
     if (!dirty.has(turnId) && kept?.turnId === turnId) return kept;
     const turn = fold.map.get(turnId);
     if (!turn) throw new Error('unreachable');
-    return finishTurn(turn, parts.get(turnId) ?? [], fold.encoder);
+    return finishTurn(turn, parts.get(turnId) ?? []);
   });
   return fold.turns;
 }
@@ -258,7 +255,6 @@ export function createTurnFold(
     anchor: '',
     turns: [],
     parts: new Map(),
-    encoder: new TextEncoder(),
   };
   return (rows, parts) => {
     const extended =

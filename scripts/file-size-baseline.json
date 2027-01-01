@@ -109,7 +109,7 @@
   "packages/ui/src/lib/passage-anchor.ts": 735,
   "packages/ui/src/lib/preview-tab-session.ts": 1047,
   "packages/ui/src/lib/provider-session.ts": 637,
-  "packages/ui/src/lib/side-thread.ts": 646,
+  "packages/ui/src/lib/side-thread.ts": 645,
   "packages/ui/src/lib/workspace-layout.ts": 601,
   "packages/ui/src/lib/workspace-session.ts": 940,
   "packages/ui/src/pages/AppearancePanel.tsx": 776,

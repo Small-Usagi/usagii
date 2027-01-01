@@ -1,5 +1,14 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from 'solid-js';
 import { CircleCheck } from '../../../primitives/icon';
 import { MarkdownStream } from '../../../primitives/markdown';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -14,6 +23,8 @@ import { WorkRowFrame } from './WorkRowFrame';
 import { countedSteps, formatWorkTime } from './work-words';
 
 const ROW_ICON = 'size-4 shrink-0 text-fg-muted';
+/** Rows built in the open click. The rest follow on later frames, so a long block does not freeze. */
+const OPEN_BATCH = 32;
 type RowOf<Kind extends WorkRow['kind']> = Extract<WorkRow, { kind: Kind }>;
 
 /** The start of a thought on one line, without its markdown. */
@@ -190,13 +201,29 @@ export function WorkRows(
   const as = <Kind extends WorkRow['kind']>(row: WorkRow, kind: Kind): RowOf<Kind> | undefined =>
     row.kind === kind ? (row as RowOf<Kind>) : undefined;
   const nonPlanRows = createMemo(() => props.rows.filter((row) => row.kind !== 'plan'));
+  const [shown, setShown] = createSignal(OPEN_BATCH);
+  createEffect(
+    () => nonPlanRows().length,
+    (count) => {
+      let frame = 0;
+      const pump = (): void => {
+        const next = Math.min(count, untrack(shown) + OPEN_BATCH);
+        if (next > untrack(shown)) setShown(next);
+        if (next < count) frame = requestAnimationFrame(pump);
+      };
+      if (untrack(shown) > count) setShown(count);
+      else if (untrack(shown) < count) frame = requestAnimationFrame(pump);
+      return () => cancelAnimationFrame(frame);
+    },
+  );
+  const visibleRows = createMemo(() => nonPlanRows().slice(0, shown()));
   const planRow = createMemo(() =>
     props.rows.find((row): row is RowOf<'plan'> => row.kind === 'plan'),
   );
   return (
     <ol class="ura-tool-group-list">
       {/* By position: non-plan rows are only added at the end, so each keeps its open state while its content changes. */}
-      <For keyed={false} each={nonPlanRows()}>
+      <For keyed={false} each={visibleRows()}>
         {(row) => (
           <Switch>
             <Match when={as(row(), 'thought')}>

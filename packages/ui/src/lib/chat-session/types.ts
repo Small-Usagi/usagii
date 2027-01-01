@@ -199,6 +199,8 @@ export interface HydratedTurn {
   readonly errorMessage?: string | null;
   readonly lastSeq: string;
   readonly byteEnd: number;
+  /** UTF-8 length of `thoughtText`, when the fold already measured it. */
+  readonly thoughtByteEnd?: number;
 }
 
 export interface HydratedThread {

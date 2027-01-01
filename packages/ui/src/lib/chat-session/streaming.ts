@@ -2,8 +2,7 @@ import type { ChatSessionIpc } from '../engine-ipc';
 import { createSyncedSignal } from '../sync-signal';
 import type { ChatState } from './state';
 import type { HydratedThread, HydratedTurn } from './types';
-
-const SHARED_TEXT_ENCODER = new TextEncoder();
+import { utf8ByteLength } from './utf8-length';
 
 /** The live text of a turn; own keys only, so an ID such as `constructor` finds nothing. */
 const liveTextOf = (
@@ -90,22 +89,34 @@ export function createStreaming(deps: {
   };
   /** Catches live text up with loaded history, and drops the live thinking of turns that ended. */
   const syncWithHistory = (turns: readonly HydratedTurn[]): void => {
-    const encoder = SHARED_TEXT_ENCODER;
     for (const turn of turns) {
       if (turn.status === 'open') {
         const currentLive = liveTextOf(streamingTextByTurn(), turn.turnId) ?? turn.assistantText;
-        if (encoder.encode(currentLive).length < turn.byteEnd) {
+        const shown = displayBytes.get(turn.turnId) ?? utf8ByteLength(currentLive);
+        if (shown < turn.byteEnd) {
           setStreamingTextByTurn((prev) => ({ ...prev, [turn.turnId]: turn.assistantText }));
           displayBytes.set(turn.turnId, turn.byteEnd);
         }
-        const thoughtByteEnd = encoder.encode(turn.thoughtText).length;
+        const thoughtByteEnd = turn.thoughtByteEnd ?? utf8ByteLength(turn.thoughtText);
         const currentLiveThought =
           liveTextOf(streamingReasoningByTurn(), turn.turnId) ?? turn.thoughtText;
-        if (encoder.encode(currentLiveThought).length < thoughtByteEnd) {
+        const shownThought =
+          thoughtDisplayBytes.get(turn.turnId) ?? utf8ByteLength(currentLiveThought);
+        if (shownThought < thoughtByteEnd) {
           setStreamingReasoningByTurn((prev) => ({ ...prev, [turn.turnId]: turn.thoughtText }));
           thoughtDisplayBytes.set(turn.turnId, thoughtByteEnd);
         }
       } else {
+        const live = liveTextOf(streamingTextByTurn(), turn.turnId);
+        if (live !== undefined && utf8ByteLength(live) <= turn.byteEnd) {
+          setStreamingTextByTurn((prev) => {
+            if (!Object.hasOwn(prev, turn.turnId)) return prev;
+            const next = { ...prev };
+            delete next[turn.turnId];
+            return next;
+          });
+          displayBytes.delete(turn.turnId);
+        }
         if (Object.hasOwn(streamingReasoningByTurn(), turn.turnId)) {
           setStreamingReasoningByTurn((prev) => {
             const next = { ...prev };
@@ -130,10 +141,11 @@ export function createStreaming(deps: {
     }
     pollingBusy = true;
     try {
-      const encoder = SHARED_TEXT_ENCODER;
       const afterByte = displayBytes.get(openTurn.turnId) ?? openTurn.byteEnd;
       const afterThoughtByte =
-        thoughtDisplayBytes.get(openTurn.turnId) ?? encoder.encode(openTurn.thoughtText).length;
+        thoughtDisplayBytes.get(openTurn.turnId) ??
+        openTurn.thoughtByteEnd ??
+        utf8ByteLength(openTurn.thoughtText);
       const [disp, approvals] = await Promise.all([
         ipc.getTurnDisplay(threadId, openTurn.turnId, afterByte, afterThoughtByte),
         ipc.listApprovals(threadId).catch(() => []),
@@ -169,7 +181,7 @@ export function createStreaming(deps: {
       if (disp.delivery.kind === 'delta') {
         anyDelta = true;
         const deltaText = disp.delivery.text;
-        const deltaBytes = encoder.encode(deltaText).length;
+        const deltaBytes = utf8ByteLength(deltaText);
         const nextEnd = disp.delivery.startByte + deltaBytes;
         displayBytes.set(latestOpenTurn.turnId, nextEnd);
         const shown = `${liveTextOf(streamingTextByTurn(), latestOpenTurn.turnId) ?? latestOpenTurn.assistantText}${deltaText}`;
@@ -201,7 +213,7 @@ export function createStreaming(deps: {
       if (disp.thoughtDelivery?.kind === 'delta') {
         anyDelta = true;
         const deltaThought = disp.thoughtDelivery.text;
-        const deltaBytes = encoder.encode(deltaThought).length;
+        const deltaBytes = utf8ByteLength(deltaThought);
         const nextEnd = disp.thoughtDelivery.startByte + deltaBytes;
         thoughtDisplayBytes.set(latestOpenTurn.turnId, nextEnd);
         setStreamingReasoningByTurn((prev) => ({

@@ -206,6 +206,12 @@
   list-style: none;
 }
 
+/* Off-screen rows stay in the list, but the browser skips laying them out until they scroll in. */
+.ura-tool-group-list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
+}
+
 .ura-tool-row {
   min-width: 0;
 }

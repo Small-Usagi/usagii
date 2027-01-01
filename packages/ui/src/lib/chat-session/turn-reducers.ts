@@ -25,6 +25,7 @@ import type {
   HydratedPlanEntry,
   HydratedToolCall,
 } from './types';
+import { createTextRun, pushChunk, type TextRun } from './utf8-length';
 
 /** A turn while its rows are folded in; `hydrate.ts` turns it into a `HydratedTurn`. */
 export interface MutableTurn {
@@ -45,8 +46,8 @@ export interface MutableTurn {
   permission: PermissionLevel | null;
   prompt: string;
   profile?: string;
-  textChunks: Array<{ startByte: number; text: string }>;
-  thoughtChunks: Array<{ startByte: number; text: string }>;
+  textRun: TextRun;
+  thoughtRun: TextRun;
   toolOrder: string[];
   tools: Map<string, HydratedToolCall>;
   activity: Map<string, HydratedActivity>;
@@ -245,8 +246,8 @@ export function startTurn(
     permission: permission.success ? permission.data : null,
     prompt: typeof payload.prompt === 'string' ? payload.prompt : '',
     ...(typeof payload.profile === 'string' ? { profile: payload.profile } : {}),
-    textChunks: existing?.textChunks ?? [],
-    thoughtChunks: existing?.thoughtChunks ?? [],
+    textRun: existing?.textRun ?? createTextRun(),
+    thoughtRun: existing?.thoughtRun ?? createTextRun(),
     toolOrder: existing?.toolOrder ?? [],
     tools: existing?.tools ?? new Map(),
     activity: existing?.activity ?? new Map(),
@@ -295,7 +296,7 @@ function addActivityText(
 function applyThoughtRow(turn: MutableTurn, row: CommittedRow, payload: RowPayload): void {
   const startByte = typeof payload.startByte === 'number' ? payload.startByte : 0;
   const text = typeof payload.text === 'string' ? payload.text : '';
-  turn.thoughtChunks.push({ startByte, text });
+  pushChunk(turn.thoughtRun, startByte, text);
   addActivityText(turn, row, 'thought', text);
   if (text && row.createdAt !== undefined) {
     turn.firstThoughtAt ??= row.createdAt;
@@ -368,7 +369,7 @@ export function applyTurnRow(turn: MutableTurn, row: CommittedRow, payload: RowP
   if (row.kind === 'text.range') {
     const startByte = typeof payload.startByte === 'number' ? payload.startByte : 0;
     const text = typeof payload.text === 'string' ? payload.text : '';
-    turn.textChunks.push({ startByte, text });
+    pushChunk(turn.textRun, startByte, text);
     addActivityText(turn, row, 'message', text);
     if (text && row.createdAt !== undefined) {
       turn.firstTextAt ??= row.createdAt;
