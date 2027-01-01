@@ -151,7 +151,7 @@ export const auditDocs: readonly ComponentDocEntry[] = [
     importStatement: '// See docs/COMPONENT_LIBRARY.md §11',
     sourcePath: 'docs/COMPONENT_LIBRARY.md',
     driftNote:
-      'Drift #4 is still open: 9 specialized badge classes (.ura-sa-badge, .ura-git-menu-badge, .ura-checkpoint-badge and others) sit beside <Badge />. Moving them onto Badge changes how they look, so it waits for a mockup.',
+      'Drift #4 is still open: 8 specialized badge classes (.ura-sa-badge, .ura-git-menu-badge, .ura-media-badge and others) sit beside <Badge />. Moving them onto Badge changes how they look, so it waits for a mockup.',
     playground: () => (
       <DataTable
         sortable

@@ -18,6 +18,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Improved
 
+- **A much smaller line under each turn.** One line with the model and the buttons right after it; point at the model for
+  the harness, effort and time. A turn that was stopped or failed now says so in the chat itself.
 - **A calmer chat.** Thinking and tool calls share one block until the agent writes to you, and its messages stand between
   those blocks. When it is done, the work folds into one line, such as "Worked for 4m 12s", and the buttons under the
   reply appear.
