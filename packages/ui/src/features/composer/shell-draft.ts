@@ -53,7 +53,7 @@ function takesQuotedWord(before: string, shell: ShellFamily): boolean {
  * name there. Quotes start afresh inside `$(…`.
  */
 function endsInQuotes(before: string, shell: ShellFamily): boolean {
-  const escape = shell === 'powershell' ? '`' : shell === 'cmd' ? '^' : '\\';
+  const escapeSign = shell === 'powershell' ? '`' : shell === 'cmd' ? '^' : '\\';
   /** The quotes and brackets that are open, innermost last. */
   const open: string[] = [];
   for (let i = 0; i < before.length; i += 1) {
@@ -61,7 +61,7 @@ function endsInQuotes(before: string, shell: ShellFamily): boolean {
     const inner = open.at(-1);
     if (inner === "'") {
       if (ch === "'") open.pop();
-    } else if (ch === escape && !(shell === 'cmd' && inner === '"')) {
+    } else if (ch === escapeSign && !(shell === 'cmd' && inner === '"')) {
       i += 1;
     } else if (ch === '"') {
       if (inner === '"') open.pop();
