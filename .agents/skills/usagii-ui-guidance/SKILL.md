@@ -14,6 +14,8 @@ Read only the reference file that matches your task:
 
 ## Quick Checks
 
+- Check `packages/ui/src/dev/kit/` and `packages/ui/src/primitives/*` first; seek user approval before introducing a new primitive or shared component.
 - Never hardcode hex/RGB colors, raw `px`/`rem` in `.tsx`, or arbitrary Tailwind brackets (`[...]`).
 - Keep `backdrop-filter` static, always paired with `-webkit-backdrop-filter`, and never nested inside a Chromium backdrop-filter root.
+- Defer heavy UI subtrees (collapsed cards, hidden panes, offscreen rows) until first open or viewport entry, and note any first-open trade-off.
 - Verify changes with `bun ./scripts/check-ui-tokens.ts`, `bun ./scripts/check-motion-boundaries.ts`, and `bun test ./packages/ui/test/design-system-enforcement.test.ts`.
