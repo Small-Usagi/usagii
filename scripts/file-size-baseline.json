@@ -63,7 +63,7 @@
   "packages/shared/src/acp-manifest.ts": 2215,
   "packages/shared/src/contrast.ts": 619,
   "packages/shared/src/generative-ui.ts": 791,
-  "packages/shared/src/index.ts": 844,
+  "packages/shared/src/index.ts": 842,
   "packages/shared/src/m4-protocol.ts": 701,
   "packages/shared/src/m6-protocol.ts": 1027,
   "packages/shared/src/subagents.ts": 701,

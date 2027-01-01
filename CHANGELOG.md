@@ -50,6 +50,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **Folding steps no longer makes the chat jump.** The line under a turn and "Where you left off" move along smoothly,
+  and the dashed line stays visible.
 - **Long turns are not cut off.** A turn was ended after 15 minutes, also while the agent was still working. Now it only
   ends when nothing happens for two minutes, and a running command or an open question holds that off.
 - **Less lag while the agent thinks.** A long chat slowed down with every word that came in.

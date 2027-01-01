@@ -330,6 +330,15 @@
   outline-offset: -2px;
 }
 
+/* The space under the line is inside what folds, so it goes along instead of dropping out at the end. */
+.ura-work-fold + [data-collapse-open] {
+  margin-block-start: calc(var(--ura-space-2) * -1);
+}
+
+.ura-work-fold + [data-collapse-open] > .ura-thinking-stack {
+  padding-block-start: var(--ura-space-2);
+}
+
 /* Arrows turn with a little overshoot and give way under a press. */
 .ura-work-arrow,
 .ura-tool-row-chevron {
