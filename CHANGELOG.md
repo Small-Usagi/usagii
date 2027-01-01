@@ -3,7 +3,7 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
-## Unreleased
+## 0.1.0 - 2027-01-01
 
 ### New
 
@@ -15,89 +15,6 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Commands can do more.** A command file can attach files with `@`, use skills and snippets, and run shell commands,
   written as a `!` with the command in backticks right after it. Before a project's command runs anything, you see
   what it is and which file it comes from, and decide.
-
-### Improved
-
-- **A much smaller line under each turn.** One line with the model and the buttons right after it; point at the model for
-  the harness, effort and time. A turn that was stopped or failed now says so in the chat itself.
-- **A calmer chat.** Thinking and tool calls share one block until the agent writes to you, and its messages stand between
-  those blocks. When it is done, the work folds into one line, such as "Worked for 4m 12s", and the buttons under the
-  reply appear.
-- **Commands read like a terminal.** A command and its output share one panel with a copy button. A step that failed has a
-  yellow triangle, and its block says how many there were.
-- **See who is working.** The model's name and logo stay above the message box while it works, wherever you scroll.
-- **OpenCode's subagents in one row.** What a subagent of OpenCode does is listed under its own row, not between the
-  agent's own steps.
-- **See OpenCode's subagents in the overview.** The Subagents box now also lists the ones OpenCode starts itself, with
-  which agent and model it is, their latest steps and what they found.
-- **A calmer Subagents box.** Each subagent is one closed row with its own icon and colour. Click it to open it; it opens
-  by itself when it needs your permission. Point at a failed step to read why it failed.
-- **Back to the end of the chat.** The button for it now sits above the message box, at the right, in line with the
-  model's name.
-- **Skills have a name.** The chat says "Using grilling" instead of "skill". Open the row to read what the skill is for.
-- **Remove any harness.** Every harness in Settings has a bin. Hold Remove to delete a custom one or a copy Usagii
-  installed, and Undo it from the notice that follows. One you installed yourself only leaves the list. The program
-  stays, and Browse puts it back.
-- **More providers opens faster.** The full list no longer stalls the window when it opens. It has a card of its own in
-  Add provider, and Ollama and LM Studio are in there or under Local.
-- **One sign for each thing.** `@` attaches files, changes, terminal output, agents and sessions, `$` skills and `#`
-  snippets. Put a `\` in front to type a sign as plain text. Older chats and drafts still open.
-- **A clearer `@` menu.** Files, changes, running things, agents and sessions each have a tab, and All shows a few of each
-  with the best match first. Type `@file` or `@agents` to see only those. Tab goes to the next tab, and Enter attaches. Rest
-  on a file to see its whole path.
-- **Menu scrolling.** Only the list scrolls. The tabs, the keys below and the heading you are at stay in place.
-- **No doubles in the `$` menu.** A skill that several apps keep their own version of is listed once.
-- **Faster `$` and `@` menus.** Skills are found several times faster, and typing no longer redraws the whole list.
-- **Agents can look up all of an older message.** After a switch, a lookup used to stop at 800 tokens. Now an agent can
-  read on to the end of a long message, reply or command output. A search also shows the part that matches, not only the
-  start of the message.
-- **Go back to a harness later.** Going back continues the harness's own session for as long as the provider probably
-  still has it cached: about 25 minutes with OpenAI and hours with DeepSeek, and never less than the 10 minutes it was.
-- **Handoffs list what they leave out.** When a chat doesn't fit in a Summary or Full history, the next harness gets a
-  short list of your earlier messages, so it knows what it can look up.
-- **Every harness can look up older messages.** Aider, Devin, Jouzu, Perch AI and Step Code take no tools from Usagii, so
-  they had no lookup. Now they get it as a command, `usagii-lookup`.
-
-### Fixed
-
-- **A subagent shows the model that did the work.** When a backup model took over, its card still named the role's own
-  model.
-- **Folding steps no longer makes the chat jump.** The line under a turn and "Where you left off" move along smoothly,
-  and the dashed line stays visible.
-- **OpenCode no longer stops while its subagents work.** When it left a subagent in the background, the turn ended and the
-  subagent was cut off. Now the turn goes on until the subagents are done and the agent has answered.
-- **Long turns are not cut off.** A turn was ended after 15 minutes, also while the agent was still working. Now it only
-  ends when nothing happens for two minutes, and a running command or an open question holds that off.
-- **Less lag while the agent thinks.** A long chat slowed down with every word that came in.
-- **Sentences stay whole.** A tool call could cut a sentence in two. Older chats are put right when you open them.
-- **Thinking scrolls along.** It follows the newest text until you scroll, and shows code blocks.
-- **The hint in the message box comes back** when you delete all your text.
-- **Reading GitHub doesn't ask any more.** With "Ask on risky actions", looking at a pull request, an issue or a check
-  with `gh` runs by itself. Merging, creating and commenting still ask.
-- **Steer reaches the agent.** A message sent with Steer was shown in the chat, but the agent never got it. Now it gets the
-  message after the step it is on, and carries on from there.
-- **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
-  before it has done anything, the next backup model gets the task. Before, the subagent just failed.
-- **Stop all gets every dev server.** It missed one that was still starting for the first time. The list of dev servers
-  now also says when some projects could not be checked.
-- **Your changes to a model stay.** A model list that was already on its way could hide a model you had just changed.
-- **`! npm test` no longer counts as passed.** With `!` in front, a check that failed could be shortened to "check passed"
-  for the agent.
-- **Rules see the command behind a name.** An agent could write the name of an allowed tool in front of a command and get
-  past a rule that denies it. Now the command itself is checked too, and so is each line of a script in `bash -c`, with
-  or without quotes.
-- **A yes for the chat covers one command.** If you allowed a command for the whole chat, another one with the same title
-  could run without asking. Now it asks. A yes to a tool shown only by its name still covers that tool, whatever it is
-  given.
-- **Read-only subagents follow your rules.** Explore, Review and Verify could read a file you had denied. Now they can't,
-  and with Ask every time they ask before they read. Subagents you start with `/spawn:` follow your rules too.
-- **A role that may not create files can't.** Turning off "Create or replace files" now also stops files the agent has
-  Usagii write for it, even when the role may edit files.
-
-## 0.1.0 - 2026-12-30
-
-### New
-
 - **Separate windows.** Move a tab or a whole pane into its own window, with its running shells, drafts and scroll
   position. Close the window to bring it back. Browser tabs stay in the main window for now.
 - **Rewind you can undo.** Take back only the files or the conversation too, and undo it until the next message in that
@@ -144,35 +61,67 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Better
 
+- **A much smaller line under each turn.** One line with the model and the buttons right after it; point at the model for
+  the harness, effort and time. A turn that was stopped or failed now says so in the chat itself.
+- **A calmer chat.** Thinking and tool calls share one block until the agent writes to you, and its messages stand between
+  those blocks. When it is done, the work folds into one line, such as "Worked for 4m 12s", and the buttons under the
+  reply appear.
+- **Commands read like a terminal.** A command and its output share one panel with a copy button. A step that failed has a
+  yellow triangle, and its block says how many there were.
+- **See who is working.** The model's name and logo stay above the message box while it works, wherever you scroll. The
+  button back to the end of the chat sits at the right of the same line.
+- **See what OpenCode's subagents do.** Their steps are listed under their own row in the chat. The Subagents box shows
+  them too, with which agent and model each one is, its latest steps and what it found.
+- **A calmer Subagents box.** Each subagent is one closed row with its own icon and colour. Click it to open it; it opens
+  by itself when it needs your permission. Point at a failed step to read why it failed.
+- **Skills have a name.** The chat says "Using grilling" instead of "skill". Open the row to read what the skill is for.
+- **Remove any harness.** Every harness in Settings has a bin. Hold Remove to delete a custom one or a copy Usagii
+  installed, and Undo it from the notice that follows. One you installed yourself only leaves the list. The program
+  stays, and Browse puts it back.
+- **More providers opens faster.** The full list no longer stalls the window when it opens. It has a card of its own in
+  Add provider, and Ollama and LM Studio are in there or under Local.
+- **One sign for each thing.** `@` attaches files, changes, terminal output, agents and sessions, `$` skills and `#`
+  snippets. Put a `\` in front to type a sign as plain text. Older chats and drafts still open.
+- **A clearer `@` menu.** Files, changes, running things, agents and sessions each have a tab, and All shows the best
+  matches first. Type `@file` or `@agents` to see only those. Only the list scrolls, and resting on a file shows its
+  whole path.
+- **Faster `$` and `@` menus.** Skills are found several times faster, and typing no longer redraws the whole list. A
+  skill that several apps keep their own version of is listed once.
+- **Agents can look up all of an older message.** They can read on to the end of a long one, and a search shows the part
+  that matches. Harnesses that take no tools from Usagii, such as Aider and Devin, now have the lookup too, as the
+  command `usagii-lookup`.
+- **Go back to a harness later.** Going back continues the harness's own session for as long as the provider probably
+  still has it cached: about 25 minutes with OpenAI and hours with DeepSeek, and never less than the 10 minutes it was.
+- **Handoffs list what they leave out.** When a chat doesn't fit in a Summary or Full history, the next harness gets a
+  short list of your earlier messages, so it knows what it can look up.
 - **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
   Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
   closed, and the list fades at the top as you scroll.
 - **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
   waiting for.
-- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
+- **New session in a folder.** Point at a folder and press +. The session stays in that folder. Sessions without a
+  project now sit under General instead of Chat.
 - **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
   project's settings.
 - **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
   its name.
 - **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
   screen.
-- **General.** Sessions without a project now sit under General instead of Chat.
-- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
 - **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
   rename the session.
 - **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
   weight in Appearance.
 - **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.
-- **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
+- **Session Overview.** This is the new name of the panel beside the chat, and it slides open and closed. Its commit
+  list matches History & Blame, and a click opens that commit there. A branch shows as a small icon; point at it for the
+  name.
 - **Calmer icon buttons.** Icons no longer grow when you point at them.
-- **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.
+- **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu; the
+  row no longer jumps when you do.
 - **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
   mark or archive all its sessions at once.
 - **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
   changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
-- **Local providers in More.** Ollama and LM Studio also show on the More page of Add provider, with a Local filter.
-- **Tidier Git card.** The Session Overview's commit list matches History & Blame, and a click opens that commit there.
-  In both, a branch shows as a small icon; point at it for the name.
 - **Tab menu.** Right-click a tab to move it to the other pane or close all tabs. The active tab stands out more, and a
   button folds the pane.
 - **Slash commands you can switch off.** Turn single commands off in Settings.
@@ -180,6 +129,39 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **A subagent shows the model that did the work.** When a backup model took over, its card still named the role's own
+  model.
+- **Folding steps no longer makes the chat jump.** The line under a turn and "Where you left off" move along smoothly,
+  and the dashed line stays visible.
+- **OpenCode no longer stops while its subagents work.** When it left a subagent in the background, the turn ended and the
+  subagent was cut off. Now the turn goes on until the subagents are done and the agent has answered.
+- **Long turns are not cut off.** A turn was ended after 15 minutes, also while the agent was still working. Now it only
+  ends when nothing happens for two minutes, and a running command or an open question holds that off.
+- **Less lag while the agent thinks.** A long chat slowed down with every word that came in.
+- **Sentences stay whole.** A tool call could cut a sentence in two. Older chats are put right when you open them.
+- **Thinking scrolls along.** It follows the newest text until you scroll, and shows code blocks.
+- **The hint in the message box comes back** when you delete all your text.
+- **Reading GitHub doesn't ask any more.** With "Ask on risky actions", looking at a pull request, an issue or a check
+  with `gh` runs by itself. Merging, creating and commenting still ask.
+- **Steer reaches the agent.** A message sent with Steer was shown in the chat, but the agent never got it. Now it gets the
+  message after the step it is on, and carries on from there.
+- **Backup models step in when a harness fails to start.** If a subagent's harness quits, needs a sign-in or reports an error
+  before it has done anything, the next backup model gets the task. Before, the subagent just failed.
+- **Stop all gets every dev server.** It missed one that was still starting for the first time. The list of dev servers
+  now also says when some projects could not be checked.
+- **Your changes to a model stay.** A model list that was already on its way could hide a model you had just changed.
+- **`! npm test` no longer counts as passed.** With `!` in front, a check that failed could be shortened to "check passed"
+  for the agent.
+- **Rules see the command behind a name.** An agent could write the name of an allowed tool in front of a command and get
+  past a rule that denies it. Now the command itself is checked too, and so is each line of a script in `bash -c`, with
+  or without quotes.
+- **A yes for the chat covers one command.** If you allowed a command for the whole chat, another one with the same title
+  could run without asking. Now it asks. A yes to a tool shown only by its name still covers that tool, whatever it is
+  given.
+- **Read-only subagents follow your rules.** Explore, Review and Verify could read a file you had denied. Now they can't,
+  and with Ask every time they ask before they read. Subagents you start with `/spawn:` follow your rules too.
+- **A role that may not create files can't.** Turning off "Create or replace files" now also stops files the agent has
+  Usagii write for it, even when the role may edit files.
 - **Computer Use stays in its window.** Clicks and typing go only to the window you allowed, and nothing more happens
   after you stop it.
 - **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
