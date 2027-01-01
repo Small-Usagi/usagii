@@ -329,6 +329,7 @@ import { SubagentApprovalScope, subagentPolicyNamesForCall } from './subagent-ap
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList, questionGateIds } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
+import { toolInputPayload } from './tool-payload';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 import {
   boundedWorkspaceText,
@@ -10420,10 +10421,7 @@ export class DurableChatService implements ContextChatDelegate {
                 toolKind: ev.toolKind,
                 status: ev.status,
                 ...(paths?.length ? { paths } : {}),
-                ...(ev.urls?.length ? { urls: ev.urls } : {}),
-                ...(ev.query ? { query: ev.query } : {}),
-                ...(ev.command ? { command: ev.command } : {}),
-                ...(ev.description ? { description: ev.description } : {}),
+                ...toolInputPayload(ev),
               },
             });
           } else if (ev.kind === 'tool_call_update') {
@@ -10478,10 +10476,7 @@ export class DurableChatService implements ContextChatDelegate {
                 ...outputFields,
                 ...(ev.exitCode !== undefined ? { exitCode: ev.exitCode } : {}),
                 ...(paths?.length ? { paths } : {}),
-                ...(ev.urls?.length ? { urls: ev.urls } : {}),
-                ...(ev.query ? { query: ev.query } : {}),
-                ...(ev.command ? { command: ev.command } : {}),
-                ...(ev.description ? { description: ev.description } : {}),
+                ...toolInputPayload(ev),
               },
             });
             if (ev.status === 'completed' || ev.status === 'failed') {

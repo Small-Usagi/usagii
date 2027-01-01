@@ -16,14 +16,16 @@ import { LiveStatusPill } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   formatSubagentElapsed,
-  formatSubagentModelLabel,
-  inferSubagentStepToolKind,
   matchPendingApprovalForRun,
-  renderSubagentRoleIcon,
-  renderSubagentToolIcon,
   type SubagentDisplayStatus,
-  type SubagentStepToolKind,
 } from './SubagentInspectorCard';
+import {
+  inferSubagentStepToolKind,
+  renderSubagentToolIcon,
+  SubagentMark,
+  type SubagentStepToolKind,
+  subagentSubtitle,
+} from './subagent-look';
 
 export interface SubagentSideChatPaneProps {
   readonly runs: readonly SubagentRunState[];
@@ -144,11 +146,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
         {(run) => {
           const roleName = () => run().profileName ?? activeProfile()?.name ?? run().profileId;
           const modelLabel = () =>
-            formatSubagentModelLabel(
-              undefined,
-              activeProfile(),
-              t('subagents.settings.harness.inherit'),
-            );
+            subagentSubtitle(run(), activeProfile(), t('subagents.settings.harness.inherit'));
           const totalSteps = () => Math.max(1, run().totalSteps || run().steps.length);
           const elapsed = () => formatSubagentElapsed(run().startedAt, run().finishedAt, nowMs());
           const liveLabel = () => {
@@ -211,9 +209,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
 
               <header class="ura-sa-sidechat-header">
                 <div class="ura-sa-ident">
-                  <span class="ura-sa-vendor-box">
-                    {renderSubagentRoleIcon(run().roleKind ?? activeProfile()?.roleKind)}
-                  </span>
+                  <SubagentMark run={run()} profile={activeProfile()} />
                   <div class="ura-sa-name-col">
                     <span class="ura-sa-role">{roleName()}</span>
                     <Show when={modelLabel().length > 0}>

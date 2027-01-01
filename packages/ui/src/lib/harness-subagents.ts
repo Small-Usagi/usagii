@@ -1,11 +1,17 @@
-import type { SubagentRunState, SubagentStep } from '@usagii/shared';
+import type { HarnessSummary, SubagentRunState, SubagentStep } from '@usagii/shared';
 import { createMemo } from 'solid-js';
 import type { HydratedActivity, HydratedThread, HydratedTurn } from './chat-session/types';
 
 type ToolActivity = Extract<HydratedActivity, { kind: 'tool' }>;
 
-/** `SubagentRunState.profileId` of a subagent the agent's own program runs. */
-const HARNESS_PROFILE = 'harness';
+/** A subagent the agent's own program runs. Its `profileId` is that program's name for it, such as `explore`. */
+export interface HarnessSubagentRun extends SubagentRunState {
+  readonly harnessId: string | null;
+  readonly model?: string;
+  /** The model's name in the harness's own list. */
+  readonly modelName?: string;
+}
+const RUN_ID = 'call:';
 /** A run shows its latest steps; the chat has them all. */
 const MAX_STEPS = 5;
 
@@ -84,15 +90,17 @@ function toStep(tool: ToolActivity, index: number, live: boolean): SubagentStep 
     status: status === 'cut' ? 'skipped' : status,
     ...(tool.createdAt !== undefined ? { startedAt: tool.createdAt } : {}),
     ...(status !== 'running' && tool.updatedAt !== undefined ? { finishedAt: tool.updatedAt } : {}),
+    // Why it failed.
+    ...(status === 'failed' && tool.summary ? { summary: tool.summary.slice(0, 400) } : {}),
   };
 }
 
-const known = new WeakMap<HydratedTurn, readonly SubagentRunState[]>();
-function turnRuns(turn: HydratedTurn): readonly SubagentRunState[] {
+const known = new WeakMap<HydratedTurn, readonly HarnessSubagentRun[]>();
+function turnRuns(turn: HydratedTurn): readonly HarnessSubagentRun[] {
   const before = known.get(turn);
   if (before) return before;
   const live = turn.status === 'open';
-  const runs = [...findChildCalls(turn.activity)].map(([agent, calls]): SubagentRunState => {
+  const runs = [...findChildCalls(turn.activity)].map(([agent, calls]): HarnessSubagentRun => {
     const status = statusOf(agent, live);
     const task = agent.description?.trim() || capital(agent.title);
     const shown = calls.slice(-MAX_STEPS);
@@ -102,8 +110,10 @@ function turnRuns(turn: HydratedTurn): readonly SubagentRunState[] {
         : [{ ...toStep(agent, 1, live), label: task.slice(0, 160) }];
     const report = agent.fullOutput ?? agent.summary;
     return {
-      runId: `call:${turn.turnId}:${agent.toolCallId}`,
-      profileId: HARNESS_PROFILE,
+      runId: `${RUN_ID}${turn.turnId}:${agent.toolCallId}`,
+      profileId: agent.agent?.slice(0, 64) ?? 'subagent',
+      harnessId: turn.harnessId,
+      ...(agent.model ? { model: agent.model } : {}),
       profileName: task.slice(0, 80),
       parentTurnId: turn.turnId,
       status: status === 'cut' ? 'cancelled' : status,
@@ -122,7 +132,28 @@ function turnRuns(turn: HydratedTurn): readonly SubagentRunState[] {
 }
 
 /** Whether the agent's own program runs this subagent, so Usagii can neither stop nor retry it alone. */
-export const isHarnessRun = (run: SubagentRunState): boolean => run.profileId === HARNESS_PROFILE;
+export const isHarnessRun = (run: SubagentRunState): run is HarnessSubagentRun =>
+  run.runId.startsWith(RUN_ID);
+
+const named = new WeakMap<HarnessSubagentRun, HarnessSubagentRun>();
+/** The run with its model's name; the same object until that name changes. */
+function withModelName(
+  run: HarnessSubagentRun,
+  harnesses: readonly HarnessSummary[],
+): HarnessSubagentRun {
+  const modelName = harnesses
+    .find((harness) => harness.harnessId === run.harnessId)
+    ?.models?.find((model) => model.modelId === run.model)
+    // "OpenCode Zen / DeepSeek V4.1": the provider comes first.
+    ?.displayName.split(' / ')
+    .at(-1);
+  if (!modelName) return run;
+  const before = named.get(run);
+  if (before?.modelName === modelName) return before;
+  const now = { ...run, modelName };
+  named.set(run, now);
+  return now;
+}
 
 const sameRuns = (a: readonly SubagentRunState[], b: readonly SubagentRunState[]): boolean =>
   a.length === b.length && a.every((run, at) => run === b[at]);
@@ -137,12 +168,18 @@ const sameRuns = (a: readonly SubagentRunState[], b: readonly SubagentRunState[]
  */
 export function createActiveSubagentRuns(
   own: { runsForThread(threadId: string | null): readonly SubagentRunState[] },
-  chat: { activeThreadId(): string | null; activeThread(): HydratedThread | null },
+  chat: {
+    activeThreadId(): string | null;
+    activeThread(): HydratedThread | null;
+    harnesses(): readonly HarnessSummary[];
+  },
 ): () => readonly SubagentRunState[] {
   return createMemo(
     () => {
       const mine = own.runsForThread(chat.activeThreadId());
-      const theirs = (chat.activeThread()?.turns ?? []).flatMap(turnRuns);
+      const theirs = (chat.activeThread()?.turns ?? [])
+        .flatMap(turnRuns)
+        .map((run) => withModelName(run, chat.harnesses()));
       if (theirs.length === 0) return mine;
       return [...mine, ...theirs].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
     },

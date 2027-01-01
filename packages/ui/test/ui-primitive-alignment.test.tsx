@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import type { SubagentRunState } from '@usagii/shared';
+import { flush } from 'solid-js';
 import { ApprovalDock } from '../src/components/chat/ApprovalDock';
 import {
   createInlineApprovals,
@@ -411,16 +412,23 @@ describe('UI Primitive & Registry Alignment', () => {
     }
   });
 
-  test('Timeline exposes Jump to new output away from tail and renders inline error alert on auth_expired', () => {
+  test('Timeline offers the way back to the end away from tail and renders inline error alert on auth_expired', () => {
     for (const promptNavigator of [true, false]) {
       const [streamingTextByTurn, setStreamingText] = createSignal<Record<string, string>>({});
+      let goToEnd: (() => void) | undefined;
       const session = {
         ...makeFakeChatSession({ turns: [makeTurn(0), makeTurn(1, { status: 'open' })] }),
         streamingTextByTurn,
       };
       const view = render(() => (
         <PrimitiveI18nProvider i18n={createI18n('en')}>
-          <Timeline session={session} promptNavigator={promptNavigator} />
+          <Timeline
+            session={session}
+            promptNavigator={promptNavigator}
+            onAwayFromEnd={(go) => {
+              goToEnd = go;
+            }}
+          />
         </PrimitiveI18nProvider>
       ));
       const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
@@ -433,10 +441,14 @@ describe('UI Primitive & Registry Alignment', () => {
       fireEvent.scroll(feed);
       setStreamingText({ 'turn-1': 'New response' });
 
-      fireEvent.click(view.getByRole('button', { name: 'Jump to new output' }));
+      flush();
+      expect(goToEnd).toBeDefined();
+      goToEnd?.();
+      flush();
       expect(feed.scrollTop).toBeGreaterThanOrEqual(700);
       setStreamingText({ 'turn-1': 'New response continues' });
-      expect(view.queryByRole('button', { name: 'Jump to new output' })).toBeNull();
+      flush();
+      expect(goToEnd).toBeUndefined();
       view.unmount();
     }
 

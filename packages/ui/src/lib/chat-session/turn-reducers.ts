@@ -150,6 +150,8 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
       text(payload.description) ??
       text(input?.description ?? input?.purpose ?? input?.reason) ??
       previous?.description,
+    agent: text(payload.agent) ?? previous?.agent,
+    model: text(payload.model) ?? previous?.model,
   };
 }
 

@@ -44,7 +44,7 @@ import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import type { CommitGraphItem } from '../../primitives/display';
-import { ArrowDown, Check, Copy, Ellipsis, History, RefreshCw, Split } from '../../primitives/icon';
+import { Check, Copy, Ellipsis, History, RefreshCw, Split } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
 import { canAnimate } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
@@ -112,6 +112,8 @@ export interface TimelineProps {
   readonly inlineShell?: InlineShellSession;
   /** Opens or focuses the terminal (code fence "Open in Terminal"). */
   readonly onOpenTerminal?: () => void;
+  /** Called with a way back to the end while the reader is away from it, and without one at the end. */
+  readonly onAwayFromEnd?: (goToEnd: (() => void) | undefined) => void;
   /** Shown after the last turn and scrolls with it; brings its own space above. */
   readonly tail?: JSX.Element;
 }
@@ -340,6 +342,13 @@ export function Timeline(props: TimelineProps): JSX.Element {
         })
       : null;
   onCleanup(() => tailResizeObserver?.disconnect());
+
+  const goToEnd = (): void => {
+    scrollToTail({ smooth: true });
+    wasAtTail = true;
+    setShowJumpToNew(false);
+  };
+  createEffect(showJumpToNew, (away) => props.onAwayFromEnd?.(away ? goToEnd : undefined));
 
   let lastThreadId: string | null = null;
   createEffect(
@@ -1087,21 +1096,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
         />
       </Show>
 
-      <Show when={showJumpToNew()}>
-        <button
-          type="button"
-          class="ura-chat-jump-btn"
-          aria-label={t('chat.timeline.newOutput')}
-          data-tooltip={t('chat.timeline.newOutput')}
-          onClick={() => {
-            scrollToTail({ smooth: true });
-            wasAtTail = true;
-            setShowJumpToNew(false);
-          }}
-        >
-          <ArrowDown class="w-4 h-4" aria-hidden="true" />
-        </button>
-      </Show>
       <GenUiQuotePopover
         request={activeQuoteRequest()}
         onClose={() => setActiveQuoteRequest(null)}

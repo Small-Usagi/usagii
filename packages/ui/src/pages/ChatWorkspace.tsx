@@ -295,6 +295,8 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
     return () => el.removeEventListener('mousedown', onMouseDown);
   });
 
+  const [goToEnd, setGoToEnd] = createSignal<(() => void) | undefined>(undefined);
+
   return (
     <div
       data-no-floating-header={props.hideHeader ? 'true' : undefined}
@@ -365,6 +367,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             mockPreviewBaseUrl={props.mockPreviewBaseUrl}
             mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
             onOpenMockPreview={props.onOpenMockPreview}
+            onAwayFromEnd={(go) => setGoToEnd(() => go)}
             tail={
               <Show when={props.recap}>
                 {(store) => (
@@ -383,6 +386,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
           />
         </Show>
         <ComposerStatus
+          onGoToEnd={isBlankSession() ? undefined : goToEnd()}
           turns={props.session.activeThread()?.turns ?? []}
           waitingForUser={
             props.session.pendingApprovals().length > 0 ||

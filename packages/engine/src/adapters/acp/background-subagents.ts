@@ -27,6 +27,9 @@ interface Child {
   messageId: string;
   /** Its latest message: what it reports back. */
   report: string;
+  /** Which agent it is and its model, once OpenCode has said so, and whether its calls have that yet. */
+  about?: { readonly agent: string; readonly model: string };
+  told: boolean;
 }
 
 interface Peer {
@@ -52,6 +55,20 @@ async function isBusy(peer: Peer, sessionId: string): Promise<boolean | null> {
   }
 }
 
+/** The agent and model of a subagent. Its updates don't say; resuming a session does, and leaves it at its work. */
+async function lookUp(peer: Peer, sessionId: string, cwd: string): Promise<Child['about']> {
+  const params = { sessionId, cwd, mcpServers: [] };
+  const answer = await peer.request('session/resume', params, { timeoutMs: 10_000 });
+  const { configOptions } = asObject(answer);
+  const option = (id: string): string =>
+    asText(
+      (Array.isArray(configOptions) ? configOptions : []).map(asObject).find((o) => o.id === id)
+        ?.currentValue,
+    );
+  const agent = option('mode');
+  return agent ? { agent, model: option('model') } : undefined;
+}
+
 /**
  * @primitive BackgroundSubagents (`packages/engine/src/adapters/acp/background-subagents.ts`)
  * @invariants
@@ -60,15 +77,20 @@ async function isBusy(peer: Peer, sessionId: string): Promise<boolean | null> {
  * - `read` turns one notification into the `session/update`s the turn should see. The call that started a subagent
  *   stays `in_progress` until the subagent ends, and then holds its report. A subagent's own text never mixes with the
  *   main agent's; its tool calls come through as `ses_<child>:<call>`.
+ * - The starting call also gets the subagent's `agent` and `model`, asked for once per subagent over the peer given to
+ *   `attach`.
  * - `settle` keeps the turn open until every subagent has ended and the main agent has answered. It returns at once
  *   when there is nothing to wait for, and when `stopped` says so.
  * - An agent that never sends child updates is not affected.
  * @consumers `AcpAdapter`, `packages/engine/test/background-subagents.test.ts`
  */
 export class BackgroundSubagents {
+  private link: { readonly peer: Peer; readonly cwd: string } | undefined;
   private readonly children = new Map<string, Child>();
   private readonly tools = new Set<string>();
   private readonly launched = new Set<string>();
+  /** Calls whose subagent ended before OpenCode had said who it is. */
+  private unnamed: { child: Child; sessionId: unknown; toolCallId: string; status: string }[] = [];
   /** A subagent ended and the main agent has not done anything since. */
   private owed = false;
   /** The main agent's last message, and whether a subagent ended since. */
@@ -79,18 +101,45 @@ export class BackgroundSubagents {
   /** How many notifications came in. */
   private heard = 0;
 
+  attach(peer: Peer, cwd: string): void {
+    this.link = { peer, cwd };
+  }
+
   reset(): void {
     this.children.clear();
     this.tools.clear();
     this.launched.clear();
+    this.unnamed = [];
     this.owed = false;
     this.said = '';
     this.resumed = false;
   }
 
   read(method: string, params: unknown): readonly unknown[] {
+    return [...this.nameEnded(), ...this.updates(method, params)];
+  }
+
+  /** Who a subagent was, for the calls that ended before that was known. */
+  private nameEnded(): readonly unknown[] {
+    const known = this.unnamed.filter(({ child }) => child.about);
+    if (known.length === 0) return [];
+    this.unnamed = this.unnamed.filter(({ child }) => !child.about);
+    return known.map(({ child, sessionId, toolCallId, status }) => ({
+      sessionId,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId,
+        status,
+        rawInput: child.about,
+      },
+    }));
+  }
+
+  private updates(method: string, params: unknown): readonly unknown[] {
     this.heard += 1;
     if (method === 'session/update') {
+      // Asking about a subagent makes OpenCode list its commands too.
+      if (this.children.has(asText(asObject(params).sessionId))) return [];
       this.lastAt = Date.now();
       const update = asObject(asObject(params).update);
       if (/^(?:agent_|tool_call)/.test(asText(update.sessionUpdate))) this.owed = false;
@@ -103,7 +152,12 @@ export class BackgroundSubagents {
     const { rootSessionId: sessionId, childSessionId, type, status, update } = asObject(params);
     if (typeof childSessionId !== 'string') return [];
     const child = this.child(childSessionId);
-    if (type === 'update') return this.childUpdate(child, sessionId, asObject(update));
+    if (type === 'update') {
+      return [
+        ...this.introduce(child, sessionId),
+        ...this.childUpdate(child, sessionId, asObject(update)),
+      ];
+    }
     if (type !== 'status') return [];
     if (status === 'created' || status === 'running') {
       child.open = true;
@@ -119,14 +173,17 @@ export class BackgroundSubagents {
     const output = error || child.report.trim();
     const calls = [...child.calls];
     child.calls.clear();
+    const ended = status === 'completed' ? 'completed' : 'failed';
     return calls.map((toolCallId) => {
       this.launched.delete(toolCallId);
+      if (!child.about) this.unnamed.push({ child, sessionId, toolCallId, status: ended });
       return {
         sessionId,
         update: {
           sessionUpdate: 'tool_call_update',
           toolCallId,
-          status: status === 'completed' ? 'completed' : 'failed',
+          status: ended,
+          ...(child.about ? { rawInput: child.about } : {}),
           ...(output ? { rawOutput: { output } } : {}),
         },
       };
@@ -198,9 +255,39 @@ export class BackgroundSubagents {
   private child(id: string): Child {
     const known = this.children.get(id);
     if (known) return known;
-    const child: Child = { open: true, calls: new Set(), messageId: '', report: '' };
+    const child: Child = {
+      open: true,
+      calls: new Set(),
+      messageId: '',
+      report: '',
+      told: false,
+    };
     this.children.set(id, child);
+    if (this.link) {
+      lookUp(this.link.peer, id, this.link.cwd).then(
+        (about) => {
+          child.about = about;
+        },
+        // Then the chat shows it without them.
+        () => undefined,
+      );
+    }
     return child;
+  }
+
+  /** Tells the calls that started a subagent who it is, with the first update after that is known. */
+  private introduce(child: Child, sessionId: unknown): readonly unknown[] {
+    if (!child.about || child.told || child.calls.size === 0) return [];
+    child.told = true;
+    return [...child.calls].map((toolCallId) => ({
+      sessionId,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId,
+        status: 'in_progress',
+        rawInput: child.about,
+      },
+    }));
   }
 
   private childUpdate(child: Child, sessionId: unknown, update: Json): readonly unknown[] {
@@ -226,6 +313,7 @@ export class BackgroundSubagents {
     const id = asText(update.toolCallId);
     if (status !== 'running' || !child?.open || !id) return params;
     child.calls.add(id);
+    child.told = false;
     this.launched.add(id);
     const { rawOutput: _started, content: _note, ...rest } = update;
     return { ...asObject(params), update: { ...rest, status: 'in_progress' } };

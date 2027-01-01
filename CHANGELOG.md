@@ -29,7 +29,11 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **OpenCode's subagents in one row.** What a subagent of OpenCode does is listed under its own row, not between the
   agent's own steps.
 - **See OpenCode's subagents in the overview.** The Subagents box now also lists the ones OpenCode starts itself, with
-  their latest steps and what they found.
+  which agent and model it is, their latest steps and what they found.
+- **A calmer Subagents box.** Each subagent is one closed row with its own icon and colour. Click it to open it; it opens
+  by itself when it needs your permission. Point at a failed step to read why it failed.
+- **Back to the end of the chat.** The button for it now sits above the message box, at the right, in line with the
+  model's name.
 - **Skills have a name.** The chat says "Using grilling" instead of "skill". Open the row to read what the skill is for.
 - **Remove any harness.** Every harness in Settings has a bin. Hold Remove to delete a custom one or a copy Usagii
   installed, and Undo it from the notice that follows. One you installed yourself only leaves the list. The program

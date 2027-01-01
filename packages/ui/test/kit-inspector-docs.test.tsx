@@ -32,7 +32,11 @@ describe('kit Inspector pages', () => {
     const view = render(() => page('inspector-content').playground());
     await waitFor(() => expect(view.container.textContent).toContain('usagii'));
     expect(view.container.textContent).toContain('feat/composer-redesign');
+    // A card is closed until it is clicked.
+    expect(view.container.textContent).not.toContain('Scan the composer files');
+    fireEvent.click(view.getByRole('button', { name: 'Expand Explore' }));
     expect(view.container.textContent).toContain('Scan the composer files');
+    fireEvent.click(view.getByRole('button', { name: 'Expand Review' }));
     expect(view.container.textContent).toContain('Report findings');
   });
 
@@ -43,9 +47,7 @@ describe('kit Inspector pages', () => {
     project.unmount();
 
     const subagents = render(() => page('subagents-list-card').playground());
-    await waitFor(() =>
-      expect(subagents.container.textContent).toContain('Scan the composer files'),
-    );
+    await waitFor(() => expect(subagents.container.textContent).toContain('Gemini 2.5 Flash'));
   });
 
   test('the Project card leads with the status strip, then the timeline', async () => {
