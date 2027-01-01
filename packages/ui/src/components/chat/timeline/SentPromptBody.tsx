@@ -96,6 +96,7 @@ export function MessageText(props: {
         end = match.index + raw.length;
         continue;
       }
+      if (inCode(match.index)) continue;
       const target = mentioned ? decodeComposerRefArg(ref) : attachedTarget;
       const kind = mentioned ?? attached ?? '';
       out.push({ kind, target, label: name || target.split('/').at(-1) || target });
@@ -205,11 +206,7 @@ export function SentPromptBody(props: {
       );
     }
     return (
-      <MessageText
-        text={withoutSessionContext(part.text ?? '')}
-        references={props.references}
-        imageLabels={imageLabels()}
-      />
+      <MessageText text={withoutSessionContext(part.text ?? '')} references={props.references} />
     );
   };
 

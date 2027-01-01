@@ -5,7 +5,6 @@ import {
   harnessBlockerCodeSchema,
   providerApiStyleSchema,
 } from './acp-manifest';
-import { settingsChangeSchema } from './app/settings-change';
 import { HandoffRecordSchema } from './context';
 import { switchReplayModeSchema, transitionKindSchema } from './context-protocol';
 import {
@@ -62,6 +61,7 @@ import {
   sandboxPolicySchema,
   sendQueueModeSchema,
 } from './model-controls';
+import { pendingApprovalItemSchema } from './pending-approval';
 import { AutoVerifyConfigSchema } from './permissions';
 import {
   CLIPBOARD_MAX_BYTES,
@@ -543,21 +543,6 @@ export const harnessSummarySchema = z.strictObject({
 });
 export type HarnessSummary = z.infer<typeof harnessSummarySchema>;
 
-/** Long enough for real commands: the user has to see all of what they approve. */
-export const APPROVAL_TITLE_MAX_BYTES = 8_192;
-
-export const pendingApprovalItemSchema = z.strictObject({
-  requestId: itemId,
-  turnId,
-  toolCallId: z.string().min(1).max(128),
-  toolKey: z.string().min(1).max(128),
-  title: utf8Bytes(1, APPROVAL_TITLE_MAX_BYTES),
-  toolKind: z.string().min(1).max(64),
-  /** Set when an agent asks to change Usagii's own settings. Always asked for one at a time. */
-  change: settingsChangeSchema.optional(),
-});
-export type PendingApprovalItem = z.infer<typeof pendingApprovalItemSchema>;
-
 const harnessList = durableEnvelope('harness.list', z.strictObject({}));
 
 const harnessListResult = durableEnvelope(
@@ -634,6 +619,8 @@ const approvalListResult = durableEnvelope(
   z.strictObject({
     threadId,
     pending: z.array(pendingApprovalItemSchema).max(64),
+    /** An agent can have 128 requests open, and the chat its own questions besides. */
+    pendingQuestionIds: z.array(itemId).max(256).optional(),
   }),
 );
 

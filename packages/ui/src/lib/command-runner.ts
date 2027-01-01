@@ -104,15 +104,19 @@ export function createCommandRunner(options: CommandRunnerOptions) {
           if (prompt === undefined) reject(new AppCallError(error ?? 'failed'));
           else resolve(prompt);
         });
-        timer = setTimeout(() => reject(new AppCallError('timeout')), RENDER_TIMEOUT_MS);
       });
       later.catch(() => undefined);
+      // Holds for the first answer too, not only for the message that follows it.
+      const expired = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new AppCallError('timeout')), RENDER_TIMEOUT_MS);
+      });
+      expired.catch(() => undefined);
       const forget = (): void => {
         clearTimeout(timer);
         waiting.delete(id);
       };
       try {
-        const answer = await rpc.call('commands.render', {
+        const answering = rpc.call('commands.render', {
           id,
           chat,
           ...(project ? { project } : {}),
@@ -121,8 +125,9 @@ export function createCommandRunner(options: CommandRunnerOptions) {
           ...(call.values ? { values: { ...call.values } } : {}),
           ...(approved ? { approved: [...approved] } : {}),
         });
+        const answer = await Promise.race([answering, expired]);
         if (answer.state !== 'running') forget();
-        return [answer, () => later.finally(forget)];
+        return [answer, () => Promise.race([later, expired]).finally(forget)];
       } catch (error) {
         forget();
         throw error;

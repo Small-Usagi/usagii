@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ThreadAttentionSummary, ThreadListItem } from '@usagii/shared';
 import type { PendingApprovalRecord } from '../acp/approvals';
 
@@ -105,3 +106,14 @@ export function enrichLiveThreadList<T extends { readonly items: readonly Thread
   });
   return { ...list, items };
 }
+
+/** A question's gate id. A block can be named after a provider's tool call id, which may not fit one: then its hash. */
+export function questionGateId(blockId: string): string {
+  const id = `question:${blockId}`;
+  if (/^[\w.:+-]{1,64}$/.test(id)) return id;
+  return `question:${createHash('sha256').update(blockId).digest('hex').slice(0, 40)}`;
+}
+
+/** Pending questions as the gate ids the AHP frames use. */
+export const questionGateIds = (questions: readonly { readonly blockId: string }[]): string[] =>
+  questions.map(({ blockId }) => questionGateId(blockId));

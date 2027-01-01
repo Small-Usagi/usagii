@@ -303,6 +303,40 @@ async function handlePrompt(id: number | string, params: Record<string, unknown>
     return;
   }
 
+  // A command that only an update names, one with an empty title, and a request that names only the call.
+  if (mode === 'announced_command') {
+    const toolCallId = 'tc-announced';
+    for (const update of [
+      { sessionUpdate: 'tool_call', toolCallId, title: 'Tidy up', kind: 'execute' },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId,
+        title: null,
+        rawInput: { command: 'rm -rf build' },
+      },
+    ]) {
+      const params = { sessionId: activeSessionId, update };
+      sendFrame({ jsonrpc: '2.0', method: 'session/update', params });
+    }
+    const { result } = await requestClient('session/request_permission', {
+      sessionId: activeSessionId,
+      toolCall: { toolCallId },
+      options: [
+        { optionId: 'reject_once', name: 'Reject once', kind: 'reject_once' },
+        { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
+      ],
+    });
+    const text = (result as { outcome?: { optionId?: string } } | undefined)?.outcome?.optionId;
+    const update = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } };
+    sendFrame({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: activeSessionId, update },
+    });
+    sendFrame({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+    return;
+  }
+
   if (mode === 'traversal' || promptText.includes('TRIGGER_TRAVERSAL')) {
     const escapeRes = await requestClient('fs/read_text_file', {
       sessionId: activeSessionId,

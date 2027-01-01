@@ -1,5 +1,6 @@
 import './setup-dom';
 import { afterEach, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { cleanup, render } from '@solidjs/testing-library';
 import { ComposerOverlayDock } from '../src/primitives/overlay/ComposerOverlayDock';
 
@@ -18,6 +19,16 @@ test('a floating dock reports its height and lets clicks through beside the comp
   expect(dock?.getAttribute('data-overlay')).toBe('true');
   expect(dock?.getAttribute('data-chat-composer-slot')).toBe('true');
   expect(heights.length).toBeGreaterThan(0);
+  const style = document.createElement('style');
+  style.textContent = readFileSync(
+    new URL('../src/styles/composer-dock.css', import.meta.url),
+    'utf8',
+  );
+  document.head.append(style);
+  const shell = dock?.querySelector('.ura-chat-composer-shell');
+  expect(getComputedStyle(dock as Element).pointerEvents).toBe('none');
+  expect(getComputedStyle(shell as Element).pointerEvents).toBe('auto');
+  style.remove();
 });
 
 test('a blank session keeps the dock in the normal flow', () => {

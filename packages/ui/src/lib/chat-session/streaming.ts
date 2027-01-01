@@ -26,7 +26,8 @@ export function createStreaming(deps: {
   readonly refreshThreads: () => Promise<void>;
 }) {
   const { ipc, pollIntervalMs, hydrateThread, refreshThreads } = deps;
-  const { activeThreadId, activeThread, pendingApprovals, setPendingApprovals, life } = deps.state;
+  const { activeThreadId, activeThread, pendingApprovals, setPendingApprovals, setThreads, life } =
+    deps.state;
 
   const [streamingTextByTurn, setStreamingTextByTurn] = createSyncedSignal<
     Readonly<Record<string, string>>
@@ -40,6 +41,7 @@ export function createStreaming(deps: {
   let pollHandle: ReturnType<typeof setInterval> | undefined;
   let pollingBusy = false;
   let lastCompletionCheckAt = 0;
+  let lastDelta: 'text' | 'thought' | undefined;
 
   const stopPolling = (): void => {
     if (pollHandle !== undefined) {
@@ -170,10 +172,21 @@ export function createStreaming(deps: {
         const deltaBytes = encoder.encode(deltaText).length;
         const nextEnd = disp.delivery.startByte + deltaBytes;
         displayBytes.set(latestOpenTurn.turnId, nextEnd);
+        const shown = `${liveTextOf(streamingTextByTurn(), latestOpenTurn.turnId) ?? latestOpenTurn.assistantText}${deltaText}`;
         setStreamingTextByTurn((prev) => ({
           ...prev,
           [latestOpenTurn.turnId]: `${liveTextOf(prev, latestOpenTurn.turnId) ?? latestOpenTurn.assistantText}${deltaText}`,
         }));
+        const preview = shown.replace(/\s+/g, ' ').trim().slice(0, 140);
+        if (preview) {
+          setThreads((rows) => {
+            const row = rows.find((item) => item.threadId === threadId);
+            if (!row || row.lastReply === preview) return rows;
+            return rows.map((item) =>
+              item.threadId === threadId ? { ...item, lastReply: preview } : item,
+            );
+          });
+        }
       } else if (disp.delivery.kind === 'reset') {
         displayBytes.delete(latestOpenTurn.turnId);
         setStreamingTextByTurn((prev) => {
@@ -204,6 +217,18 @@ export function createStreaming(deps: {
           return next;
         });
         needsHydrate = true;
+      }
+
+      // Text of one kind is saved before the other starts, so a change is when the saved order tells which came first.
+      const hasThoughtDelta = disp.thoughtDelivery?.kind === 'delta';
+      const hasTextDelta = disp.delivery.kind === 'delta';
+      if (hasThoughtDelta && hasTextDelta) {
+        needsHydrate = true;
+        lastDelta = undefined;
+      } else {
+        const delta = hasThoughtDelta ? 'thought' : hasTextDelta ? 'text' : undefined;
+        if (delta && lastDelta && delta !== lastDelta) needsHydrate = true;
+        lastDelta = delta ?? lastDelta;
       }
 
       if (needsHydrate) {

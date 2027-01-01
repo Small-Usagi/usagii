@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Match, Switch } from 'solid-js';
-import { File, Globe, Pencil, SearchList, Terminal, Wrench } from '../../../primitives/icon';
+import { File, Pencil, SearchList, Terminal, Wrench } from '../../../primitives/icon';
 import type { usePrimitiveTranslate } from '../../../primitives/shared';
 import type { ThinkingStep } from './thinking-steps';
 import { readableToolName, type ToolAction } from './tool-action';
@@ -83,9 +83,12 @@ export function toolRowTitle(step: ThinkingStep, t: Translate): ToolRowTitle {
   const [runningVerb, doneVerb, preparing, done] = WORDS[action];
   // A row of reads groups them, so the words name every file rather than falling back to a count.
   if (step.kind === 'read' && step.chips.length > 1) {
+    const labels = step.chips.map((chip) => chip.label);
+    const shown = labels.slice(0, 2);
+    const rest = labels.length - shown.length;
     return {
       verb: t(running ? runningVerb : doneVerb),
-      target: step.chips.map((chip) => chip.label).join(', '),
+      target: shown.join(', ') + (rest > 0 ? ` +${rest}` : ''),
     };
   }
   if (!step.target) return { verb: t(running ? preparing : done) };
@@ -107,9 +110,7 @@ export function ToolKindIcon(props: { kind: ThinkingStep['kind']; class?: string
       <Match when={props.kind === 'search'}>
         <SearchList class={cls()} aria-hidden="true" />
       </Match>
-      <Match when={props.kind === 'web'}>
-        <Globe class={cls()} aria-hidden="true" />
-      </Match>
+
       <Match when={props.kind === 'read'}>
         <File class={cls()} aria-hidden="true" />
       </Match>

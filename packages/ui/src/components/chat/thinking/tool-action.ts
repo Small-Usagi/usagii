@@ -15,14 +15,14 @@ export type ToolAction =
   | 'other';
 
 const WEB_SEARCH = /^(?:google_?)?web[_ ]?search|^search(?:ing|ed)? the web/i;
-const WEB_PAGE = /^web[_ ]?fetch|^fetch/i;
+const WEB_PAGE = /^(?:web[_ ]?fetch|fetch_(?:url|page))(?:\b|_)/i;
 const FIND_FILES = /^(?:glob|find|ls|list)(?:\b|_)/i;
 const WRITE = /^(?:write|create)(?:\b|_)/i;
 /** A bare tool name such as `grep` or `read_file`: it says nothing about this call. */
 const TOOL_NAME = /^[a-z][a-z0-9]*(?:[_.-][a-z0-9]+)*$/i;
 /** The verb a harness puts before a file or a pattern, which the row says in its own words. */
 const LEADING_VERB =
-  /^(?:read|write|edit|create|update|search(?:ed|ing)?(?: for)?|grep|glob|find|list|open|fetch|patch)(?:[_ ]file)?:?\s+/i;
+  /^(?:read|write|edit|create|update|search(?:ing|ed)?(?: the web)?(?: for)?|grep|glob|find|list|open|fetch|patch)(?:[_ ]file)?:?\s+/i;
 
 /** Harnesses name their tools freely, so the tool's first title decides where its kind is too wide. */
 export function toolAction(tool: Tool): ToolAction {

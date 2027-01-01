@@ -5,7 +5,7 @@ export type PromptContentBlock =
   | { readonly type: 'text'; readonly text: string }
   | { readonly type: 'image'; readonly mimeType: string; readonly data: string };
 
-const IMAGE_MARKER = /\[image: ([^\]]+)\]/g;
+const IMAGE_OPEN = '[image: ';
 const IMAGE_UNSUPPORTED_NOTE =
   '(The attached images could not be delivered: this agent does not accept images. Tell the user.)';
 
@@ -39,21 +39,50 @@ export function buildPromptContent(input: {
   }
 
   const remaining = [...input.images];
+  const labels = [...new Set(remaining.map((image) => image.label))].sort(
+    (a, b) => b.length - a.length,
+  );
+  const hits: { index: number; length: number; label: string }[] = [];
+  let from = 0;
+  while (from < input.prompt.length) {
+    const index = input.prompt.indexOf(IMAGE_OPEN, from);
+    if (index < 0) break;
+    const body = index + IMAGE_OPEN.length;
+    const label = labels.find((candidate) => input.prompt.startsWith(`${candidate}]`, body));
+    if (!label) {
+      from = index + 1;
+      continue;
+    }
+    hits.push({ index, length: IMAGE_OPEN.length + label.length + 1, label });
+    from = index + IMAGE_OPEN.length + label.length + 1;
+  }
+  // A typed mention of the same name comes first; the marker this app appends is the last one.
+  const placed = new Map<number, (typeof remaining)[number]>();
+  for (const image of [...remaining]) {
+    let chosen = -1;
+    for (let hit = hits.length - 1; hit >= 0; hit -= 1) {
+      if (placed.has(hit) || hits[hit]?.label !== image.label) continue;
+      chosen = hit;
+      break;
+    }
+    if (chosen < 0) continue;
+    placed.set(chosen, image);
+    const at = remaining.indexOf(image);
+    if (at >= 0) remaining.splice(at, 1);
+  }
   const blocks: PromptContentBlock[] = [];
   let text = prefix.length > 0 ? `${prefix}\n\n` : '';
   let cursor = 0;
-  for (const match of input.prompt.matchAll(IMAGE_MARKER)) {
-    const label = match[1] ?? '';
-    const index = remaining.findIndex((image) => image.label === label);
-    if (index === -1) continue;
-    const end = match.index + match[0].length;
+  for (const [at, hit] of hits.entries()) {
+    const picture = placed.get(at);
+    if (!picture) continue;
+    const end = hit.index + hit.length;
     text += input.prompt.slice(cursor, end);
     if (text.length > 0) {
       blocks.push({ type: 'text', text });
       text = '';
     }
-    const image = remaining.splice(index, 1)[0];
-    if (image) blocks.push({ type: 'image', mimeType: image.mediaType, data: image.dataBase64 });
+    blocks.push({ type: 'image', mimeType: picture.mediaType, data: picture.dataBase64 });
     cursor = end;
   }
   text += input.prompt.slice(cursor);

@@ -10,6 +10,7 @@ import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from
 import { ApprovalDock } from '../components/chat/ApprovalDock';
 import { ChatErrorAlert } from '../components/chat/ChatErrorAlert';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
+import { ComposerStatus } from '../components/chat/composer/ComposerStatus';
 import { createInlineApprovals, InlineApprovalsContext } from '../components/chat/inline-approvals';
 import { RewindUndoBanner } from '../components/chat/rewind/RewindUndoBanner';
 import {
@@ -20,6 +21,7 @@ import {
 import { SessionHeading, type SessionHeadingProps } from '../components/chat/SessionHeading';
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
+import { turnModelName } from '../components/chat/timeline/turn-model-name';
 import { WhereYouLeftOffMarker } from '../features/chat/WhereYouLeftOffMarker';
 import type { GenUiQuotedReference } from '../features/genui';
 import { Inspector, type InspectorProps } from '../features/inspector';
@@ -295,6 +297,8 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
     return () => el.removeEventListener('mousedown', onMouseDown);
   });
 
+  const [goToEnd, setGoToEnd] = createSignal<(() => void) | undefined>(undefined);
+
   return (
     <div
       data-no-floating-header={props.hideHeader ? 'true' : undefined}
@@ -368,6 +372,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             mockPreviewBaseUrl={props.mockPreviewBaseUrl}
             mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
             onOpenMockPreview={props.onOpenMockPreview}
+            onAwayFromEnd={(go) => setGoToEnd(() => go)}
             tail={
               <Show when={props.recap}>
                 {(store) => (
@@ -386,6 +391,17 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
           />
         </Show>
         <ComposerOverlayDock overlay={!isBlankSession()} onHeight={setComposerDockHeight}>
+          <ComposerStatus
+            onGoToEnd={isBlankSession() ? undefined : goToEnd()}
+            turns={props.session.activeThread()?.turns ?? []}
+            waitingForUser={
+              props.session.pendingApprovals().length > 0 ||
+              (props.session.hasPendingQuestion?.() ?? false)
+            }
+            modelName={(turn) =>
+              turnModelName(props.session.harnesses(), turn, t('chat.composer.model.default'))
+            }
+          />
           <Composer
             session={props.session}
             models={props.composerModels}

@@ -54,17 +54,41 @@ export function createFollowUpQueue(deps: {
   const queueVersion = (tid: string): number => queueVersions.get(tid) ?? 0;
   const cancelled = new Set<string>();
   const [taken, setTaken] = createSyncedSignal<readonly TakenSteer[]>([]);
+  const threadOf = (tid: string): HydratedThread | null => {
+    const active = activeThread();
+    if (active?.threadId === tid) return active;
+    return deps.state.hotThreads.get(tid) ?? null;
+  };
+  const openTurnId = (tid: string): string | null =>
+    threadOf(tid)?.turns.find((turn) => turn.status === 'open')?.turnId ?? null;
+  /** Drop a taken steer once its bubble is in history, or its turn is no longer running. */
+  const settle = (list: readonly TakenSteer[]): readonly TakenSteer[] =>
+    list.filter(({ item, turnId }) => {
+      const active = activeThread();
+      const thread = active?.turns.some((turn) => turn.turnId === turnId)
+        ? active
+        : [...deps.state.hotThreads.values()].find((cached) =>
+            cached.turns.some((turn) => turn.turnId === turnId),
+          );
+      if (!thread) return true;
+      const turn = thread.turns.find((entry) => entry.turnId === turnId);
+      if (!turn || turn.status !== 'open') return false;
+      return !turn.activity.some((entry) => entry.kind === 'steer' && entry.itemId === item.id);
+    });
   const applyQueuePush = (tid: string, items: readonly QueuedFollowUpItem[]): void => {
-    const thread = activeThread();
-    const turnId =
-      thread?.threadId === tid ? thread.turns.find((turn) => turn.status === 'open')?.turnId : null;
+    const turnId = openTurnId(tid);
     const left = new Set(items.map((item) => item.id));
     const gone = (queuedByThread().get(tid) ?? []).filter(
       (item) => item.mode === 'steer' && !left.has(item.id) && !cancelled.has(item.id),
     );
-    if (turnId && gone.length > 0) {
-      setTaken((prev) => [...prev, ...gone.map((item) => ({ item, turnId }))]);
-    }
+    setTaken((prev) => {
+      const next = settle(
+        turnId && gone.length > 0 ? [...prev, ...gone.map((item) => ({ item, turnId }))] : prev,
+      );
+      return next.length === prev.length && next.every((item, index) => item === prev[index])
+        ? prev
+        : next;
+    });
     queueVersions.set(tid, queueVersion(tid) + 1);
     setQueuedByThread((prev) => new Map(prev).set(tid, items));
   };
@@ -101,11 +125,21 @@ export function createFollowUpQueue(deps: {
     const tid = threadId ?? activeThreadId();
     if (!tid || !ipc.cancelQueued) return false;
     const since = queueVersion(tid);
+    const prior = (queuedByThread().get(tid) ?? []).find((item) => item.id === itemId);
     try {
       setErrorCode(null);
       cancelled.add(itemId);
       const res = await ipc.cancelQueued(tid, itemId);
       applyQueueReply(tid, res.items, since);
+      // Consumed while the cancel was in flight: the marker hid it, and a no-change reply must put it back.
+      if (
+        res.changed === false &&
+        prior?.mode === 'steer' &&
+        !res.items.some((item) => item.id === itemId)
+      ) {
+        const turnId = openTurnId(tid);
+        if (turnId) setTaken((prev) => settle([...prev, { item: prior, turnId }]));
+      }
       return res.changed ?? true;
     } catch (err) {
       captureError(err);

@@ -46,14 +46,25 @@ function titles(activity: readonly HydratedActivity[], live = false): string[] {
 test('a tool row names what it did, never the tool', () => {
   expect(
     titles([
-      tool({ toolKind: 'search', title: 'grep', name: 'grep', query: 'todo', paths: ['packages/ui'] }),
+      tool({
+        toolKind: 'search',
+        title: 'grep',
+        name: 'grep',
+        query: 'todo',
+        paths: ['packages/ui'],
+      }),
       tool({ toolKind: 'search', title: 'glob', name: 'glob', query: '*.test.ts' }),
       tool({ toolKind: 'read', title: 'read', paths: ['src/app.ts'] }),
       tool({ toolKind: 'read', title: 'read', paths: ['src/util.ts'] }),
       tool({ toolKind: 'edit', title: 'edit', paths: ['src/app.ts'] }),
       tool({ toolKind: 'edit', title: 'write', name: 'write', paths: ['src/new.ts'] }),
       tool({ toolKind: 'fetch', title: 'web_search', name: 'web_search', query: 'solid 2' }),
-      tool({ toolKind: 'fetch', title: 'web_fetch', name: 'web_fetch', urls: ['https://example.com/docs'] }),
+      tool({
+        toolKind: 'fetch',
+        title: 'web_fetch',
+        name: 'web_fetch',
+        urls: ['https://example.com/docs'],
+      }),
     ]).map((row) => row.replace(/[“”]/g, '"')),
   ).toEqual([
     'Searched for"todo" in ui',
@@ -70,9 +81,9 @@ test('a call whose target is not known yet says so, instead of naming the tool',
   expect(titles([tool({ toolKind: 'edit', title: 'edit', status: 'in_progress' })], true)).toEqual([
     'Preparing an edit…',
   ]);
-  expect(titles([tool({ toolKind: 'search', title: 'grep', name: 'grep', status: 'completed' })])).toEqual([
-    'Searched files',
-  ]);
+  expect(
+    titles([tool({ toolKind: 'search', title: 'grep', name: 'grep', status: 'completed' })]),
+  ).toEqual(['Searched files']);
 });
 
 test('a steer saved in the turn is its own bubble, between the thinking before and after it', () => {
@@ -94,9 +105,23 @@ test('a steer saved in the turn is its own bubble, between the thinking before a
   );
   if (!turn) throw new Error('missing turn');
   const view = render(() => (
-    <ThinkingBlock live={false} activity={turn.activity} plan={[]} thoughtText={turn.thoughtText} />
+    <ChatDetailContext
+      value={() => ({
+        chatDetail: 'verbose',
+        showReplyModel: false,
+        showReplyTime: false,
+        showReplySpeed: false,
+      })}
+    >
+      <ThinkingBlock
+        live={false}
+        activity={turn.activity}
+        plan={[]}
+        thoughtText={turn.thoughtText}
+      />
+    </ChatDetailContext>
   ));
-  const order = [...view.container.querySelectorAll('.ura-thinking, [data-steer]')].map((el) =>
+  const order = [...view.container.querySelectorAll('.ura-work-thought, [data-steer]')].map((el) =>
     el.hasAttribute('data-steer') ? 'steer' : 'thought',
   );
   expect(order).toEqual(['thought', 'steer', 'thought']);

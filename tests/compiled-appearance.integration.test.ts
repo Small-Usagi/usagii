@@ -29,6 +29,19 @@ const BUILD_SCRIPT = join(ROOT, 'scripts', 'build-engine.ts');
 const BUILD_MS = 240_000;
 const IPC_MS = 8_000;
 
+/** Windows can hold the engine's files for a moment after it ended, and Bun ignores `maxRetries`. */
+async function removeFolder(folder: string): Promise<void> {
+  for (const giveUpAt = Date.now() + 5_000; ; ) {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (Date.now() >= giveUpAt) throw error;
+      await Bun.sleep(100);
+    }
+  }
+}
+
 async function bounded<T>(pending: Promise<T>, label: string, ms = IPC_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -302,7 +315,7 @@ test.skipIf(process.platform !== 'win32')(
         expect((await request(stateGet(), 'appearance.state')).payload).toEqual(saved);
       });
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      await removeFolder(root);
     }
   },
   300_000,

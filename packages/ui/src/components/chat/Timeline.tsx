@@ -42,22 +42,10 @@ import {
 import { ProfileSessionContext } from '../../lib/profile-session';
 import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-prompt';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { InlineAlert } from '../../primitives/controls/InlineAlert';
-import { PillButton } from '../../primitives/controls/PillButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import type { CommitGraphItem } from '../../primitives/display';
-import {
-  ArrowDown,
-  Bookmark,
-  Check,
-  Copy,
-  Ellipsis,
-  History,
-  RefreshCw,
-  Split,
-} from '../../primitives/icon';
+import { Check, Copy, Ellipsis, History, RefreshCw, Split } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
-import { LiveStatusPill } from '../../primitives/motion';
 import { canAnimate } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
 import { GlassMenu } from '../../primitives/overlay/GlassMenu';
@@ -67,12 +55,10 @@ import {
   inlineBlockRegistry,
 } from '../../registries/inlineBlockRegistry';
 import { useChatDetail } from './chat-detail';
-import { effortMeta } from './composer/effort-levels';
-import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
 import { TurnCards } from './TurnCards';
-import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { createTurnPacing } from './thinking/turn-pacing';
+import { joinText } from './thinking/turn-text';
 import {
   CompactingBlock,
   CompactionDivider,
@@ -88,6 +74,8 @@ import { MockPreviewReceipts } from './timeline/MockPreviewReceipts';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
 import { createPrependAnchor } from './timeline/prepend-anchor';
+import { copyReadable, copySource } from './timeline/reply-copy';
+import { TurnFooter, TurnNotice } from './timeline/TurnFooter';
 import { turnModelName } from './timeline/turn-model-name';
 import { createTurnNavigation } from './timeline/turn-navigation';
 import { createTurnVirtualizer } from './timeline/turn-virtualizer';
@@ -124,6 +112,8 @@ export interface TimelineProps {
   readonly inlineShell?: InlineShellSession;
   /** Opens or focuses the terminal (code fence "Open in Terminal"). */
   readonly onOpenTerminal?: () => void;
+  /** Called with a way back to the end while the reader is away from it, and without one at the end. */
+  readonly onAwayFromEnd?: (goToEnd: (() => void) | undefined) => void;
   /** Shown after the last turn and scrolls with it; brings its own space above. */
   readonly tail?: JSX.Element;
 }
@@ -189,8 +179,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
   };
   const harnessLabel = (id: string): string =>
     props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
-  const duration = (elapsed: number) =>
-    t('chat.timeline.duration', { seconds: (elapsed / 1000).toFixed(1) });
 
   const turns = (): readonly HydratedTurn[] => props.session.activeThread()?.turns ?? [];
   /**
@@ -354,6 +342,13 @@ export function Timeline(props: TimelineProps): JSX.Element {
         })
       : null;
   onCleanup(() => tailResizeObserver?.disconnect());
+
+  const goToEnd = (): void => {
+    scrollToTail({ smooth: true });
+    wasAtTail = true;
+    setShowJumpToNew(false);
+  };
+  createEffect(showJumpToNew, (away) => props.onAwayFromEnd?.(away ? goToEnd : undefined));
 
   let lastThreadId: string | null = null;
   createEffect(
@@ -536,10 +531,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                             .pendingApprovals()
                             .some((item) => item.turnId === currentTurn.turnId);
                         const live = () => currentTurn.status === 'open' && !awaitingApproval();
-                        const hasInProgressTool = () =>
-                          currentTurn.activity.some(
-                            (item) => item.kind === 'tool' && item.status === 'in_progress',
-                          );
                         const paced = createTurnPacing({
                           activity: () => currentTurn.activity,
                           thoughtText: () => effectiveThoughtText(currentTurn),
@@ -549,10 +540,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                             awaitingApproval() ||
                             (currentTurn.status !== 'open' && currentTurn.status !== 'completed'),
                         });
-                        const replyWaiting = () => Boolean(replyText()) && !paced.replyText();
-                        const thinkingLive = () =>
-                          replyWaiting() ||
-                          (currentTurn.status === 'open' && (!replyText() || hasInProgressTool()));
                         const outputTools = () =>
                           currentTurn.tools.filter(
                             (tool) =>
@@ -563,37 +550,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   item.kind === 'tool' && item.toolCallId === tool.toolCallId,
                               ),
                           );
-                        const status = () =>
-                          awaitingApproval()
-                            ? 'approval'
-                            : currentTurn.reason === 'adapter_failed'
-                              ? 'failed'
-                              : currentTurn.status;
                         const isCheckFix = (): boolean =>
                           currentTurn.prompt.startsWith(AUTO_VERIFY_PROMPT_PREFIX) &&
                           (turns()[virtualRow.index - 1]?.autoVerify ?? []).some(
                             (receipt) => receipt.willRetry === true,
                           );
-                        const statusText = () => {
-                          switch (status()) {
-                            case 'approval':
-                              return t('chat.timeline.status.approval');
-                            case 'failed':
-                              return t('chat.timeline.status.failed');
-                            case 'stopped':
-                              return currentTurn.needsReview
-                                ? t('chat.timeline.status.needsReview')
-                                : t('chat.timeline.status.stopped');
-                            default:
-                              return '';
-                          }
-                        };
                         // An imported turn has one time only, so how long it took is not known.
-                        const elapsed = () =>
+                        const turnTime = () =>
                           currentTurn.startedAt !== undefined &&
                           currentTurn.endedAt !== undefined &&
                           currentTurn.endedAt > currentTurn.startedAt
-                            ? duration(currentTurn.endedAt - currentTurn.startedAt)
+                            ? currentTurn.endedAt - currentTurn.startedAt
                             : undefined;
                         let assistantBody: HTMLDivElement | undefined;
                         const useWholePassage = (action: (anchor: PassageAnchor) => void) => {
@@ -677,11 +644,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   return (
                                     <Show
                                       when={
-                                        currentTurn.activity.length ||
+                                        paced.activity().length ||
                                         inlinePlan(currentTurn).length ||
-                                        effectiveThoughtText(currentTurn).length > 0 ||
                                         turnPendingApprovals().length > 0 ||
-                                        (currentTurn.status === 'open' && !replyText())
+                                        (paced.live() && !paced.replyText())
                                       }
                                     >
                                       <InlineBlockHost<ReasoningPillPayload>
@@ -689,12 +655,14 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         kind="reasoning-pill"
                                         registry={activeRegistry()}
                                         payload={{
-                                          live: thinkingLive(),
+                                          turnId: currentTurn.turnId,
+                                          live: paced.live(),
+                                          replying: Boolean(paced.replyText()),
                                           activity: paced.activity(),
                                           plan: inlinePlan(currentTurn),
-                                          thoughtText: paced.thoughtText(),
+                                          thoughtText: joinText(paced.activity(), 'thought'),
                                           startedAt: currentTurn.startedAt,
-                                          duration: currentTurn.reasoningDuration,
+                                          duration: turnTime(),
                                           pendingApprovals: turnPendingApprovals(),
                                           asksEveryTime: props.session.permission() === 'always',
                                           onRespondApproval: (requestId, decision) => {
@@ -760,19 +728,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   }}
                                   turnId={currentTurn.turnId}
                                   text={paced.replyText()}
-                                  isStreaming={currentTurn.status === 'open' || replyWaiting()}
+                                  paced
+                                  isStreaming={paced.live()}
                                   codeBlockAddon={codeRunAddonFor(currentTurn.turnId)}
                                 />
-                                <Show when={thinkingLive() && !awaitingApproval()}>
-                                  <LiveStatusPill
-                                    active
-                                    label={formatModelThinkingLabel(
-                                      t,
-                                      modelName(currentTurn),
-                                      currentTurn.turnId,
-                                    )}
-                                  />
-                                </Show>
                                 <Show when={chatDetail().showReplySpeed && live() && throughput()}>
                                   {(tps) => (
                                     <span class="ura-chat-tps">
@@ -903,269 +862,166 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   turnId={currentTurn.turnId}
                                   turns={rendered.turns}
                                 />
-                                <Show
-                                  when={
-                                    currentTurn.errorMessage ||
-                                    (currentTurn.status === 'stopped' &&
-                                      currentTurn.needsReview &&
-                                      !replyText().trim())
-                                  }
-                                >
-                                  <InlineAlert
-                                    message={
-                                      currentTurn.errorMessage ??
-                                      'This turn stopped before finishing — your API key or harness session may have expired. Check Settings → Providers or retry.'
-                                    }
-                                    action={
-                                      currentTurn.status === 'stopped' ? (
-                                        <PillButton
-                                          size="xs"
-                                          variant="ghost"
-                                          onClick={() => {
-                                            void props.session.retryTurn(currentTurn.turnId);
-                                          }}
-                                        >
-                                          {t('chat.timeline.error.retry')}
-                                        </PillButton>
-                                      ) : undefined
-                                    }
-                                  />
-                                </Show>
+                                <TurnNotice
+                                  turn={currentTurn}
+                                  onRetry={() => {
+                                    void props.session.retryTurn(currentTurn.turnId);
+                                  }}
+                                />
 
-                                <footer class="ura-chat-footer">
-                                  <div class="ura-chat-meta" data-turn-meta={currentTurn.turnId}>
-                                    <span class="ura-chat-meta-stack">
-                                      <Show when={chatDetail().showReplyModel}>
-                                        <span class="ura-chat-meta-field ura-chat-model">
-                                          {modelName(currentTurn)}
-                                        </span>
-                                      </Show>
-                                      <span class="ura-chat-meta-line">
+                                <Show when={currentTurn.status !== 'open'}>
+                                  <TurnFooter
+                                    turn={currentTurn}
+                                    modelName={modelName(currentTurn)}
+                                    harnessName={harnessName(currentTurn)}
+                                  >
+                                    <Show when={currentTurn.status === 'stopped'}>
+                                      <button
+                                        type="button"
+                                        class="ura-chat-quiet-action ura-chat-icon-action ura-chat-retry-action"
+                                        aria-label={t('chat.timeline.retry')}
+                                        data-tooltip={t('chat.timeline.retry')}
+                                        onClick={() => {
+                                          void props.session.retryTurn(currentTurn.turnId);
+                                        }}
+                                      >
+                                        <RefreshCw
+                                          class="ura-chat-action-icon shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                      </button>
+                                    </Show>
+                                    <Show
+                                      when={
+                                        // Settled turns (completed or stopped): a stopped turn may
+                                        // have captured edits before it was stopped.
+                                        currentTurn.status !== 'open' &&
+                                        Boolean(props.onRewindTurn) &&
+                                        // Rewind refuses (thread_busy) while any turn runs.
+                                        !props.session
+                                          .activeThread()
+                                          ?.turns.some((turn) => turn.status === 'open') &&
+                                        (!props.checkpointTurnIds && !props.hasCheckpoint
+                                          ? true
+                                          : Boolean(
+                                              props.checkpointTurnIds?.has(currentTurn.turnId) ||
+                                                props.hasCheckpoint?.(currentTurn.turnId),
+                                            ))
+                                      }
+                                    >
+                                      <button
+                                        type="button"
+                                        class="ura-chat-quiet-action ura-chat-icon-action"
+                                        aria-label={t('chat.timeline.rewind')}
+                                        aria-haspopup="dialog"
+                                        data-tooltip={t('chat.timeline.rewindTooltip')}
+                                        data-turn-rewind={currentTurn.turnId}
+                                        onClick={() => {
+                                          // Confirmation is owned by the caller (ModalHost).
+                                          void props.onRewindTurn?.(currentTurn.turnId);
+                                        }}
+                                      >
+                                        <History class="ura-chat-action-icon" aria-hidden="true" />
+                                      </button>
+                                    </Show>
+                                    <Show when={showInlineAssistantActions() && replyText().trim()}>
+                                      <button
+                                        type="button"
+                                        class="ura-chat-quiet-action ura-chat-icon-action"
+                                        aria-label={t('chat.timeline.copy')}
+                                        data-tooltip={t('chat.timeline.copy')}
+                                        onClick={() => {
+                                          handleCopy(
+                                            currentTurn,
+                                            copyReadable(
+                                              currentTurn.activity,
+                                              replyText(),
+                                              assistantBody,
+                                            ),
+                                          );
+                                        }}
+                                      >
                                         <Show
                                           when={
-                                            chatDetail().showReplyModel && harnessName(currentTurn)
+                                            copyFeedback.copiedKey() ===
+                                            `reply:${currentTurn.turnId}`
+                                          }
+                                          fallback={
+                                            <Copy class="ura-chat-action-icon" aria-hidden="true" />
                                           }
                                         >
-                                          {(name) => (
-                                            <span class="ura-chat-harness">
-                                              <HarnessIcon id={currentTurn.harnessId ?? ''} />
-                                              {name()}
-                                            </span>
-                                          )}
+                                          <Check class="ura-chat-action-icon" aria-hidden="true" />
                                         </Show>
-                                        <Show
-                                          when={
-                                            chatDetail().showReplyModel &&
-                                            currentTurn.effort &&
-                                            currentTurn.effort !== 'default'
-                                          }
-                                        >
-                                          <span class="ura-chat-effort">
-                                            {t(
-                                              effortMeta(currentTurn.effort ?? 'default').labelKey,
-                                            )}
-                                          </span>
-                                        </Show>
-                                        <Show
-                                          when={Boolean(
-                                            props.checkpointTurnIds?.has(currentTurn.turnId) ||
-                                              props.hasCheckpoint?.(currentTurn.turnId),
-                                          )}
-                                        >
-                                          <span
-                                            class="ura-checkpoint-badge"
-                                            role="img"
-                                            data-checkpoint-badge={currentTurn.turnId}
-                                            title={t('chat.timeline.checkpointBadge')}
-                                            aria-label={t('chat.timeline.checkpointBadge')}
-                                          >
-                                            <Bookmark
-                                              class="ura-checkpoint-badge-icon"
-                                              aria-hidden="true"
-                                            />
-                                          </span>
-                                        </Show>
-                                        <Show when={statusText()}>
-                                          {(text) => (
-                                            <span class="ura-chat-status" data-status={status()}>
-                                              <span class="ura-chat-meta-field">{text()}</span>
-                                            </span>
-                                          )}
-                                        </Show>
-                                      </span>
-                                    </span>
-                                  </div>
-
-                                  <div class="ura-chat-footer-controls">
-                                    <div class="ura-chat-rail">
-                                      <Show when={chatDetail().showReplyTime && elapsed()}>
-                                        {(time) => (
-                                          <span class="ura-chat-meta-field ura-chat-time">
-                                            {time()}
-                                          </span>
-                                        )}
-                                      </Show>
-                                      <div class="ura-chat-hover-actions">
-                                        <Show when={currentTurn.status === 'stopped'}>
-                                          <button
-                                            type="button"
-                                            class="ura-chat-quiet-action ura-chat-icon-action ura-chat-retry-action"
-                                            aria-label={t('chat.timeline.retry')}
-                                            data-tooltip={t('chat.timeline.retry')}
-                                            onClick={() => {
-                                              void props.session.retryTurn(currentTurn.turnId);
-                                            }}
-                                          >
-                                            <RefreshCw
-                                              class="ura-chat-action-icon shrink-0"
-                                              aria-hidden="true"
-                                            />
-                                          </button>
-                                        </Show>
-                                        <Show
-                                          when={
-                                            // Settled turns (completed or stopped): a stopped turn may
-                                            // have captured edits before it was stopped.
-                                            currentTurn.status !== 'open' &&
-                                            Boolean(props.onRewindTurn) &&
-                                            // Rewind refuses (thread_busy) while any turn runs.
-                                            !props.session
-                                              .activeThread()
-                                              ?.turns.some((turn) => turn.status === 'open') &&
-                                            (!props.checkpointTurnIds && !props.hasCheckpoint
-                                              ? true
-                                              : Boolean(
-                                                  props.checkpointTurnIds?.has(
-                                                    currentTurn.turnId,
-                                                  ) || props.hasCheckpoint?.(currentTurn.turnId),
-                                                ))
-                                          }
-                                        >
-                                          <button
-                                            type="button"
-                                            class="ura-chat-quiet-action ura-chat-icon-action"
-                                            aria-label={t('chat.timeline.rewind')}
-                                            aria-haspopup="dialog"
-                                            data-tooltip={t('chat.timeline.rewindTooltip')}
-                                            data-turn-rewind={currentTurn.turnId}
-                                            onClick={() => {
-                                              // Confirmation is owned by the caller (ModalHost).
-                                              void props.onRewindTurn?.(currentTurn.turnId);
-                                            }}
-                                          >
-                                            <History
-                                              class="ura-chat-action-icon"
-                                              aria-hidden="true"
-                                            />
-                                          </button>
-                                        </Show>
-                                        <Show when={showInlineAssistantActions()}>
-                                          <button
-                                            type="button"
-                                            class="ura-chat-quiet-action ura-chat-icon-action"
-                                            aria-label={t('chat.timeline.copy')}
-                                            data-tooltip={t('chat.timeline.copy')}
-                                            disabled={!replyText().trim()}
-                                            onClick={() => {
+                                      </button>
+                                    </Show>
+                                    <Show when={showInlineAssistantActions() && replyText().trim()}>
+                                      <button
+                                        type="button"
+                                        class="ura-chat-quiet-action ura-chat-icon-action"
+                                        aria-label={t('chat.timeline.splitFromHere')}
+                                        data-tooltip={t('chat.timeline.splitFromHere')}
+                                        onClick={() => {
+                                          void props.session.splitFromTurn(
+                                            currentTurn.turnId,
+                                            splitByteEnd(),
+                                          );
+                                        }}
+                                      >
+                                        <Split class="ura-chat-action-icon" aria-hidden="true" />
+                                      </button>
+                                      <GlassMenu
+                                        placement="up"
+                                        align="end"
+                                        triggerClass="ura-chat-quiet-action ura-chat-icon-action"
+                                        ariaLabel={t('chat.timeline.more')}
+                                        tooltip={t('chat.timeline.more')}
+                                        label={
+                                          <Ellipsis
+                                            class="ura-chat-action-icon"
+                                            aria-hidden="true"
+                                          />
+                                        }
+                                        items={[
+                                          {
+                                            id: 'comment',
+                                            label: t('chat.passage.comment'),
+                                            onSelect: () =>
+                                              useWholePassage(props.session.commentOnPassage),
+                                          },
+                                          {
+                                            id: 'side-chat',
+                                            label: t('chat.passage.byTheWay'),
+                                            onSelect: () =>
+                                              useWholePassage(props.session.openSideChat),
+                                          },
+                                          {
+                                            id: 'notes',
+                                            label: t('chat.passage.addToNotes'),
+                                            onSelect: () =>
+                                              useWholePassage(props.session.addPassageToNotes),
+                                          },
+                                          {
+                                            id: 'helpful',
+                                            label: t('chat.passage.thumbsUp'),
+                                            onSelect: () =>
+                                              props.session.togglePassageThumbsUp(
+                                                currentTurn.turnId,
+                                              ),
+                                          },
+                                          {
+                                            id: 'copy-source',
+                                            label: t('chat.timeline.copyRaw'),
+                                            onSelect: () =>
                                               handleCopy(
                                                 currentTurn,
-                                                assistantBody
-                                                  ? getPassageText(assistantBody)
-                                                  : replyText(),
-                                              );
-                                            }}
-                                          >
-                                            <Show
-                                              when={
-                                                copyFeedback.copiedKey() ===
-                                                `reply:${currentTurn.turnId}`
-                                              }
-                                              fallback={
-                                                <Copy
-                                                  class="ura-chat-action-icon"
-                                                  aria-hidden="true"
-                                                />
-                                              }
-                                            >
-                                              <Check
-                                                class="ura-chat-action-icon"
-                                                aria-hidden="true"
-                                              />
-                                            </Show>
-                                          </button>
-                                        </Show>
-                                        <Show
-                                          when={showInlineAssistantActions() && replyText().trim()}
-                                        >
-                                          <button
-                                            type="button"
-                                            class="ura-chat-quiet-action ura-chat-icon-action"
-                                            aria-label={t('chat.timeline.splitFromHere')}
-                                            data-tooltip={t('chat.timeline.splitFromHere')}
-                                            onClick={() => {
-                                              void props.session.splitFromTurn(
-                                                currentTurn.turnId,
-                                                splitByteEnd(),
-                                              );
-                                            }}
-                                          >
-                                            <Split
-                                              class="ura-chat-action-icon"
-                                              aria-hidden="true"
-                                            />
-                                          </button>
-                                          <GlassMenu
-                                            placement="up"
-                                            align="end"
-                                            triggerClass="ura-chat-quiet-action ura-chat-icon-action"
-                                            ariaLabel={t('chat.timeline.more')}
-                                            tooltip={t('chat.timeline.more')}
-                                            label={
-                                              <Ellipsis
-                                                class="ura-chat-action-icon"
-                                                aria-hidden="true"
-                                              />
-                                            }
-                                            items={[
-                                              {
-                                                id: 'comment',
-                                                label: t('chat.passage.comment'),
-                                                onSelect: () =>
-                                                  useWholePassage(props.session.commentOnPassage),
-                                              },
-                                              {
-                                                id: 'side-chat',
-                                                label: t('chat.passage.byTheWay'),
-                                                onSelect: () =>
-                                                  useWholePassage(props.session.openSideChat),
-                                              },
-                                              {
-                                                id: 'notes',
-                                                label: t('chat.passage.addToNotes'),
-                                                onSelect: () =>
-                                                  useWholePassage(props.session.addPassageToNotes),
-                                              },
-                                              {
-                                                id: 'helpful',
-                                                label: t('chat.passage.thumbsUp'),
-                                                onSelect: () =>
-                                                  props.session.togglePassageThumbsUp(
-                                                    currentTurn.turnId,
-                                                  ),
-                                              },
-                                              {
-                                                id: 'copy-source',
-                                                label: t('chat.timeline.copyRaw'),
-                                                onSelect: () =>
-                                                  handleCopy(currentTurn, replyText()),
-                                              },
-                                            ]}
-                                          />
-                                        </Show>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </footer>
+                                                copySource(currentTurn.activity, replyText()),
+                                              ),
+                                          },
+                                        ]}
+                                      />
+                                    </Show>
+                                  </TurnFooter>
+                                </Show>
                               </div>
                               <Show when={currentTurn.compaction}>
                                 {(compaction) => (
@@ -1206,27 +1062,27 @@ export function Timeline(props: TimelineProps): JSX.Element {
               class="-mt-[calc(var(--ura-space-6)*var(--ura-density-scale,1))]"
             >
               {props.tail}
-            </div>
-            {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
+              {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
                 overlap this block at y=0 and the track height would not count it. */}
-            <Show when={props.session.compactionInProgress?.()}>
-              {(compacting) => (
-                <CompactingBlock
-                  compaction={compacting()}
-                  onOpenSummary={
-                    props.onOpenCompactionSummary
-                      ? () => props.onOpenCompactionSummary?.({ kind: 'live' })
-                      : undefined
-                  }
-                  summaryActive={props.activeCompactionSummary?.kind === 'live'}
-                />
-              )}
-            </Show>
-            <PendingSteersList
-              steers={props.pendingSteers ?? []}
-              onEditSteer={props.onEditSteer}
-              onCancelSteer={props.onCancelSteer}
-            />
+              <Show when={props.session.compactionInProgress?.()}>
+                {(compacting) => (
+                  <CompactingBlock
+                    compaction={compacting()}
+                    onOpenSummary={
+                      props.onOpenCompactionSummary
+                        ? () => props.onOpenCompactionSummary?.({ kind: 'live' })
+                        : undefined
+                    }
+                    summaryActive={props.activeCompactionSummary?.kind === 'live'}
+                  />
+                )}
+              </Show>
+              <PendingSteersList
+                steers={props.pendingSteers ?? []}
+                onEditSteer={props.onEditSteer}
+                onCancelSteer={props.onCancelSteer}
+              />
+            </div>
           </Show>
         </div>
       </SmartScrollArea>
@@ -1240,21 +1096,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
         />
       </Show>
 
-      <Show when={showJumpToNew()}>
-        <button
-          type="button"
-          class="ura-chat-jump-btn"
-          aria-label={t('chat.timeline.newOutput')}
-          data-tooltip={t('chat.timeline.newOutput')}
-          onClick={() => {
-            scrollToTail({ smooth: true });
-            wasAtTail = true;
-            setShowJumpToNew(false);
-          }}
-        >
-          <ArrowDown class="w-4 h-4" aria-hidden="true" />
-        </button>
-      </Show>
       <GenUiQuotePopover
         request={activeQuoteRequest()}
         onClose={() => setActiveQuoteRequest(null)}

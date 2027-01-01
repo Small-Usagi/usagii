@@ -5,6 +5,7 @@ import { MIGRATIONS } from '../src/db/migrations/index';
 import { rawMemoryDb } from './helpers/db';
 
 const BEFORE = MIGRATIONS.filter((migration) => migration.version < 50);
+const UP_TO_V50 = MIGRATIONS.filter((migration) => migration.version <= 50);
 
 function addRole(db: Database, id: string, role: Record<string, unknown>): void {
   db.query(
@@ -60,7 +61,7 @@ describe('migration v50: sign-in of imported roles', () => {
     addRole(db, 'repicked', { harnessId: 'codex', providerId: 'openai', sourcePath });
     addRole(db, 'own-file', { ...imported, sourcePath: '.usagii/agents/a.md' });
     addRole(db, 'implement', { ...imported, harnessId: 'inherit' });
-    expect(runMigrations(db, MIGRATIONS)).toEqual([50]);
+    expect(runMigrations(db, UP_TO_V50)).toEqual([50]);
     expect(providers(db)).toEqual({
       claude: 'default',
       cursor: 'default',
@@ -83,7 +84,7 @@ describe('migration v50: sign-in of imported roles', () => {
       runMigrations(db, BEFORE);
       addApi(db, 'anthropic', harnessId, enabled);
       addRole(db, 'claude', { ...imported, sourcePath });
-      runMigrations(db, MIGRATIONS);
+      runMigrations(db, UP_TO_V50);
       expect(providers(db)).toEqual({ claude: expected });
     }
   });
@@ -93,6 +94,6 @@ describe('migration v50: sign-in of imported roles', () => {
     runMigrations(db, BEFORE);
     addRole(db, 'broken', { ...imported, sourcePath });
     db.run("UPDATE subagent_profiles SET profile_json = '{'");
-    expect(runMigrations(db, MIGRATIONS)).toEqual([50]);
+    expect(runMigrations(db, UP_TO_V50)).toEqual([50]);
   });
 });

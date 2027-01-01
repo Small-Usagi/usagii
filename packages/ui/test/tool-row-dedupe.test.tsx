@@ -10,7 +10,6 @@ import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
-import { visibleText } from './fixtures/visible-text';
 import { makeFakeChatSession, makeHydratedTurn } from './helpers/chat-session';
 
 function makeTurn(overrides: Partial<HydratedTurn> = {}): HydratedTurn {
@@ -71,6 +70,11 @@ function makeSession(turn: HydratedTurn): ChatSession {
 }
 
 afterEach(cleanup);
+
+/** Unfolds a finished turn that did one stretch of work. */
+const openWork = (view: ReturnType<typeof render>): void => {
+  fireEvent.click(view.getByRole('button', { name: /^Worked/ }));
+};
 
 test.each([
   ['git commit -m example', false],
@@ -134,10 +138,11 @@ describe('tool rows render once, at their chronological place', () => {
       0,
     );
     expect(view.container.querySelectorAll('[data-tool-call]').length).toBe(0);
-    expect(view.container.textContent?.match(/Exit code: 0/g)?.length ?? 0).toBe(1);
+    openWork(view);
+    expect(view.container.querySelectorAll('.ura-tool-row')).toHaveLength(3);
   });
 
-  test('the compact execute row hides Exit code: 0 on the collapsed row and expands to show command, output, and exit code', () => {
+  test('a command row opens to its command and output, and a clean exit is not worth a line', () => {
     const registry = createInlineBlockRegistry();
     registerDefaultChatInlineBlocks(registry);
     const view = render(() => (
@@ -146,17 +151,15 @@ describe('tool rows render once, at their chronological place', () => {
       </PrimitiveI18nProvider>
     ));
 
+    openWork(view);
     const runRow = [...view.container.querySelectorAll<HTMLElement>('.ura-tool-row')].find((row) =>
       row.textContent?.includes('npm test'),
     );
     expect(runRow).toBeTruthy();
     const rowBtn = runRow?.querySelector('.ura-tool-row-btn') as HTMLElement;
-    expect(rowBtn.querySelector('.ura-tool-exit-chip')).toBeNull();
-    expect(runRow?.textContent).toContain('Exit code: 0');
     fireEvent.click(rowBtn);
-    const command = runRow?.querySelector('code');
-    expect(command?.querySelector('.ura-tool-cmd-prompt')?.textContent?.trim()).toBe('$');
-    expect(visibleText(command)).toContain('npm test');
+    expect(runRow?.querySelector('.ura-cmd-panel code')?.textContent).toBe('npm test');
+    expect(runRow?.textContent).not.toContain('Exit code');
     expect(runRow?.querySelector('pre')?.textContent).toBe('All green');
   });
 
@@ -167,10 +170,9 @@ describe('tool rows render once, at their chronological place', () => {
     const view = render(() => (
       <ThinkingBlock live activity={activity()} plan={[]} thoughtText="" />
     ));
-    fireEvent.click(
-      view.getByRole('button', { name: rowCount === 1 ? 'Used 1 tool' : 'Used 2 tools' }),
-    );
-    const runButton = () => view.getByRole('button', { name: /npm test/ });
+    // By its row: an open row shows its command below, not in its name.
+    const runButton = () =>
+      view.container.querySelectorAll('.ura-tool-row-btn')[1] as HTMLButtonElement;
     const button = runButton();
     fireEvent.click(button);
     expect(view.getByText('All green')).toBeTruthy();

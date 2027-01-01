@@ -24,7 +24,7 @@ import {
 import type { ComposerSkill } from '../composer/mention-resolver';
 import { BUILT_IN_SKILLS, builtInSkillFile, writeBuiltInSkills } from '../skills/built-in-skills';
 import { writeCodexPolicy } from '../skills/codex-policy';
-import { type AggregatedSkill, aggregateSkills } from '../skills/skill-aggregator';
+import { type AggregatedSkill, aggregateSkills, firstOfEachName } from '../skills/skill-aggregator';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { editFrontmatter, textField } from './frontmatter';
 import { type PluginSkillContribution, readPluginContributions } from './plugins';
@@ -456,7 +456,7 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
     const switches = await ctx.settings.get('skills', await ownerOf(root));
     const own = aggregateSkills({ ...(root ? { worktreeRoot: root } : {}), userHomeDir: home });
     const taken = new Set(own.map((skill) => skillKey(skill.name)));
-    return [
+    return firstOfEachName([
       ...BUILT_IN_SKILLS.filter(({ name }) => !taken.has(name) && isSwitchedOn(switches, name)).map(
         (skill) => ({ ...skill, content: skill.instructions }),
       ),
@@ -466,7 +466,7 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
         description: skill.description,
         content: skill.instructions,
       })),
-    ];
+    ]);
   };
   ctx.chat.setComposerSkills(chatSkills);
   const builtInFiles = writeBuiltInSkills(join(dirname(ctx.dbPath), 'built-in-skills'));

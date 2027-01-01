@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { parseUserTurnEnvelope, readAnnotationTokens } from '@usagii/shared';
+import { withoutSessionContext } from '../../../lib/chat-session';
 import { sentReferences } from '../../../lib/sent-references';
 import { ChatBubble } from '../../../primitives/display/ChatBubble';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -14,7 +15,9 @@ export function SteerBubble(props: { readonly prompt: string }): JSX.Element {
       <ChatBubble tail={false} class="ura-chat-user-bubble">
         <span class="ura-chat-user-text">
           <MessageText
-            text={readAnnotationTokens(parseUserTurnEnvelope(props.prompt).prompt)}
+            text={readAnnotationTokens(
+              withoutSessionContext(parseUserTurnEnvelope(props.prompt).prompt),
+            )}
             references={sentReferences(props.prompt)}
           />
         </span>

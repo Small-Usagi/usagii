@@ -55,16 +55,19 @@ export function readTurnContextMessages(
       .all(threadId)
       .map((pin) => pin.target),
   );
+  const pruned = exclusions.filter((e) => e.state === 'active');
+  const prunedIds = new Set(pruned.map((item) => item.eventId));
   const steers = new Map<string, string[]>();
   for (const row of db
-    .query<{ turn_id: string; prompt: string | null }, [string]>(
-      `SELECT turn_id, json_extract(payload_json, '$.prompt') AS prompt FROM event_log
+    .query<{ turn_id: string; event_id: string; prompt: string | null }, [string]>(
+      `SELECT turn_id, event_id, json_extract(payload_json, '$.prompt') AS prompt FROM event_log
          WHERE thread_id = ? AND kind = 'turn.steer' ORDER BY seq ASC`,
     )
     .all(threadId)) {
-    if (row.prompt) steers.set(row.turn_id, [...(steers.get(row.turn_id) ?? []), row.prompt]);
+    if (row.prompt && !prunedIds.has(row.event_id)) {
+      steers.set(row.turn_id, [...(steers.get(row.turn_id) ?? []), row.prompt]);
+    }
   }
-  const pruned = exclusions.filter((e) => e.state === 'active');
   const prunedReply = (turnId: string): string | null => {
     if (pruned.length === 0) return null;
     const pieces = db

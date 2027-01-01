@@ -21,8 +21,9 @@ export function createTitlesAndRecap(deps: {
   readonly state: ChatState;
   readonly ipc: ChatSessionIpc;
   readonly rehydrate: (threadId: string) => Promise<void>;
+  readonly onTitleApplied?: () => void;
 }) {
-  const { ipc, rehydrate } = deps;
+  const { ipc, rehydrate, onTitleApplied } = deps;
   const { setThreads, activeThreadId, setActiveThread, hotThreads, life } = deps.state;
 
   // Threads whose context is being compacted right now (`context.compaction.state` pushes).
@@ -86,6 +87,7 @@ export function createTitlesAndRecap(deps: {
     setActiveThread((prev) =>
       prev && prev.threadId === threadId && prev.title !== title ? { ...prev, title } : prev,
     );
+    onTitleApplied?.();
   };
 
   /** Hands one device-stored rename to the engine; `false` when the engine could not be reached. */

@@ -25,6 +25,8 @@ export interface AcpDialect {
   readonly errorSignals: DialectErrorSignals;
   /** Per-line NDJSON cap for this agent (inbound and outbound). Defaults to 8 MiB. */
   readonly maxLineBytes: number;
+  /** Extra things Usagii tells this agent it can do (`clientCapabilities._meta`). */
+  readonly clientMeta?: Readonly<Record<string, unknown>>;
   isAuthRequired(error: AcpAgentError): boolean;
   detectSignInPrompt?(line: string): boolean;
   /** For an agent that opens a session without a sign-in and then ends each turn with no answer; reads its options. */
@@ -163,6 +165,8 @@ const OPENCODE_ERROR_SIGNALS: DialectErrorSignals = {
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   id: 'opencode',
   maxLineBytes: ACP_DEFAULT_MAX_LINE_BYTES,
+  // How its subagents are doing; see `BackgroundSubagents`.
+  clientMeta: { 'opencode/child-session-updates': true },
   ...signalMethods(OPENCODE_ERROR_SIGNALS),
   normalizeToolUpdate: (update) => {
     const rawOutput = update.rawOutput;

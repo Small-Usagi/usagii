@@ -55,6 +55,7 @@ import {
   type WorkspaceSessionIpc,
 } from '../../lib/engine-ipc';
 import { createHarnessInstalls } from '../../lib/harness-installs';
+import { createActiveSubagentRuns } from '../../lib/harness-subagents';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from '../../lib/hotkey-settings';
 import { createImportSession } from '../../lib/import-session';
 import { createInlineShellSession } from '../../lib/inline-shell-session';
@@ -83,7 +84,7 @@ import { createPreviewTabOwnership, createPreviewTabSession } from '../../lib/pr
 import { createProfileSession } from '../../lib/profile-session';
 import { createProviderSession } from '../../lib/provider-session';
 import { createSessionRecap } from '../../lib/session-recap';
-import { createSnippetSource } from '../../lib/snippet-source';
+import { createSkillSource, createSnippetSource } from '../../lib/snippet-source';
 import { bindSpawnSlashCommands } from '../../lib/spawn-slash-commands';
 import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-prompt';
 import { createSubagentSession, type SubagentSessionIpcPort } from '../../lib/subagent-session';
@@ -607,7 +608,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       hasGitRepo: () => workspaceSession.gitStatus() !== null,
       // Active terminal's scrollback; the engine masks `@terminal` content before dispatch.
       terminalOutput: () => terminalSessions.activeScrollback(),
-      skills: async () => (await appRpc.call('skills.forChat', { chat: chatPlace() })).skills,
+      skills: createSkillSource(appRpc, chatPlace),
       snippets: createSnippetSource(appRpc, chatProject.root),
     }),
   );
@@ -991,8 +992,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     mockPreviewController.dispose();
   });
 
-  const activeSubagentRuns = (): readonly SubagentRunState[] =>
-    subagentSession.runsForThread(chatSession.activeThreadId());
+  const activeSubagentRuns = createActiveSubagentRuns(subagentSession, chatSession);
 
   const handleAbortSubagent = (run: SubagentRunState): void => {
     const tid = run.parentThreadId ?? chatSession.activeThreadId();

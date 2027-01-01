@@ -278,6 +278,7 @@ button.ura-chat-ref-chip-label[aria-haspopup="dialog"] {
 .ura-chat-user-images {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: var(--ura-space-2);
   margin-bottom: var(--ura-space-2);

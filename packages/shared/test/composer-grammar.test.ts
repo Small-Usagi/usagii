@@ -104,6 +104,16 @@ describe('code spans', () => {
     expect(raws('```\n@a\n~~~\n```\r\n@b')).toEqual(['@b']);
   });
 
+  test('a fence closes after at most three spaces, or where it was opened', () => {
+    expect(raws('```\n   ```\n@a')).toEqual(['@a']);
+    expect(raws(' ```\n  ```\n@a')).toEqual(['@a']);
+    expect(raws('  ```\n```\n@a')).toEqual(['@a']);
+    expect(raws('```\n\t```\n@a')).toEqual([]);
+    expect(raws('```\n    ```\n@a')).toEqual([]);
+    // In a list item both are indented by a tab.
+    expect(raws('\t```\n\t@a\n\t```\n@b')).toEqual(['@b']);
+  });
+
   test('an inline span closes only on a run of exactly as many backticks', () => {
     expect(raws('`a ``@b`` c` @d')).toEqual(['@d']);
     expect(raws('``a ` @b ``` @c`` @d')).toEqual(['@d']);

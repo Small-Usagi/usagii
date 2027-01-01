@@ -124,11 +124,11 @@ All blocks use a single shared structural primitive (`<EmbeddedSection />`, see 
 
 ## 5. Tech Stack & Commands
 
-- **Stack:** SolidJS `2.0`, TypeScript `7.0` (`tsc -b`), Tailwind CSS v4 (`@theme inline`), `@kobalte/core`, `pele` (SVG diagrams), `cn` via `packages/ui/src/lib/cn.ts`, Bun `1.4`, Biome `2.6`, Oxlint `1.96` + `@shadcn/lint` + `eslint-plugin-solid`.
+- **Stack:** SolidJS `2.0`, TypeScript `7.1` (`tsc -b`), Tailwind CSS v4 (`@theme inline`), `@kobalte/core`, `pele` (SVG diagrams), `cn` via `packages/ui/src/lib/cn.ts`, Bun `1.5`, Biome `2.6`, Oxlint `1.99` + `@shadcn/lint` + `eslint-plugin-solid`.
 - **Verification commands (from repo root):**
   ```powershell
   # Targeted UI tests (isolated per file — never --no-isolate for UI)
-  bun test --isolate ./packages/ui/test/genui-components.test.tsx ./packages/ui/test/no-raw-literals.test.ts ./packages/ui/test/ui-primitive-alignment.test.tsx ./packages/ui/test/cn.test.ts
+  bun test --isolate ./packages/ui/test/genui-components.test.tsx ./packages/ui/test/ui-primitive-alignment.test.tsx ./packages/ui/test/cn.test.ts
 
   # Lint & token guardrails
   bun run check:ui-tokens
@@ -160,7 +160,6 @@ packages/ui/src/
   styles/index.css                             ← Unified .ura-embedded-* & refined .ura-genui-* rules
 packages/ui/test/
   genui-components.test.tsx                    ← Updated behavior + accessibility assertions
-  no-raw-literals.test.ts                      ← Token & raw-literal guardrail
 ```
 
 ---
@@ -206,7 +205,7 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
 ## 8. Testing Strategy
 
 - **Unit & DOM behavior (`packages/ui/test/genui-components.test.tsx`):** Verify every component renders inside `<EmbeddedSection />`, preserves all existing interaction contracts (`Choice` submit/lock/rejection, `Form` validation/submit, `Table` sort `/state` patch, `Tabs` activeTab `/state` patch + XSS sanitization, `Diagram` Pele SVG + `Visual`/`Source` toggle + copy, `KeyValueCard` copy, `Steps` ordinal badge suppression, `StatusCards` link sanitization), and verifies nested `Card` sets `data-nested="true"`.
-- **Static guardrails:** `bun run check:ui-tokens`, `bun run check:motion-boundaries`, `packages/ui/test/no-raw-literals.test.ts`, `bun run lint:oxlint` (zero errors, zero `solid/reactivity` warnings), `bun run lint`, and `bunx tsc -b`.
+- **Static guardrails:** `bun run check:ui-tokens`, `bun run check:motion-boundaries`, `oxlint.config.ts`, `bun run lint:oxlint` (zero errors, zero `solid/reactivity` warnings), `bun run lint`, and `bunx tsc -b`.
 - **Visual verification:** Interactive Impeccable HTML mockup reviewed across Light and Dark modes (plus narrow/compact widths) before writing `.tsx`.
 
 ---
@@ -234,7 +233,7 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
 1. All 10 GenUI components + `Stack`/`Grid`/`Card` share one unified embedded Apple-polish visual language (no `.ura-genui-tag`, no inconsistent `.ura-genui-surface` vs `.ura-genui-bare` split, no double-boxed nesting).
 2. Interactive components (`Choice`, `Form`, `Table` when sortable, `Tabs`, `Diagram`, `KeyValueCard` copy, `StatusCards` with `linkUrl`) work smoothly with tactile Apple-polish feedback; purely informational outputs (`ArchitectureStack`, `Steps`, `MetricBars`, non-sortable `Table`, linkless `StatusCards`) carry zero fake/ornamental controls.
 3. All components pass Light, Dark, High Contrast, and Reduced Motion checks with zero layout jitter.
-4. `bun run check:ui-tokens`, `bun run check:motion-boundaries`, `bun run lint`, `bun run lint:oxlint`, `bunx tsc -b`, and `packages/ui/test/genui-components.test.tsx` + `no-raw-literals.test.ts` all pass with **0 errors**.
+4. `bun run check:ui-tokens`, `bun run check:motion-boundaries`, `bun run lint`, `bun run lint:oxlint`, `bunx tsc -b`, and `packages/ui/test/genui-components.test.tsx` all pass with **0 errors**.
 5. Interactive Impeccable mockup (`docs/design/mocks/genui-embedded-redesign-mock.html`) is approved by the user before implementation starts.
 
 ---

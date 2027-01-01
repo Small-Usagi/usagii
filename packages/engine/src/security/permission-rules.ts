@@ -28,14 +28,16 @@ import {
  *   smuggle `bun test && rm -rf ~`.
  * - Shell wrappers (`cmd.exe /c`, `bash -c`, `pwsh -Command`, `wsl.exe --`) are unwrapped up to 4
  *   levels: `deny`/`ask` are checked against the wrapper and its payload, `allow` must cover the
- *   payload's segments. A wrapper whose payload cannot be read (`-EncodedCommand`, a script file)
- *   is never allowed by a scoped rule and resolves to `ask` while any argument-scoped
- *   `deny`/`ask` rule exists for the tool.
+ *   payload's segments. `deny`/`ask` also see each segment without its quotes and escapes. A wrapper
+ *   whose payload cannot be read (`-EncodedCommand`, a script file) is never allowed by a scoped
+ *   rule and resolves to `ask` while any argument-scoped `deny`/`ask` rule exists for the tool.
  * - Path arguments are normalized (`.`/`..` resolved) before matching, so
  *   `public/../secrets/k` hits a `secrets/` + `**` Edit rule.
  * - Globs are matched by NFA simulation in O(input × pattern): no regex backtracking.
  * - A malformed matcher never matches (fail closed for `allow`).
- * @consumers `ApprovalPolicyEngine` (rule gate), `AcpAdapter` (`session/request_permission`),
+ * - What a call `carries` is checked with it: the strictest verdict wins. An `allow` for a name the agent may have
+ *   written (`hiddenCommands`) does not cover the commands behind it, and one for files needs the real files.
+ * @consumers `ApprovalPolicyEngine` (rule gate), `permissionCallFromAcpToolCall`, `SubagentApprovalScope`,
  *   `WorktreeBroker` (`authorizeMutation`, `authorizeRead`), `DurableChatService`,
  *   `packages/engine/test/permission-rules.test.ts`
  */
@@ -50,10 +52,14 @@ export interface PermissionToolCall {
   readonly arguments?: readonly string[];
   /** True when the reported argument set was truncated or incomplete (prevents silent allow/bypass). */
   readonly opaque?: boolean;
-  /** True when a file call named no path, so `argument` is only its title. */
+  /** True when a file call named no path, so `argument` is only its title: no allow for certain files covers it. */
   readonly unknownPath?: boolean;
   /** Worktree root, used to relativize absolute paths. */
   readonly worktreeRoot?: string | null;
+  /** True when `toolName` is only the first word of a title, which the agent may have written. */
+  readonly nameFromTitle?: boolean;
+  /** The command or files the call brings along. A `deny` or `ask` rule for one of these counts like one for the name. */
+  readonly carries?: readonly PermissionToolCall[];
 }
 
 export interface PermissionRuleVerdict {
@@ -315,7 +321,8 @@ function stripOuterQuotes(text: string): string {
   return t;
 }
 
-const EXE_PREFIX = String.raw`^(?:"?(?:[^\s"]*[\\/])?)`;
+/** A program's folder, which has spaces in it only when quoted (`"C:\Program Files\Git\bin\bash.exe"`). */
+const EXE_PREFIX = String.raw`^(?:"[^"]*[\\/]|"?(?:[^\s"]*[\\/])?)`;
 const CMD_WRAPPER_RE = new RegExp(
   `${EXE_PREFIX}cmd(?:\\.exe)?"?((?:\\s+/[a-z](?::\\S*)?)*?)\\s+/[ck](?:\\s+|(?="))(.*)$`,
   'is',
@@ -347,20 +354,17 @@ type ShellUnwrap =
 
 /** Payload of a `wsl.exe [options] [--|-e|--exec] <command>` line. */
 function unwrapWsl(rest: string): ShellUnwrap {
-  const tokens = rest.trim().split(/\s+/).filter(Boolean);
+  const tokens = [...rest.matchAll(/\S+/g)];
   for (let i = 0; i < tokens.length; i += 1) {
-    const tok = tokens[i] as string;
-    const lower = tok.toLowerCase();
-    if (lower === '--' || lower === '-e' || lower === '--exec') {
-      const inner = tokens.slice(i + 1).join(' ');
-      return inner ? { kind: 'inner', inner } : { kind: 'none' };
-    }
+    const lower = tokens[i]?.[0].toLowerCase() ?? '';
+    const ends = lower === '--' || lower === '-e' || lower === '--exec';
     if (WSL_VALUE_OPTIONS.has(lower)) {
       i += 1;
       continue;
     }
-    if (lower.startsWith('-')) return { kind: 'opaque' };
-    return { kind: 'inner', inner: tokens.slice(i).join(' ') };
+    if (!ends && lower.startsWith('-')) return { kind: 'opaque' };
+    const start = tokens[ends ? i + 1 : i]?.index;
+    return start === undefined ? { kind: 'none' } : { kind: 'inner', inner: rest.slice(start) };
   }
   return { kind: 'none' };
 }
@@ -399,13 +403,20 @@ const MAX_SHELL_UNWRAP_DEPTH = 4;
 function expandShellLine(command: string, out: ExpandedShellLine, depth: number): void {
   // Normalised once: re-normalising the whole line per segment made long lists quadratic.
   const normalized = normalizeCommand(command);
-  const whole = unwrapShell(normalized);
+  // Not the normalised line: in a wrapper's payload a line break ends a command too.
+  const whole = unwrapShell(command.trim());
   const segments = whole.kind === 'none' ? splitShellSegments(command) : [normalized];
   for (const segment of segments) {
     out.checks.push(segment);
     const unwrapped = segment === normalized ? whole : unwrapShell(segment);
     if (unwrapped.kind === 'none') {
       out.leaves.push(segment);
+      // `'rm' x`, `\rm x` and a script's cut-off quote (`'rm x'; y`) run rm: rules that restrict see that too.
+      const plain = segment.replace(/["'\\^]/g, '');
+      if (plain === segment) continue;
+      const read: ExpandedShellLine = { checks: out.checks, leaves: [], opaque: false };
+      expandShellLine(plain, read, depth);
+      out.opaque ||= read.opaque;
     } else if (unwrapped.kind === 'opaque' || depth >= MAX_SHELL_UNWRAP_DEPTH) {
       out.opaque = true;
     } else {
@@ -445,6 +456,7 @@ interface PreparedCall {
   readonly paths: readonly string[];
   readonly root: string | null;
   readonly isPath: boolean;
+  readonly unknownPath: boolean;
   /** Shell lines: every segment and wrapper payload (deny / ask). */
   readonly segments: readonly string[];
   /** Shell lines: leaf segments that an allow must all cover. */
@@ -476,6 +488,7 @@ function prepare(call: PermissionToolCall): PreparedCall {
     paths,
     root: call.worktreeRoot ?? null,
     isPath,
+    unknownPath: call.unknownPath === true,
     segments: expanded.checks,
     leaves: expanded.leaves,
     unanalyzable: isShell && argument !== null && UNANALYZABLE_SHELL_RE.test(argument),
@@ -520,47 +533,6 @@ function allowCovers(
   allowRules: readonly ToolPermissionRule[],
   call: PreparedCall,
 ): ToolPermissionRule | null {
-  if (call.tool !== 'Bash' || call.argument === null) {
-    if (call.isPath) {
-      const unrestricted = allowRules.find((rule) => {
-        const parsed = parseToolMatcher(rule.matcher);
-        return (
-          parsed !== null &&
-          parsed.argGlob === null &&
-          toolNameMatches(parsed.toolName, call.tool, call.raw)
-        );
-      });
-      if (unrestricted) return unrestricted;
-      if (call.opaque || call.paths.length === 0) return null;
-      let first: ToolPermissionRule | null = null;
-      for (const pathSubject of call.paths) {
-        const hit = allowRules.find((rule) => {
-          const parsed = parseToolMatcher(rule.matcher);
-          return (
-            parsed !== null &&
-            parsed.argGlob !== null &&
-            toolNameMatches(parsed.toolName, call.tool, call.raw) &&
-            matchesPath(parsed.argGlob, pathSubject, call.root)
-          );
-        });
-        if (!hit) return null;
-        first ??= hit;
-      }
-      return first;
-    }
-    for (const rule of allowRules) {
-      const parsed = parseToolMatcher(rule.matcher);
-      if (!parsed || !toolNameMatches(parsed.toolName, call.tool, call.raw)) continue;
-      if (parsed.argGlob === null) return rule;
-      if (call.argument === null) continue;
-      if (matchesCommand(parsed.argGlob, call.argument)) {
-        return rule;
-      }
-    }
-    return null;
-  }
-  // Shell: an unrestricted `Bash` allow covers anything; otherwise every leaf segment must be
-  // covered and the line must be statically analyzable (no opaque wrapper payload).
   const unrestricted = allowRules.find((rule) => {
     const parsed = parseToolMatcher(rule.matcher);
     return (
@@ -570,6 +542,29 @@ function allowCovers(
     );
   });
   if (unrestricted) return unrestricted;
+  if (call.tool !== 'Bash' || call.argument === null) {
+    if (call.isPath) {
+      if (call.opaque || call.unknownPath || call.paths.length === 0) return null;
+      let first: ToolPermissionRule | null = null;
+      for (const pathSubject of call.paths) {
+        const hit = allowRules.find((rule) => hitsAny(rule, { ...call, paths: [pathSubject] }));
+        if (!hit) return null;
+        first ??= hit;
+      }
+      return first;
+    }
+    for (const rule of allowRules) {
+      const parsed = parseToolMatcher(rule.matcher);
+      if (!parsed || !toolNameMatches(parsed.toolName, call.tool, call.raw)) continue;
+      if (parsed.argGlob === null || call.argument === null) continue;
+      if (matchesCommand(parsed.argGlob, call.argument)) {
+        return rule;
+      }
+    }
+    return null;
+  }
+  // Shell: every leaf segment must be covered, and the line must be statically analyzable (no
+  // opaque wrapper payload).
   if (call.unanalyzable || call.opaque || call.leaves.length === 0) return null;
   let first: ToolPermissionRule | null = null;
   for (const segment of call.leaves) {
@@ -580,12 +575,46 @@ function allowCovers(
   return first;
 }
 
+/**
+ * The commands behind a name that can't be trusted, because the agent may have written it. A kind the harness reports
+ * (read, edit, …) and a title that is nothing but the tool's name are its own words; no file tool runs a command. A
+ * command hides the others that come with it.
+ */
+export function hiddenCommands(call: PermissionToolCall): readonly PermissionToolCall[] {
+  const tool = canonicalPermissionToolName(call.toolName);
+  const files = PATH_TOOLS.has(tool) || NON_MUTATING_TOOLS.has(tool);
+  const known = files ? !call.nameFromTitle : call.argument?.trim() === call.toolName;
+  if (known && tool !== 'Bash') return [];
+  return (call.carries ?? []).filter((c) => canonicalPermissionToolName(c.toolName) === 'Bash');
+}
+
 /** Evaluates declarative rules for one call. `decision: null` → no rule applies. */
 export function evaluatePermissionRules(
   rules: readonly ToolPermissionRule[],
   call: PermissionToolCall,
 ): PermissionRuleVerdict {
   if (rules.length === 0) return { decision: null, rule: null };
+  const own = evaluateOne(rules, call);
+  if (!call.carries?.length) return own;
+  const verdicts = [own, ...call.carries.map((part) => evaluateOne(rules, part))];
+  const strict =
+    verdicts.find(({ decision }) => decision === 'deny') ??
+    verdicts.find(({ decision }) => decision === 'ask');
+  if (strict) return strict;
+  // Of a file tool named by a title, the real files are only in what it carries.
+  const tool = canonicalPermissionToolName(call.toolName);
+  const files = call.nameFromTitle && PATH_TOOLS.has(tool) ? call.carries : [];
+  const parts = files.filter((part) => canonicalPermissionToolName(part.toolName) === tool);
+  const covered = [...hiddenCommands(call), ...parts].every(
+    (part) => evaluateOne(rules, part).decision === 'allow',
+  );
+  return covered ? own : { decision: null, rule: null };
+}
+
+function evaluateOne(
+  rules: readonly ToolPermissionRule[],
+  call: PermissionToolCall,
+): PermissionRuleVerdict {
   const prepared = prepare(call);
   const deny = rules.find((r) => r.decision === 'deny' && hitsAny(r, prepared));
   if (deny) return { decision: 'deny', rule: deny };
@@ -688,160 +717,4 @@ export function loadPermissionRules(input: {
     );
   }
   return [...project, ...user];
-}
-
-interface AcpPermissionToolCallShape {
-  readonly title?: string | undefined;
-  readonly kind?: string | undefined;
-  readonly rawInput?: unknown;
-  readonly locations?: unknown;
-}
-
-function stringField(obj: unknown, keys: readonly string[]): string | null {
-  if (!obj || typeof obj !== 'object') return null;
-  const rec = obj as Record<string, unknown>;
-  for (const key of keys) {
-    const v = rec[key];
-    if (typeof v === 'string' && v.trim()) return v;
-    if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string')) {
-      return (v as string[]).join(' ');
-    }
-  }
-  return null;
-}
-
-/** Upper bound on distinct paths extracted from a single ACP toolCall for rule evaluation. */
-export const MAX_ACP_TOOL_CALL_PATHS = 256;
-
-export interface ExtractedAcpPaths {
-  readonly paths: readonly string[];
-  /** True when the request named more distinct paths than `maxPaths` (or contained unreadable array entries). */
-  readonly truncated: boolean;
-}
-
-const ACP_RAW_INPUT_PATH_KEYS = [
-  'file_path',
-  'filePath',
-  'path',
-  'absolute_path',
-  'notebook_path',
-  'paths',
-] as const;
-
-/**
- * Shared affected-path extractor for ACP `session/request_permission` `toolCall` payloads, used by
- * both permission evaluation (`permissionCallFromAcpToolCall`) and checkpoint preparation
- * (`inspectContainedPermissionPaths`). Reads `locations` and `rawInput.{file_path,filePath,path,
- * absolute_path,notebook_path,paths}` without spreading untrusted arrays.
- */
-export function extractAcpToolCallPaths(
-  toolCall: unknown,
-  maxPaths = MAX_ACP_TOOL_CALL_PATHS,
-): ExtractedAcpPaths {
-  if (typeof toolCall !== 'object' || toolCall === null) {
-    return { paths: [], truncated: false };
-  }
-  const call = toolCall as Record<string, unknown>;
-  const out = new Set<string>();
-  let truncated = false;
-  const pushCandidate = (candidate: unknown): void => {
-    if (typeof candidate !== 'string' || candidate.trim().length === 0) return;
-    if (out.has(candidate)) return;
-    if (out.size >= maxPaths) {
-      truncated = true;
-      return;
-    }
-    out.add(candidate);
-  };
-  if (Array.isArray(call.locations)) {
-    for (const loc of call.locations) {
-      const candidate =
-        typeof loc === 'object' && loc !== null ? (loc as { path?: unknown }).path : loc;
-      pushCandidate(candidate);
-      if (truncated) break;
-    }
-  }
-  if (!truncated && typeof call.rawInput === 'object' && call.rawInput !== null) {
-    const input = call.rawInput as Record<string, unknown>;
-    for (const key of ACP_RAW_INPUT_PATH_KEYS) {
-      const value = input[key];
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          pushCandidate(item);
-          if (truncated) break;
-        }
-      } else {
-        pushCandidate(value);
-      }
-      if (truncated) break;
-    }
-  }
-  return { paths: [...out], truncated };
-}
-
-const MCP_TOOL_RE = /^(mcp__[A-Za-z0-9_.-]+)/;
-const IDENT_TOOL_RE = /^([A-Za-z_][A-Za-z0-9_.-]{0,127})(?:\s|\(|:|$)/;
-
-/**
- * Maps an ACP `session/request_permission` `toolCall` (title, kind, optional `rawInput` /
- * `locations`) to a {@link PermissionToolCall}. MCP tools keep their `mcp__server__tool` name.
- */
-export function permissionCallFromAcpToolCall(
-  toolCall: AcpPermissionToolCallShape | undefined,
-  worktreeRoot: string | null,
-): PermissionToolCall {
-  const title = toolCall?.title?.trim() ?? '';
-  const kind = toolCall?.kind?.trim() || 'other';
-  const raw = toolCall?.rawInput;
-  const mcp =
-    MCP_TOOL_RE.exec(title) ??
-    MCP_TOOL_RE.exec(stringField(raw, ['tool', 'toolName', 'name']) ?? '');
-  if (mcp?.[1]) {
-    return { toolName: mcp[1], argument: title, worktreeRoot };
-  }
-  const extracted = extractAcpToolCallPaths(toolCall);
-  const affectedPaths = extracted.paths;
-  const pathArg = affectedPaths[0] ?? null;
-  switch (kind) {
-    case 'read':
-      return {
-        toolName: 'Read',
-        argument: pathArg ?? title,
-        ...(affectedPaths.length > 1 ? { arguments: affectedPaths } : {}),
-        ...(extracted.truncated ? { opaque: true } : {}),
-        ...(pathArg === null ? { unknownPath: true } : {}),
-        worktreeRoot,
-      };
-    case 'edit':
-    case 'delete':
-    case 'move':
-      return {
-        toolName: 'Edit',
-        argument: pathArg ?? title,
-        ...(affectedPaths.length > 1 ? { arguments: affectedPaths } : {}),
-        ...(extracted.truncated ? { opaque: true } : {}),
-        ...(pathArg === null ? { unknownPath: true } : {}),
-        worktreeRoot,
-      };
-    case 'execute':
-      return {
-        toolName: 'Bash',
-        argument: stringField(raw, ['command', 'cmd', 'commandLine']) ?? title,
-        worktreeRoot,
-      };
-    case 'fetch':
-      return { toolName: 'WebFetch', argument: stringField(raw, ['url']) ?? title, worktreeRoot };
-    case 'search':
-      return {
-        toolName: 'Search',
-        argument: stringField(raw, ['pattern', 'query']) ?? title,
-        worktreeRoot,
-      };
-    case 'think':
-      return { toolName: 'Think', argument: title, worktreeRoot };
-    default: {
-      const ident = IDENT_TOOL_RE.exec(title);
-      return { toolName: ident?.[1] ?? 'Other', argument: title, worktreeRoot };
-    }
-  }
 }

@@ -39,7 +39,7 @@ Usagii hands over a short **Summary** instead: the goal, the plan, the changed f
 
 **Switching is quick.** In a project of 2,700 files and a chat of 200 turns, the handoff is ready in 1.1 seconds. Then the new harness only has to start.
 
-**Going back is light.** Return while the provider probably still has the chat cached, and the first harness usually picks up its own session. It gets only what changed while it was away. That works for at least 10 minutes, and longer with some providers.
+**Going back is light.** Return while the provider probably still has the chat cached, and the first harness usually picks up its own session. It gets only what changed while it was away. That works for at least 10 minutes, and longer with some providers. Usagii keeps the last two harnesses of a chat ready this way; an earlier one gets a Summary.
 
 **Need the exact wording?** Choose **Full history** to send the messages themselves, up to a limit. The newest are kept first, and long ones may be shortened. In the chat above that is 12,400 tokens.
 
@@ -86,7 +86,7 @@ You don't have to configure each harness again. Usagii hands these to the one yo
 | | What you get |
 | :--- | :--- |
 | **MCP servers** | Add a server once, or import the ones from your other tools. Usagii connects it over ACP, or writes the config file a harness expects. The harness never sees its keys. |
-| **Skills** | Write one in Usagii, or use those you already have for Claude Code, Codex or OpenCode. Type `$` to use one. |
+| **Skills** | Write one in Usagii, or use those you already have for Claude Code, Codex, OpenCode, Cursor, or `.agents/skills`. Type `$` to use one. |
 | **Commands** | Save a prompt and send it with `/`. |
 | **Rules** | Your project's `AGENTS.md`. Rules for all projects go in `.usagii\AGENTS.md` in your user folder. |
 | **Agents** | Ways of working you pick for a chat. **Build** writes code and **Ask** only answers. Make your own with its instructions, model and permissions. |
@@ -146,7 +146,7 @@ bun packages/engine/src/spikes/measure-abort.ts    # stopping
 
 ## Quick start
 
-**Install it:** get the latest `setup.exe` from [Releases](https://github.com/Small-Usagi/usagii/releases). You also need at least one harness, and Usagii can install many of them for you.
+**Install it:** get the latest `*-setup.exe` from [Releases](https://github.com/Small-Usagi/usagii/releases). You also need at least one harness, and Usagii can install many of them for you.
 
 **Build it yourself:** you need Windows 10 or 11 (x64), [Bun](https://bun.sh) 1.5 or newer, and [Rust](https://rustup.rs) 1.94 or newer with the MSVC Build Tools.
 

@@ -41,6 +41,7 @@ export function createThreadHydration(deps: {
     activeThread,
     setActiveThread,
     setPendingApprovals,
+    pendingQuestions,
     setChecklistTurnId,
     setChecklistItems,
     setChecklistStale,
@@ -197,6 +198,9 @@ export function createThreadHydration(deps: {
       updateLiveGenUiBlock(entry.turnId, entry.blockId, (existing) => existing);
     }
     syncWithHistory(turns);
+    if (!publishedTurns.some((t) => t.status === 'open')) {
+      pendingQuestions.forget(threadId);
+    }
   };
 
   /** Reads the rest of a thread that shows only its newest turns, and stops when it is left. */
@@ -303,11 +307,13 @@ export function createThreadHydration(deps: {
     const { turns } = parse(source);
     const latestTurn = turns[turns.length - 1] ?? null;
     const nextChecklistTurnId = latestTurn?.turnId ?? null;
-    const [checklist, approvals] = await Promise.all([
+    const applyQuestions = pendingQuestions.startRead(threadId);
+    const [checklist, approvals, pendingQuestionIds] = await Promise.all([
       nextChecklistTurnId !== null
         ? ipc.getChecklist(threadId, nextChecklistTurnId).catch(() => [])
         : Promise.resolve([]),
       ipc.listApprovals(threadId).catch(() => []),
+      ipc.listPendingQuestions?.(threadId).catch(() => undefined),
     ]);
 
     if (!isCurrent()) return;
@@ -318,6 +324,7 @@ export function createThreadHydration(deps: {
     setChecklistItems(checklist);
     setChecklistStale(false);
     setPendingApprovals(approvals);
+    if (pendingQuestionIds) applyQuestions(pendingQuestionIds);
 
     await hydrateAttachmentsForThread(threadId, isCurrent);
     if (!isCurrent()) return;

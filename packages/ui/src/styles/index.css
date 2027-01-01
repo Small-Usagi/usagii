@@ -25,6 +25,7 @@
 @import "./session-status.css";
 @import "./sidebar-search.css";
 @import "./tool-activity.css";
+@import "./work-rows.css";
 @import "./context-menus.css";
 @import "./project-inspector.css";
 @import "./inspector-changes.css";
@@ -53,7 +54,6 @@
 @import "./pick-row.css";
 @import "./time-field.css";
 @import "./date-field.css";
-@import "./time-ruler.css";
 @import "./genui-cards.css";
 @import "./attachments.css";
 @import "./file-explorer.css";

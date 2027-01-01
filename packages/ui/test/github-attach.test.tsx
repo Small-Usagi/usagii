@@ -18,6 +18,7 @@ import {
   createOrderedDraft,
   draftTitle,
   insertMentionAt,
+  insertTextAt,
   setMentionResolution,
   toPlainPrompt,
 } from '../src/lib/ordered-draft';
@@ -356,6 +357,15 @@ describe('pull request and issue chips', () => {
 
     const plain = appendPromptToDraft(createOrderedDraft(), 'just words');
     expect(toPlainPrompt(plain)).toBe('just words');
+  });
+
+  test('ids stay unique after a message was added below words and a chip', () => {
+    const chip = withChip();
+    const draft = appendPromptToDraft(insertTextAt(chip, 'words'), 'queued');
+    const next = insertTextAt(draft, 'x', { partIndex: 0, offset: 0 });
+    const ids = next.parts.map((part) => part.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(draft.nextSeq).toBeGreaterThan(insertTextAt(chip, 'words').nextSeq);
   });
 
   test('a chip shows the title and opens its choices', () => {

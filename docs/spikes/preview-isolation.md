@@ -6,8 +6,8 @@
 ## What was proven
 
 1. **Separate WebView2 environment & user-data folder:** `src-tauri/src/preview.rs` constructs the `"preview"` window off the main thread using `WebviewWindowBuilder::data_directory(...)` (not `--user-data-dir`, which WebView2 ignores) and preserves wry's default flags (`--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`).
-2. **Zero Tauri capabilities on `"preview"`:** `src-tauri/capabilities/default.json` lists `"windows": ["main"]` only. A Rust unit test (`src-tauri/src/preview.rs`) parses every capability file and asserts neither `"preview"` nor `"*"` appears.
-3. **Target scoping & fail-closed gate:** `packages/engine/src/spikes/preview-attach.ts` enforces `PREVIEW_AUTOMATION_ENABLED = false` (`PreviewIsolationError('automation_blocked')`) and rejects trusted shell origins (`tauri.localhost`, `tauri://`, `localhost:1420`), verified by `packages/engine/test/preview-isolation.test.ts`.
+2. **Zero Tauri capabilities on `"preview"`:** `src-tauri/capabilities/default.json` lists `"windows": []` and `"webviews": ["main"]` only. A Rust unit test (`src-tauri/src/preview.rs`) parses every capability file and asserts neither `"preview"` nor `"*"` appears.
+3. **Target scoping & fail-closed gate:** `packages/engine/src/spikes/preview-attach.ts` enforces `PREVIEW_AUTOMATION_ENABLED = false` (`PreviewIsolationError('automation_blocked')`) and rejects trusted shell origins (`tauri.localhost`, `tauri://`, `localhost:1420`).
 
 ## Why the verdict is `blocked`
 

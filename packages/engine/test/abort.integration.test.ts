@@ -30,5 +30,6 @@ test.skipIf(process.platform !== 'win32')(
     const stats = computeStats(samples);
     expect(stats.p95Ms).toBeLessThanOrEqual(250);
   },
-  30_000,
+  // Five trials, and on a slow runner each waits up to 10 s for its flood.
+  60_000,
 );

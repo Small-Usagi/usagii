@@ -36,6 +36,35 @@ describe('buildPromptContent', () => {
     ]);
   });
 
+  test('binds the appended marker, not a typed mention of the same name', () => {
+    expect(
+      buildPromptContent({
+        prefix: [],
+        prompt: 'I typed [image: a.png] then [image: a.png]',
+        images: [image('a.png')],
+        imagesSupported: true,
+      }),
+    ).toEqual([
+      { type: 'text', text: 'I typed [image: a.png] then [image: a.png]' },
+      { type: 'image', mimeType: 'image/png', data: 'data-a.png' },
+    ]);
+  });
+
+  test('matches a label that itself contains a closing bracket', () => {
+    expect(
+      buildPromptContent({
+        prefix: [],
+        prompt: 'See [image: capture [1].png] here',
+        images: [image('capture [1].png')],
+        imagesSupported: true,
+      }),
+    ).toEqual([
+      { type: 'text', text: 'See [image: capture [1].png]' },
+      { type: 'image', mimeType: 'image/png', data: 'data-capture [1].png' },
+      { type: 'text', text: ' here' },
+    ]);
+  });
+
   test('keeps unknown markers as text and delivers unmatched pictures after the text', () => {
     expect(
       buildPromptContent({

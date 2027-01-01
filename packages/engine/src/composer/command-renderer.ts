@@ -67,7 +67,7 @@ export function templateShellCommands(nodes: readonly TemplateNode[]): string[] 
  * - The file is read once (`parseTemplate`). Arguments, command output and snippets are put in as they are and are
  *   never read for further tokens; only a snippet's own `{{name}}` places are filled.
  * - Shell commands run one after another, exactly as written in the file.
- * @consumers `registerCommandsFeature`, `packages/engine/test/command-renderer.test.ts`
+ * @consumers `registerCommandsFeature`, `packages/engine/test/render-command.test.ts`
  */
 export async function renderCommand(
   def: Pick<SlashCommandDef, 'template' | 'argumentsSchema'>,

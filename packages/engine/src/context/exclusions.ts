@@ -38,6 +38,8 @@ export function itemKeyOf(row: {
   switch (row.kind) {
     case 'turn.started':
       return `${row.turnId}:prompt`;
+    case 'turn.steer':
+      return `${row.turnId}:steer:${typeof row.payload.itemId === 'string' ? row.payload.itemId : row.payload.prompt}`;
     case 'text.range':
       return `${row.turnId}:reply`;
     case 'thought.range':

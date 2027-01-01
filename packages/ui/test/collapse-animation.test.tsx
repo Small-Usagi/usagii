@@ -227,7 +227,7 @@ describe('Collapse and ThinkingBlock animations (repro)', () => {
     const closeAnims = recorded.slice(countBefore);
     // Expect a closing animation to have started when transitioning from live -> settled
     expect(closeAnims.length).toBeGreaterThan(0);
-    expect(view.container.querySelector('.ura-thinking')).toBeTruthy();
+    expect(view.getByRole('button', { name: /^Worked/ })).toBeTruthy();
   });
 
   test('3. ThinkingBlock inside Timeline does not remount or cancel Collapse animation when ResizeObserver fires or turn updates', async () => {
@@ -275,12 +275,12 @@ describe('Collapse and ThinkingBlock animations (repro)', () => {
     };
 
     const view = render(() => <Timeline session={session} />);
-    const toggleBtn = view.getByRole('button', { name: /Thought/i });
+    const toggleBtn = view.getByRole('button', { name: /^Worked/ });
     const collapseId = toggleBtn.getAttribute('aria-controls') ?? '';
     const collapseElBefore = document.getElementById(collapseId);
     expect(collapseElBefore).toBeTruthy();
 
-    // Open the thought disclosure
+    // Unfold the turn
     fireEvent.click(toggleBtn);
     expect(recorded.length).toBe(1);
     const openAnim = recorded[0];
@@ -309,17 +309,14 @@ describe('Collapse and ThinkingBlock animations (repro)', () => {
     const countBefore = recorded.length;
     setLive(false);
     const closeAnims = recorded.slice(countBefore);
-    expect(closeAnims.length).toBe(1);
-    expect(closeAnims[0]?.keyframes[0]?.height).toBe('120px');
-    expect(closeAnims[0]?.keyframes[1]?.height).toBe('0px');
-    expect(
-      view.container.querySelector('[data-collapse-open="false"]')?.hasAttribute('hidden'),
-    ).toBe(false);
-    closeAnims[0]?.finish();
+    const id = view.getByRole('button', { name: /^Worked/ }).getAttribute('aria-controls');
+    const fold = closeAnims.find((anim) => anim.el.id === id);
+    expect(fold?.keyframes[0]?.height).toBe('120px');
+    expect(fold?.keyframes[1]?.height).toBe('0px');
+    expect(fold?.el.hidden).toBe(false);
+    fold?.finish();
     await Promise.resolve();
     await Promise.resolve();
-    expect(
-      view.container.querySelector('[data-collapse-open="false"]')?.hasAttribute('hidden'),
-    ).toBe(true);
+    expect(fold?.el.hidden).toBe(true);
   });
 });

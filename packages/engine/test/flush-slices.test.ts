@@ -145,4 +145,138 @@ describe('createFlushQueue', () => {
     failures = 3;
     await expect(queue.flushLast()).rejects.toThrow('no');
   });
+
+  test('stores streamed text before something of another kind goes on', async () => {
+    const saved: string[] = [];
+    let unsaved = '';
+    const queue = createFlushQueue(async () => {
+      if (unsaved) saved.push(unsaved);
+      unsaved = '';
+    });
+    for (const [kind, text] of [
+      ['thought', 'The user'],
+      ['thought', ' wants a fix.'],
+      ['tool_call_update', ''],
+      ['tool_call', '[tool]'],
+      ['tool_call', '[tool]'],
+      ['text', 'On it.'],
+      ['thought', 'Now the tests.'],
+    ] as const) {
+      await queue.beforeEvent(kind);
+      if (kind === 'tool_call') saved.push(text);
+      else unsaved += text;
+    }
+    await queue.flush();
+    expect(saved).toEqual([
+      'The user wants a fix.',
+      '[tool]',
+      '[tool]',
+      'On it.',
+      'Now the tests.',
+    ]);
+  });
+
+  test('an event is not lost when the text before it cannot be stored yet', async () => {
+    const queue = createFlushQueue(async () => {
+      throw new Error('no');
+    });
+    await queue.beforeEvent('text');
+    await queue.beforeEvent('tool_call');
+  });
+
+  test('orders thought before message when one text event splits into both pieces', async () => {
+    const { ThinkTagSplitter } = await import('../src/turns/think-splitter');
+    const { createSplitPieceFlusher } = await import('../src/turns/flush-slices');
+    const saved: string[] = [];
+    let unsavedThought = '';
+    let unsavedText = '';
+    const queue = createFlushQueue(async () => {
+      if (unsavedText) saved.push(`text:${unsavedText}`);
+      if (unsavedThought) saved.push(`thought:${unsavedThought}`);
+      unsavedText = '';
+      unsavedThought = '';
+    });
+    const splitFlusher = createSplitPieceFlusher(
+      queue.beforeEvent,
+      (text) => {
+        unsavedThought += text;
+      },
+      (text) => {
+        unsavedText += text;
+      },
+    );
+    const splitter = new ThinkTagSplitter({
+      onThought: splitFlusher.emitThought,
+      onProse: splitFlusher.emitProse,
+    });
+    await splitFlusher.run(() => splitter.push('<think>Plan first.</think>Now reply.'));
+    await queue.flush();
+    expect(saved).toEqual(['thought:Plan first.', 'text:Now reply.']);
+  });
+
+  test('half a line that a parser holds back is stored before the tool call and the thought after it', async () => {
+    const { ThinkTagSplitter } = await import('../src/turns/think-splitter');
+    const { createSplitPieceFlusher } = await import('../src/turns/flush-slices');
+    const { GenerativeUiStreamTransformer } = await import('../src/genui/stream-parser');
+    const saved: string[] = [];
+    let thought = '';
+    let text = '';
+    const queue = createFlushQueue(async () => {
+      if (text) saved.push(`text:${text}`);
+      if (thought) saved.push(`thought:${thought}`);
+      text = '';
+      thought = '';
+    });
+    const split = createSplitPieceFlusher(
+      queue.beforeEvent,
+      (piece) => {
+        thought += piece;
+      },
+      (piece) => {
+        text += piece;
+      },
+      () => transformer.settleProse(),
+    );
+    const transformer = new GenerativeUiStreamTransformer({
+      turnId: 't',
+      sourceTier: 'frontier-spec',
+      onProse: split.emitProse,
+      onPatch: () => {},
+    });
+    const splitter = new ThinkTagSplitter({
+      onThought: split.emitThought,
+      onProse: (piece) => transformer.push(piece),
+    });
+    const push = (piece: string): void => splitter.push(piece);
+    await split.handle({ kind: 'text', text: 'Checking `a.ts` first.' }, push);
+    await split.handle({ kind: 'usage' }, push);
+    expect(text).toBe('');
+    await split.handle({ kind: 'tool_call' }, push);
+    saved.push('[tool]');
+    await split.handle({ kind: 'text', text: 'Before<think>Reason</think>After\n' }, push);
+    await queue.flush();
+    expect(saved).toEqual([
+      'text:Checking `a.ts` first.',
+      '[tool]',
+      'text:Before',
+      'thought:Reason',
+      'text:After\n',
+    ]);
+
+    // A sentence that begins with code is no fence.
+    saved.length = 0;
+    await split.handle({ kind: 'text', text: '`a.ts` has ``a`b`` and `<b>`.' }, push);
+    await split.handle({ kind: 'tool_call' }, push);
+    expect(saved).toEqual(['text:`a.ts` has ``a`b`` and `<b>`.']);
+
+    // What may still turn into a tag, a code span or a fence waits for the rest of its line.
+    for (const held of ['a <scr', 'run `rm', '```open', '``', ' `', '``code is', 'run ``rm']) {
+      saved.length = 0;
+      await split.handle({ kind: 'text', text: held }, push);
+      await split.handle({ kind: 'tool_call' }, push);
+      expect(saved).toEqual([]);
+      transformer.flush();
+      await queue.flush();
+    }
+  });
 });

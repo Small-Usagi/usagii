@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { CommittedRow } from '@usagii/shared';
 import { type ChatSession, createChatSession } from '../src/lib/chat-session';
+import { createPendingQuestions } from '../src/lib/chat-session/pending-questions';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
 
@@ -394,5 +395,216 @@ describe('reading a long thread', () => {
     await session.selectThread(A);
     await settle(() => shown(session).length === 49);
     expect(shown(session)).toEqual(range(1, 49));
+  });
+
+  test('a title update invalidates and reruns an in-flight paginated refreshThreads', async () => {
+    const engine = createPagedEngine(1);
+    let currentTitle = 'Old Title';
+    let listCalls = 0;
+    let releasePage2 = () => {};
+    let page2Held = false;
+    let notifyTitle:
+      | ((p: { threadId: string; title: string; titleSource: 'user' }) => void)
+      | undefined;
+    const ipc: ChatSessionIpc = {
+      ...engine.ipc,
+      subscribeThreadTitles: (listener) => {
+        notifyTitle = listener;
+        return () => {
+          notifyTitle = undefined;
+        };
+      },
+      async listThreads(cursor) {
+        if (cursor === null) {
+          listCalls += 1;
+          const call = listCalls;
+          return {
+            items: [
+              {
+                threadId: A,
+                title: currentTitle,
+                archived: false,
+                pinned: false,
+                updatedAt: 1,
+                activeTurnId: null,
+              },
+            ],
+            nextCursor: call === 1 ? 'page-2' : null,
+          };
+        }
+        page2Held = true;
+        await new Promise<void>((resolve) => {
+          releasePage2 = resolve;
+        });
+        return {
+          items: [
+            {
+              threadId: B,
+              title: 'Other',
+              archived: false,
+              pinned: false,
+              updatedAt: 1,
+              activeTurnId: null,
+            },
+          ],
+          nextCursor: null,
+        };
+      },
+    };
+    const session = createChatSession(ipc);
+    sessions.push(session);
+    const firstRefresh = session.refreshThreads();
+    await settle(() => page2Held);
+
+    currentTitle = 'New Title';
+    notifyTitle?.({ threadId: A, title: 'New Title', titleSource: 'user' });
+    releasePage2();
+    await firstRefresh;
+    await settle(
+      () =>
+        listCalls >= 2 && session.threads().find((t) => t.threadId === A)?.title === 'New Title',
+    );
+    expect(session.threads().find((t) => t.threadId === A)?.title).toBe('New Title');
+    expect(listCalls).toBe(2);
+  });
+
+  test('hasPendingQuestion tracks only question gates independently of the sidebar list and clears on settle', async () => {
+    const engine = createPagedEngine(1);
+    let sendEnvelopes: ((envelopes: never[]) => void) | undefined;
+    const ahp = {
+      subscribe: (listener: {
+        envelopes: (envelopes: never[]) => void;
+        fullReload: () => void;
+      }) => {
+        sendEnvelopes = listener.envelopes;
+        return () => {
+          sendEnvelopes = undefined;
+        };
+      },
+    };
+    const session = createChatSession(engine.ipc, { ahp: ahp as never });
+    sessions.push(session);
+    await session.selectThread(A);
+    expect(session.threads()).toHaveLength(0);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+
+    // Non-question approval gate does not mark the thread as waiting for a question.
+    sendEnvelopes?.([
+      {
+        threadId: A,
+        payload: { kind: 'gate.status', gateId: 'req-1', status: 'pending' },
+      },
+    ] as never[]);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+
+    // Question gate marks pending even while the active thread is absent from the filtered sidebar list.
+    sendEnvelopes?.([
+      {
+        threadId: A,
+        payload: { kind: 'gate.status', gateId: 'question:q1', status: 'pending' },
+      },
+    ] as never[]);
+    expect(session.hasPendingQuestion?.()).toBe(true);
+
+    // Settling the question clears the state.
+    sendEnvelopes?.([
+      {
+        threadId: A,
+        payload: { kind: 'gate.status', gateId: 'question:q1', status: 'approved' },
+      },
+    ] as never[]);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+  });
+
+  test('fullReload restores pending question gate IDs from authoritative snapshot including filtered-out threads', async () => {
+    const engine = createPagedEngine(1);
+    const snapshot = new Map<string, readonly string[]>([[A, ['question:q-restored']]]);
+    const ipc = {
+      ...engine.ipc,
+      listPendingQuestions: async (tid: string) => snapshot.get(tid) ?? [],
+    };
+    let triggerFullReload: (() => void) | undefined;
+    const ahp = {
+      subscribe: (listener: {
+        envelopes: (envelopes: never[]) => void;
+        fullReload: () => void;
+      }) => {
+        triggerFullReload = listener.fullReload;
+        return () => {
+          triggerFullReload = undefined;
+        };
+      },
+    };
+    const session = createChatSession(ipc, { ahp: ahp as never });
+    sessions.push(session);
+    await session.selectThread(A);
+    // Sidebar list is empty (thread excluded by filter), yet snapshot restores the pending gate.
+    expect(session.threads()).toHaveLength(0);
+    expect(session.hasPendingQuestion?.()).toBe(true);
+
+    // fullReload re-reads the authoritative snapshot rather than blindly clearing it.
+    triggerFullReload?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(session.hasPendingQuestion?.()).toBe(true);
+
+    // When the snapshot settles to empty, fullReload clears it.
+    snapshot.set(A, []);
+    triggerFullReload?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(session.hasPendingQuestion?.()).toBe(false);
+  });
+
+  test('what a gate event says is not undone by a list that was asked for before it', () => {
+    const questions = createPendingQuestions();
+    questions.change(A, 'question:answered', true);
+    const apply = questions.startRead(A);
+    questions.change(A, 'question:answered', false);
+    questions.change(A, 'question:new', true);
+    apply(['question:answered']);
+    expect(questions.isWaiting(A)).toBe(true);
+    questions.change(A, 'question:new', false);
+    expect(questions.isWaiting(A)).toBe(false);
+
+    const late = questions.startRead(A);
+    questions.endTurn(A);
+    late(['question:new']);
+    expect(questions.isWaiting(A)).toBe(false);
+    questions.startRead(A)(['question:open']);
+    expect(questions.isWaiting(A)).toBe(true);
+  });
+
+  test('ready guided-tools card alone does not mark hasPendingQuestion without a pending gate', async () => {
+    const engine = createPagedEngine(1);
+    let emitGenUi: ((payload: never, frameId?: string) => void) | undefined;
+    const ipc = {
+      ...engine.ipc,
+      subscribeGenUi: (listener: (payload: never, frameId?: string) => void) => {
+        emitGenUi = listener;
+        return () => {
+          emitGenUi = undefined;
+        };
+      },
+    };
+    const session = createChatSession(ipc);
+    sessions.push(session);
+    await session.selectThread(A);
+    expect(session.hasPendingQuestion?.()).toBe(false);
+
+    emitGenUi?.({
+      threadId: A,
+      turnId: '00000000-0000-4000-8000-000000000099',
+      blockId: 'blk-ready',
+      sourceTier: 'guided-tools',
+      isComplete: true,
+      patches: [
+        { op: 'add', path: '/root', value: 'main' },
+        {
+          op: 'add',
+          path: '/elements/main',
+          value: { type: 'Choice', props: { q: 'Pick one', opts: [{ id: 'a', label: 'A' }] } },
+        },
+      ],
+    } as never);
+    expect(session.hasPendingQuestion?.()).toBe(false);
   });
 });

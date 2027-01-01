@@ -129,6 +129,17 @@ describe('the inline editor shows chips in line with the text', () => {
     expect(box.dataset.empty).toBe('true');
     expect(box.getAttribute('data-placeholder')).toBeTruthy();
   });
+
+  test('the placeholder is back once everything typed is deleted', () => {
+    const { box, draft } = mount(createOrderedDraft('a'));
+    expect(box.dataset.empty).not.toBe('true');
+    // What the browser leaves behind after the last character goes.
+    box.replaceChildren(document.createElement('br'));
+    fireEvent.input(box);
+    flush();
+    expect(toPlainPrompt(draft())).toBe('');
+    expect(box.dataset.empty).toBe('true');
+  });
 });
 
 describe('reading the box back', () => {

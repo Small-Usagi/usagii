@@ -537,9 +537,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
       expect(footer.querySelector('.ura-chat-status-dot') === null).toBe(true);
       expect(footer.querySelector('[data-turn-meta]')?.textContent).toBe(
-        'flint-v1.0:freeOpenCodeXHigh',
+        'flint-v1.0:free, OpenCode, Effort: XHigh, 2s',
       );
-      expect(footer.querySelector('.ura-chat-rail .ura-chat-time')?.textContent).toBe('2.1s');
+      expect(footer.querySelector('[data-turn-meta]')?.getAttribute('data-tooltip')).toBe(
+        'OpenCode, Effort: XHigh, 2s',
+      );
       const actions = footer.querySelector('.ura-chat-hover-actions');
       if (!(actions instanceof HTMLElement)) throw new Error('expected quiet action group');
       for (const name of ['Copy response', 'Split from here', 'More actions']) {
@@ -550,9 +552,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         expect(button.getAttribute('data-tooltip')).toBe(name);
         expect(button.textContent).toBe('');
       }
-      expect(
-        within(actions).getByRole('button', { name: 'Copy response' }).hasAttribute('disabled'),
-      ).toBe(false);
     });
     expect(view.queryByText('Completed')).toBeNull();
     expect(view.queryByText('Builder v1')).toBeNull();
@@ -562,17 +561,30 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ).toBeTruthy();
   });
 
-  test('failed and stopped turn footers always offer Copy and Retry on hover', async () => {
+  test('a turn that ended early says why in the turn, and its footer offers Retry but no Copy of nothing', async () => {
     for (const initialTurn of [
       {
         status: 'stopped' as const,
         replyText: '',
         reason: 'adapter_failed',
         errorMessage: 'Request failed.',
+        says: 'Request failed.',
       },
-      { status: 'stopped' as const, replyText: '', needsReview: true },
+      {
+        status: 'stopped' as const,
+        replyText: '',
+        needsReview: true,
+        says: 'This turn ended before it was done.',
+      },
+      {
+        status: 'stopped' as const,
+        replyText: '',
+        reason: 'requested',
+        says: 'This turn was stopped before it was done.',
+      },
     ]) {
-      const fake = createStatefulChatIpc({ initialTurn });
+      const { says, ...turn } = initialTurn;
+      const fake = createStatefulChatIpc({ initialTurn: turn });
       const themeRoot = document.createElement('div');
       document.body.appendChild(themeRoot);
       roots.push(themeRoot);
@@ -593,10 +605,13 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
         const actions = footer.querySelector('.ura-chat-hover-actions');
         if (!(actions instanceof HTMLElement)) throw new Error('expected footer actions');
-        const copy = within(actions).getByRole('button', { name: 'Copy response' });
-        expect(copy).toBeTruthy();
-        expect(copy.hasAttribute('disabled')).toBe(true);
+        expect(within(actions).queryByRole('button', { name: 'Copy response' })).toBeNull();
         expect(within(actions).getByRole('button', { name: 'Retry turn' })).toBeTruthy();
+        expect(footer.textContent).not.toMatch(/Stopped|Failed|Needs review/);
+        const notice = footer.parentElement?.querySelector('.ura-inline-alert');
+        expect(notice?.textContent).toContain(says);
+        // A stop is no error, so it is not announced as one.
+        expect(notice?.getAttribute('role')).toBe(turn.reason === 'requested' ? 'note' : 'alert');
       });
       view.unmount();
       await flush();
@@ -1573,15 +1588,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(actions).toEqual(['switch:start', 'switch:start', 'switch:complete', 'send']);
     expect(fake.counts.sent[0]).toMatchObject({ route: 'acp', harnessId: 'opencode' });
 
-    fireEvent.click(view.getByRole('button', { name: /^Thought/ }));
-    // The thought is both a timeline step and the raw reasoning text.
+    // The turn waits for an answer, so its steps are open.
     expect(view.getAllByText('Planning ACP edit...').length).toBeGreaterThan(0);
-    expect(
-      view.getAllByText(
-        (_, el) =>
-          (el?.textContent ?? '').includes('Edited') && (el?.textContent ?? '').includes('README'),
-      ).length,
-    ).toBeGreaterThan(0);
+expect(view.getAllByText('Edit README').length).toBeGreaterThan(0);
+    fireEvent.click(view.getByRole('button', { name: /^Plan/ }));
     // The plan step shows in the Timeline; the Inspector has no Task list card.
     expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(1);
     const activeInspector = view.getByLabelText('Session Overview');

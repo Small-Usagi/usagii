@@ -1,8 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { encodeMessage, PROTOCOL_VERSION, type ToolPermissionRule } from '@usagii/shared';
 import { createEphemeralArtifactStore } from '../src/db/ephemeral-artifact-store';
@@ -21,6 +20,7 @@ import { createRunScriptTool, RUN_SCRIPT_TOOL_SCHEMA } from '../src/script/run-s
 import { createPsychoscriptVm } from '../src/script/vm';
 import { InlineShellRunner } from '../src/shell/inline-shell-runner';
 import { SessionReadHashTracker } from '../src/tools/read-hashes';
+import { createTempDirTracker } from './helpers/temp-dir';
 
 function createFts5TestDb(): Database {
   const db = new Database(':memory:');
@@ -29,13 +29,14 @@ function createFts5TestDb(): Database {
 }
 
 describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
+  const temp = createTempDirTracker();
   let worktree: string;
   let fakeHome: string;
   let db: Database;
 
   beforeEach(() => {
-    worktree = mkdtempSync(join(tmpdir(), 'usagii-psychoscript-wt-'));
-    fakeHome = mkdtempSync(join(tmpdir(), 'usagii-psychoscript-home-'));
+    worktree = temp.make('usagii-psychoscript-wt-');
+    fakeHome = temp.make('usagii-psychoscript-home-');
     db = createFts5TestDb();
     writeFileSync(join(worktree, 'hello.txt'), 'line 1\nline 2 needle\nline 3\n', 'utf8');
     writeFileSync(join(worktree, '.env'), 'OPENAI_API_KEY=sk-secret-1234567890abcdef\n', 'utf8');
@@ -45,8 +46,7 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
 
   afterEach(() => {
     db.close();
-    rmSync(worktree, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    rmSync(fakeHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    temp.cleanup();
   });
 
   function makeShellRunner(

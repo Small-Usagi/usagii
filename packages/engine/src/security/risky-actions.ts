@@ -15,6 +15,7 @@ import {
  *   (`.git/`, `.usagii/`, CI workflows, hooks) are risky; other edits are not.
  * - A tool of another server (MCP) is risky unless the caller knows it only reads. Usagii's own tools are not: what
  *   they do has its own checks.
+ * - What a call carries (`PermissionToolCall.carries`) counts too, whatever the call is named.
  * - It decides whether to ask, never whether to refuse; it is no sandbox. Tests and scripts of the project do run.
  * @consumers `ApprovalPolicyEngine` (mode `risky`), `packages/engine/test/risky-actions.test.ts`
  */
@@ -23,9 +24,11 @@ export function isRiskyCall(
   info: { readonly toolKind?: string; readonly reads?: boolean } = {},
 ): boolean {
   if (info.reads) return false;
-  // Starting a subagent changes nothing yet; each thing it does is checked on its own.
-  if (info.toolKind === 'subagent') return false;
+  // Starting a subagent changes nothing yet; each thing it does is checked on its own. Usagii asks for that itself,
+  // without a call: a harness that reports the kind doesn't skip the check.
+  if (info.toolKind === 'subagent' && !call) return false;
   if (!call || call.opaque) return true;
+  if (call.carries?.some((part) => isRiskyCall(part))) return true;
   const root = call.worktreeRoot ?? null;
   const paths = call.arguments ?? (call.argument ? [call.argument] : []);
   switch (canonicalPermissionToolName(call.toolName)) {
@@ -50,7 +53,11 @@ export function isRiskyCall(
     case 'Bash':
       return !call.argument || isRiskyCommand(call.argument, root);
     default:
-      return !/^mcp__usagii-subagents__/i.test(call.toolName);
+      // Only when the title is nothing but the name: more text after it can be a command.
+      return !(
+        /^mcp__usagii-subagents__/i.test(call.toolName) &&
+        (call.argument ?? call.toolName).trim() === call.toolName
+      );
   }
 }
 
@@ -85,12 +92,18 @@ const words = (text: string): ReadonlySet<string> => new Set(text.trim().split(/
 /** Commands that only read or print, whatever they are given (paths are checked apart). */
 const READS = words(`
   ls dir cat type head tail wc pwd echo printf which where basename dirname realpath stat du df
-  cut tr nl cmp diff jq grep egrep fgrep findstr true false test sleep seq cd pushd popd
+  cut tr nl cmp diff grep egrep fgrep findstr true false test sleep seq cd pushd popd
   get-childitem gci get-content gc get-item gi test-path select-object select select-string sls
   measure-object measure format-list fl format-table ft out-string out-null get-location gl
   set-location sl resolve-path split-path join-path write-output write-host get-date get-command gcm
   convertfrom-json convertto-json sort-object group-object
 `);
+/** Of those, the ones that print or search for text they are given, so `env:` is only text there. */
+const TEXT_READS = words(
+  'echo printf write-output write-host grep egrep fgrep findstr select-string sls',
+);
+/** PowerShell's drive of environment variables (`gci env:`), which can hold tokens. */
+const ENV_DRIVE_RE = /(?:^|[\s:,\\])(?:env|environment:):/i;
 /** Ordinary file work inside the project, like an edit. */
 const FILE_WORK = words('mkdir md touch cp copy mv move copy-item move-item');
 /** Checks and build tools a project runs all day. */
@@ -102,6 +115,76 @@ const RISKY_SCRIPT_RE = /deploy|publish|release|push|upload|clean|reset|migrat|s
 const GIT_READS = words(
   'status diff log show blame rev-parse ls-files ls-tree grep shortlog describe merge-base add mv',
 );
+
+/** GitHub lookups, by what they are about. Not here: `auth` and `secret`, which are about credentials. */
+const GH_READS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['pr', words('view list status checks diff')],
+  ['issue', words('view list status')],
+  ['run', words('view list watch')],
+  ['workflow', words('view list')],
+  ['release', words('view list')],
+  ['repo', words('view list')],
+  ['label', words('list')],
+  ['search', words('prs issues commits code repos')],
+]);
+/** `gh api` reads as long as nothing gives it a method, a field or a body. */
+const GH_API_OPTION_RE = /^(?:--paginate|--slurp|--include|-i|--jq(?:=.*)?|-q)$/s;
+const GH_FILTER_RE =
+  /((?:^|[;&|\n])\s*gh(?:\.exe)?\s[^;&|\n'"]*?\s(?:--jq|-q)(?:\s+|=))(?:'([^'\n&]*)'|"([^"\n&\\]*)")(?=\s|[;&|]|$)/i;
+/** What may follow a `|` inside a filter: `.field`, a list, an object, text with a value in it, a jq function. */
+const JQ_STEP_RE =
+  /^\s*(?:\.(?![.\\/])|[[{]|"[^"]*\\\(|@(?:tsv|csv|json|text)\b|(?:select|map|join|length|keys|sort_by|group_by|unique|unique_by|to_entries|tostring|split|test|startswith|contains)\b)/;
+
+/** jq's `env` is the whole environment, tokens included; `.env` is only a field. */
+const JQ_ENV_RE = /(?<![\w.$])env\b/;
+/** A `jq` line up to its filter, when nothing but names of files follows. */
+const JQ_WITH_FILES_RE =
+  /^(\s*jq(?:\s+-[rcnesSCMajR]+)*\s+(?:[^\s"'-][^\s"']*|'[^']*'|"[^"\\]*"))(?:\s+(?!-)[\w./-]+)+\s*$/i;
+
+/** A filter, or functions for it, from a file nobody has read. */
+const JQ_FILTER_FILE_RE = /\s-(?:[a-zA-Z]*[fL]|-from-file|-library-path)/;
+
+/** True when a filter could print the environment, also with quotes put inside the word. */
+const readsEnv = (filter: string): boolean =>
+  JQ_ENV_RE.test(filter) || JQ_ENV_RE.test(filter.replace(/["'\\^]/g, ''));
+
+function isHarmlessGh(args: readonly string[]): boolean {
+  const [topic = '', command = '', ...options] = args;
+  if (topic === 'api') {
+    return (
+      /^[\w./-]+(?:\?[\w=&.%-]*)?$/.test(command) &&
+      command !== 'graphql' &&
+      options.every(
+        (option, at) =>
+          GH_API_OPTION_RE.test(option) ||
+          (!option.startsWith('-') && /^(?:--jq|-q)$/.test(options[at - 1] ?? '')),
+      )
+    );
+  }
+  // `--web` opens the browser.
+  return (
+    GH_READS.get(topic)?.has(command) === true &&
+    !options.some((option) => /^(?:--web|-[a-zA-Z]*w)/.test(option))
+  );
+}
+
+/**
+ * The line without the filters of `gh … --jq`, where `|` starts no command and `.reviews[` is no pattern for hidden
+ * files. `cmd.exe` has no single quotes, so a filter stays when something after its `|` could be a command there; and
+ * once a quote is open before it, it is not known what is a filter.
+ */
+function withoutGhFilters(line: string): string {
+  let rest = line;
+  for (;;) {
+    const found = GH_FILTER_RE.exec(rest);
+    if (!found || /["']/.test(rest.slice(0, found.index))) return rest;
+    const [whole, before = '', single, double] = found;
+    const filter = single ?? double ?? '';
+    const steps = filter.split('|').slice(1);
+    if (readsEnv(filter) || !steps.every((step) => JQ_STEP_RE.test(step))) return rest;
+    rest = `${rest.slice(0, found.index)}${before}filter${rest.slice(found.index + whole.length)}`;
+  }
+}
 
 /** Words of one simple command, quotes removed. */
 function tokens(segment: string): string[] {
@@ -166,12 +249,22 @@ function isHarmlessSegment(segment: string): boolean {
       name,
     );
   }
-  if (READS.has(name) || FILE_WORK.has(name)) return true;
+  if (name === 'jq') {
+    return (
+      !JQ_FILTER_FILE_RE.test(segment.replace(/["'\\^]/g, '')) &&
+      !readsEnv(JQ_WITH_FILES_RE.exec(segment)?.[1] ?? segment)
+    );
+  }
+  if (READS.has(name) || FILE_WORK.has(name)) {
+    return TEXT_READS.has(name) || !ENV_DRIVE_RE.test(segment.replace(/["']/g, ''));
+  }
   if (DEV_TOOLS.has(name)) return true;
   if (PACKAGE_RUNNERS.has(name)) return isHarmlessScript(name, args);
   switch (name) {
     case 'git':
       return isHarmlessGit(args);
+    case 'gh':
+      return isHarmlessGh(args) && !readsEnv(/\s(?:--jq|-[a-z]*q)(.*)$/is.exec(segment)?.[1] ?? '');
     case 'rg':
       return !args.some((arg) => /^--(?:pre|hostname-bin)/.test(arg));
     case 'find':
@@ -223,8 +316,10 @@ function leavesProject(token: string, root: string | null): boolean {
 
 /** True unless every part of the line is known to be harmless and stays inside the project. */
 export function isRiskyCommand(command: string, root: string | null): boolean {
-  const line = command.replace(HARMLESS_REDIRECT_RE, ' ');
-  if (NESTED_RE.test(line) || VARIABLE_RE.test(line) || SENSITIVE_RE.test(line)) return true;
+  const whole = command.replace(HARMLESS_REDIRECT_RE, ' ');
+  if (NESTED_RE.test(whole) || VARIABLE_RE.test(whole)) return true;
+  const line = withoutGhFilters(whole);
+  if (SENSITIVE_RE.test(line)) return true;
   // Script blocks and sub-expressions (PowerShell) run what is inside them; quoted text is only text.
   if (/[(){}]/.test(line.replace(/"[^"]*"|'[^']*'/g, ''))) return true;
   const { leaves, opaque } = shellLeaves(line);

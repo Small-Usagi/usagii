@@ -882,5 +882,29 @@ describe('approval list items and thread grants', () => {
     );
     expect(key('git push')).toBe('execute:git push');
     expect(approvalToolKey(undefined, 'edit', 'Edit file')).toBe('edit:Edit file');
+    // Under any name for it, several at once, or a kind that doesn't say it runs something.
+    const named = (kind: string, rawInput: object) =>
+      approvalToolKey({ title: 'Run tests', kind, rawInput }, kind, 'Run tests');
+    for (const kind of ['execute', 'other', 'read', 'search', 'edit', 'fetch', 'think']) {
+      expect(named(kind, { cmd: 'npm test' })).not.toBe(named(kind, { cmd: 'rm -rf src' }));
+      expect(named(kind, { command: 'ls', cmd: 'a' })).not.toBe(
+        named(kind, { command: 'ls', cmd: 'b' }),
+      );
+    }
+    const list = { command: 'echo safe', cmd: 'rm -rf build' };
+    expect(named('execute', list)).not.toBe(
+      named('execute', { command: JSON.stringify(Object.entries(list)) }),
+    );
+    expect(named('execute', { command: ['ls', '-l'] })).not.toBe(
+      named('execute', { command: '["ls","-l"]' }),
+    );
+    // A tool's own name stands for the tool, whatever it is given.
+    const own = (query: string) =>
+      approvalToolKey(
+        { title: 'mcp__x__run', kind: 'other', rawInput: { command: query } },
+        'other',
+        'mcp__x__run',
+      );
+    expect(own('a')).toBe(own('b'));
   });
 });

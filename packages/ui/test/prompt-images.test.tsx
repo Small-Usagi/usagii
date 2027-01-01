@@ -56,6 +56,7 @@ describe('user prompt pictures', () => {
     expect(chip?.textContent).toBe('diagram.png');
     expect(message.textContent).toContain('Before diagram.png after');
     expect(bubble?.querySelector('.ura-chat-user-image')).toBeNull();
+    if (!bubble) throw new Error('missing bubble');
     expect(bubble.textContent).not.toContain('[image:');
     const thumb = await waitFor(() => {
       const button = message.querySelector('button.ura-chat-user-image');

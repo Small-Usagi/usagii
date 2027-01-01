@@ -11,7 +11,8 @@ import { createLayoutMotionGate } from '../motion/animate';
  *   `ura:layoutmotionend`; `watch` re-measures when the content changes without a resize.
  * - Prefer `<SmartScrollArea />`, which wraps a viewport with this scrollbar and the `.smart-scroll` edges; use it
  *   directly only where the scroller already exists (a list, a menu, an editor box).
- * @consumers `<SmartScrollArea />`, `ThreadSidebar`, `ModelPicker`, `ComposerInlineEditor`, `BackgroundTasksPill`
+ * @consumers `<SmartScrollArea />`, `ThreadSidebar`, `ModelPicker`, `ComposerInlineEditor`, `BackgroundTasksPill`,
+ *   `ComposerTriggerPopover`
  */
 export function FloatingScrollbar(props: {
   readonly viewport: () => HTMLElement | undefined;

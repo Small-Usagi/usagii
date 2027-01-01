@@ -93,7 +93,7 @@ This starts `scripts/dev-server.ts` on `http://localhost:3000` (override with `P
 | `bun run test:changed` | Run only tests affected by uncommitted changes |
 | `bun run test:integration` | Run real-process integration tests (`git.exe`, `wsl.exe`, ConPTY, compiled exes) |
 | `bun run verify` | Final gate: UI token, motion, file-size, feature-boundary and dead-code checks, oxlint, Biome, `tsc -b`, and `test:all` |
-| `bun run scripts/perf-check.ts` | Run the 5-pillar performance, binary IPC, and streaming hygiene benchmark |
+| `bun run scripts/perf-check.ts` | Run 6 static source-invariant checks and 2 binary IPC / streaming micro-benchmarks |
 
 ---
 
@@ -113,7 +113,7 @@ This runs `bun run check:ui-tokens`, `bun run check:motion-boundaries`, compiles
 bun run build:engine
 ```
 
-Compiles `packages/engine` into the Tauri external binary (`src-tauri/binaries/usagii-engine`).
+Compiles `packages/engine` into the Tauri external binary (`src-tauri/binaries/usagii-engine-<triple>.exe`, referenced as `"binaries/usagii-engine"` in `tauri.conf.json`).
 
 ### Build the Windows Installer (NSIS)
 

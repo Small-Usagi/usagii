@@ -482,10 +482,10 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     // asking for its code, and the command would be typed in there as the answer.
     if (!bottomDrawer.open()) handleToggleTerminalButton();
     void (async () => {
-      if ((await terminalSessions.create(null, place)) === null) return;
+      const id = await terminalSessions.create(null, place);
       // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
       await new Promise((resolve) => setTimeout(resolve, 350));
-      void terminalSessions.sendInput(`${command}\r`);
+      if (id !== null) void terminalSessions.sendInput(`${command}\r`, id);
     })();
   };
   const showTerminalTab = (): void => {
