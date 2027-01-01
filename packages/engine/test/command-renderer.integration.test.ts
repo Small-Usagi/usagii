@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   type AppCommand,
@@ -16,10 +15,12 @@ import { attachSnippets } from '../src/app/snippets';
 import { loadSnippets } from '../src/composer/command-loader';
 import { ProcessRunner } from '../src/process/process-runner';
 import { InlineShellArtifactStore } from '../src/shell/inline-shell-runner';
+import { createTempDirTracker } from './helpers/temp-dir';
 
 const THREAD = '0198b0a0-0000-7000-8000-000000000001';
 
 describe('commands.render', () => {
+  const temp = createTempDirTracker();
   let root: string;
   let home: string;
   let rules: ToolPermissionRule[];
@@ -31,7 +32,8 @@ describe('commands.render', () => {
     writeFileSync(path, text);
   };
   const waitFor = async (id: string) => {
-    for (let i = 0; i < 400; i += 1) {
+    // Long: a busy Windows runner can take seconds to start one PowerShell.
+    for (let i = 0; i < 2000; i += 1) {
       const event = rendered.find((item) => item.id === id);
       if (event) return event;
       await Bun.sleep(10);
@@ -48,8 +50,8 @@ describe('commands.render', () => {
     });
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'cmd-render-'));
-    home = mkdtempSync(join(tmpdir(), 'cmd-home-'));
+    root = temp.make('cmd-render-');
+    home = temp.make('cmd-home-');
     rules = [];
     rendered = [];
     router = new AppRouter();
@@ -78,8 +80,7 @@ describe('commands.render', () => {
     });
   });
   afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
-    rmSync(home, { recursive: true, force: true });
+    temp.cleanup();
   });
 
   const own = (name: string, text: string) =>
