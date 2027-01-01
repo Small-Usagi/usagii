@@ -129,6 +129,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **Asking before your environment is read.** When Usagii asks only about risky commands, it now also asks before one that
+  can print your environment variables, such as `gh api ... --jq env` or `gci env:`. They can hold tokens.
 - **A subagent shows the model that did the work.** When a backup model took over, its card still named the role's own
   model.
 - **Folding steps no longer makes the chat jump.** The line under a turn and "Where you left off" move along smoothly,

@@ -25,7 +25,7 @@ export const MAX_ACP_TOOL_CALL_PATHS = 256;
 
 export interface ExtractedAcpPaths {
   readonly paths: readonly string[];
-  /** True when the request named more distinct paths than `maxPaths` (or contained unreadable array entries). */
+  /** True when the request named more distinct paths than `maxPaths`, or one that is not text. */
   readonly truncated: boolean;
 }
 
@@ -54,8 +54,14 @@ export function extractAcpToolCallPaths(
   const call = toolCall as Record<string, unknown>;
   const out = new Set<string>();
   let truncated = false;
+  let unreadable = false;
   const pushCandidate = (candidate: unknown): void => {
-    if (typeof candidate !== 'string' || candidate.trim().length === 0) return;
+    if (typeof candidate !== 'string') {
+      // It names something nobody can check; the files after it still count.
+      if (candidate !== undefined && candidate !== null) unreadable = true;
+      return;
+    }
+    if (candidate.trim().length === 0) return;
     if (out.has(candidate)) return;
     if (out.size >= maxPaths) {
       truncated = true;
@@ -86,7 +92,7 @@ export function extractAcpToolCallPaths(
       if (truncated) break;
     }
   }
-  return { paths: [...out], truncated };
+  return { paths: [...out], truncated: truncated || unreadable };
 }
 
 const MCP_TOOL_RE = /^(mcp__[A-Za-z0-9_.-]+)/;
@@ -171,7 +177,7 @@ export function permissionCallFromAcpToolCall(
   ): PermissionToolCall => {
     const carries = [
       ...lines.map(run),
-      ...(extracted.paths.length > 0 ? fileTools.map(files) : []),
+      ...(extracted.paths.length > 0 || extracted.truncated ? fileTools.map(files) : []),
     ];
     return carries.length > 0 ? { ...call, carries } : call;
   };

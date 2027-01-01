@@ -140,6 +140,29 @@ describe('a command under the name of an allowed tool', () => {
     expect(await outcome('ask', [allow], edit)).toBe('rule_allow');
   });
 
+  test('a file that can not be read from the request is not covered by an allow for the others', async () => {
+    const allow = rule('allow', 'Edit(src/**)');
+    const good = `${ROOT}/src/a.ts`;
+    const edit = (extra: Shape): Shape => ({ title: 'Edit', kind: 'edit', ...extra });
+    expect(await outcome('ask', [allow], edit({ rawInput: { paths: [good] } }))).toBe('rule_allow');
+    for (const extra of [
+      { rawInput: { paths: [good, { path: 'C:/other/b.ts' }] } },
+      { rawInput: { path: good, file_path: ['a.ts', 7] } },
+      { locations: [{ path: good }, { path: { uri: 'file:///b.ts' } }] },
+    ]) {
+      expect(await outcome('ask', [allow], edit(extra))).toBe('card');
+    }
+    // A deny still finds the file behind it.
+    const denied = edit({ rawInput: { paths: [7, `${ROOT}/keys/b.ts`] } });
+    expect(await outcome('allow', [rule('deny', 'Edit(keys/**)')], denied)).toBe('rule_deny');
+    // A search there is no plain search.
+    const search = { title: 'Find', kind: 'search', locations: [{ path: { uri: 'file:///b' } }] };
+    expect(await outcome('risky', [], search)).toBe('card');
+    // Entries that name nothing are no file.
+    const blank = edit({ locations: [{}, { path: '' }], rawInput: { paths: [good, null] } });
+    expect(await outcome('ask', [allow], blank)).toBe('rule_allow');
+  });
+
   test('a very long title is read in one pass', () => {
     const title = `${'https://'.repeat(131_071)}&!`;
     const start = performance.now();

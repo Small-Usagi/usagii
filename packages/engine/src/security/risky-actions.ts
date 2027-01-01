@@ -92,12 +92,18 @@ const words = (text: string): ReadonlySet<string> => new Set(text.trim().split(/
 /** Commands that only read or print, whatever they are given (paths are checked apart). */
 const READS = words(`
   ls dir cat type head tail wc pwd echo printf which where basename dirname realpath stat du df
-  cut tr nl cmp diff jq grep egrep fgrep findstr true false test sleep seq cd pushd popd
+  cut tr nl cmp diff grep egrep fgrep findstr true false test sleep seq cd pushd popd
   get-childitem gci get-content gc get-item gi test-path select-object select select-string sls
   measure-object measure format-list fl format-table ft out-string out-null get-location gl
   set-location sl resolve-path split-path join-path write-output write-host get-date get-command gcm
   convertfrom-json convertto-json sort-object group-object
 `);
+/** Of those, the ones that print or search for text they are given, so `env:` is only text there. */
+const TEXT_READS = words(
+  'echo printf write-output write-host grep egrep fgrep findstr select-string sls',
+);
+/** PowerShell's drive of environment variables (`gci env:`), which can hold tokens. */
+const ENV_DRIVE_RE = /(?:^|[\s:,\\])(?:env|environment:):/i;
 /** Ordinary file work inside the project, like an edit. */
 const FILE_WORK = words('mkdir md touch cp copy mv move copy-item move-item');
 /** Checks and build tools a project runs all day. */
@@ -128,6 +134,19 @@ const GH_FILTER_RE =
 /** What may follow a `|` inside a filter: `.field`, a list, an object, text with a value in it, a jq function. */
 const JQ_STEP_RE =
   /^\s*(?:\.(?![.\\/])|[[{]|"[^"]*\\\(|@(?:tsv|csv|json|text)\b|(?:select|map|join|length|keys|sort_by|group_by|unique|unique_by|to_entries|tostring|split|test|startswith|contains)\b)/;
+
+/** jq's `env` is the whole environment, tokens included; `.env` is only a field. */
+const JQ_ENV_RE = /(?<![\w.$])env\b/;
+/** A `jq` line up to its filter, when nothing but names of files follows. */
+const JQ_WITH_FILES_RE =
+  /^(\s*jq(?:\s+-[rcnesSCMajR]+)*\s+(?:[^\s"'-][^\s"']*|'[^']*'|"[^"\\]*"))(?:\s+(?!-)[\w./-]+)+\s*$/i;
+
+/** A filter, or functions for it, from a file nobody has read. */
+const JQ_FILTER_FILE_RE = /\s-(?:[a-zA-Z]*[fL]|-from-file|-library-path)/;
+
+/** True when a filter could print the environment, also with quotes put inside the word. */
+const readsEnv = (filter: string): boolean =>
+  JQ_ENV_RE.test(filter) || JQ_ENV_RE.test(filter.replace(/["'\\^]/g, ''));
 
 function isHarmlessGh(args: readonly string[]): boolean {
   const [topic = '', command = '', ...options] = args;
@@ -160,8 +179,9 @@ function withoutGhFilters(line: string): string {
     const found = GH_FILTER_RE.exec(rest);
     if (!found || /["']/.test(rest.slice(0, found.index))) return rest;
     const [whole, before = '', single, double] = found;
-    const steps = (single ?? double ?? '').split('|').slice(1);
-    if (!steps.every((step) => JQ_STEP_RE.test(step))) return rest;
+    const filter = single ?? double ?? '';
+    const steps = filter.split('|').slice(1);
+    if (readsEnv(filter) || !steps.every((step) => JQ_STEP_RE.test(step))) return rest;
     rest = `${rest.slice(0, found.index)}${before}filter${rest.slice(found.index + whole.length)}`;
   }
 }
@@ -229,14 +249,22 @@ function isHarmlessSegment(segment: string): boolean {
       name,
     );
   }
-  if (READS.has(name) || FILE_WORK.has(name)) return true;
+  if (name === 'jq') {
+    return (
+      !JQ_FILTER_FILE_RE.test(segment.replace(/["'\\^]/g, '')) &&
+      !readsEnv(JQ_WITH_FILES_RE.exec(segment)?.[1] ?? segment)
+    );
+  }
+  if (READS.has(name) || FILE_WORK.has(name)) {
+    return TEXT_READS.has(name) || !ENV_DRIVE_RE.test(segment.replace(/["']/g, ''));
+  }
   if (DEV_TOOLS.has(name)) return true;
   if (PACKAGE_RUNNERS.has(name)) return isHarmlessScript(name, args);
   switch (name) {
     case 'git':
       return isHarmlessGit(args);
     case 'gh':
-      return isHarmlessGh(args);
+      return isHarmlessGh(args) && !readsEnv(/\s(?:--jq|-[a-z]*q)(.*)$/is.exec(segment)?.[1] ?? '');
     case 'rg':
       return !args.some((arg) => /^--(?:pre|hostname-bin)/.test(arg));
     case 'find':

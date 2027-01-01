@@ -12,7 +12,7 @@ function replyMessages(activity: readonly HydratedActivity[], replyText: string)
     if (item.kind === 'message') {
       if (joins) messages[messages.length - 1] += item.text;
       else if (item.text.trim()) messages.push(item.text);
-      joins = messages.length > 0;
+      if (item.text.trim()) joins = true;
     } else if (item.kind === 'tool' || item.text.trim()) {
       joins = false;
     }

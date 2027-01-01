@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ThreadListItem } from '@usagii/shared';
 import type { PendingApprovalRecord } from '../src/acp/approvals';
 import { mapThreadListRow, type ThreadListRow } from '../src/db/thread-list-mapper';
-import { enrichThreadListItems } from '../src/turns/thread-status';
+import { enrichThreadListItems, questionGateIds } from '../src/turns/thread-status';
 
 const baseRow = (overrides: Partial<ThreadListRow> = {}): ThreadListRow => ({
   thread_id: '00000000-0000-4000-8000-000000000001',
@@ -107,4 +107,12 @@ describe('enrichThreadListItems', () => {
     expect(done?.reviewStatus).toBe('completed');
     expect(errored?.reviewStatus).toBe('error');
   });
+});
+
+test("a question's gate id always fits, whatever tool call id it comes from", () => {
+  const ids = ['tool-call_1', `tool-${'x'.repeat(80)}`, 'tool-call_1|fc_1', 'tool-call_1|fc_2'];
+  const gates = questionGateIds(ids.map((blockId) => ({ blockId })));
+  expect(gates[0]).toBe('question:tool-call_1');
+  for (const gate of gates) expect(gate).toMatch(/^[A-Za-z0-9._:+-]{1,64}$/);
+  expect(new Set(gates).size).toBe(ids.length);
 });
