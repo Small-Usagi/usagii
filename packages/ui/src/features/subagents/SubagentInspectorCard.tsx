@@ -283,7 +283,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
       <div class="ura-sa-name-col">
         <span class="ura-sa-role">{roleName()}</span>
         <Show when={modelSubtitle().length > 0}>
-          <span class="ura-sa-subline" data-subagent-model-subtitle="true" title={modelSubtitle()}>
+          <span class="ura-sa-subline" data-subagent-model-subtitle="true">
             {modelSubtitle()}
           </span>
         </Show>
@@ -913,7 +913,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
           <div class="ura-sa-compact-body" data-row-toggle="true" ref={compactBodyRef}>
             {/* The whole row opens the card: one button under the content; only the step chips
                 sit above it, since they have their own hover details. */}
-            <div class="ura-sa-row-toggle">
+            <div class="ura-sa-row-toggle" title={modelSubtitle() || undefined}>
               <ActionRow
                 variant="compact"
                 class="w-full h-full"
@@ -1011,7 +1011,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
           <header class="ura-sa-top" data-row-toggle="true">
             {/* The whole header closes the card: one button under the content; the side chat
                 button sits above it. */}
-            <div class="ura-sa-row-toggle">
+            <div class="ura-sa-row-toggle" title={modelSubtitle() || undefined}>
               <ActionRow
                 variant="compact"
                 class="w-full h-full"

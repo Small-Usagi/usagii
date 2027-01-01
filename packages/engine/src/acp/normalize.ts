@@ -264,15 +264,10 @@ function summarizeRawOutput(rawOutput: unknown): {
     const rec = rawOutput as Record<string, unknown>;
     const exitCode =
       typeof rec.exitCode === 'number' && Number.isInteger(rec.exitCode) ? rec.exitCode : undefined;
-    const rawStr =
-      typeof rec.outputSummary === 'string'
-        ? rec.outputSummary
-        : typeof rec.output === 'string'
-          ? rec.output
-          : // Why a call failed, when that is all it has.
-            typeof rec.error === 'string'
-            ? rec.error
-            : undefined;
+    // The error is why a call failed, when that is all it has.
+    const rawStr = [rec.outputSummary, rec.output, rec.error].find(
+      (value): value is string => typeof value === 'string' && value.trim() !== '',
+    );
     const fullStr =
       typeof rec.outputFull === 'string'
         ? rec.outputFull

@@ -36,6 +36,8 @@ describe('kit Inspector pages', () => {
     expect(view.container.textContent).not.toContain('Scan the composer files');
     fireEvent.click(view.getByRole('button', { name: 'Expand Explore' }));
     expect(view.container.textContent).toContain('Scan the composer files');
+    fireEvent.click(view.getByRole('button', { name: 'Expand Review' }));
+    expect(view.container.textContent).toContain('Report findings');
   });
 
   test('the Project card and the Subagents card render on their own', async () => {

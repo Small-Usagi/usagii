@@ -982,7 +982,7 @@
 
 [data-row-toggle="true"] .ura-sa-chip-strip,
 [data-row-toggle="true"] .ura-sa-top-right button,
-[data-row-toggle="true"] .ura-sa-badge[data-dot-only="true"] {
+[data-row-toggle="true"] .ura-sa-top-right .ura-sa-dot-only {
   pointer-events: auto;
 }
 

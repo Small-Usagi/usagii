@@ -1,4 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
+import { normalizeSessionUpdate } from '../src/acp/normalize';
 import { AcpAgentError } from '../src/acp/transport/errors';
 import { BackgroundSubagents } from '../src/adapters/acp/background-subagents';
 
@@ -135,6 +136,32 @@ test('the call gets the agent and model of its subagent, asked for once', async 
   const commands = { sessionId: CHILD, update: { sessionUpdate: 'available_commands_update' } };
   expect(agents.read('session/update', commands)).toEqual([]);
   expect(status('completed')).toMatchObject([{ update: { rawInput: about } }]);
+});
+
+test('a subagent that ended before its agent was known gets it with the next update', async () => {
+  const { agents, status } = setup();
+  let answer: (value: unknown) => void = () => undefined;
+  const request = () =>
+    new Promise<unknown>((resolve) => {
+      answer = resolve;
+    });
+  agents.attach({ terminalError: undefined, request }, 'C:/repo');
+  status('created');
+  agents.read('session/update', launch);
+  expect(status('completed')).toHaveLength(1);
+  answer({ configOptions: [{ id: 'mode', currentValue: 'explore' }] });
+  await after(0);
+  const thought = main({ sessionUpdate: 'agent_thought_chunk' });
+  expect(agents.read('session/update', thought)).toEqual([
+    main({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_1',
+      status: 'completed',
+      rawInput: { agent: 'explore', model: '' },
+    }),
+    thought,
+  ]);
+  expect(agents.read('session/update', thought)).toEqual([thought]);
 });
 
 test('a subagent that failed or was cut off marks its call as failed', () => {
@@ -341,4 +368,17 @@ test('a running tool keeps the turn open when the agent cannot say whether it is
   expect(ended).toBe(false);
   stopped = true;
   await settled;
+});
+
+test('a failed call keeps its error, also next to an empty output', () => {
+  const update = {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'c',
+    status: 'failed',
+    rawOutput: { output: '', error: 'Search path does not exist: README' },
+  };
+  expect(normalizeSessionUpdate(main(update), { tokenIndex: 0, ordinal: 0 })).toMatchObject({
+    status: 'failed',
+    summary: 'Search path does not exist: README',
+  });
 });

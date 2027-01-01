@@ -89,6 +89,8 @@ export class BackgroundSubagents {
   private readonly children = new Map<string, Child>();
   private readonly tools = new Set<string>();
   private readonly launched = new Set<string>();
+  /** Calls whose subagent ended before OpenCode had said who it is. */
+  private unnamed: { child: Child; sessionId: unknown; toolCallId: string; status: string }[] = [];
   /** A subagent ended and the main agent has not done anything since. */
   private owed = false;
   /** The main agent's last message, and whether a subagent ended since. */
@@ -107,12 +109,33 @@ export class BackgroundSubagents {
     this.children.clear();
     this.tools.clear();
     this.launched.clear();
+    this.unnamed = [];
     this.owed = false;
     this.said = '';
     this.resumed = false;
   }
 
   read(method: string, params: unknown): readonly unknown[] {
+    return [...this.nameEnded(), ...this.updates(method, params)];
+  }
+
+  /** Who a subagent was, for the calls that ended before that was known. */
+  private nameEnded(): readonly unknown[] {
+    const known = this.unnamed.filter(({ child }) => child.about);
+    if (known.length === 0) return [];
+    this.unnamed = this.unnamed.filter(({ child }) => !child.about);
+    return known.map(({ child, sessionId, toolCallId, status }) => ({
+      sessionId,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId,
+        status,
+        rawInput: child.about,
+      },
+    }));
+  }
+
+  private updates(method: string, params: unknown): readonly unknown[] {
     this.heard += 1;
     if (method === 'session/update') {
       // Asking about a subagent makes OpenCode list its commands too.
@@ -150,14 +173,16 @@ export class BackgroundSubagents {
     const output = error || child.report.trim();
     const calls = [...child.calls];
     child.calls.clear();
+    const ended = status === 'completed' ? 'completed' : 'failed';
     return calls.map((toolCallId) => {
       this.launched.delete(toolCallId);
+      if (!child.about) this.unnamed.push({ child, sessionId, toolCallId, status: ended });
       return {
         sessionId,
         update: {
           sessionUpdate: 'tool_call_update',
           toolCallId,
-          status: status === 'completed' ? 'completed' : 'failed',
+          status: ended,
           ...(child.about ? { rawInput: child.about } : {}),
           ...(output ? { rawOutput: { output } } : {}),
         },
