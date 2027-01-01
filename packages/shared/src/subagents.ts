@@ -412,7 +412,6 @@ export const subagentStepSchema = z.strictObject({
   /** When the step stopped running: completed, failed or skipped (epoch ms). */
   finishedAt: z.number().int().nonnegative().optional(),
 });
-
 export type SubagentStep = z.infer<typeof subagentStepSchema>;
 
 export const subagentExecutionModeSchema = z.enum(['in_process', 'acp_subprocess']);
@@ -426,6 +425,8 @@ export const subagentRunStateSchema = z.strictObject({
   parentThreadId: z.string().min(1).max(128).optional(),
   parentTurnId: z.string().min(1).max(128).optional(),
   executionMode: subagentExecutionModeSchema.optional(),
+  /** What it runs on: the role's own model, or the backup model that took over. */
+  ranOn: subagentModelRefSchema.pick({ harnessId: true, modelId: true }).optional(),
   status: z.enum(['pending', 'running', 'completed', 'failed', 'cancelled']),
   currentStep: z.int().min(1).max(5),
   totalSteps: z.int().min(1).max(5).default(5),
@@ -436,7 +437,6 @@ export const subagentRunStateSchema = z.strictObject({
   startedAt: z.number().int().nonnegative().optional(),
   finishedAt: z.number().int().nonnegative().optional(),
 });
-
 export type SubagentRunState = z.infer<typeof subagentRunStateSchema>;
 
 export const subagentAdvanceStepInputSchema = z.strictObject({

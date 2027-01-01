@@ -56,9 +56,10 @@ export function createGenUiLive(deps: {
   readonly ipc: ChatSessionIpc;
   readonly ledger: LocalOpLedger;
   readonly rehydrate: (threadId: string) => Promise<void>;
+  readonly refreshThreads?: () => Promise<void>;
 }) {
-  const { ipc, rehydrate } = deps;
-  const { activeThreadId, activeThread, life } = deps.state;
+  const { ipc, rehydrate, refreshThreads } = deps;
+  const { activeThreadId, activeThread, pendingQuestions, life } = deps.state;
   const { failedLocalOps, failedLocalVersion } = deps.ledger;
   const [liveGenUiByTurn, setLiveGenUiByTurn] = createSyncedSignal<
     ReadonlyMap<string, readonly GenUiBlockState[]>
@@ -204,7 +205,9 @@ export function createGenUiLive(deps: {
           applyUiActionResultToBlock(existing, result, input.value, componentKey),
         );
         if (result.status === 'ok') {
+          pendingQuestions.change(threadId, `question:${input.blockId}`, false);
           void rehydrate(threadId).catch(() => undefined);
+          void refreshThreads?.().catch(() => undefined);
         }
       }
     }

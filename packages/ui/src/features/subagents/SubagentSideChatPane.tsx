@@ -7,22 +7,25 @@ import type {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyBody';
+import { isHarnessRun } from '../../lib/harness-subagents';
 import { Button } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Bot, BrainIcon, Lock, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
 import { CollapsibleCard } from '../../primitives/inline-block';
-import { OrbitalIconSpinner, ShimmerText } from '../../primitives/motion';
+import { LiveStatusPill } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   formatSubagentElapsed,
-  formatSubagentModelLabel,
-  inferSubagentStepToolKind,
   matchPendingApprovalForRun,
-  renderSubagentRoleIcon,
-  renderSubagentToolIcon,
   type SubagentDisplayStatus,
-  type SubagentStepToolKind,
 } from './SubagentInspectorCard';
+import {
+  inferSubagentStepToolKind,
+  renderSubagentToolIcon,
+  SubagentMark,
+  type SubagentStepToolKind,
+  subagentSubtitle,
+} from './subagent-look';
 
 export interface SubagentSideChatPaneProps {
   readonly runs: readonly SubagentRunState[];
@@ -143,11 +146,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
         {(run) => {
           const roleName = () => run().profileName ?? activeProfile()?.name ?? run().profileId;
           const modelLabel = () =>
-            formatSubagentModelLabel(
-              undefined,
-              activeProfile(),
-              t('subagents.settings.harness.inherit'),
-            );
+            subagentSubtitle(run(), activeProfile(), t('subagents.settings.harness.inherit'));
           const totalSteps = () => Math.max(1, run().totalSteps || run().steps.length);
           const elapsed = () => formatSubagentElapsed(run().startedAt, run().finishedAt, nowMs());
           const liveLabel = () => {
@@ -210,9 +209,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
 
               <header class="ura-sa-sidechat-header">
                 <div class="ura-sa-ident">
-                  <span class="ura-sa-vendor-box">
-                    {renderSubagentRoleIcon(run().roleKind ?? activeProfile()?.roleKind)}
-                  </span>
+                  <SubagentMark run={run()} profile={activeProfile()} />
                   <div class="ura-sa-name-col">
                     <span class="ura-sa-role">{roleName()}</span>
                     <Show when={modelLabel().length > 0}>
@@ -332,19 +329,11 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                         </CollapsibleCard>
 
                         <Show when={isRunning()}>
-                          <div class="ura-thinking" data-live="true" data-expanded="false">
-                            <div class="ura-thinking-header">
-                              <OrbitalIconSpinner active={true}>
-                                <BrainIcon
-                                  class="stroke-icon size-3.5 shrink-0"
-                                  aria-hidden="true"
-                                />
-                              </OrbitalIconSpinner>
-                              <span class="ura-thinking-label">
-                                <ShimmerText active={true}>{liveLabel()}</ShimmerText>
-                              </span>
-                            </div>
-                          </div>
+                          <LiveStatusPill
+                            active
+                            label={liveLabel()}
+                            icon={<BrainIcon class="stroke-icon" aria-hidden="true" />}
+                          />
                         </Show>
 
                         <Show when={run().returnEnvelope?.trim()}>
@@ -411,7 +400,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                   <Lock class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <p class="ura-sa-sidechat-readonly-copy">{t('subagents.sideChat.readOnly')}</p>
                   <div class="ura-sa-sidechat-readonly-actions">
-                    <Show when={isRunning() && props.onAbort}>
+                    <Show when={isRunning() && !isHarnessRun(run()) && props.onAbort}>
                       {(abort) => (
                         <Button
                           variant="secondary"
@@ -427,7 +416,9 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                     </Show>
                     <Show
                       when={
-                        (run().status === 'failed' || run().status === 'cancelled') && props.onRetry
+                        (run().status === 'failed' || run().status === 'cancelled') &&
+                        !isHarnessRun(run()) &&
+                        props.onRetry
                       }
                     >
                       {(retry) => (

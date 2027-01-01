@@ -63,7 +63,14 @@ export function subscribeAhp(deps: {
   readonly refreshChecklist: () => Promise<void>;
 }): () => void {
   const { ahp, ipc, hydrateThread, refreshThreads, refreshChecklist } = deps;
-  const { activeThreadId, captureError, life, pendingApprovals, setPendingApprovals } = deps.state;
+  const {
+    activeThreadId,
+    captureError,
+    life,
+    pendingApprovals,
+    setPendingApprovals,
+    pendingQuestions,
+  } = deps.state;
   /** One v1 refresh per AHP tick: frames say *what* changed; v1 stays the source of truth. */
   const onAhpEnvelopes = async (envelopes: readonly AhpEnvelope[]): Promise<void> => {
     if (life.disposed) return;
@@ -73,7 +80,14 @@ export function subscribeAhp(deps: {
     let checklistChanged = false;
     let otherThreadChanged = false;
     for (const envelope of envelopes) {
-      const kind = envelope.payload.kind;
+      const payload = envelope.payload;
+      const kind = payload.kind;
+      if (kind === 'gate.status' && payload.gateId.startsWith('question:')) {
+        const pending = payload.status === 'pending';
+        pendingQuestions.change(envelope.threadId, payload.gateId, pending);
+      } else if (kind === 'turn.status' && payload.status !== 'started') {
+        pendingQuestions.endTurn(envelope.threadId);
+      }
       if (envelope.threadId !== active) {
         if (kind === 'turn.status' || kind === 'gate.status') otherThreadChanged = true;
         continue;
@@ -104,6 +118,17 @@ export function subscribeAhp(deps: {
     },
     fullReload: () => {
       const active = activeThreadId();
+      const targets = new Set(pendingQuestions.threadIds());
+      if (active) targets.add(active);
+      for (const threadId of targets) {
+        const apply = pendingQuestions.startRead(threadId);
+        void ipc
+          .listPendingQuestions?.(threadId)
+          .then((ids) => {
+            if (ids && !life.disposed) apply(ids);
+          })
+          .catch(() => undefined);
+      }
       if (active) void hydrateThread(active);
       void refreshThreads();
     },

@@ -392,6 +392,41 @@ describe('live session titles', () => {
     expect(localStorage.getItem(THREAD_TITLES_STORAGE_KEY)).toBe('{}');
   });
 
+  test('a list asked for before a rename does not bring the old name back', async () => {
+    const { ipc } = createStatefulChatIpc();
+    let saved: string | undefined;
+    let hold = false;
+    const answers: (() => void)[] = [];
+    const chat = await openSession({
+      async setThreadTitle(threadId, title) {
+        saved = title;
+        return { threadId, title, titleSource: 'user' };
+      },
+      async listThreads(cursor, limit) {
+        const title = saved;
+        const page = await ipc.listThreads(cursor, limit);
+        if (hold) await new Promise<void>((resolve) => answers.push(resolve));
+        const renamed = page.items.map((item) =>
+          title && item.threadId === THREAD ? { ...item, title } : item,
+        );
+        return { ...page, items: renamed };
+      },
+    });
+    const shown = () => chat.threads().find((t) => t.threadId === THREAD)?.title;
+    hold = true;
+    const refreshed = chat.refreshThreads();
+    await chat.renameThread?.(THREAD, 'New name');
+    // The old list comes in while the new one is still on its way.
+    answers[0]?.();
+    await settle();
+    expect(answers.length).toBe(2);
+    expect(shown()).toBe('New name');
+    answers[1]?.();
+    await refreshed;
+    await settle();
+    expect(shown()).toBe('New name');
+  });
+
   test('older device-only renames move to the engine once; an unreachable engine loses none', async () => {
     const before = JSON.stringify({ gone: 'Deleted', [THREAD]: '名前'.repeat(80) });
     localStorage.setItem(THREAD_TITLES_STORAGE_KEY, before);

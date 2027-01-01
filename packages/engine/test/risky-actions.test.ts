@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { claudeToolRules } from '../src/acp/claude-rules';
-import { permissionCallFromAcpToolCall } from '../src/security/permission-rules';
+import { permissionCallFromAcpToolCall } from '../src/security/acp-permission-call';
 import { isRiskyCall, isRiskyCommand } from '../src/security/risky-actions';
 
 const ROOT = 'C:\\work\\repo';
@@ -28,6 +28,21 @@ describe('isRiskyCommand', () => {
     'bash -lc "git status"',
     'ls missing 2>/dev/null',
     'node --version',
+    'git diff --stat && git diff | head -c 6000',
+    'gh pr view 351 --json number,title,body',
+    `gh pr view 351 --json comments,reviews --jq '.reviews[] | "REVIEW \\(.state) \\(.author.login)\\n\\(.body)\\n---"'; gh pr view 351 --json comments --jq '.comments[] | "COMMENT \\(.author.login)"' | head -c 6000`,
+    'gh pr checks 351',
+    `gh pr list --json number,title --jq '.[] | select(.number == 3) | .title'`,
+    'gh run view 123 --log-failed | tail -40',
+    "gh api repos/me/app/pulls/1/comments --paginate --jq '.[].body'",
+    "gh api repos/me/app/contents/a.json --jq '.env.name'",
+    'jq .scripts package.json',
+    'jq . env.json',
+    'jq -r .name config/env.json env.json',
+    "grep 'jq env' README.md",
+    'gh pr list --head env-fix',
+    "gh search code env --json path --jq '.[].path'",
+    'grep -n "env:" ci.yml',
   ])('runs %s', (command) => {
     expect(isRiskyCommand(command, ROOT)).toBe(false);
   });
@@ -79,6 +94,53 @@ describe('isRiskyCommand', () => {
     "sed -n '1w out.txt' src/a.ts",
     'FOO=1 git status',
     'frobnicate',
+    'gh pr merge 351',
+    'gh pr create --fill',
+    'gh pr view 351 --web',
+    'gh pr checkout 351',
+    'gh auth token',
+    'gh secret list',
+    'gh run download 1',
+    'gh api repos/me/app/issues -f title=x',
+    'gh api -X DELETE repos/me/app',
+    'gh api repos/me/app --method=DELETE',
+    'gh api graphql',
+    'gh api repos/me/app --jq --jq -XDELETE',
+    "gh pr view 1 --jq '.a[]'; cat .env",
+    "gh pr view 1 --jq '.a[]' | head -q '.e*'",
+    "head -q '.env'",
+    'gh pr view 1 --jq "$(rm a)"',
+    "gh pr view 1 --jq '.a | del src'",
+    "gh pr view 1 --jq '.a & del src'",
+    "gh pr view 1 --jq '.a | ..\\\\evil'",
+    "head '; gh a --jq ' .env ' x'",
+    "gh pr view 1 --jq '.a'; rm a",
+    "gh pr view 1 --jq '.a' > src/a.ts",
+    // The environment holds tokens.
+    'gh api repos/me/app --jq env',
+    'gh api repos/me/app --jq=env.GH_TOKEN',
+    "gh api repos/me/app --jq '[env]'",
+    "gh pr view 1 --json title --jq '.title | select(env.GH_TOKEN)'",
+    `gh pr view 1 --json title --jq '"\\(env)"'`,
+    'gh pr view 1 --json title --jq e"nv"',
+    "gh pr view 1 --json title --jq '.x//env'",
+    'gh api repos/me/app --jq $ENV.GH_TOKEN',
+    'gh pr view 1 --json title -qenv',
+    "gh pr view 1 --json title --jq '.title | env'",
+    'jq -n env',
+    "jq -n 'env.json'",
+    // Nobody has read the filter in the file.
+    'jq -n -f filter.jq',
+    'jq -nf filter.jq',
+    'jq -n --from-file=filter.jq',
+    'jq -n -"f" filter.jq',
+    'jq -L lib . a.json',
+    'jq --arg a b env.json',
+    'jq -n e"nv"',
+    'gci env:',
+    'Get-Content Env:\\GH_TOKEN',
+    'Get-ChildItem -Path:env:',
+    'ls "env:"',
     '',
   ])('asks for %s', (command) => {
     expect(isRiskyCommand(command, ROOT)).toBe(true);

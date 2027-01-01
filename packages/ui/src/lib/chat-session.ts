@@ -73,6 +73,7 @@ export function createChatSession(
     ipc,
     ledger,
     rehydrate: (threadId) => hydration.hydrateThread(threadId, true),
+    refreshThreads: () => threads.refreshThreads(),
   });
   const hydration: ThreadHydration = createThreadHydration({
     state,
@@ -86,6 +87,7 @@ export function createChatSession(
     ipc,
     // Peek: a new compaction row must not resume the thread's queued follow-ups.
     rehydrate: (threadId) => hydration.hydrateThread(threadId, true, true),
+    onTitleApplied: () => threads.invalidateRefresh(),
   });
   const threads: ThreadList = createThreadList({
     state,
@@ -178,6 +180,7 @@ export function createChatSession(
       appModel: composer.appModel,
       isLocalFavorite: composer.isLocalFavorite,
       pendingApprovals: state.pendingApprovals,
+      hasPendingQuestion: () => state.pendingQuestions.isWaiting(state.activeThreadId()),
       lastHandoff: state.lastHandoff,
       switchReplayOverride: state.switchReplayOverride,
       currentDraft: drafts.currentDraft,

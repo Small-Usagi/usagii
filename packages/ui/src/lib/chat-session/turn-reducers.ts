@@ -150,6 +150,8 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
       text(payload.description) ??
       text(input?.description ?? input?.purpose ?? input?.reason) ??
       previous?.description,
+    agent: text(payload.agent) ?? previous?.agent,
+    model: text(payload.model) ?? previous?.model,
   };
 }
 
@@ -267,25 +269,33 @@ export function startTurn(
   };
 }
 
-/** Adds a thought to the thought before it, unless a tool ran in between. */
+/** Adds text to the thought or message before it, unless something else happened in between. */
+function addActivityText(
+  turn: MutableTurn,
+  row: CommittedRow,
+  kind: 'thought' | 'message',
+  text: string,
+): void {
+  if (!text) return;
+  const prev = turn.lastActivityId ? turn.activity.get(turn.lastActivityId) : undefined;
+  if (prev?.kind === kind) {
+    turn.activity.set(prev.id, {
+      ...prev,
+      text: prev.text + text,
+      ...(row.createdAt === undefined ? {} : { updatedAt: row.createdAt }),
+    });
+    return;
+  }
+  const id = `:${row.seq}`;
+  turn.activity.set(id, { kind, id, text, createdAt: row.createdAt });
+  turn.lastActivityId = id;
+}
+
 function applyThoughtRow(turn: MutableTurn, row: CommittedRow, payload: RowPayload): void {
   const startByte = typeof payload.startByte === 'number' ? payload.startByte : 0;
   const text = typeof payload.text === 'string' ? payload.text : '';
   turn.thoughtChunks.push({ startByte, text });
-  if (text) {
-    const prev = turn.lastActivityId ? turn.activity.get(turn.lastActivityId) : undefined;
-    if (prev?.kind === 'thought') {
-      turn.activity.set(prev.id, {
-        ...prev,
-        text: prev.text + text,
-        ...(row.createdAt === undefined ? {} : { updatedAt: row.createdAt }),
-      });
-    } else {
-      const id = `thought:${row.seq}`;
-      turn.activity.set(id, { kind: 'thought', id, text, createdAt: row.createdAt });
-      turn.lastActivityId = id;
-    }
-  }
+  addActivityText(turn, row, 'thought', text);
   if (text && row.createdAt !== undefined) {
     turn.firstThoughtAt ??= row.createdAt;
     turn.lastThoughtAt = row.createdAt;
@@ -348,7 +358,8 @@ function applyToolRow(turn: MutableTurn, row: CommittedRow, payload: RowPayload)
     createdAt: previousTool?.createdAt ?? (row.kind === 'tool.call' ? row.createdAt : undefined),
     updatedAt: row.createdAt ?? previousTool?.updatedAt,
   });
-  turn.lastActivityId = id;
+  // An update changes a tool in its old place, so text around it still belongs together.
+  if (!previousTool) turn.lastActivityId = id;
 }
 
 /** Folds one row into its turn. `ui.*` rows are not handled here: they can belong to an earlier turn. */
@@ -357,6 +368,7 @@ export function applyTurnRow(turn: MutableTurn, row: CommittedRow, payload: RowP
     const startByte = typeof payload.startByte === 'number' ? payload.startByte : 0;
     const text = typeof payload.text === 'string' ? payload.text : '';
     turn.textChunks.push({ startByte, text });
+    addActivityText(turn, row, 'message', text);
     if (text && row.createdAt !== undefined) {
       turn.firstTextAt ??= row.createdAt;
     }

@@ -95,6 +95,9 @@ export type AdapterEvent =
       readonly query?: string;
       readonly command?: string;
       readonly description?: string;
+      /** The subagent a call starts, and the model it runs on. */
+      readonly agent?: string;
+      readonly model?: string;
     }
   | {
       readonly kind: 'tool_call_update';
@@ -116,6 +119,9 @@ export type AdapterEvent =
       readonly query?: string;
       readonly command?: string;
       readonly description?: string;
+      /** The subagent a call starts, and the model it runs on. */
+      readonly agent?: string;
+      readonly model?: string;
     }
   | {
       readonly kind: 'plan';

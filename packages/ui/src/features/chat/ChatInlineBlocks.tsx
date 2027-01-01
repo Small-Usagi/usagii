@@ -73,7 +73,12 @@ export {
  */
 
 export interface ReasoningPillPayload {
+  readonly turnId?: string;
+  /** The turn is still running. */
   readonly live: boolean;
+  /** The reply below is being written. */
+  readonly replying?: boolean;
+  /** Thinking, tool calls and the messages in between, without the reply. */
   readonly activity: readonly HydratedActivity[];
   readonly plan: readonly HydratedPlanEntry[];
   readonly thoughtText: string;
@@ -157,7 +162,9 @@ export function ReasoningPillBlock(
 ): JSX.Element {
   return (
     <ThinkingBlock
+      turnId={props.payload.turnId}
       live={props.payload.live}
+      replying={props.payload.replying}
       activity={props.payload.activity}
       plan={props.payload.plan}
       thoughtText={props.payload.thoughtText}
@@ -265,7 +272,7 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
               aria-hidden="true"
             />
             <span class="text-caption font-label text-fg-secondary truncate">
-              {props.payload.title || t('chat.thinking.toolOutput')}
+              {props.payload.title || t('chat.work.output')}
             </span>
             <Show when={props.payload.exitCode !== undefined && props.payload.exitCode !== 0}>
               <span class="ura-tool-exit-chip font-ui tabular-nums" data-ok="false">
@@ -291,7 +298,7 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
               {(fp) => <FileTypeIcon path={fp()} />}
             </Show>
             <span class="ura-inline-diff-name">
-              {pathParts().name || props.payload.title || t('chat.thinking.toolOutput')}
+              {pathParts().name || props.payload.title || t('chat.work.output')}
             </span>
             <Show when={pathParts().dir.length > 0}>
               <span class="ura-inline-diff-dir">{pathParts().dir}</span>

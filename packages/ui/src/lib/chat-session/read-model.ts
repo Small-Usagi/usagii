@@ -63,6 +63,8 @@ export interface ChatReadModel {
   readonly appModel?: Accessor<HarnessModelChoice | null>;
   readonly isLocalFavorite: (modelId: string, target?: ComposerTarget) => boolean;
   readonly pendingApprovals: Accessor<readonly PendingApprovalItem[]>;
+  /** True when the active thread has a pending blocking question (independent of approvals and sidebar filter). */
+  readonly hasPendingQuestion?: Accessor<boolean>;
   readonly lastHandoff: Accessor<PayloadOf<'harness.switched'> | null>;
   readonly switchReplayOverride: Accessor<SwitchReplayMode | null>;
   readonly currentDraft: Accessor<OrderedDraftState>;
@@ -137,6 +139,7 @@ export function createReadModel(source: ChatReadModel): ChatReadModel {
     appModel: source.appModel,
     isLocalFavorite: source.isLocalFavorite,
     pendingApprovals: source.pendingApprovals,
+    hasPendingQuestion: source.hasPendingQuestion,
     lastHandoff: source.lastHandoff,
     switchReplayOverride: source.switchReplayOverride,
     currentDraft: source.currentDraft,

@@ -17,7 +17,7 @@ describe('kit page order', () => {
         page('genui-style-scope', 'genui'),
         page('timeline-compaction-divider', 'timeline'),
         page('zz-unlisted-a', 'timeline'),
-        page('thought-block', 'timeline'),
+        page('work-group-block', 'timeline'),
         page('zz-unlisted-b', 'timeline'),
         page('composer', 'chat'),
         page('genui-choice', 'genui'),
@@ -26,7 +26,7 @@ describe('kit page order', () => {
     );
     expect(sorted.map((entry) => entry.id)).toEqual([
       'composer',
-      'thought-block',
+      'work-group-block',
       'timeline-compaction-divider',
       'zz-unlisted-a',
       'zz-unlisted-b',

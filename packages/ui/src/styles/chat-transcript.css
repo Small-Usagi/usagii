@@ -80,44 +80,43 @@
 
 .ura-chat-jump-btn {
   position: absolute;
-  inset-block-end: var(--ura-space-3);
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  inset-block-end: 0;
+  inset-inline-end: 0;
   z-index: 7;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  /* The same pill as the status line beside it, but solid: text passes under it. */
+  width: 28px;
+  height: 28px;
   padding: 0;
   border-radius: var(--ura-radius-pill);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
-  background: var(--ura-bg-surface);
-  color: var(--ura-fg-primary);
-  box-shadow: var(--ura-shadow-sm);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background:
+    linear-gradient(var(--ura-element-fill-rest), var(--ura-element-fill-rest)),
+    var(--ura-bg-canvas);
+  color: var(--ura-fg-muted);
   cursor: pointer;
   animation: uraJumpBtnIn 220ms var(--ura-ease-spring-expressive) backwards;
   transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 @keyframes uraJumpBtnIn {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(8px) scale(0.84);
+    transform: translateY(8px) scale(0.84);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
 .ura-chat-jump-btn:hover {
-  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-primary);
   border-color: var(--ura-border-strong);
-  transform: translateX(-50%) translateY(-1px);
 }
 
 .ura-chat-jump-btn:focus-visible {
@@ -280,8 +279,6 @@
 }
 
 .ura-chat-footer,
-.ura-chat-harness,
-.ura-chat-footer-controls,
 .ura-chat-hover-actions {
   display: flex;
   align-items: center;
@@ -290,10 +287,9 @@
 .ura-chat-footer {
   /* One step below `--ura-fg-muted` (mix keeps >= 5:1 on both themes); every meta item shares it. */
   --ura-chat-footer-fg: color-mix(in srgb, var(--ura-fg-muted) 65%, var(--ura-fg-disabled));
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--ura-space-1) var(--ura-space-3);
-  padding-top: var(--ura-space-1);
+  gap: var(--ura-space-2);
+  height: 20px;
+  margin-block-start: calc(var(--ura-space-1) * -1);
   font-size: var(--ura-chat-meta-size);
   color: var(--ura-chat-footer-fg);
   user-select: none;
@@ -385,61 +381,11 @@
   color: var(--ura-accent-on-solid);
 }
 
-.ura-chat-meta {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: block;
-}
-
-.ura-chat-meta-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.ura-chat-meta-line {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--ura-space-1) * 1.5);
-  min-width: 0;
-  color: var(--ura-chat-footer-fg);
-  font-size: var(--ura-chat-meta-size);
-}
-
 .ura-chat-model {
   min-width: 0;
   overflow: hidden;
-  color: var(--ura-chat-footer-fg);
-  font-size: var(--ura-type-caption);
-  font-weight: 500;
-  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ura-chat-effort {
-  color: var(--ura-chat-footer-fg);
-  font-family: inherit;
-  font-size: inherit;
-  white-space: nowrap;
-}
-
-.ura-chat-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1);
-  min-width: 0;
-  color: var(--ura-chat-footer-fg);
-}
-
-.ura-chat-status[data-status="approval"],
-.ura-chat-status[data-status="stopped"] {
-  color: color-mix(in srgb, var(--ura-safety-warning-fg) 45%, var(--ura-chat-footer-fg));
-}
-
-.ura-chat-status[data-status="failed"] {
-  color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-chat-footer-fg));
 }
 
 .ura-chat-harness {
@@ -470,6 +416,7 @@
 .ura-timeline-divider-rule {
   flex: 1 1 0;
   min-width: var(--ura-space-6);
+  height: 8px; /* a fade over a box as thin as the line can miss it between two pixels */
   --ura-divider-fade: linear-gradient(to left, #000 40%, transparent);
 }
 
@@ -480,7 +427,6 @@
 
 .ura-timeline-divider-wave {
   position: relative;
-  height: 8px;
   overflow: hidden;
   color: var(--ura-border-strong);
   mask-image: var(--ura-divider-fade);
@@ -879,56 +825,36 @@
   }
 }
 
-.ura-chat-meta-field {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.ura-chat-footer-controls {
-  min-height: var(--ura-space-6);
-  margin-inline-start: auto;
-  gap: var(--ura-space-1);
-}
-
-.ura-chat-rail {
-  position: relative;
-  display: grid;
-  justify-items: end;
-  align-items: center;
-  min-block-size: var(--ura-space-6);
-}
-
-.ura-chat-rail > * {
-  grid-area: 1 / 1;
-}
-
-.ura-chat-time {
-  justify-self: end;
-  color: var(--ura-chat-footer-fg);
-  font-size: var(--ura-chat-meta-size);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  transition:
-    opacity var(--ura-motion-fast) var(--ura-motion-ease),
-    transform var(--ura-motion-base) var(--ura-ease-expo-out);
-}
-
 .ura-chat-hover-actions {
-  gap: var(--ura-space-1);
+  flex: none;
+  gap: 2px;
   opacity: 0;
   pointer-events: none;
-  transform: translateX(var(--ura-space-1));
+  transform: translateX(calc(var(--ura-space-1) * -1));
   transition:
     opacity var(--ura-motion-fast) var(--ura-motion-ease),
     transform var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
-.ura-chat-assistant:hover .ura-chat-time,
-.ura-chat-footer:focus-within .ura-chat-time,
-.ura-chat-assistant:has(.ura-chat-hover-actions [aria-expanded="true"]) .ura-chat-time {
-  opacity: 0;
-  transform: translateX(calc(var(--ura-space-1) * -1.5));
+/* Small to look at, but 24px to hit. */
+.ura-chat-footer .ura-chat-hover-actions button {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.ura-chat-footer .ura-chat-hover-actions button::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+
+.ura-chat-footer .ura-chat-action-icon {
+  width: 13px;
+  height: 13px;
 }
 
 .ura-chat-assistant:hover .ura-chat-hover-actions,
@@ -941,24 +867,9 @@
 }
 
 @media (hover: none) {
-  .ura-chat-rail {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--ura-space-2);
-  }
-
   .ura-chat-hover-actions {
     opacity: 1;
     pointer-events: auto;
-    transform: none;
-  }
-
-  .ura-chat-assistant:hover .ura-chat-time,
-  .ura-chat-footer:focus-within .ura-chat-time,
-  .ura-chat-assistant:has(.ura-chat-hover-actions [aria-expanded="true"]) .ura-chat-time,
-  .ura-chat-time {
-    opacity: 1;
     transform: none;
   }
 }

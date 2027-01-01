@@ -55,6 +55,7 @@ import {
   type WorkspaceSessionIpc,
 } from '../../lib/engine-ipc';
 import { createHarnessInstalls } from '../../lib/harness-installs';
+import { createActiveSubagentRuns } from '../../lib/harness-subagents';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from '../../lib/hotkey-settings';
 import { createImportSession } from '../../lib/import-session';
 import { createInlineShellSession } from '../../lib/inline-shell-session';
@@ -991,8 +992,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     mockPreviewController.dispose();
   });
 
-  const activeSubagentRuns = (): readonly SubagentRunState[] =>
-    subagentSession.runsForThread(chatSession.activeThreadId());
+  const activeSubagentRuns = createActiveSubagentRuns(subagentSession, chatSession);
 
   const handleAbortSubagent = (run: SubagentRunState): void => {
     const tid = run.parentThreadId ?? chatSession.activeThreadId();

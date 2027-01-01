@@ -541,6 +541,7 @@ export {
 } from './m10-protocol';
 export * from './model-controls';
 export * from './models-dev-providers';
+export * from './pending-approval';
 export {
   AUTO_VERIFY_DEFAULT_MAX_RETRIES,
   AUTO_VERIFY_DEFAULT_TIMEOUT_MS,
@@ -789,7 +790,6 @@ export {
   optionalToolsMessageSchema,
 } from './tools';
 export {
-  APPROVAL_TITLE_MAX_BYTES,
   type BlobMediaType,
   blobMediaTypeSchema,
   CHECKPOINT_TURN_LIST_CAP,
@@ -809,8 +809,6 @@ export {
   isRelativeWorktreePath,
   type MessagePartDescriptor,
   messagePartDescriptorSchema,
-  type PendingApprovalItem,
-  pendingApprovalItemSchema,
   REWIND_FILE_LIST_CAP,
   type SearchHitItem,
   SIDECHAT_BRIDGE_TOOL_NAMES,

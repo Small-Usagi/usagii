@@ -7,6 +7,7 @@ import type {
 import { AppearanceIpcError, type PayloadOf } from '../engine-ipc';
 import { createSyncedSignal } from '../sync-signal';
 import type { DeferredLiveOps } from './hydrate';
+import { createPendingQuestions } from './pending-questions';
 import type { HydratedThread } from './types';
 
 /** A copy of `map` without `key`, for signals that hold a table: always a new map. */
@@ -32,6 +33,7 @@ export function createChatState() {
   const [pendingApprovals, setPendingApprovals] = createSyncedSignal<
     readonly PendingApprovalItem[]
   >([]);
+  const pendingQuestions = createPendingQuestions();
   const [lastHandoff, setLastHandoff] = createSyncedSignal<PayloadOf<'harness.switched'> | null>(
     null,
   );
@@ -72,6 +74,7 @@ export function createChatState() {
     setActiveThread,
     pendingApprovals,
     setPendingApprovals,
+    pendingQuestions,
     lastHandoff,
     setLastHandoff,
     switchReplayOverride,

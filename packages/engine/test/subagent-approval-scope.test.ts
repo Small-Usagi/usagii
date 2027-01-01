@@ -1,16 +1,24 @@
 /**
  * Read-only subagent approvals: every mutation is hard-refused; a non-mutating call follows the
- * role's explicit tool policy (`allow` / `ask` / `deny`) or, when `inherit` / unlisted, the parent
- * thread's rules, mode and grants exactly as a write subagent's call would.
+ * role's explicit tool policy (`allow` / `ask` / `deny`) under the parent's rules or, when `inherit` /
+ * unlisted, the parent thread's rules, mode and grants exactly as a write subagent's call would.
  */
 import { describe, expect, test } from 'bun:test';
-import type { SubagentToolPolicy, ToolPermissionRule } from '@usagii/shared';
+import {
+  DEFAULT_SUBAGENT_PROFILES,
+  type SubagentToolPolicy,
+  type ToolPermissionRule,
+} from '@usagii/shared';
 import {
   type ApprovalMode,
   ApprovalPolicyEngine,
   type ApprovalRequestInput,
 } from '../src/acp/approvals';
-import { SubagentApprovalScope, subagentPolicyNamesForCall } from '../src/turns/durable-chat';
+import { permissionCallFromAcpToolCall } from '../src/security/acp-permission-call';
+import {
+  SubagentApprovalScope,
+  subagentPolicyNamesForCall,
+} from '../src/turns/subagent-approval-scope';
 import { flushMicrotasks as settle } from './helpers/timing';
 
 const SCOPE = { runId: 'run-1', threadId: 'thread-1', turnId: 'turn-1' } as const;
@@ -125,22 +133,99 @@ describe('SubagentApprovalScope (read-only): inherited reads follow the parent',
   });
 });
 
-describe('SubagentApprovalScope (read-only): explicit policies win', () => {
-  test('an explicit allow allows a read despite a parent deny rule and a read-only parent', async () => {
-    const parent = new ApprovalPolicyEngine({ defaultMode: 'deny', rules: [rule('deny', 'Read')] });
-    const scope = readOnlyScope(parent, 'allow');
-    const resolved: string[] = [];
-    const res = await scope.requestApproval(req('read', 'Read'), {
-      onResolved: (_id, r) => resolved.push(r.reason),
-    });
-    expect(res).toEqual({
-      decision: 'allow_once',
-      optionId: 'allow_once',
-      reason: 'tool_policy_allow',
-    });
-    expect(resolved).toEqual(['tool_policy_allow']);
-    expect(scope.evaluateRules(READ_CALL).decision).toBe('allow');
-    expect(parent.listPending()).toHaveLength(0);
+describe('SubagentApprovalScope (read-only): explicit policies', () => {
+  test("an explicit allow answers for the parent's mode, so ordinary reads stay silent", async () => {
+    for (const defaultMode of ['deny', 'ask', 'risky', 'allow'] as const) {
+      const parent = new ApprovalPolicyEngine({ defaultMode });
+      const scope = readOnlyScope(parent, 'allow');
+      const resolved: string[] = [];
+      const res = await scope.requestApproval(req('read', 'Read'), {
+        onResolved: (_id, r) => resolved.push(r.reason),
+      });
+      expect(res).toEqual({
+        decision: 'allow_once',
+        optionId: 'allow_once',
+        reason: 'tool_policy_allow',
+      });
+      expect(resolved).toEqual(['tool_policy_allow']);
+      expect(scope.evaluateRules(READ_CALL).decision).toBe('allow');
+      expect(parent.listPending()).toHaveLength(0);
+    }
+  });
+
+  test('an explicit allow never lifts a parent deny rule', async () => {
+    for (const defaultMode of ['deny', 'always', 'ask', 'risky', 'allow'] as const) {
+      const parent = new ApprovalPolicyEngine({ defaultMode, rules: [rule('deny', 'Read')] });
+      const scope = readOnlyScope(parent, 'allow');
+      expect(await scope.requestApproval(req('read', 'Read'))).toEqual({
+        decision: 'reject_once',
+        optionId: null,
+        reason: 'rule_deny',
+      });
+      expect(scope.evaluateRules(READ_CALL).decision).toBe('deny');
+    }
+  });
+
+  test('an ask rule, "Ask every time" and a risky read still ask under an explicit allow', async () => {
+    const secret = { ...READ_CALL, argument: '.env' };
+    for (const [options, call] of [
+      [{ defaultMode: 'allow', rules: [rule('ask', 'Read')] }, READ_CALL],
+      [{ defaultMode: 'always' }, READ_CALL],
+      [{ defaultMode: 'risky' }, secret],
+    ] as const) {
+      const parent = new ApprovalPolicyEngine(options);
+      const scope = readOnlyScope(parent, 'allow');
+      expect(scope.evaluateRules(call).decision).toBe('ask');
+      const pending = scope.requestApproval({ ...req('read', 'Read'), permissionCall: call });
+      await settle();
+      const open = scope.listPending(SCOPE.threadId);
+      expect(open).toHaveLength(1);
+      scope.resolveRequest(open[0]?.requestId ?? '', 'reject_once', SCOPE.threadId);
+      expect((await pending).decision).toBe('reject_once');
+    }
+  });
+
+  test('a search that carries a secret file or a command asks in "Ask on risky actions"', async () => {
+    for (const [rawInput, asks] of [
+      [{ pattern: 'KEY', path: '.env' }, true],
+      [{ command: 'grep KEY .env' }, true],
+      [{ pattern: 'KEY', path: 'src' }, false],
+    ] as const) {
+      const parent = new ApprovalPolicyEngine({ defaultMode: 'risky' });
+      const scope = readOnlyScope(parent, 'allow');
+      const permissionCall = permissionCallFromAcpToolCall(
+        { title: 'grep', kind: 'search', rawInput },
+        '/repo',
+      );
+      const reply = scope.requestApproval({ ...req('search', 'Search'), permissionCall });
+      await settle();
+      const [card] = scope.listPending(SCOPE.threadId);
+      expect(card !== undefined).toBe(asks);
+      if (card) scope.resolveRequest(card.requestId, 'reject_once', SCOPE.threadId);
+      expect((await reply).decision).toBe(asks ? 'reject_once' : 'allow_once');
+    }
+  });
+
+  test('the built-in read-only roles follow a rule against one file and read the others silently', async () => {
+    const roles = DEFAULT_SUBAGENT_PROFILES.filter((p) => p.workspaceMode === 'read_only');
+    expect(roles.map((p) => p.id)).toEqual(['explore', 'review', 'verify']);
+    for (const profile of roles) {
+      const parent = new ApprovalPolicyEngine({
+        defaultMode: 'ask',
+        rules: [rule('deny', 'Read(.env)')],
+      });
+      const scope = new SubagentApprovalScope(parent, SCOPE, gateFor('allow'), {
+        readOnly: true,
+        toolPolicy: () => profile.toolPolicies?.read_file ?? 'inherit',
+      });
+      const read = (argument: string) =>
+        scope.requestApproval({
+          ...req('read', 'Read'),
+          permissionCall: { ...READ_CALL, argument },
+        });
+      expect((await read('.env')).reason).toBe('rule_deny');
+      expect((await read('src/a.ts')).decision).toBe('allow_once');
+    }
   });
 
   test('an explicit deny refuses a read under a Full Auto parent with an allow rule', async () => {
@@ -273,6 +358,14 @@ describe('SubagentApprovalScope (read-only): the mutation ceiling', () => {
       'Read',
     ]);
     expect(subagentPolicyNamesForCall({ toolName: 'Read' })).toEqual(['Read']);
+    // The file may be new, so a role's rule for creating files counts next to the one for editing.
+    expect(subagentPolicyNamesForCall({ toolName: 'fs/write_text_file' })).toContain('write_file');
+    expect(subagentPolicyNamesForCall({ toolName: 'Edit' })).not.toContain('write_file');
+    const spoofed = permissionCallFromAcpToolCall(
+      { title: 'mcp__linear__list; rm a', kind: 'execute' },
+      '/repo',
+    );
+    expect(subagentPolicyNamesForCall(spoofed)).toContain('run_command');
   });
 });
 

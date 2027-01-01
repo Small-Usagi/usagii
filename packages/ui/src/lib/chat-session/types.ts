@@ -46,9 +46,10 @@ export interface HydratedToolCall {
   readonly exitCode?: number;
 }
 
+/** What a turn did, in order: thinking, tool calls, and what the agent wrote in between and at the end. */
 export type HydratedActivity =
   | {
-      readonly kind: 'thought';
+      readonly kind: 'thought' | 'message';
       readonly id: string;
       readonly text: string;
       readonly createdAt?: number;
@@ -65,6 +66,9 @@ export type HydratedActivity =
       readonly urls?: readonly string[];
       readonly command?: string;
       readonly description?: string;
+      /** The subagent this call starts, and the model it runs on. */
+      readonly agent?: string;
+      readonly model?: string;
     });
 
 export interface HydratedPlanEntry {
