@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { createRoot } from 'solid-js';
 import type { TerminalScreen } from '../src/features/terminal/screen';
+import { createStartingTerminal } from '../src/features/terminal/starting-terminal';
 import {
   TerminalHeaderActions,
   type TerminalTranslate,
@@ -107,6 +108,20 @@ function fakeIpc() {
 }
 
 describe('terminal sessions', () => {
+  test('a terminal that starts is found again after one started in another project', async () => {
+    const starting = createStartingTerminal();
+    const a = Promise.withResolvers<string | null>();
+    const b = Promise.withResolvers<string | null>();
+    const inA = starting.track('/a', a.promise);
+    const inB = starting.track('/b', b.promise);
+    expect(starting.in('/a')).toBe(inA);
+    expect(starting.in('/b')).toBe(inB);
+    a.resolve('term-1');
+    expect(await inA).toBe('term-1');
+    expect(starting.in('/a')).toBeNull();
+    expect(starting.in('/b')).toBe(inB);
+  });
+
   test('modifier encoding: Ctrl maps letters to control codes, Alt prefixes ESC, arrows carry xterm params', () => {
     expect(applyModifiers('c', { ctrl: true, alt: false })).toBe('\x03');
     expect(applyModifiers('C', { ctrl: true, alt: false })).toBe('\x03');

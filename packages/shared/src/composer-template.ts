@@ -64,13 +64,11 @@ export function normalizeCommandTemplate(
 ): string {
   const declared = new Set(declaredNames);
   const inCode = rangeCursor(codeRanges(template));
-  return template.replace(
-    /(\\*)\$([A-Za-z][\w-]*)/g,
-    (match, slashes: string, name: string, at: number) => {
-      const variable = legacyName(name, declared);
-      return variable === null || slashes !== '' || inCode(at) ? match : `{{${variable}}}`;
-    },
-  );
+  return template.replace(/\$([A-Za-z][\w-]*)/g, (match, name: string, at: number) => {
+    const variable = legacyName(name, declared);
+    const escaped = template.charAt(at - 1) === '\\';
+    return variable === null || escaped || inCode(at) ? match : `{{${variable}}}`;
+  });
 }
 
 /** The inline code span right after a `!` at `index`, when it makes a shell command: `` !`git status` ``. */

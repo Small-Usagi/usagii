@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CJK_SENTENCE_CHARS,
   type ComposerTriggerPrefix,
   composerTriggerPrefixOf,
   splitScope,
@@ -96,17 +97,20 @@ export function fileRefPath(ref: string): string | null {
   return /^[@!]file:./.test(ref) ? decodeComposerRefArg(ref.slice('@file:'.length)) : null;
 }
 
+const ESCAPED_IN_ARG = new RegExp(`[%\\s#${CJK_SENTENCE_CHARS}]`, 'g');
+
 /**
  * Encodes a scoped ref argument (`@file:<path>`, `@symbol:<path>#<name>`) so the whole value survives
- * `scanComposerTriggers`: whitespace, `%` and `#` are percent-escaped, and so is any trailing punctuation the
- * grammar would otherwise strip. Plain paths stay readable (`docs/Release Notes.md` → `docs/Release%20Notes.md`).
+ * `scanComposerTriggers`: whitespace, `%`, `#` and CJK sentence punctuation are percent-escaped, and so is any
+ * trailing punctuation the grammar would otherwise strip. Plain paths stay readable (`docs/Release Notes.md` →
+ * `docs/Release%20Notes.md`).
  */
 export function encodeComposerRefArg(value: string): string {
   // Interior `.`, `,`, `:` … are left alone; only the run at the very end needs escaping.
   const body = trimCharsEnd(value, TRAILING_PUNCT_CHARS);
   const tail = value.slice(body.length);
   const hex = (ch: string): string => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`;
-  return body.replace(/[%\s#]/g, (ch) => encodeURIComponent(ch)) + tail.replace(/./g, hex);
+  return body.replace(ESCAPED_IN_ARG, (ch) => encodeURIComponent(ch)) + tail.replace(/./g, hex);
 }
 
 /** Inverse of {@link encodeComposerRefArg}; a malformed escape leaves the raw value unchanged. */

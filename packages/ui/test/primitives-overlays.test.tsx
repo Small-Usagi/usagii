@@ -91,6 +91,29 @@ describe('Tooltip', () => {
     expect(trigger.getAttribute('aria-describedby')).toBeNull();
   });
 
+  test('describes an element it does not wrap while open, and keeps its other descriptions', () => {
+    const [open, setOpen] = createSignal(false);
+    const [row, setRow] = createSignal<HTMLElement | undefined>(undefined);
+    const view = render(() => (
+      <>
+        <div data-row="a" aria-describedby="hint" />
+        <div data-row="b" />
+        <Tooltip id="row-path" open={open()} anchorEl={row} content="src/a.ts" />
+      </>
+    ));
+    const rowOf = (name: string) =>
+      view.container.querySelector<HTMLElement>(`[data-row="${name}"]`) as HTMLElement;
+    const described = () => ['a', 'b'].map((name) => rowOf(name).getAttribute('aria-describedby'));
+    setRow(rowOf('a'));
+    setOpen(true);
+    const { id } = view.getByRole('tooltip');
+    expect(described()).toEqual([`hint ${id}`, null]);
+    setRow(rowOf('b'));
+    expect(described()).toEqual(['hint', id]);
+    setOpen(false);
+    expect(described()).toEqual(['hint', null]);
+  });
+
   test('respects defaultOpen, controlled open, disabled, loading, and error states', () => {
     const [controlledOpen, setControlledOpen] = createSignal(false);
     const controlledChanges: boolean[] = [];

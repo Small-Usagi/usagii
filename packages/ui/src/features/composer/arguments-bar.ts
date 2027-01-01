@@ -62,10 +62,10 @@ export function createArgumentsBar(options: {
     options.update((prev) => replaceDraftText(prev, token));
     opened = { key: options.draftKey(), parts: options.draft().parts, priorText, token };
   };
-  /** Filled-in fields of a command that failed while another draft was open, until its own is shown again. */
+  /** Filled-in fields of the commands that failed while another draft was open, until their own is shown again. */
   const failed = new Map<
     string,
-    { entry: SlashCommandRegistration; fields: Record<string, string>; text: string }
+    { entry: SlashCommandRegistration; fields: Record<string, string>; text: string }[]
   >();
   let gone = false;
   onCleanup(() => {
@@ -75,11 +75,13 @@ export function createArgumentsBar(options: {
   createEffect(options.draftKey, (key) => {
     if (lastKey !== undefined && lastKey !== key) close();
     lastKey = key;
-    const was = failed.get(key);
+    const all = failed.get(key);
     failed.delete(key);
-    // Its text went back into the draft; anything else there was typed since and stays.
+    // The text of one of them went back into the draft; anything else there was typed since and stays.
     untrack(() => {
-      if (was && draftText(options.draft()).trim() === was.text) show(was.entry, was.fields);
+      const text = draftText(options.draft()).trim();
+      const was = all?.find((one) => one.text === text);
+      if (was) show(was.entry, was.fields);
     });
   });
   return {
@@ -122,7 +124,7 @@ export function createArgumentsBar(options: {
       const reopen = (): boolean => {
         if (gone) return false;
         if (options.draftKey() !== key) {
-          failed.set(key, { entry, fields, text });
+          failed.set(key, [...(failed.get(key) ?? []), { entry, fields, text }]);
           return false;
         }
         if (command() || draftText(options.draft()).trim() !== '') return false;

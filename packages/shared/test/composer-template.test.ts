@@ -94,6 +94,12 @@ describe('command placeholders', () => {
         'file',
       ]),
     ).toBe('Review {{arguments}} in {{file}}. Keep `$ARGUMENTS`, $other, $20.');
+    expect(normalizeCommandTemplate('\\$ARGUMENTS \\\\$file $file', ['file'])).toBe(
+      '\\$ARGUMENTS \\\\$file {{file}}',
+    );
+    const start = performance.now();
+    normalizeCommandTemplate('\\'.repeat(100_000), []);
+    expect(performance.now() - start).toBeLessThan(1_000);
     expect(templateTakesArguments('a $ARGUMENTS')).toBe(true);
     expect(templateTakesArguments('a {{1}}')).toBe(true);
     expect(templateTakesArguments('a {{file}}')).toBe(false);

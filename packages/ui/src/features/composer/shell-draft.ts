@@ -37,7 +37,9 @@ export function shellWord(name: string, shell: ShellFamily): string | null {
  * word's own quotes as text and act on what is in the name. Only plain, closed quotes are followed; a text with
  * anything trickier in it says no.
  */
-function takesQuotedWord(before: string): boolean {
+function takesQuotedWord(before: string, shell: ShellFamily): boolean {
+  // After `--%` PowerShell passes the quotes on as text, so cmd would act on what is in the name.
+  if (shell === 'powershell' && before.includes('--%')) return false;
   if (/\(\(|\$\[|<</.test(before)) return false;
   // Quotes start afresh inside `"$(…"`, so these two would not be a pair; and `${` reads up to its `}`.
   if (/"[^"]*\$[({][^"]*"|\$\{[^}]*$/.test(before)) return false;
@@ -45,6 +47,41 @@ function takesQuotedWord(before: string): boolean {
     before,
   );
 }
+
+/**
+ * Whether the typed text ends inside quotes the person opened. The space that follows a chip would become part of the
+ * name there. Quotes start afresh inside `$(…`. Nothing in a plain name can run, so a line with quoting this does not
+ * follow is left to the shell.
+ */
+function endsInQuotes(before: string, shell: ShellFamily): boolean {
+  if (shell === 'posix' && /`|\$'|\bcase\b/.test(before)) return false;
+  const escapeSign = shell === 'powershell' ? '`' : shell === 'cmd' ? '^' : '\\';
+  /** The quotes and brackets that are open, innermost last. */
+  const open: string[] = [];
+  for (let i = 0; i < before.length; i += 1) {
+    const ch = before.charAt(i);
+    const inner = open.at(-1);
+    if (inner === "'") {
+      if (ch === "'") open.pop();
+    } else if (ch === escapeSign && !(shell === 'cmd' && inner === '"')) {
+      i += 1;
+    } else if (ch === '"') {
+      if (inner === '"') open.pop();
+      else open.push(ch);
+    } else if (ch === '(' && (inner !== '"' || before.charAt(i - 1) === '$')) {
+      open.push(ch);
+    } else if (ch === ')' && inner === '(') {
+      open.pop();
+    } else if (ch === "'" && inner !== '"' && shell !== 'cmd') {
+      open.push(ch);
+    }
+  }
+  return open.at(-1) === '"' || open.at(-1) === "'";
+}
+
+/** Whether `word`, from {@link shellWord}, names the same file after this typed text. */
+const fitsAfter = (before: string, word: string, shell: ShellFamily): boolean =>
+  /["']/.test(word) ? takesQuotedWord(before, shell) : !endsInQuotes(before, shell);
 
 /** Why a file name can't stand in a shell line. */
 export type ShellRefusalReason = 'hidden' | 'sign' | 'unknown' | 'quotes';
@@ -100,8 +137,7 @@ export function draftShellCommand(draft: OrderedDraftState): ShellLine | null {
     let safe = true;
     const line = written((path, before) => {
       const word = shellWord(path, shell);
-      const quoted = word !== null && /["']/.test(word);
-      safe &&= word !== null && (!quoted || takesQuotedWord(before));
+      safe &&= word !== null && fitsAfter(before, word, shell);
       return word ?? '';
     });
     return safe ? (parseShellSubmission(line)?.command ?? null) : null;
@@ -124,9 +160,7 @@ export function shellRefusal(
       if (path !== null) {
         const word = shellWord(path, family);
         if (word === null) return { partId: part.id, ...reasonOf(path, family) };
-        if (/["']/.test(word) && !takesQuotedWord(typed)) {
-          return { partId: part.id, reason: 'quotes' };
-        }
+        if (!fitsAfter(typed, word, family)) return { partId: part.id, reason: 'quotes' };
       }
       typed += part.kind === 'text' ? part.text : path === null ? '' : 'x';
     }
