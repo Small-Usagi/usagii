@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { AcpAgentError } from '../src/acp/transport/errors';
 import { BackgroundSubagents } from '../src/adapters/acp/background-subagents';
 
@@ -54,6 +54,11 @@ function fakePeer() {
     },
   };
 }
+afterEach(() => {
+  setSystemTime();
+});
+const later = (ms: number) => setSystemTime(new Date(Date.now() + ms));
+const MINUTE = 60_000;
 const turn = { stopped: () => false, asking: () => false };
 const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -173,4 +178,129 @@ test('what the main agent writes after a result starts a new paragraph', () => {
   expect(write('m1', ' for it.')).toBe(' for it.');
   expect(write('m2', 'Done')).toBe('\n\nDone');
   expect(write('m2', '.')).toBe('.');
+});
+
+test('a connection lost while asking fails the turn, also after a long silence', async () => {
+  const { agents, status } = setup();
+  status('created');
+  status('completed');
+  later(21_000);
+  const peer = {
+    terminalError: undefined as Error | undefined,
+    async request(): Promise<unknown> {
+      peer.terminalError = new Error('closed');
+      throw peer.terminalError;
+    },
+  };
+  await expect(agents.settle(peer, ROOT, turn)).rejects.toThrow('closed');
+});
+
+test('a subagent that starts while asking keeps the turn open', async () => {
+  const { agents, status } = setup();
+  status('created');
+  status('completed');
+  later(21_000);
+  let stopped = false;
+  let ended = false;
+  const peer = {
+    terminalError: undefined,
+    async request(): Promise<unknown> {
+      status('running');
+      throw new Error('unknown method');
+    },
+  };
+  const settled = agents
+    .settle(peer, ROOT, { stopped: () => stopped, asking: () => false })
+    .then(() => {
+      ended = true;
+    });
+  await after(400);
+  expect(ended).toBe(false);
+  stopped = true;
+  await settled;
+});
+
+test("a running tool of the main agent gets an hour, and one that is over doesn't", async () => {
+  const { agents, status } = setup();
+  const { peer } = fakePeer();
+  const tool = (sessionUpdate: string, state: string) =>
+    agents.read(
+      'session/update',
+      main({ sessionUpdate, toolCallId: 'build', title: 'shell', status: state }),
+    );
+  status('created');
+  tool('tool_call', 'pending');
+  later(11 * MINUTE);
+  let stopped = false;
+  const settled = agents.settle(peer, ROOT, { stopped: () => stopped, asking: () => false });
+  await after(400);
+  stopped = true;
+  await settled;
+  tool('tool_call_update', 'completed');
+  later(11 * MINUTE);
+  await expect(agents.settle(peer, ROOT, turn)).rejects.toThrow('timed out');
+});
+
+test('a main agent that hangs after the last result gets ten minutes', async () => {
+  const { agents, status, child } = setup();
+  const { peer } = fakePeer();
+  status('created');
+  // Cut off in the middle of a tool: that tool doesn't count any more.
+  child({ sessionUpdate: 'tool_call', toolCallId: `${CHILD}:c`, status: 'in_progress' });
+  status('interrupted');
+  later(11 * MINUTE);
+  let stopped = false;
+  const giveUp = setTimeout(() => {
+    stopped = true;
+  }, 1_000);
+  await expect(
+    agents.settle(peer, ROOT, { stopped: () => stopped, asking: () => false }),
+  ).rejects.toThrow('timed out');
+  clearTimeout(giveUp);
+});
+
+test('an answer that is older than the last update is asked again', async () => {
+  const { agents, status } = setup();
+  status('created');
+  status('completed');
+  later(2_000);
+  let asked = 0;
+  const peer = {
+    terminalError: undefined,
+    async request(): Promise<unknown> {
+      asked += 1;
+      if (asked === 1)
+        agents.read('session/update', main({ sessionUpdate: 'agent_message_chunk' }));
+      later(2_000);
+      return { outcome: 'promptRequired' };
+    },
+  };
+  await agents.settle(peer, ROOT, turn);
+  expect(asked).toBe(2);
+});
+
+test('a running tool keeps the turn open when the agent cannot say whether it is busy', async () => {
+  const { agents, status } = setup();
+  const tool = { toolCallId: 'build', title: 'shell' };
+  agents.read('session/update', main({ sessionUpdate: 'tool_call', ...tool, status: 'pending' }));
+  status('created');
+  status('completed');
+  later(21_000);
+  let stopped = false;
+  let ended = false;
+  const peer = {
+    terminalError: undefined,
+    async request(): Promise<unknown> {
+      throw new Error('unknown method');
+    },
+  };
+  const settled = agents
+    .settle(peer, ROOT, { stopped: () => stopped, asking: () => false })
+    .then(() => {
+      ended = true;
+    });
+  await after(400);
+  expect(ended).toBe(false);
+  stopped = true;
+  await settled;
 });

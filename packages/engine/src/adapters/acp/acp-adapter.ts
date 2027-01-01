@@ -706,6 +706,7 @@ export class AcpAdapter implements AdapterContract {
     this.approvedCalls.clear();
     this.steering.reset();
     this.subagents.reset();
+    this.skills.reset();
     const queue = new AsyncEventQueue<AdapterEvent>();
     this.eventQueue = queue;
 
@@ -1206,8 +1207,7 @@ export class AcpAdapter implements AdapterContract {
       {
         onNotification: (method, params) => {
           const named = this.skills.read(params);
-          if (this.loadingSession) return;
-          for (const update of this.subagents.read(method, named)) receive(update);
+          if (!this.loadingSession) this.subagents.read(method, named).forEach(receive);
         },
         onOtherLine: (line) => {
           if (this.options.dialect.detectSignInPrompt?.(line)) {
