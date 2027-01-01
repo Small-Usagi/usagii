@@ -106,6 +106,7 @@ function ThoughtRow(props: { readonly row: RowOf<'thought'>; readonly now: numbe
           <MarkdownStream
             content={props.row.text}
             isStreaming={live()}
+            windowed
             class="ura-chat-markdown ura-work-thought-text"
           />
         </div>

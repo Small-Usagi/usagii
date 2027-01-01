@@ -19,6 +19,8 @@ import { CodeTokenLines } from '../code/useShikiTokens';
 import { InlineBlockHost } from '../inline-block/InlineBlockHost';
 import { isInstantMotion } from '../motion/animate';
 import { createBlockSplitter, type MarkdownStreamBlock } from './block-splitter';
+import { createBlockWindow } from './block-window';
+import { CodeToggleGlyph, CopyGlyph, WrapGlyph } from './glyphs';
 
 export type CodeHighlightFn = (
   code: string,
@@ -50,6 +52,8 @@ export interface MarkdownStreamProps {
    * to leave the block unchanged. Nested fences (inside lists or quotes) never get one.
    */
   readonly codeBlockAddon?: (ctx: MarkdownCodeBlockContext) => MarkdownCodeBlockAddon | null;
+  /** Mount only the first screen of blocks, growing on scroll without unmounting any. */
+  readonly windowed?: boolean;
 }
 
 /** What a {@link MarkdownStreamProps.codeBlockAddon} learns about the fence it extends. */
@@ -70,65 +74,6 @@ export interface MarkdownCodeBlockContext {
 export interface MarkdownCodeBlockAddon {
   readonly actions?: JSX.Element;
   readonly footer?: JSX.Element;
-}
-
-function CopyGlyph(): JSX.Element {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="9" y="9" width="13" height="13" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  );
-}
-
-function WrapGlyph(): JSX.Element {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 6h18" />
-      <path d="M3 12h15a3 3 0 1 1 0 6h-4" />
-      <polyline points="16 16 14 18 16 20" />
-      <path d="M3 18h7" />
-    </svg>
-  );
-}
-
-function CodeToggleGlyph(): JSX.Element {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <polyline points="16 18 22 12 16 6" />
-      <polyline points="8 6 2 12 8 18" />
-    </svg>
-  );
 }
 
 /**
@@ -428,6 +373,7 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
  *   and optional ```` ```spec ```` blocks to `<InlineBlockHost />`.
  * - `codeBlockAddon` lets a consumer add header actions and a footer to top-level code fences
  *   (e.g. Run for shell languages) without the primitive knowing the domain.
+ * - `windowed` mounts only the first screen of top-level blocks and grows on scroll; blocks are never unmounted.
  * - Escapes raw HTML by default (no `rehype-raw`) and restricts links to `http:`, `https:`,
  *   `mailto:`, and safe `#fragment` links; images are never loaded (`[image: …]` placeholder).
  * - Zero `features/*` imports, zero `classList`, zero hardcoded hex/px literals.
@@ -438,6 +384,7 @@ export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
   const highlightCode = createMemo<CodeHighlightFn | undefined>(() => props.highlightCode);
   const splitBlocks = createBlockSplitter();
   const blocks = createMemo(() => splitBlocks(props.content, isStreaming()));
+  const blockWindow = createBlockWindow(blocks, () => props.windowed === true, props.ref);
   const turnId = createMemo(() => props.turnId);
   const inlineBlockRegistry = createMemo(() => props.inlineBlockRegistry);
   const specBlockKind = createMemo(() => props.specBlockKind);
@@ -471,7 +418,7 @@ export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: delegates clicks for same-document fragment anchors */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: native anchor and button children handle keyboard activation */}
       <div
-        ref={props.ref}
+        ref={blockWindow.ref}
         data-passage-turn={props.turnId}
         data-passage-message={props.turnId}
         data-streaming={isStreaming() ? 'true' : 'false'}
@@ -479,7 +426,7 @@ export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
         class={cn('ura-markdown', 'select-text', 'break-words', props.class)}
         onClick={handleClick}
       >
-        <For keyed={false} each={blocks()}>
+        <For keyed={false} each={blockWindow.blocks()}>
           {(block, index) => (
             <MarkdownBlockItem
               block={block}
