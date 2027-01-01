@@ -1,7 +1,7 @@
 import './setup-dom';
 import { describe, expect, test } from 'bun:test';
 import { createNoopChatIpc } from '../src/AppShell';
-import { mapThinkingSteps } from '../src/components/chat/thinking/thinking-steps';
+import { mapToolSteps } from '../src/components/chat/thinking/thinking-steps';
 import { createChatSession, truncateToGraphemes } from '../src/lib/chat-session';
 
 const TURN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -79,7 +79,10 @@ describe('tool output hydration', () => {
       expect(byId.get('tc3')?.outputRef).toBeUndefined();
 
       // The thinking-step model carries the fields without changing summary rendering data.
-      const steps = mapThinkingSteps(turn?.activity ?? [], turn?.plan ?? [], false);
+      const steps = mapToolSteps(
+        (turn?.activity ?? []).filter((item) => item.kind === 'tool'),
+        false,
+      );
       const editStep = steps.find((s) => s.kind === 'edit');
       expect(editStep?.summary).toContain('short');
       expect(editStep?.fullOutput).toBe('FULL INLINE OUTPUT');

@@ -1,7 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
 import { useChatDetail } from '../../../components/chat/chat-detail';
-import { CommandDetail, ToolCard } from '../../../components/chat/thinking/ToolCard';
+import { CommandPanel } from '../../../components/chat/thinking/CommandPanel';
+import { ToolCard } from '../../../components/chat/thinking/ToolCard';
 import type { HydratedAutoVerifyReceipt } from '../../../lib/chat-session';
 import { Check, ShieldAlert, ShieldCheck, X } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -28,7 +29,7 @@ export function passedOutput(summary: string, command: string): string | undefin
  * @feature AutoVerifyReceiptBlock (`'auto-verify-receipt'` inline block)
  * @invariants
  * - The same `<ToolCard />` as the turn's tool calls, under the reply the check belongs to. Closed at first (open on
- *   the verbose chat setting); it opens in place to the command, its output and exit code.
+ *   the verbose chat setting); it opens in place to the command and its output.
  * - Running and cancelled checks have nothing to open. A failure is told by the label and glyph, never by colour alone.
  * - Says when the agent is fixing it, which try it was, and when no tries are left. A `role="status"` line
  *   announces changes politely.
@@ -75,14 +76,12 @@ export function AutoVerifyReceiptBlock(
       ? t('chat.autoVerify.attempt', { attempt: props.payload.attempt })
       : undefined;
   };
-  const seconds = (): number | undefined => {
+  const time = (): number | undefined => {
     const { startedAt, durationMs } = props.payload;
     if (running()) {
-      return startedAt === undefined
-        ? undefined
-        : Math.max(0, Math.floor((now() - startedAt) / 1000));
+      return startedAt === undefined ? undefined : Math.max(0, now() - startedAt);
     }
-    return durationMs === undefined ? undefined : Math.max(1, Math.round(durationMs / 1000));
+    return durationMs === undefined ? undefined : Math.max(1000, durationMs);
   };
   // Without output the reason, such as a timeout, is only in the summary.
   const output = (): string | undefined =>
@@ -96,40 +95,46 @@ export function AutoVerifyReceiptBlock(
         {[label(), note()].filter(Boolean).join('. ')}
       </span>
       <ToolCard
-        icon={
-          <Show
-            when={status() === 'failed' || status() === 'skipped'}
-            fallback={<ShieldCheck class="size-3 shrink-0" aria-hidden="true" />}
-          >
+        lead={
+          <span class="ura-tool-icon-badge" aria-hidden="true">
             <Show
-              when={status() === 'failed'}
-              fallback={<X class="size-3 shrink-0" aria-hidden="true" />}
+              when={status() === 'failed' || status() === 'skipped'}
+              fallback={<ShieldCheck class="size-3 shrink-0" />}
             >
-              <ShieldAlert class="size-3 shrink-0 text-safety-warning-fg" aria-hidden="true" />
+              <Show when={status() === 'failed'} fallback={<X class="size-3 shrink-0" />}>
+                <ShieldAlert class="size-3 shrink-0 text-safety-warning-fg" />
+              </Show>
             </Show>
-          </Show>
+          </span>
         }
         label={label()}
         note={
           <Show when={note()}>
-            {(text) => <span class="ura-tool-kinds ura-tool-note">{text()}</span>}
+            {(text) => <span class="ura-tool-dur-label truncate">{text()}</span>}
           </Show>
         }
         active={running()}
-        seconds={seconds()}
+        time={time()}
         status={
-          <Show when={status() === 'passed'}>
-            <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
+          <Show
+            when={running()}
+            fallback={
+              <Show when={status() === 'passed'}>
+                <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
+              </Show>
+            }
+          >
+            <span class="ura-tool-spinner" aria-hidden="true" />
           </Show>
         }
         open={open()}
         onToggle={canOpen() ? () => setOverride(!open()) : undefined}
       >
         <div class="ura-tool-row-detail">
-          <CommandDetail
+          <CommandPanel
             command={props.payload.command}
             output={output()}
-            exitCode={props.payload.exitCode ?? undefined}
+            failed={status() === 'failed'}
           />
         </div>
       </ToolCard>

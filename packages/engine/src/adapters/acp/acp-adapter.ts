@@ -85,6 +85,7 @@ import {
   questionsToElicitation,
   readNativeAnswers,
 } from './native-questions';
+import { createPromptKeepAlive } from './prompt-keepalive';
 import { AcpSteering, addUsage } from './steering';
 
 /**
@@ -520,6 +521,7 @@ export class AcpAdapter implements AdapterContract {
   private readonly announcedTools = new AnnouncedToolCalls();
   private promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   private readonly steering = new AcpSteering(() => this.sendCancel());
+  private readonly keepAlive = createPromptKeepAlive(this.steering, () => this.options.launch);
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
 
@@ -572,60 +574,82 @@ export class AcpAdapter implements AdapterContract {
           const { decision } = this.options.approvals.evaluateRules(permissionCall);
           if (answered || decision !== 'ask') return decision !== 'deny';
         }
-        // A harness cancel (the RPC signal) dismisses this request's own card at once, so it frees its terminal slot.
-        let pendingRequestId: string | null = null;
-        const onAbort = (): void => {
-          if (pendingRequestId) this.options.approvals.cancelRequest(pendingRequestId, 'stop');
-        };
-        signal?.addEventListener('abort', onAbort, { once: true });
-        try {
-          const res = await this.options.approvals.requestApproval(
-            {
-              threadId: this.options.threadId,
-              turnId: this.activeTurnId || 'turn-init',
-              sessionId: this.activeSessionId ?? 'acp-session',
-              toolCallId: `${kind}:${toolKey}`,
-              toolKey,
-              title: `${kind === 'fs.write' ? 'Write worktree file' : 'Execute worktree command'}${
-                detail ? `: ${detail}` : ''
-              }`,
-              toolKind: kind === 'fs.write' ? 'edit' : 'execute',
-              permissionCall,
-            },
-            {
-              onRequested: (rec) => {
-                pendingRequestId = rec.requestId;
-                if (signal?.aborted) {
-                  this.options.approvals.cancelRequest(rec.requestId, 'stop');
-                  return;
-                }
-                this.eventQueue?.push({
-                  kind: 'approval_requested',
-                  requestId: rec.requestId,
-                  sessionId: rec.sessionId,
-                  toolCallId: rec.toolCallId,
-                  toolKey: rec.toolKey,
-                  title: rec.title,
-                  toolKind: rec.toolKind,
-                });
-              },
-              onResolved: (requestId, resolution) => {
-                this.eventQueue?.push({
-                  kind: 'approval_resolved',
-                  requestId,
-                  decision: resolution.decision,
-                  reason: resolution.reason,
-                });
-              },
-            },
-          );
-          if (signal?.aborted) return false;
-          return res.decision === 'allow_once' || res.decision === 'allow_tool_in_thread';
-        } finally {
-          signal?.removeEventListener('abort', onAbort);
-        }
+        return this.requestBrokerApproval(
+          {
+            toolCallId: `${kind}:${toolKey}`,
+            toolKey,
+            title: `${kind === 'fs.write' ? 'Write worktree file' : 'Execute worktree command'}${
+              detail ? `: ${detail}` : ''
+            }`,
+            toolKind: kind === 'fs.write' ? 'edit' : 'execute',
+            permissionCall,
+          },
+          signal,
+        );
       },
     });
+  }
+
+  /** Requests broker approval for a write, terminal spawn, or rule-gated read while holding the prompt keepalive open. */
+  private async requestBrokerApproval(
+    input: {
+      readonly toolCallId: string;
+      readonly toolKey: string;
+      readonly title: string;
+      readonly toolKind: 'edit' | 'execute' | 'read';
+      readonly permissionCall: Parameters<
+        ApprovalPolicyEngine['requestApproval']
+      >[0]['permissionCall'];
+    },
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    let pendingRequestId: string | null = null;
+    const onAbort = (): void => {
+      if (pendingRequestId) this.options.approvals.cancelRequest(pendingRequestId, 'stop');
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      const res = await this.keepAlive.request(
+        this.options.approvals.requestApproval(
+          {
+            threadId: this.options.threadId,
+            turnId: this.activeTurnId || 'turn-init',
+            sessionId: this.activeSessionId ?? 'acp-session',
+            ...input,
+          },
+          {
+            onRequested: (rec) => {
+              pendingRequestId = rec.requestId;
+              if (signal?.aborted || this.stopRequested) {
+                this.options.approvals.cancelRequest(rec.requestId, 'stop');
+                return;
+              }
+              this.eventQueue?.push({
+                kind: 'approval_requested',
+                requestId: rec.requestId,
+                sessionId: rec.sessionId,
+                toolCallId: rec.toolCallId,
+                toolKey: rec.toolKey,
+                title: rec.title,
+                toolKind: rec.toolKind,
+              });
+            },
+            onResolved: (requestId, resolution) => {
+              this.eventQueue?.push({
+                kind: 'approval_resolved',
+                requestId,
+                decision: resolution.decision,
+                reason: resolution.reason,
+              });
+            },
+          },
+        ),
+      );
+      if (signal?.aborted || this.stopRequested) return false;
+      return res.decision === 'allow_once' || res.decision === 'allow_tool_in_thread';
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
   }
 
   /**
@@ -645,57 +669,16 @@ export class AcpAdapter implements AdapterContract {
     if (verdict.decision !== 'ask') return true;
     // The harness already asked about this very file; one yes covers one read.
     if (this.approvedCalls.take('fs.read', relPath)) return true;
-    let pendingRequestId: string | null = null;
-    const onAbort = (): void => {
-      if (pendingRequestId) {
-        this.options.approvals.cancelRequest(pendingRequestId, 'stop');
-      }
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-    try {
-      const res = await this.options.approvals.requestApproval(
-        {
-          threadId: this.options.threadId,
-          turnId: this.activeTurnId || 'turn-init',
-          sessionId: this.activeSessionId ?? 'acp-session',
-          toolCallId: `fs.read:fs/read_text_file`,
-          toolKey: 'fs/read_text_file',
-          title: `Read worktree file: ${relPath.slice(0, 480)}`,
-          toolKind: 'read',
-          permissionCall: call,
-        },
-        {
-          onRequested: (rec) => {
-            pendingRequestId = rec.requestId;
-            if (signal?.aborted || this.stopRequested) {
-              this.options.approvals.cancelRequest(rec.requestId, 'stop');
-              return;
-            }
-            this.eventQueue?.push({
-              kind: 'approval_requested',
-              requestId: rec.requestId,
-              sessionId: rec.sessionId,
-              toolCallId: rec.toolCallId,
-              toolKey: rec.toolKey,
-              title: rec.title,
-              toolKind: rec.toolKind,
-            });
-          },
-          onResolved: (requestId, resolution) => {
-            this.eventQueue?.push({
-              kind: 'approval_resolved',
-              requestId,
-              decision: resolution.decision,
-              reason: resolution.reason,
-            });
-          },
-        },
-      );
-      if (signal?.aborted || this.stopRequested) return false;
-      return res.decision === 'allow_once' || res.decision === 'allow_tool_in_thread';
-    } finally {
-      signal?.removeEventListener('abort', onAbort);
-    }
+    return this.requestBrokerApproval(
+      {
+        toolCallId: 'fs.read:fs/read_text_file',
+        toolKey: 'fs/read_text_file',
+        title: `Read worktree file: ${relPath.slice(0, 480)}`,
+        toolKind: 'read',
+        permissionCall: call,
+      },
+      signal,
+    );
   }
 
   get sessionId(): string | undefined {
@@ -819,17 +802,13 @@ export class AcpAdapter implements AdapterContract {
         }
         const combinedPrompt = promptParts.join('\n\n');
 
-        const promptTimeoutOptions =
-          this.options.requestTimeoutMs !== undefined
-            ? { timeoutMs: null, idleTimeoutMs: this.options.requestTimeoutMs }
-            : { timeoutMs: 15 * 60_000, idleTimeoutMs: 120_000 };
         this.promptSent = true;
         const peer = this.peer;
         const sessionId = this.activeSessionId;
         const send = async (params: Record<string, unknown>) => {
           this.promptActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
           const result = await this.steering.run(() =>
-            peer.request<unknown>('session/prompt', { sessionId, ...params }, promptTimeoutOptions),
+            this.keepAlive.prompt(peer, { sessionId, ...params }, this.options.requestTimeoutMs),
           );
           const refusal = refusalError(result);
           if (refusal) throw refusal;
@@ -1226,7 +1205,8 @@ export class AcpAdapter implements AdapterContract {
             this.signInBlocked = true;
           }
         },
-        onRequest: (method, params, ctx) => this.handleClientCallback(method, params, ctx.signal),
+        onRequest: (method, params, ctx) =>
+          this.keepAlive.callback(method, this.handleClientCallback(method, params, ctx.signal)),
       },
       {
         requestTimeoutMs: this.options.requestTimeoutMs ?? 30_000,

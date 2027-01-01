@@ -141,8 +141,6 @@ const DROPPABLE_STYLE_HOOKS: Readonly<Record<string, string>> = {
     'on menu/listbox/popover surfaces it hides the scrollbar entirely. Never pass another scrollbar width to those surfaces',
   'rounded-panel':
     'on right-pane and chat-pane shells only: padding-box clip, superellipse corners and a top specular hairline. Never pass another radius to those panes',
-  'flow-root':
-    'animation hook for thinking-block steps; only ever written as a static class, never merged through cn()',
 };
 
 /** True when `cn()` recognises the class: an unknown class is never deduplicated. */

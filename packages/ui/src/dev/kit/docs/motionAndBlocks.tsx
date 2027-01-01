@@ -21,152 +21,112 @@ import type { ComponentDocEntry } from '../types';
 
 export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
-    id: 'thought-block',
-    name: 'Thought Block (ReasoningPillBlock)',
+    id: 'work-group-block',
+    name: 'Work Group (ReasoningPillBlock)',
     section: 'timeline',
     status: 'canonical',
     summary:
-      'Full-width collapsible reasoning disclosure with BrainIcon + OrbitalIconSpinner, transparent resting state when collapsed, vertical chapter trail, and 240px smart-scroll container.',
+      'What a turn did before its reply: one container for the thinking and tool calls between two messages of the agent. A finished turn folds to a "Worked for" line.',
     guidelines: {
       doUse: [
-        'Let the timeline render it for reasoning; it collapses when the turn ends.',
-        'Keep the spinner only while thinking is live.',
+        'Let the timeline render it; it opens while it is worked on and folds when the agent writes.',
+        'Show a failed step as a yellow triangle, so people can spot it.',
       ],
       avoid: [
-        'Using it for tool output; use the Tool Calls block.',
-        'Opening it by default for finished turns.',
-      ],
-    },
-    importStatement: "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
-    sourcePath: 'packages/ui/src/components/chat/thinking/ThinkingBlock.tsx',
-    keywords: ['thought', 'thinking', 'reasoning', 'trail', 'brain'],
-    props: [
-      {
-        name: 'live',
-        type: 'boolean',
-        description: 'Activates OrbitalIconSpinner + label shimmer and auto-expands.',
-      },
-      {
-        name: 'thoughtText',
-        type: 'string',
-        description: 'Reasoning prose grouped into semantic chapters along a vertical trail.',
-      },
-      {
-        name: 'duration',
-        type: 'number',
-        description: 'Elapsed reasoning duration in milliseconds.',
-      },
-      {
-        name: 'activity',
-        type: 'readonly HydratedActivity[]',
-        description: 'Optional tool calls rendered in a separate Tool Calls card.',
-      },
-    ],
-    playground: () => {
-      const [live, setLive] = createSignal(false);
-      return (
-        <div class="flex flex-col gap-3">
-          <ReasoningPillBlock
-            id="kit-thought-demo"
-            kind="reasoning-pill"
-            payload={{
-              live: live(),
-              activity: [],
-              plan: [],
-              duration: 3200,
-              thoughtText:
-                'Structured the live component library with one dedicated page per component, interactive playgrounds, API tables, and URL hash navigation.\n\n' +
-                'Verified borderless tonal surface hierarchy across Button, Badge, InlineAlert, SectionCard, and ActionCardGrid so every primitive shares one calm grammar.\n\n' +
-                'Made Thought disclosures span full width with a full-bleed edge-to-edge toggle button, an invisible resting background when collapsed and unhovered, and a 240px max-height smart-scroll trail so long reasoning chains never clip silently.\n\n' +
-                'Double-checked keyboard accessibility and reduced-motion parity across all WAAPI and CSS spring animations.',
-            }}
-          />
-          <Switch label="Live streaming" checked={live()} onChange={setLive} />
-        </div>
-      );
-    },
-  },
-  {
-    id: 'tool-calls-block',
-    name: 'Tool Calls Block',
-    section: 'timeline',
-    status: 'canonical',
-    summary:
-      'Harmonized Tool Calls disclosure card (via ThinkingBlock) grouping read, search, edit, and execute steps with stacked kind icons, duration, exit chips, and expandable output.',
-    guidelines: {
-      doUse: [
-        "Let the timeline group a turn's tool steps into it.",
-        'Show exit codes and durations so people can spot failures.',
-      ],
-      avoid: [
-        'One block per tool call; group them.',
+        'One container per thought or tool call.',
         'Showing full output by default; keep it behind expand.',
       ],
     },
     importStatement: "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/components/chat/thinking/ThinkingBlock.tsx',
-    keywords: ['tool', 'tools', 'exec', 'command', 'output', 'read', 'edit'],
+    keywords: ['thought', 'thinking', 'reasoning', 'tool', 'command', 'output', 'read', 'edit'],
     props: [
-      {
-        name: 'activity',
-        type: 'readonly HydratedActivity[]',
-        description:
-          'Tool execution entries with kind, title, status, locations, command, and output.',
-      },
       {
         name: 'live',
         type: 'boolean',
-        description: 'Auto-expands while tools are running and auto-collapses when complete.',
+        description: 'The turn is still running.',
+      },
+      {
+        name: 'replying',
+        type: 'boolean',
+        description: 'The reply is being written, so the last group is done.',
+      },
+      {
+        name: 'activity',
+        type: 'readonly HydratedActivity[]',
+        description: 'Thoughts, tool calls and messages in the order they happened.',
+      },
+      {
+        name: 'duration',
+        type: 'number',
+        description: 'How long the turn took, in milliseconds.',
       },
       {
         name: 'pendingApprovals',
         type: 'readonly PendingApprovalItem[]',
-        description: 'Optional inline approval rows docked inside the card.',
+        description: 'Questions to the user, shown in the newest group.',
       },
     ],
-    playground: () => (
-      <ReasoningPillBlock
-        id="kit-tools-demo"
-        kind="reasoning-pill"
-        payload={{
-          live: false,
-          thoughtText: '',
-          plan: [],
-          onOpenFile: (path) => toast.info(`Opened ${path} in sidepane`),
-          activity: [
-            {
-              id: 'act-1',
-              kind: 'tool',
-              toolCallId: 'tool-1',
-              toolKind: 'read',
-              title: 'Read packages/ui/src/primitives/display/SectionCard.tsx',
-              status: 'completed',
-              paths: ['packages/ui/src/primitives/display/SectionCard.tsx'],
-            },
-            {
-              id: 'act-2',
-              kind: 'tool',
-              toolCallId: 'tool-2',
-              toolKind: 'edit',
-              title: 'Edit packages/ui/src/styles/index.css',
-              status: 'completed',
-              paths: ['packages/ui/src/styles/index.css'],
-            },
-            {
-              id: 'act-3',
-              kind: 'tool',
-              toolCallId: 'tool-3',
-              toolKind: 'execute',
-              title: 'Run bun run check:ui-tokens',
-              status: 'completed',
-              command: 'bun run check:ui-tokens',
-              summary: 'Checked 148 UI files — 0 token or boundary violations.',
-              exitCode: 0,
-            },
-          ],
-        }}
-      />
-    ),
+    playground: () => {
+      const [live, setLive] = createSignal(true);
+      return (
+        <div class="flex flex-col gap-3">
+          <ReasoningPillBlock
+            id="kit-work-demo"
+            kind="reasoning-pill"
+            payload={{
+              live: live(),
+              duration: 252_000,
+              thoughtText: '',
+              plan: [],
+              onOpenFile: (path) => toast.info(`Opened ${path} in sidepane`),
+              activity: [
+                {
+                  id: 'act-0',
+                  kind: 'thought',
+                  text: 'The card sets its own radius. It should use `--ura-radius-panel` like the others.',
+                },
+                {
+                  id: 'act-1',
+                  kind: 'tool',
+                  toolCallId: 'tool-1',
+                  toolKind: 'read',
+                  title: 'Read SectionCard.tsx',
+                  status: 'completed',
+                  paths: ['packages/ui/src/primitives/display/SectionCard.tsx'],
+                },
+                {
+                  id: 'act-2',
+                  kind: 'message',
+                  text: 'Found it. I will change the style and run the check.',
+                },
+                {
+                  id: 'act-3',
+                  kind: 'tool',
+                  toolCallId: 'tool-2',
+                  toolKind: 'edit',
+                  title: 'Edit controls.css',
+                  status: 'completed',
+                  paths: ['packages/ui/src/styles/controls.css'],
+                },
+                {
+                  id: 'act-4',
+                  kind: 'tool',
+                  toolCallId: 'tool-3',
+                  toolKind: 'execute',
+                  title: 'shell',
+                  description: 'Check the design tokens',
+                  status: live() ? 'in_progress' : 'completed',
+                  command: 'bun run check:ui-tokens',
+                  summary: live() ? undefined : 'Checked 148 UI files, 0 problems.',
+                },
+              ],
+            }}
+          />
+          <Switch label="Working" checked={live()} onChange={setLive} />
+        </div>
+      );
+    },
   },
   {
     id: 'approval-gate-block',

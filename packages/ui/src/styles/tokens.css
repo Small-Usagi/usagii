@@ -1,9 +1,6 @@
 /* Thinking timeline geometry and motion. The colors use the active theme's semantic tokens. */
 :root {
-  --ura-thinking-rail-width: var(--ura-space-4);
-  --ura-thinking-dot-size: calc(var(--ura-space-1) * 1.5);
   --ura-thinking-chip-radius: var(--ura-space-2);
-  --ura-thinking-step-enter: 220ms;
   --ura-shimmer-duration: 2200ms;
   --ura-stream-token-enter: 240ms;
   /* Rest `scale` of glass surfaces whose transform animates (see index.css): Chromium renders a
@@ -124,6 +121,7 @@
   --ura-scrollbar-radius: var(--ura-radius-pill);
   --ura-motion-fast: 120ms;
   --ura-motion-base: 180ms;
+  --ura-work-swing-duration: 420ms;
   --ura-motion-ease: cubic-bezier(0.2, 0, 0, 1);
   --ura-motion-spring: linear(0, 0.55 18%, 0.95 35%, 1.14 52%, 1.06 70%, 0.99 86%, 1);
   --ura-motion-spring-duration: 240ms;
@@ -695,6 +693,7 @@
 [data-reduced-motion="true"] {
   --ura-motion-fast: 0ms;
   --ura-motion-base: 0ms;
+  --ura-work-swing-duration: 0ms;
   --ura-motion-spring-duration: 0ms;
   --ura-press-duration: 0ms;
   --ura-press-scale: 1;
@@ -757,6 +756,7 @@
   :root {
     --ura-motion-fast: 0ms;
     --ura-motion-base: 0ms;
+    --ura-work-swing-duration: 0ms;
     --ura-motion-spring-duration: 0ms;
     --ura-press-duration: 0ms;
     --ura-press-scale: 1;

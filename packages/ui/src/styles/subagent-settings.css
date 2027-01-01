@@ -174,22 +174,6 @@
   padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-1_5) var(--ura-space-3_5);
 }
 
-.ura-checkpoint-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  flex: none;
-  color: var(--ura-accent-solid);
-  opacity: 0.8;
-}
-
-.ura-checkpoint-badge-icon {
-  width: 12px;
-  height: 12px;
-}
-
 /* ===================================================================== */
 /* Settings › Subagents — Role tints, Fallbacks, Tool Policies & Hooks   */
 /* ===================================================================== */

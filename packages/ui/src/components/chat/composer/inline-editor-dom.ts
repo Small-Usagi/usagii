@@ -85,6 +85,12 @@ export function readEditor(
     run += '\n';
   };
 
+  // Deleting the last character makes the browser put a `<br>` of its own in the box; a typed newline is text.
+  const holdsNothing =
+    !root.textContent &&
+    !root.querySelector(`[${CHIP_ATTR}]`) &&
+    root.querySelectorAll('br').length < 2;
+
   const walk = (node: Node): void => {
     const children = Array.from(node.childNodes);
     for (let i = 0; i < children.length; i += 1) {
@@ -132,7 +138,7 @@ export function readEditor(
         continue;
       }
       if (child.tagName === 'BR') {
-        if (!child.hasAttribute(TRAILING_ATTR)) lineBreak();
+        if (!holdsNothing && !child.hasAttribute(TRAILING_ATTR)) lineBreak();
         continue;
       }
       const isBlock = BLOCK_TAGS.has(child.tagName);

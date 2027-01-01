@@ -94,6 +94,7 @@ export function createThreadList(deps: {
 
   let threadsAsked = 0;
   let threadsShown = 0;
+  let threadsInFlight = 0;
   /** Every session, not only the newest: the engine hands them out in pages. */
   const listAllThreads = async (): Promise<readonly ThreadListItem[]> => {
     const items = new Map<string, ThreadListItem>();
@@ -112,6 +113,7 @@ export function createThreadList(deps: {
   const refreshThreads = async (): Promise<void> => {
     threadsAsked += 1;
     const asked = threadsAsked;
+    threadsInFlight += 1;
     try {
       const items = await listAllThreads();
       // A slower, older answer must not replace a newer one.
@@ -123,11 +125,23 @@ export function createThreadList(deps: {
       }
     } catch (err) {
       captureError(err);
+    } finally {
+      threadsInFlight -= 1;
     }
+  };
+
+  /** Discards any in-flight refresh (e.g. after a title update) and reruns it so stale pages cannot win. */
+  const invalidateRefresh = (): void => {
+    if (threadsInFlight === 0) return;
+    threadsShown = threadsAsked;
+    void refreshThreads();
   };
 
   const load = async (): Promise<void> => {
     void restoreDrafts();
+    threadsAsked += 1;
+    const asked = threadsAsked;
+    threadsInFlight += 1;
     try {
       const [currentFilter, list, harnessList] = await Promise.all([
         ipc.getThreadFilter(),
@@ -136,7 +150,10 @@ export function createThreadList(deps: {
       ]);
       if (life.disposed) return;
       setFilterSignal(currentFilter);
-      setThreads(list);
+      if (asked > threadsShown) {
+        threadsShown = asked;
+        setThreads(list);
+      }
       applyHarnesses(harnessList);
       void migrateStoredRenames();
 
@@ -147,6 +164,8 @@ export function createThreadList(deps: {
       }
     } catch (err) {
       captureError(err);
+    } finally {
+      threadsInFlight -= 1;
     }
   };
 
@@ -306,6 +325,7 @@ export function createThreadList(deps: {
     searchQuery,
     searchHits,
     refreshThreads,
+    invalidateRefresh,
     load,
     setFilter,
     startNewSession,

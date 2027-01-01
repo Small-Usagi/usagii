@@ -11,7 +11,7 @@ import { Button } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Bot, BrainIcon, Lock, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
 import { CollapsibleCard } from '../../primitives/inline-block';
-import { OrbitalIconSpinner, ShimmerText } from '../../primitives/motion';
+import { LiveStatusPill } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   formatSubagentElapsed,
@@ -332,19 +332,11 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                         </CollapsibleCard>
 
                         <Show when={isRunning()}>
-                          <div class="ura-thinking" data-live="true" data-expanded="false">
-                            <div class="ura-thinking-header">
-                              <OrbitalIconSpinner active={true}>
-                                <BrainIcon
-                                  class="stroke-icon size-3.5 shrink-0"
-                                  aria-hidden="true"
-                                />
-                              </OrbitalIconSpinner>
-                              <span class="ura-thinking-label">
-                                <ShimmerText active={true}>{liveLabel()}</ShimmerText>
-                              </span>
-                            </div>
-                          </div>
+                          <LiveStatusPill
+                            active
+                            label={liveLabel()}
+                            icon={<BrainIcon class="stroke-icon" aria-hidden="true" />}
+                          />
                         </Show>
 
                         <Show when={run().returnEnvelope?.trim()}>

@@ -34,8 +34,7 @@ export const KIT_PAGE_ORDER: readonly string[] = [
   'draft-target-bar',
   'rewind',
   // Chat Timeline: what a turn shows, then the markers between turns.
-  'thought-block',
-  'tool-calls-block',
+  'work-group-block',
   'code-block',
   'inline-diff-block',
   'approval-gate-block',

@@ -1,6 +1,7 @@
 import { AcpAgentError } from '../../acp/transport/errors';
 import type { AdapterEvent, UsageReport } from '../contract';
 
+const HUNG_AFTER_MS = 60 * 60_000;
 /** When the message is gone by the time the harness has stopped for it. */
 const CARRY_ON = 'Carry on with what you were doing.';
 const NOTE = 'The user sent this while you were working. Take it into account and carry on:';
@@ -23,6 +24,7 @@ export class AcpSteering {
   private readonly endedTools = new Set<string>();
   private take: (() => string | null) | null = null;
   private running = false;
+  private lastEventAt = 0;
 
   constructor(private readonly cancel: () => void) {}
 
@@ -33,6 +35,7 @@ export class AcpSteering {
   }
 
   track(ev: AdapterEvent): void {
+    this.lastEventAt = Date.now();
     if (ev.kind !== 'tool_call' && ev.kind !== 'tool_call_update') return;
     if (ev.status === 'completed' || ev.status === 'failed') {
       this.openTools.delete(ev.toolCallId);
@@ -41,6 +44,11 @@ export class AcpSteering {
       // More output of a tool that has ended also comes as "in progress".
       this.openTools.add(ev.toolCallId);
     }
+  }
+
+  /** Whether a tool call is running. One that has said nothing for an hour counts as hung. */
+  toolOpen(): boolean {
+    return this.openTools.size > 0 && Date.now() - this.lastEventAt < HUNG_AFTER_MS;
   }
 
   /** Cancels the prompt to make room for the message. `false` when now is not the time. */

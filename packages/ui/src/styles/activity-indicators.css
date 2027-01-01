@@ -1,4 +1,4 @@
-/* Assistant thinking disclosure, chronological steps, and harmonized tool calls card. */
+/* What a turn did before its reply: work groups, the messages between them, and the line they fold into. */
 .ura-thinking-stack {
   display: flex;
   flex-direction: column;
@@ -6,61 +6,6 @@
   gap: var(--ura-space-2);
   width: 100%;
   min-width: 0;
-}
-
-.ura-thinking {
-  width: 100%;
-  min-width: 0;
-  border: var(--ura-hairline) solid transparent;
-  border-radius: var(--ura-radius-panel);
-  overflow: hidden;
-  background: transparent;
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
-  transition:
-    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-base) var(--ura-ease-expo-out);
-}
-
-.ura-thinking[data-expanded="true"] {
-  background: var(--ura-bg-card);
-  border-color: var(--ura-edge-container);
-}
-
-.ura-thinking[data-expanded="false"] .ura-thinking-header:hover {
-  background: var(--ura-bg-subtle);
-}
-
-.ura-thinking-header {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  width: calc(100% - 8px);
-  margin: 4px;
-  block-size: 36px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--ura-radius-control);
-  background: transparent;
-  color: var(--ura-fg-muted);
-  font-weight: var(--ura-label-weight);
-  text-align: left;
-  cursor: pointer;
-  max-inline-size: calc(100% - 8px);
-  min-inline-size: 0;
-  overflow: hidden;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-thinking-header:hover {
-  color: var(--ura-fg-primary);
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-thinking-header > .ura-thinking-chevron {
-  margin-inline-start: auto;
 }
 
 .ura-thinking-quiet {
@@ -80,15 +25,9 @@
   background: var(--ura-element-fill-rest);
 }
 
-.ura-thinking-header:focus-visible,
 .ura-thinking-quiet:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
   outline-offset: -2px;
-}
-
-.ura-thinking-label {
-  position: relative;
-  color: var(--ura-fg-primary);
 }
 
 /* The app's one "still working" text shimmer (ShimmerText, or class="ura-shimmer-text" with
@@ -116,14 +55,6 @@
   .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
     :where(:not(svg, svg *, img)) {
     color: transparent;
-  }
-
-  /* High contrast gives the command pill an opaque fill that hides the shimmer under it, so the
-     running command keeps its own text colour there. */
-  [data-mode="hc"]
-    .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
-    :is(.ura-tool-cmd-pill, .ura-tool-cmd-pill *):where(:not(svg, svg *, img)) {
-    color: var(--ura-fg-primary);
   }
 }
 
@@ -322,10 +253,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ura-space-2_5);
-  min-block-size: 30px;
+  block-size: 28px;
   max-inline-size: 100%;
   inline-size: fit-content;
-  padding: var(--ura-space-1) var(--ura-space-3_5) var(--ura-space-1) var(--ura-space-3);
+  padding-inline: var(--ura-space-3);
   border-radius: var(--ura-radius-pill);
   border: var(--ura-hairline) solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
@@ -343,4 +274,206 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ura-live-status-pill[data-icon="true"] {
+  gap: 7px;
+  padding-inline-start: 4px;
+}
+
+.ura-live-status-pill .ura-orbital-spinner {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+/* The logo keeps still and in its own colours; only the orbit turns. */
+.ura-live-status-pill .ura-orbital-spinner .ura-orbital-icon {
+  animation: none;
+}
+
+.ura-live-status-pill .ura-orbital-icon :is(svg, img, span) {
+  inline-size: 11px;
+  block-size: 11px;
+}
+
+/* Above the composer, at its left edge; the gap folds away with it. */
+.ura-composer-status .ura-live-status-pill {
+  display: flex;
+  margin-block-start: var(--ura-space-2);
+}
+
+/* "Worked for 4m 12s": the line a finished turn's steps fold into. */
+.ura-work-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: none;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-work-fold:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-work-fold:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: -2px;
+}
+
+/* The space under the line is inside what folds, so it goes along instead of dropping out at the end. */
+.ura-work-fold + [data-collapse-open] {
+  margin-block-start: calc(var(--ura-space-2) * -1);
+}
+
+.ura-work-fold + [data-collapse-open] > .ura-thinking-stack {
+  padding-block-start: var(--ura-space-2);
+}
+
+/* Arrows turn with a little overshoot and give way under a press. */
+.ura-work-arrow,
+.ura-tool-row-chevron {
+  color: var(--ura-fg-muted);
+  transition:
+    transform var(--ura-work-swing-duration) var(--ura-ease-spring-tactile),
+    scale var(--ura-motion-fast) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-tool-row-chevron {
+  opacity: 0.65;
+}
+
+:is(.ura-tools-hdr, .ura-work-fold):hover .ura-work-arrow {
+  color: var(--ura-fg-primary);
+}
+
+.ura-tool-row-btn:is(:hover, [aria-expanded="true"]) .ura-tool-row-chevron {
+  opacity: 1;
+}
+
+[aria-expanded="true"] > .ura-work-arrow,
+[aria-expanded="true"] :is(.ura-work-arrow, .ura-tool-row-chevron) {
+  transform: rotate(90deg);
+}
+
+button:active :is(.ura-work-arrow, .ura-tool-row-chevron) {
+  scale: 0.8;
+}
+
+/* Before a group's title. Closed: stacked icons. Open: one list icon in the column of the row icons. Working and open:
+   the dots take that place. Widths are animated, so the title slides along. */
+.ura-work-dots,
+.ura-work-stack {
+  display: inline-grid;
+  flex: none;
+  align-items: center;
+  overflow: clip;
+  transition:
+    grid-template-columns var(--ura-work-swing-duration) var(--ura-ease-expo-out),
+    margin var(--ura-work-swing-duration) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-work-dots {
+  grid-template-columns: 0fr;
+  margin-inline-end: calc(-1 * var(--ura-space-2));
+  opacity: 0;
+}
+
+.ura-work-dots > *,
+.ura-work-stack > * {
+  min-inline-size: 0;
+}
+
+/* Room for the dots to bounce without being cut off. */
+.ura-work-dots,
+.ura-work-stack {
+  overflow-clip-margin: 4px;
+}
+
+.ura-tools-card[data-live="true"] .ura-work-dots {
+  grid-template-columns: 1fr;
+  margin-inline-end: 0;
+  opacity: 1;
+}
+
+.ura-work-stack {
+  grid-template-columns: 1fr 0px;
+}
+
+.ura-work-list-icon {
+  display: inline-flex;
+  justify-content: center;
+  inline-size: 22px;
+  color: var(--ura-fg-muted);
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+[aria-expanded="true"] .ura-work-stack {
+  grid-template-columns: 0fr 22px;
+}
+
+[aria-expanded="true"] .ura-work-list-icon {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform var(--ura-work-swing-duration) var(--ura-ease-spring-tactile) 90ms,
+    opacity var(--ura-motion-base) var(--ura-ease-expo-out) 90ms;
+}
+
+[data-live="true"] > [aria-expanded="true"] .ura-work-stack {
+  grid-template-columns: 0fr 0px;
+  margin-inline-end: calc(-1 * var(--ura-space-2));
+}
+
+[data-live="true"] > [aria-expanded="true"] .ura-work-list-icon {
+  opacity: 0;
+}
+
+.ura-work-stack .ura-tool-icon-badge {
+  flex: none;
+  transition:
+    transform var(--ura-work-swing-duration) var(--ura-ease-spring-tactile),
+    opacity var(--ura-motion-base) var(--ura-ease-expo-out);
+  transition-delay: calc(20ms + 40ms * var(--ura-work-i, 1));
+}
+
+.ura-work-stack .ura-tool-icon-badge:nth-child(2) {
+  --ura-work-i: 2;
+}
+.ura-work-stack .ura-tool-icon-badge:nth-child(3) {
+  --ura-work-i: 3;
+}
+.ura-work-stack .ura-tool-icon-badge:nth-child(4) {
+  --ura-work-i: 4;
+}
+
+[aria-expanded="true"] .ura-work-stack .ura-tool-icon-badge {
+  opacity: 0;
+  transform: translateX(-6px) scale(0.4);
+  transition-duration: var(--ura-motion-base);
+  transition-delay: 0ms;
+}
+
+.ura-work-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ura-safety-warning-fg);
+  font-size: var(--ura-chat-detail-size);
+  font-weight: 600;
 }

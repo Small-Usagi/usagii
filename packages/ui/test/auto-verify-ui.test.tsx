@@ -93,7 +93,7 @@ describe('<AutoVerifyReceiptBlock />', () => {
     };
   };
 
-  test('a failed check opens in place to its command, output and exit code', () => {
+  test('a failed check opens in place to its command and output', () => {
     const { container, header, says } = show({
       status: 'failed',
       willRetry: true,
@@ -108,10 +108,10 @@ describe('<AutoVerifyReceiptBlock />', () => {
     expect(header.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(header);
     expect(header.getAttribute('aria-expanded')).toBe('true');
-    const body = container.querySelector('.ura-tool-cmd-detail')?.textContent ?? '';
-    for (const text of ['$ bun test', 'date.ts: wrong type', 'Exit code: 2']) {
-      expect(body).toContain(text);
-    }
+    const panel = container.querySelector('.ura-cmd-panel');
+    expect(panel?.querySelector('code')?.textContent).toBe('bun test');
+    expect(panel?.querySelector('pre')?.textContent).toBe('date.ts: wrong type');
+    expect(panel?.getAttribute('data-failed')).toBe('true');
   });
 
   test('running and cancelled checks have nothing to open', () => {
@@ -144,14 +144,15 @@ describe('<AutoVerifyReceiptBlock />', () => {
   });
 
   test('a failure without output shows why, such as a timeout', () => {
-    const { container } = show({
+    const { container, header } = show({
       status: 'failed',
       exitCode: null,
       summary: 'bun test failed (timed out after 60.0s)',
     });
-    const body = container.querySelector('.ura-tool-cmd-detail')?.textContent;
-    expect(body).toContain('timed out after 60.0s');
-    expect(body).not.toContain('Exit code');
+    fireEvent.click(header);
+    expect(container.querySelector('.ura-cmd-panel')?.textContent).toContain(
+      'timed out after 60.0s',
+    );
   });
 
   test('a passed check shows what it reported, not only its time', () => {
