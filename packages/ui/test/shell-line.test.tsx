@@ -515,6 +515,13 @@ describe('a file name in a shell line never runs', () => {
       'echo "$(echo $(echo x) a.txt )"',
     );
     expect(typed('!grep "\\.ts$" ', 'src/a.ts')).toBe('grep "\\.ts$" src/a.ts');
+    for (const before of [
+      "!echo $'it\\'s' ",
+      '!echo "`printf \'"\'`" ',
+      '!echo "$(case x in x) cat ',
+    ]) {
+      expect(typed(before, 'a.txt')).toBe(`${before.slice(1)}a.txt`);
+    }
   });
 
   test('each shell has its own signs: `--%` and the escape in front of a quote', () => {

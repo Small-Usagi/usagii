@@ -106,7 +106,8 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
     from,
     bak: `${from}.restore.bak`,
   }));
-  if (!existsSync(pending)) {
+  const resumed = !existsSync(pending);
+  if (resumed) {
     if (!existsSync(applied) || !existsSync(tmp)) return false;
     restoreSidecars(sidecars.filter(({ from }) => !existsSync(from)));
     try {
@@ -117,8 +118,9 @@ export function swapPendingRestore(dbPath: string, maxSchemaVersion?: number): b
   }
   const moved: Array<{ from: string; bak: string }> = [];
   try {
-    // Left by an earlier restore. Beside what this one stages they would read as one that was stopped.
-    for (const stale of [applied, tmp, ...sidecars.map(({ bak }) => bak)]) {
+    // Left by an earlier restore. Beside what this one stages they would read as one that was stopped. A sidecar that
+    // could not be put back just now still holds changes, so it stays.
+    for (const stale of resumed ? [tmp] : [applied, tmp, ...sidecars.map(({ bak }) => bak)]) {
       rmSync(stale, { force: true });
     }
     const parsed = JSON.parse(readFileSync(pending, 'utf8')) as {

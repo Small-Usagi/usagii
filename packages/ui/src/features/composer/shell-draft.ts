@@ -50,9 +50,11 @@ function takesQuotedWord(before: string, shell: ShellFamily): boolean {
 
 /**
  * Whether the typed text ends inside quotes the person opened. The space that follows a chip would become part of the
- * name there. Quotes start afresh inside `$(…`.
+ * name there. Quotes start afresh inside `$(…`. Nothing in a plain name can run, so a line with quoting this does not
+ * follow is left to the shell.
  */
 function endsInQuotes(before: string, shell: ShellFamily): boolean {
+  if (shell === 'posix' && /`|\$'|\bcase\b/.test(before)) return false;
   const escapeSign = shell === 'powershell' ? '`' : shell === 'cmd' ? '^' : '\\';
   /** The quotes and brackets that are open, innermost last. */
   const open: string[] = [];
