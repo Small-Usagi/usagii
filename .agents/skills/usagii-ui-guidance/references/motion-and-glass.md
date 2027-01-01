@@ -5,7 +5,9 @@
 - CSS handles simple transitions and one-shot keyframes.
 - `motion/mini` (`packages/ui/src/primitives/motion/animate.ts`) drives interruptible, measured, or coordinated motion.
 
-## Spring Presets (`primitives/motion/springs.ts`)
+## Spring-Loaded Default (`primitives/motion/springs.ts`)
+
+Use spring-loaded animations by default. Non-spring curves are allowed only for justified special cases (such as linear shimmers, reduced-motion snaps, or explicit close curves) — briefly document the reasoning whenever deviating from a spring.
 
 | Preset | visualDuration | bounce | Use |
 | :--- | :--- | :--- | :--- |
@@ -15,6 +17,12 @@
 | `pane` | 380ms | 0 | Docked drawer/split travel (`525ms` open / `325ms` close) |
 | `expand` | 340ms | 0 | Accordions (`ACCORDION_OPEN_DURATION_MS = 480ms`, close `360ms`) |
 | `exit` | 240ms | 0 | Legacy `<Collapse />` / exit transitions |
+
+## Glitch-Free Animation Invariants
+
+- Animate only GPU-composited properties (`transform`, `opacity`) where possible; never animate `backdrop-filter` or trigger continuous layout thrashing.
+- Anchor transform origins and measured bounds accurately so surfaces never jump or animate to the wrong position across resizes or aspect-ratio changes.
+- Survive rapid/repeated triggers: share element styles via `leaseStyles`, guard retained exits with generation checks so an interrupted exit never unmounts a reopened surface, and read exits from the last painted size so elements never lag or disappear unexpectedly.
 
 ## Frosted Glass & Backdrop-Filter Rules
 
