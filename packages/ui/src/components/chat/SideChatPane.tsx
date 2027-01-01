@@ -73,7 +73,7 @@ import { sideChatPromptDisplay } from './side-chat-prompt';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
 import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
-import { SentPromptBody } from './timeline/SentPromptBody';
+import { SentPromptBody, SentPromptImages } from './timeline/SentPromptBody';
 import { turnModelName } from './timeline/turn-model-name';
 
 type SupportedImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
@@ -1069,12 +1069,12 @@ function SideChatTurnView(props: {
   return (
     <article class="ura-sidechat-turn">
       <div class="ura-chat-user">
+        <SentPromptImages parts={props.parts} readImage={props.readImage} />
         <ChatBubble class="ura-chat-user-bubble">
           <SentPromptBody
             parts={props.parts}
             prompt={props.prompt}
             references={sentReferences(props.turn.prompt)}
-            readImage={props.readImage}
           />
         </ChatBubble>
         <Show when={startedTime()}>

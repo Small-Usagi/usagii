@@ -5,7 +5,7 @@ import {
   type HydratedMessagePart,
   rangeCursor,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { withoutSessionContext } from '../../../lib/chat-session';
 import {
   referencePattern,
@@ -13,6 +13,9 @@ import {
   type SentReference,
 } from '../../../lib/sent-references';
 import { AttachmentChip } from '../../../primitives/controls/AttachmentChip';
+
+export { SentPromptImages } from './SentImage';
+
 import {
   FileTypeIcon,
   GitPullRequest,
@@ -21,7 +24,6 @@ import {
   IssueDot,
   MessageSquare,
 } from '../../../primitives/icon';
-import { ModalShell } from '../../../primitives/modal';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
 
@@ -162,79 +164,14 @@ export function MessageText(props: {
   );
 }
 
-/** A sent picture's thumbnail; its name shows until the picture is there, unless `fallback` is off. */
-function MessageImage(props: {
-  readonly digest: string | undefined;
-  readonly label: string;
-  readonly read?: (digest: string) => Promise<string | undefined>;
-  readonly fallback?: boolean;
-}): JSX.Element {
-  const [src, setSrc] = createSignal<string>();
-  const [open, setOpen] = createSignal(false);
-  let trigger: HTMLButtonElement | undefined;
-  createEffect(
-    () => ({ digest: props.digest, read: props.read }),
-    ({ digest, read }) => {
-      setSrc(undefined);
-      if (!digest || !read) return undefined;
-      let current = true;
-      void read(digest)
-        .then((url) => {
-          if (current) setSrc(url);
-        })
-        .catch(() => undefined);
-      return () => {
-        current = false;
-      };
-    },
-  );
-  return (
-    <Show
-      when={src()}
-      fallback={
-        <Show when={props.fallback !== false}>
-          <ImageReferenceChip label={props.label} />
-        </Show>
-      }
-    >
-      {(url) => (
-        <>
-          <button
-            type="button"
-            class="ura-chat-user-image"
-            aria-label={props.label}
-            ref={(el) => {
-              trigger = el;
-            }}
-            onClick={() => setOpen(true)}
-          >
-            <img src={url()} alt="" />
-          </button>
-          <ModalShell
-            open={open()}
-            title={props.label}
-            size="xl"
-            layout="flush"
-            origin={trigger}
-            onClose={() => setOpen(false)}
-          >
-            <img class="ura-chat-user-image-zoom" src={url()} alt={props.label} />
-          </ModalShell>
-        </>
-      )}
-    </Show>
-  );
-}
-
 /**
- * The sent prompt as the person wrote it: pictures as thumbnails above, and every attachment as an
- * inline chip at its part's place in the text. Falls back to parsing the prompt for older turns.
+ * The sent prompt as the person wrote it: every attachment is a chip at its place in the text.
+ * Pictures themselves sit outside the bubble (`SentPromptImages`).
  */
 export function SentPromptBody(props: {
   readonly parts: readonly HydratedMessagePart[];
   readonly prompt: string;
   readonly references?: ReadonlyMap<string, SentReference>;
-  readonly readImage?: (digest: string) => Promise<string | undefined>;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const imageParts = createMemo(() => props.parts.filter((part) => part.kind === 'image'));
@@ -278,20 +215,6 @@ export function SentPromptBody(props: {
 
   return (
     <>
-      <Show when={imageParts().length > 0}>
-        <div class="ura-chat-user-images">
-          <For each={imageParts()}>
-            {(part) => (
-              <MessageImage
-                digest={part.digest}
-                label={part.label ?? 'image'}
-                read={props.readImage}
-                fallback={false}
-              />
-            )}
-          </For>
-        </div>
-      </Show>
       <div class="break-words whitespace-pre-wrap">
         <Show
           when={props.parts.length > 0}

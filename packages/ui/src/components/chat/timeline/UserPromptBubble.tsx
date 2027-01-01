@@ -8,6 +8,7 @@ import { sentReferences } from '../../../lib/sent-references';
 import { ChatBubble } from '../../../primitives/display/ChatBubble';
 import { Check, Copy } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { SentPromptImages } from './SentImage';
 import { SentPromptBody } from './SentPromptBody';
 
 export { MessageText } from './SentPromptBody';
@@ -55,6 +56,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
       <span class="sr-only" role="status" aria-live="polite">
         {copied() ? t('chat.timeline.copied') : ''}
       </span>
+      <SentPromptImages parts={props.turn.parts} readImage={props.readImage} />
       <ChatBubble
         data-passage-message={props.turn.turnId}
         tabindex={-1}
@@ -69,7 +71,6 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
             parts={props.turn.parts}
             prompt={promptText()}
             references={references()}
-            readImage={props.readImage}
           />
         </div>
         <Show when={canCollapse()}>

@@ -49,20 +49,24 @@ describe('user prompt pictures', () => {
       }),
       async () => 'data:image/png;base64,AAAA',
     );
-    const bubble = rendered.container.querySelector('.ura-chat-user-bubble');
-    if (!bubble) throw new Error('missing bubble');
-    const chip = bubble.querySelector('[data-image-reference="diagram.png"]');
+    const message = rendered.container.querySelector('.ura-chat-user');
+    if (!message) throw new Error('missing message');
+    const bubble = message.querySelector('.ura-chat-user-bubble');
+    const chip = bubble?.querySelector('[data-image-reference="diagram.png"]');
     expect(chip?.textContent).toBe('diagram.png');
-    expect(bubble.textContent).toContain('Before diagram.png after');
+    expect(message.textContent).toContain('Before diagram.png after');
+    expect(bubble?.querySelector('.ura-chat-user-image')).toBeNull();
     expect(bubble.textContent).not.toContain('[image:');
     const thumb = await waitFor(() => {
-      const button = bubble.querySelector('button.ura-chat-user-image');
+      const button = message.querySelector('button.ura-chat-user-image');
       if (!button) throw new Error('missing thumbnail');
       return button;
     });
     fireEvent.click(thumb);
-    const zoomed = await waitFor(() => screen.getByRole('dialog', { name: 'diagram.png' }));
-    expect(zoomed.querySelector('img')?.getAttribute('alt')).toBe('diagram.png');
+    await waitFor(() => screen.getByRole('dialog', { name: 'diagram.png' }));
+    expect(document.querySelector('.ura-chat-image-zoom img')?.getAttribute('alt')).toBe(
+      'diagram.png',
+    );
   });
 
   test('keeps an [image:] marker typed by hand as words', () => {
