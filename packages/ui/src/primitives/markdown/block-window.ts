@@ -1,7 +1,7 @@
 /**
  * @primitive createBlockWindow
  * @invariants
- * - Builds the first screen of blocks and grows only while the mounted end is near the nearest scroll parent's viewport; blocks are never unmounted, so scroll position and block state stay put.
+ * - Builds the first screen of blocks and grows only while the mounted end is near the nearest scroll parent's viewport; blocks are never unmounted, so scroll position and block state stay put. If `enabled` starts false or turns on later, every block already built stays mounted.
  * - Domain-free: reads only block count and DOM scroll geometry, with no `features/*` imports.
  * @consumers `<MarkdownStream />` when `windowed` is on
  */
@@ -43,11 +43,17 @@ export function createBlockWindow<T>(
   enabled: Accessor<boolean>,
   forwardRef?: (el: HTMLDivElement) => void,
 ): BlockWindow<T> {
-  const [shown, setShown] = createSignal(BLOCKS_PER_BATCH);
+  const [shown, setShown] = createSignal(
+    untrack(enabled) ? BLOCKS_PER_BATCH : Number.POSITIVE_INFINITY,
+  );
   const [self, setSelf] = createSignal<HTMLDivElement>();
+  let wasEnabled = untrack(enabled);
   createEffect(
     () => ({ el: self(), total: blocks().length, on: enabled() }),
     ({ el, total, on }) => {
+      // Turning windowing on later must not unmount blocks already built (for example a live thought that finished).
+      if (on && !wasEnabled) setShown(Number.POSITIVE_INFINITY);
+      wasEnabled = on;
       if (!on || !el || untrack(shown) >= total) return;
       const root = scrollParent(el);
       let frame = 0;

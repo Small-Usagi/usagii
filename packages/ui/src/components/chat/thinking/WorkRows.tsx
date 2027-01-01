@@ -103,10 +103,11 @@ function ThoughtRow(props: { readonly row: RowOf<'thought'>; readonly now: numbe
     >
       <div class="ura-work-thought smart-scroll" ref={follow.box}>
         <div ref={follow.content}>
+          {/* A live thought follows its end; windowing from the start would mount every block behind it. */}
           <MarkdownStream
             content={props.row.text}
             isStreaming={live()}
-            windowed
+            windowed={!live()}
             class="ura-chat-markdown ura-work-thought-text"
           />
         </div>
