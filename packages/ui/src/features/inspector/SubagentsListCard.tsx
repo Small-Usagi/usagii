@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
+import { isHarnessRun } from '../../lib/harness-subagents';
 import { SectionCard } from '../../primitives/display';
 import { createFlipList } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
@@ -81,8 +82,8 @@ export function SubagentsListCard(props: SubagentsListCardProps): JSX.Element {
                   onRespondApproval={(requestId, decision) => {
                     void props.session.respondToApproval(requestId, decision);
                   }}
-                  onAbort={props.onAbortSubagent}
-                  onRetry={props.onRetrySubagent}
+                  onAbort={isHarnessRun(run()) ? undefined : props.onAbortSubagent}
+                  onRetry={isHarnessRun(run()) ? undefined : props.onRetrySubagent}
                 />
               )}
             </Show>

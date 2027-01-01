@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { AcpDialect } from '../../acp/dialects';
+import { AcpAgentError } from '../../acp/transport/errors';
 
 /** What a harness may send with its `fs/*` and `terminal/*` requests. */
 export const fsReadSchema = z.object({
@@ -67,7 +69,11 @@ export function getProtocolVersionMismatch(initRes: unknown, expected: number): 
 }
 
 /** Builds the ACP `initialize` request payload with client capabilities. */
-export function buildAcpInitializeParams(protocolVersion: number, hasElicitation: boolean) {
+export function buildAcpInitializeParams(
+  protocolVersion: number,
+  hasElicitation: boolean,
+  meta?: Readonly<Record<string, unknown>>,
+) {
   return {
     protocolVersion,
     clientCapabilities: {
@@ -76,6 +82,7 @@ export function buildAcpInitializeParams(protocolVersion: number, hasElicitation
       // Each elicitation mode must be listed explicitly (`{}` advertises nothing). Only `form`
       // is handled; without it Claude Code disables AskUserQuestion and OpenCode cancels.
       ...(hasElicitation ? { elicitation: { form: {} } } : {}),
+      ...(meta ? { _meta: meta } : {}),
     },
     clientInfo: { name: 'usagii', version: '0.1.0' },
   };
@@ -101,4 +108,22 @@ export function supportsImages(initResult: unknown): boolean {
     prompt !== null &&
     (prompt as Record<string, unknown>).image === true
   );
+}
+
+/** CodeBuddy reports a failed request (such as an unavailable model) as a refusal with the error in `_meta`. */
+export function refusalError(result: unknown): AcpAgentError | null {
+  const reply = result as { stopReason?: unknown; _meta?: Record<string, unknown> } | null;
+  const message = reply?._meta?.['codebuddy.ai/errorMessage'];
+  return reply?.stopReason === 'refusal' && typeof message === 'string'
+    ? new AcpAgentError(-32603, message)
+    : null;
+}
+
+/** A `session/update` with its tool call in the shape every agent shares. */
+export function normalizeWithDialect(dialect: AcpDialect, params: unknown): unknown {
+  if (typeof params !== 'object' || params === null || !('update' in params)) return params;
+  const { update } = params;
+  if (typeof update !== 'object' || update === null) return params;
+  const normalized = dialect.normalizeToolUpdate(update as Record<string, unknown>);
+  return normalized === update ? params : { ...params, update: normalized };
 }

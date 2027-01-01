@@ -28,6 +28,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **See who is working.** The model's name and logo stay above the message box while it works, wherever you scroll.
 - **OpenCode's subagents in one row.** What a subagent of OpenCode does is listed under its own row, not between the
   agent's own steps.
+- **See OpenCode's subagents in the overview.** The Subagents box now also lists the ones OpenCode starts itself, with
+  their latest steps and what they found.
+- **Skills have a name.** The chat says "Using grilling" instead of "skill". Open the row to read what the skill is for.
 - **Remove any harness.** Every harness in Settings has a bin. Hold Remove to delete a custom one or a copy Usagii
   installed, and Undo it from the notice that follows. One you installed yourself only leaves the list. The program
   stays, and Browse puts it back.
@@ -55,6 +58,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 - **Folding steps no longer makes the chat jump.** The line under a turn and "Where you left off" move along smoothly,
   and the dashed line stays visible.
+- **OpenCode no longer stops while its subagents work.** When it left a subagent in the background, the turn ended and the
+  subagent was cut off. Now the turn goes on until the subagents are done and the agent has answered.
 - **Long turns are not cut off.** A turn was ended after 15 minutes, also while the agent was still working. Now it only
   ends when nothing happens for two minutes, and a running command or an open question holds that off.
 - **Less lag while the agent thinks.** A long chat slowed down with every word that came in.
