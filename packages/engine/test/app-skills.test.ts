@@ -14,6 +14,7 @@ import {
 import { watchFolder } from '../src/app/watch-folder';
 import { BUILT_IN_SKILLS, writeBuiltInSkills } from '../src/skills/built-in-skills';
 import { editCodexPolicy } from '../src/skills/codex-policy';
+import { aggregateSkills, firstOfEachName } from '../src/skills/skill-aggregator';
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -369,6 +370,16 @@ describe('the skills an agent is told about', () => {
     expect(names(list('codex'))).toHaveLength(AGENT_SKILLS_MAX);
     expect(list('codex')).toContain('Not listed for space: 6 more.');
   });
+});
+
+test('two versions of a skill are one row in the $ menu: the one found first', () => {
+  const home = tempDir('usagii-skill-twice-');
+  const version = (text: string) => `---\nname: polish\ndescription: ${text}\n---\n${text}\n`;
+  writeSkill(join(home, '.claude', 'skills'), 'polish', version('Second'));
+  writeSkill(join(home, '.agents', 'skills'), 'polish', version('First'));
+  const found = aggregateSkills({ userHomeDir: home });
+  expect(found).toHaveLength(2);
+  expect(firstOfEachName(found).map((skill) => skill.description)).toEqual(['First']);
 });
 
 test('a skill written by another program is noticed', async () => {

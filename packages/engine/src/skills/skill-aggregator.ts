@@ -336,3 +336,9 @@ export function aggregateSkills(options: AggregateSkillsOptions = {}): Aggregate
 
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** One skill per name, the first of them: the only one `$name` can reach, whatever other folders hold. */
+export function firstOfEachName<T extends { readonly name: string }>(skills: readonly T[]): T[] {
+  const names = new Set<string>();
+  return skills.filter(({ name }) => !names.has(name) && names.add(name));
+}
