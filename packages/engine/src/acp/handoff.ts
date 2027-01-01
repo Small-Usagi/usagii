@@ -101,7 +101,6 @@ export function buildReplayItemsFromRows(
     turnPinKind: string | null;
     textChunks: Array<{ startByte: number; text: string }>;
     thoughts: string[];
-    steers: string[];
     tools: Map<
       string,
       {
@@ -140,7 +139,6 @@ export function buildReplayItemsFromRows(
           turnPinKind: rowPin.pinKind,
           textChunks: [],
           thoughts: [],
-          steers: [],
           tools: new Map(),
           checklist: new Map(),
         });
@@ -167,7 +165,7 @@ export function buildReplayItemsFromRows(
       const text = typeof payload.text === 'string' ? payload.text : '';
       if (text) turn.thoughts.push(text);
     } else if (row.kind === 'turn.steer' && typeof payload.prompt === 'string')
-      turn.steers.push(payload.prompt);
+      turn.prompt = withSteers(turn.prompt, [payload.prompt]);
     else if (row.kind === 'tool.call') {
       const id = typeof payload.toolCallId === 'string' ? payload.toolCallId : `tool-${row.seq}`;
       const title = typeof payload.title === 'string' ? payload.title : id;
@@ -221,7 +219,7 @@ export function buildReplayItemsFromRows(
       seq: turn.seq,
       role: 'user',
       kind: 'turn',
-      text: withSteers(turn.prompt, turn.steers),
+      text: turn.prompt,
       ...(turn.turnPinned ? { isPinned: true, pinKind: turn.turnPinKind } : {}),
     });
 

@@ -1,5 +1,5 @@
 {
-  "packages/engine/src/acp/handoff.ts": 1063,
+  "packages/engine/src/acp/handoff.ts": 1062,
   "packages/engine/src/acp/probe.ts": 530,
   "packages/engine/src/acp/transport/json-rpc-peer.ts": 575,
   "packages/engine/src/acp/transport/process-tree.ts": 567,
