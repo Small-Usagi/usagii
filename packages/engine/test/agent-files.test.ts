@@ -132,9 +132,11 @@ describe('AgentFileStore', () => {
   test('exports only missing custom profiles and leaves built-ins and existing files untouched', () => {
     const home = makeTempDir('usagii-agents-export-');
     try {
+      const builtIn = DEFAULT_SUBAGENT_PROFILES[0];
+      if (!builtIn) throw new Error('expected at least one default subagent profile');
       const store = new AgentFileStore(home);
       const custom = {
-        ...DEFAULT_SUBAGENT_PROFILES[0],
+        ...builtIn,
         id: 'docs-writer',
         name: 'Docs Writer',
         role: 'Updates markdown documentation.',
@@ -152,9 +154,9 @@ describe('AgentFileStore', () => {
         name: 'Should Not Overwrite',
       };
 
-      const result = store.exportMissingProfiles([DEFAULT_SUBAGENT_PROFILES[0], existing, custom]);
+      const result = store.exportMissingProfiles([builtIn, existing, custom]);
       expect(result.exported).toEqual(['docs-writer']);
-      expect(result.skipped).toEqual([DEFAULT_SUBAGENT_PROFILES[0].id, 'existing']);
+      expect(result.skipped).toEqual([builtIn.id, 'existing']);
       expect(store.read('existing').name).toBe('Existing');
       expect(store.read('docs-writer').profile.instructions).toBe('Keep docs concise.');
     } finally {
