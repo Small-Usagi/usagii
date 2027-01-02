@@ -305,19 +305,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
     const startTime = performance.now();
     let rafId = 0;
 
-    const stop = (): void => {
+    const events = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
+    const onInterrupt = (): void => stop(true);
+    const stop = (sync = true): void => {
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
-      for (const ev of ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const) {
-        node.removeEventListener(ev, stop);
-      }
+      for (const ev of events) node.removeEventListener(ev, onInterrupt);
       if (cancelSmoothScroll === stop) cancelSmoothScroll = undefined;
+      if (sync) syncTailState();
     };
     cancelSmoothScroll = stop;
-    for (const ev of ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const) {
-      node.addEventListener(ev, stop, { passive: true });
-    }
-
+    for (const ev of events) node.addEventListener(ev, onInterrupt, { passive: true });
     const step = (nowMs: number): void => {
       if (cancelSmoothScroll !== stop) return;
       const t = Math.min(1, Math.max(0, (nowMs - startTime) / durationMs));
@@ -328,7 +326,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
         rafId = requestAnimationFrame(step);
       } else {
         node.scrollTop = node.scrollHeight;
-        stop();
+        stop(false);
       }
     };
     rafId = requestAnimationFrame(step);
@@ -348,7 +346,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
     setShowJumpToNew(false);
     scrollToTail({ smooth: true });
   };
-  createEffect(showJumpToNew, (away) => props.onAwayFromEnd?.(away ? goToEnd : undefined));
+  createEffect(showJumpToNew, (away) => {
+    props.onAwayFromEnd?.(away ? goToEnd : undefined);
+  });
 
   let lastThreadId: string | null = null;
   createEffect(
@@ -362,18 +362,18 @@ export function Timeline(props: TimelineProps): JSX.Element {
     },
   );
 
+  const syncTailState = (): void => {
+    if (!scrollEl) return;
+    wasAtTail = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 24;
+    if (wasAtTail) {
+      if (showJumpToNew()) setShowJumpToNew(false);
+    } else if (rendered.turns.length > 0 && scrollEl.scrollHeight > scrollEl.clientHeight + 24)
+      setShowJumpToNew(true);
+  };
   const handleScroll = (): void => {
     if (!scrollEl) return;
     turnNav.update();
-    if (cancelSmoothScroll) return;
-    wasAtTail = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 24;
-    if (wasAtTail && showJumpToNew()) setShowJumpToNew(false);
-    else if (
-      !wasAtTail &&
-      rendered.turns.length > 0 &&
-      scrollEl.scrollHeight > scrollEl.clientHeight + 24
-    )
-      setShowJumpToNew(true);
+    if (!cancelSmoothScroll) syncTailState();
   };
 
   // The live Compacting block grows the scroll height without touching turns or the virtual
