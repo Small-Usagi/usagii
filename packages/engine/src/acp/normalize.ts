@@ -362,7 +362,13 @@ export function normalizeSessionUpdate(
       sessionId,
       toolCallId: parsed.data.toolCallId,
       ordinal,
-      status: parsed.data.status ?? 'in_progress',
+      status:
+        parsed.data.status ??
+        (out.exitCode !== undefined
+          ? out.exitCode === 0
+            ? 'completed'
+            : 'failed'
+          : 'in_progress'),
       ...(title ? { title } : {}),
       ...out,
       ...meta,

@@ -76,11 +76,15 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
         !providerBindingsOf(subProvider).includes(
           ownHarnessForSubscription(subProvider.providerId) ?? '',
         ));
+    const subIconId = subProviderId
+      ? (unifiedApiPeerId(subProviderId) ?? subProviderId)
+      : undefined;
     const builtIn = subscriptionDisabled
       ? []
       : (harness?.models ?? []).map(
           (model): CatalogModel => ({
             ...model,
+            ...(subIconId ? { iconId: subIconId } : {}),
             favorite: favorite(model.modelId),
             // The model's own levels decide when they are known: some have no effort setting.
             reasoningEffort:
