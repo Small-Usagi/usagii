@@ -323,7 +323,10 @@ export function rememberAcpAnswers(file: string): void {
         if (!entry) answered.set(key, { ok: false, answer: null });
       } else if (typeof entry === 'object' && entry !== null && 'ok' in entry) {
         const rec = entry as { ok?: unknown; answer?: AcpAnswer | null };
-        answered.set(key, { ok: rec.ok === true, answer: rec.answer ?? null });
+        const ok = rec.ok === true;
+        // Pre-authMethods entries stay out of the cache so upgraded builds re-probe once.
+        if (ok && rec.answer?.authMethods === undefined) continue;
+        answered.set(key, { ok, answer: rec.answer ?? null });
       }
     }
   } catch {
@@ -345,12 +348,7 @@ export async function cachedAcpHandshake(
   const file = await stat(binaryPath).catch(() => null);
   const key = JSON.stringify([binaryPath, file?.mtimeMs, file?.size, args]);
   const known = answered.get(key);
-  if (
-    known &&
-    ((known.ok && known.answer?.authMethods !== undefined) || (!known.ok && keepFailure))
-  ) {
-    return known;
-  }
+  if (known && (known.ok || keepFailure)) return known;
   const answer = await handshake(binaryPath, args, keepFailure ? 5_000 : undefined);
   const ok = answer !== null;
   if (!ok && !keepFailure) return { ok: false, answer: null };

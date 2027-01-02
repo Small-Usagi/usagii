@@ -1,5 +1,5 @@
 /**
- * @primitive DirectOAuthRow
+ * Direct vendor-approved OAuth account row for provider settings.
  * @invariants
  * - Renders safe metadata only for vendor-approved direct OAuth accounts (never tokens or raw authorization URLs).
  * - Catches and displays start/open-browser failures inline and fires `onSignedIn` once per transition to `'signed_in'`.

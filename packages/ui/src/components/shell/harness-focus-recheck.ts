@@ -4,7 +4,7 @@ import { createHarnessInstalls } from '../../lib/harness-installs';
 import { createProviderOAuthClient } from '../../lib/provider-oauth';
 
 /**
- * @primitive bindHarnessFocusRecheck
+ * Focus and visibility re-probe helper for Settings harness status.
  * @invariants
  * - Schedules a debounced re-probe on window `focus`/`visibilitychange` only while `shouldRecheck()` is true.
  * - Swallows rejected recheck promises so background focus listeners never trigger unhandled rejections.
