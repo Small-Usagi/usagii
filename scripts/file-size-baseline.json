@@ -73,7 +73,7 @@
   "packages/ui/src/components/chat/Composer.tsx": 1701,
   "packages/ui/src/components/chat/SideChatPane.tsx": 1190,
   "packages/ui/src/components/chat/ThreadSidebar.tsx": 1514,
-  "packages/ui/src/components/chat/Timeline.tsx": 1106,
+  "packages/ui/src/components/chat/Timeline.tsx": 1104,
   "packages/ui/src/components/chat/composer/ComposerInlineEditor.tsx": 637,
   "packages/ui/src/components/chat/composer/ModelPicker.tsx": 1144,
   "packages/ui/src/components/chat/timeline/ContextDividers.tsx": 675,

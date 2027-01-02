@@ -13,7 +13,7 @@ export interface ComposerOverlayDockProps {
  * @primitive ComposerOverlayDock
  * @invariants
  * - Reports its own height. The feed reserves that much at the tail, so the last line stays above the composer.
- * - With `overlay`, it floats at the bottom of the chat and lets pointer events through, except on the composer's own columns.
+ * - With `overlay`, it floats at the bottom of the chat and lets pointer events through, except on `.ura-chat-composer > *` and `.ura-chat-jump-btn`, and never establishes a Chromium backdrop-filter root.
  * - A blank session (`overlay` false) stays in normal flow. Blur is never animated.
  * @consumers `ChatWorkspace`
  */

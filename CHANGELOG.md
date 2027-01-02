@@ -3,6 +3,13 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Fixed
+
+- **The thinking pill matches the composer glass.** The live status pill floating above the composer uses the same frosted glass surface and subtle border without fading opacity over the blur.
+- **Scroll-to-bottom stays reliable.** The jump button receives clicks above the chat overlay, stays pinned while smoothly scrolling to the end, and re-appears cleanly if you interrupt the scroll.
+
 ## 0.1.1 - 2027-01-01
 
 ### Better
@@ -275,19 +282,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Better
 
-- **Profiles settings & polish.** Give each profile its own image, see an Active badge on the open profile, and use updated interactive cards in Settings.
-- **Clearer agents and permissions.** Built-in agents are now **Build** and **Ask**, with expanded permission levels (`always`, `ask`, `risky`, `full`).
-- Updates & Backup has a new look, with your backups on a calendar strip.
-- The Skills page tells you when you have more automatic skills than agents are told about.
-- **Look inside a chip before you send.** Click a file or other context chip in your message for its size, hidden secrets and first lines.
-- While the agent works, the send button tells you which key queues your message and which steers.
-- **See why a check failed.** The result of your check command now sits under the reply it belongs to. Click it for the output.
-
-### Fixed
-
 - **Side panels follow the open chat.** Files, Git and the project panel now switch to the project or worktree of the chat you open.
 - **Composer tags & session naming.** Composer mention tags now show readable names instead of raw IDs, and threads are consistently called sessions.
 - **Browser split-pane resizing.** The built-in browser stays visible and in place while you resize a split pane.
 - **Custom harnesses after restart.** A custom ACP harness stays available in the model picker after restarting Usagii.
 - **OpenCode sign-in check.** Checking OpenCode sign-in status no longer starts its background service.
-- The sidebar now shows all your chats. Before, only the 64 newest ones appeared.
+- **The sidebar now shows all your chats.** Before, only the 64 newest ones appeared.
