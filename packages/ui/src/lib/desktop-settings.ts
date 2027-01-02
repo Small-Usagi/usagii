@@ -23,7 +23,8 @@ function parse(raw: unknown): DesktopSettings {
   return {
     openAtStartup: value.openAtStartup,
     closeToTray: value.closeToTray,
-    translucentWindow: typeof value.translucentWindow === 'boolean' ? value.translucentWindow : true,
+    translucentWindow:
+      typeof value.translucentWindow === 'boolean' ? value.translucentWindow : true,
   };
 }
 
