@@ -71,6 +71,7 @@ export interface RegisterShellSettingsArgs {
   readonly pickFile: FilePickerFn;
   readonly pickDirectory?: DirectoryPickerFn;
   readonly desktopSettings?: DesktopSettingsPort;
+  readonly themeRoot?: HTMLElement;
   readonly sessions: ShellSessions;
   readonly openTerminalForCommand: (command: string, distro?: string) => void;
 }
@@ -376,12 +377,13 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
               resolved={current()}
               pickFile={args.pickFile}
               desktop={args.desktopSettings}
+              themeRoot={args.themeRoot}
             />
           )}
         </Show>
       ),
       get entries() {
-        return appearanceSettingsEntries(i18n);
+        return appearanceSettingsEntries(i18n, Boolean(args.desktopSettings));
       },
     },
     {
