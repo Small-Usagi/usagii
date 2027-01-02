@@ -414,3 +414,43 @@ describe('Migration v26 (subagent-enabled)', () => {
     }
   });
 });
+
+describe('SubagentStore review instructions backfill', () => {
+  test('backfills default review instructions when missing and preserves custom edits', () => {
+    using db = new Database(':memory:', { strict: true });
+    runMigrations(db, MIGRATIONS);
+    const store = createSubagentStore(db);
+    const expectedReview = DEFAULT_SUBAGENT_PROFILES.find((profile) => profile.id === 'review');
+    expect(expectedReview?.instructions).toBeTruthy();
+
+    const legacyProfiles = DEFAULT_SUBAGENT_PROFILES.map((profile) => {
+      if (profile.id !== 'review') return profile;
+      const { instructions: _dropped, ...withoutInstructions } = profile;
+      return withoutInstructions;
+    });
+    store.saveSettings({
+      enableSubagents: true,
+      maxConcurrency: 4,
+      profiles: legacyProfiles,
+    });
+    expect(
+      store.getSettings().settings.profiles.find((profile) => profile.id === 'review')
+        ?.instructions,
+    ).toBe(expectedReview?.instructions);
+    expect(store.getProfile('review')?.instructions).toBe(expectedReview?.instructions);
+
+    const customProfiles = DEFAULT_SUBAGENT_PROFILES.map((profile) =>
+      profile.id === 'review' ? { ...profile, instructions: 'Custom review checklist.' } : profile,
+    );
+    store.saveSettings({
+      enableSubagents: true,
+      maxConcurrency: 4,
+      profiles: customProfiles,
+    });
+    expect(
+      store.getSettings().settings.profiles.find((profile) => profile.id === 'review')
+        ?.instructions,
+    ).toBe('Custom review checklist.');
+    expect(store.getProfile('review')?.instructions).toBe('Custom review checklist.');
+  });
+});

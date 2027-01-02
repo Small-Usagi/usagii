@@ -249,16 +249,7 @@ export {
   type WeekStartsOn,
   weekStartsOnSchema,
 } from './appearance';
-export {
-  type AuthRoute,
-  authRouteSchema,
-  type DirectApiKeyRoute,
-  directApiKeyRouteSchema,
-  isDirectApiKeyRoute,
-  isOfficialBinaryRoute,
-  type OfficialBinaryRoute,
-  officialBinaryRouteSchema,
-} from './auth';
+export * from './auth';
 export * from './automation-proposals';
 export {
   AUTOMATION_SCHEDULE_ERRORS,
@@ -640,6 +631,7 @@ export {
   PROTOCOL_VERSION,
 } from './protocol';
 export * from './provider-catalog';
+export * from './provider-oauth';
 export * from './provider-search-aliases';
 export * from './providers';
 export * from './script';

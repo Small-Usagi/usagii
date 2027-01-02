@@ -75,7 +75,7 @@ export {
 } from './GenUiReferenceChips';
 export { GenUiResponseBar, type GenUiResponseBarProps } from './GenUiResponseBar';
 export { GenUiSecretInput, type GenUiSecretInputProps } from './GenUiSecretInput';
-export { GenUiSkeleton, type GenUiSkeletonProps } from './GenUiSkeleton';
+export { GenUiSkeleton } from './GenUiSkeleton';
 export {
   GenUiStatRow,
   type GenUiStatRowItem,

@@ -196,22 +196,19 @@ function isHarnessInstalledEntry(entry: HarnessRosterEntry | undefined): boolean
   );
 }
 
-/**
- * Resolves the blocking issue for a consumer subscription provider, if any.
- * When non-null, the subscription cannot be enabled and displays an error state on its card & detail page.
- */
+/** Resolves the blocking issue for a consumer subscription provider, if any. */
 function subscriptionIssueFor(
   provider: ProviderRecord,
   session: ProviderSession,
   t: Translate,
 ): SubscriptionIssue | null {
   const harnesses = session.harnesses();
-  if (provider.accessMode !== 'subscription') return null;
-  // Dual-auth providers (e.g. OpenCode Go) can authenticate via API key without requiring the CLI binary.
-  if (isDualAuthProvider(provider.providerId)) return null;
-  // When no harnesses have been loaded yet (e.g. initial load or minimal test fixtures), don't falsely lock.
-  if (harnesses.length === 0) return null;
-  // A chosen partner harness that is signed in can carry the plan without the vendor's own CLI.
+  if (
+    provider.accessMode !== 'subscription' ||
+    isDualAuthProvider(provider.providerId) ||
+    harnesses.length === 0
+  )
+    return null;
   const partnerReady = session
     .planAccess()
     .find((plan) => plan.providerId === provider.providerId)

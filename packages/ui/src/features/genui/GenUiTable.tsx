@@ -2,7 +2,6 @@ import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { stripInlineBadgeMarkup } from '../../lib/inline-badges';
-import { Badge } from '../../primitives';
 import { Pagination } from '../../primitives/controls/Pagination';
 import { DataTable, type DataTableSort } from '../../primitives/genui/DataTable';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
@@ -87,15 +86,7 @@ export function GenUiTable(props: GenUiTableProps): JSX.Element {
   });
 
   return (
-    <EmbeddedSection
-      title={props.title}
-      badge={
-        <Show when={props.title && props.sortable}>
-          <Badge tone="neutral">Sortable</Badge>
-        </Show>
-      }
-      onQuote={props.onQuote}
-    >
+    <EmbeddedSection title={props.title} onQuote={props.onQuote}>
       <DataTable
         columns={props.cols}
         rows={visibleRows()}

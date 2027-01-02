@@ -511,7 +511,7 @@ describe('openui-solid standalone SolidJS renderer', () => {
     ));
 
     expect(view.getByText('Monthly API Cost Estimator')).toBeTruthy();
-    expect(view.getByText('Live')).toBeTruthy();
+    expect(view.queryByText('Live')).toBeNull();
     expect(view.getByText('Est. monthly $128')).toBeTruthy();
     expect(view.getByText('Per developer $10.65')).toBeTruthy();
     expect(view.getByText('$128 (71%)')).toBeTruthy();
@@ -707,7 +707,7 @@ describe('openui-solid standalone SolidJS renderer', () => {
 
     expect(view.getByText('$7.3M')).toBeTruthy();
     expect(view.getByText('Monthly')).toBeTruthy();
-    const quoteButtons = view.getAllByRole('button', { name: /quote/i });
+    const quoteButtons = view.getAllByRole('button', { name: /comment/i });
     expect(quoteButtons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(quoteButtons[0] as HTMLButtonElement);
     expect(quoted).toEqual([

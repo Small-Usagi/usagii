@@ -66,3 +66,10 @@ export function windowsCmdExe(query?: () => string | null): string {
 export function windowsPowerShellExe(query?: () => string | null): string {
   return `${resolvedSystemDir(query)}\\WindowsPowerShell\\v1.0\\powershell.exe`;
 }
+
+const UNSAFE_CMD_ARG_RE = /[\0\r\n;&|`$<>%^!()"]/;
+
+/** True when any argument contains Windows `cmd.exe` metacharacters unsafe for `.cmd`/`.bat` shims. */
+export function hasUnsafeCmdArgs(args: readonly string[]): boolean {
+  return args.some((arg) => UNSAFE_CMD_ARG_RE.test(arg));
+}

@@ -1,28 +1,17 @@
 import type { JSX } from '@solidjs/web';
-import { Show } from 'solid-js';
-import { Badge } from '../../primitives';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { ShimmerText } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
-export interface GenUiSkeletonProps {
-  /** Capability tier shown as a small info badge, e.g. `frontier-spec`. */
-  readonly tier?: string;
-}
-
 /**
  * Calm placeholder shown while a GenUI block streams its first complete element: a busy
- * `<EmbeddedSection />` titled "Generating view…" with the tier badge and three soft pulsing
- * lines, without heavy card chrome. The pulse is opacity-only and stops under reduced motion.
+ * `<EmbeddedSection />` titled "Generating view…" with three soft pulsing lines, without heavy
+ * card chrome or a header pill. The pulse is opacity-only and stops under reduced motion.
  */
-export function GenUiSkeleton(props: GenUiSkeletonProps): JSX.Element {
+export function GenUiSkeleton(): JSX.Element {
   const t = usePrimitiveTranslate();
   return (
-    <EmbeddedSection
-      busy
-      title={<ShimmerText active>{t('genui.streaming')}</ShimmerText>}
-      badge={<Show when={props.tier}>{(tier) => <Badge tone="info">{tier()}</Badge>}</Show>}
-    >
+    <EmbeddedSection busy title={<ShimmerText active>{t('genui.streaming')}</ShimmerText>}>
       <div class="ura-genui-skeleton" aria-hidden="true">
         <div class="ura-genui-streaming-skeleton" data-line="1" />
         <div class="ura-genui-streaming-skeleton" data-line="2" />

@@ -26,7 +26,7 @@ Long desktop coding sessions with a main chat column, up to two right split pane
 
 ## Capabilities and Constraints
 
-- **Locked auth boundary:** Consumer subscriptions stay exclusively inside official installed vendor CLIs (`OfficialBinaryRoute`); Usagii never scrapes, stores, or proxies vendor OAuth tokens or cookies. Direct API keys are typed into a password field in Settings, go to the desktop host through a dedicated command and are stored in Windows Credential Manager (`DirectApiKeyRoute`).
+- **Locked auth boundary:** Consumer subscriptions stay inside official installed vendor CLIs (`OfficialBinaryRoute`), except where a vendor officially permits open-source apps to use direct OAuth with dynamic registration (`DirectOAuthRoute`, e.g., OpenAI Sign in with ChatGPT, stored encrypted in `EngineSecretStore`). Usagii never scrapes vendor CLI credential files or impersonates third-party CLI client IDs. Direct API keys are typed into a password field in Settings, go to the desktop host through a dedicated command and are stored in Windows Credential Manager (`DirectApiKeyRoute`).
 - **One setup for every harness:** MCP servers, skills, slash commands, `AGENTS.md` rules, agents (Build, Ask and your own) and subagent roles are set up once and reach whichever harness runs the chat. A few harnesses do not take MCP servers or subagents from Usagii; see [MCP servers](docs/HARNESSES_AND_PROVIDERS.md#mcp-servers).
 - **Generative UI:** Agents can answer with forms, choices, charts, tables and diagrams.
 - **Usage:** Shows what is left of each plan or prepaid credit that reports it. Nothing is estimated.

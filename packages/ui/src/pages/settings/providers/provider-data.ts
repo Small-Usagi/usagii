@@ -150,6 +150,17 @@ export const planPicked = (session: ProviderSession, plan: ProviderRecord): read
       (planAccessOf(session, plan, id)?.signIn ?? 'unknown') === 'unknown',
   );
 
+/** True when at least one vendor-allowed launchable partner harness is installed locally or in WSL. */
+export const hasInstalledPartner = (session: ProviderSession, plan: ProviderRecord): boolean =>
+  planHarnessEntries(plan.providerId).some(
+    (entry) =>
+      entry.relation === 'partner' &&
+      entry.signIn !== undefined &&
+      (harnessInstalled(harnessEntry(session, entry.harnessId)) ||
+        planAccessOf(session, plan, entry.harnessId)?.wsl?.some((there) => there.installed) ===
+          true),
+  );
+
 const partnerReady = (session: ProviderSession, plan: ProviderRecord): boolean =>
   planPicked(session, plan).some(
     (id) =>
@@ -230,7 +241,11 @@ export function accountProblem(
   if (session.harnesses().length === 0) return null;
   const state = planState(session, plan);
   const name = harnessName(session, planOwner(plan));
-  if (state === 'not_installed') return t('providersPage.problem.notInstalled', { name });
+  if (state === 'not_installed') {
+    return hasInstalledPartner(session, plan)
+      ? null
+      : t('providersPage.problem.notInstalled', { name });
+  }
   if (state !== 'signed_out') return null;
   return cloudHarness(plan.providerId)
     ? t('providersPage.way.none')

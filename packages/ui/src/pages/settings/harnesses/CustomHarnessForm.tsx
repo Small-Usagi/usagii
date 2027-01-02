@@ -19,6 +19,9 @@ export function CustomForm(props: {
   const [name, setName] = createSignal('');
   const [command, setCommand] = createSignal('');
   const [args, setArgs] = createSignal('');
+  const [loginCommand, setLoginCommand] = createSignal('');
+  const [statusArgs, setStatusArgs] = createSignal('');
+  const [savedLoginMethod, setSavedLoginMethod] = createSignal('');
   const [tried, setTried] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<CatalogKey | null>(null);
@@ -37,12 +40,16 @@ export function CustomForm(props: {
       id = `custom:${slug}-${seq}`;
       seq += 1;
     }
+    const statusArgList = statusArgs().trim().split(/\s+/).filter(Boolean);
     const parsed = customAcpHarnessSchema.safeParse({
       harnessId: id,
       displayName: name().trim(),
       command: command().trim(),
       args: args().trim().split(/\s+/).filter(Boolean),
       envAllowlist: [],
+      ...(loginCommand().trim() ? { loginCommand: loginCommand().trim() } : {}),
+      ...(statusArgList.length > 0 ? { statusArgs: statusArgList } : {}),
+      ...(savedLoginMethod().trim() ? { savedLoginMethod: savedLoginMethod().trim() } : {}),
     });
     if (!parsed.success) {
       setError('harnessesPage.custom.invalid');
@@ -101,6 +108,39 @@ export function CustomForm(props: {
           placeholder={t('harnessesPage.custom.args.placeholder')}
           onSave={() => undefined}
           onDraft={setArgs}
+        />
+        <FieldRow
+          label={t('harnessesPage.custom.loginCommand.label')}
+          description={t('harnessesPage.custom.loginCommand.info')}
+          settingId="harnesses.custom.loginCommand"
+          glyph={Terminal}
+          monospace
+          value=""
+          placeholder={t('harnessesPage.custom.loginCommand.placeholder')}
+          onSave={() => undefined}
+          onDraft={setLoginCommand}
+        />
+        <FieldRow
+          label={t('harnessesPage.custom.statusArgs.label')}
+          description={t('harnessesPage.custom.statusArgs.info')}
+          settingId="harnesses.custom.statusArgs"
+          glyph={SlidersHorizontal}
+          monospace
+          value=""
+          placeholder={t('harnessesPage.custom.statusArgs.placeholder')}
+          onSave={() => undefined}
+          onDraft={setStatusArgs}
+        />
+        <FieldRow
+          label={t('harnessesPage.custom.savedLoginMethod.label')}
+          description={t('harnessesPage.custom.savedLoginMethod.info')}
+          settingId="harnesses.custom.savedLoginMethod"
+          glyph={SlidersHorizontal}
+          monospace
+          value=""
+          placeholder={t('harnessesPage.custom.savedLoginMethod.placeholder')}
+          onSave={() => undefined}
+          onDraft={setSavedLoginMethod}
         />
       </PropertyGroup>
       <Show when={error()}>{(key) => <InlineAlert message={t(key())} />}</Show>

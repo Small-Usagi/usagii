@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import {
-  approvalDecisionSchema,
   customAcpHarnessSchema,
   harnessBlockerCodeSchema,
   providerApiStyleSchema,
@@ -61,7 +60,14 @@ import {
   sandboxPolicySchema,
   sendQueueModeSchema,
 } from './model-controls';
-import { pendingApprovalItemSchema } from './pending-approval';
+import {
+  approvalList,
+  approvalListResult,
+  approvalResolved,
+  approvalRespond,
+  threadPermissionResult,
+  threadPermissionSet,
+} from './permission-protocol';
 import { AutoVerifyConfigSchema } from './permissions';
 import {
   CLIPBOARD_MAX_BYTES,
@@ -609,37 +615,6 @@ const threadWorktreeResult = durableEnvelope(
     rootPath: utf8Bytes(1, 1024),
     envKind: z.enum(['windows', 'wsl']),
     distro: z.string().min(1).max(64).nullable(),
-  }),
-);
-
-const approvalList = durableEnvelope('approval.list', z.strictObject({ threadId }));
-
-const approvalListResult = durableEnvelope(
-  'approval.list.result',
-  z.strictObject({
-    threadId,
-    pending: z.array(pendingApprovalItemSchema).max(64),
-    /** An agent can have 128 requests open, and the chat its own questions besides. */
-    pendingQuestionIds: z.array(itemId).max(256).optional(),
-  }),
-);
-
-const approvalRespond = durableEnvelope(
-  'approval.respond',
-  z.strictObject({
-    threadId,
-    requestId: itemId,
-    decision: approvalDecisionSchema,
-  }),
-);
-
-const approvalResolved = durableEnvelope(
-  'approval.resolved',
-  z.strictObject({
-    threadId,
-    requestId: itemId,
-    decision: approvalDecisionSchema,
-    applied: z.boolean(),
   }),
 );
 
@@ -1198,6 +1173,8 @@ export const DURABLE_MESSAGE_TYPES = [
   'approval.list.result',
   'approval.respond',
   'approval.resolved',
+  'thread.permission.set',
+  'thread.permission.result',
   'ui_spec_patch',
   'ui_interaction_submit',
   'ui_action_result',
@@ -1346,6 +1323,8 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   approvalListResult,
   approvalRespond,
   approvalResolved,
+  threadPermissionSet,
+  threadPermissionResult,
   uiSpecPatch,
   uiInteractionSubmit,
   uiActionResult,

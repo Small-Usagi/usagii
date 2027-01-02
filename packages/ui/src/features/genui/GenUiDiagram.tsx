@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { render as renderPele } from 'pele';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { copyText } from '../../lib/own-window';
-import { Badge, Button } from '../../primitives';
+import { Button } from '../../primitives';
 import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Check, Copy } from '../../primitives/icon';
@@ -19,9 +19,9 @@ export interface GenUiDiagramProps {
 
 /**
  * Renders a `Diagram` macro via Pele (`obsidianmd/pele`, MIT) inside `<EmbeddedSection />` as a
- * synchronous, CSS-variable-themed SVG with a `Visual` / `Source` segmented switch and copyable
- * source. Node labels may use `<br/>` for a muted mono second line, and `class X accent` marks a
- * node as the highlighted step. External images and links are disabled to preserve Usagii's
+ * synchronous, CSS-variable-themed SVG with a left-aligned `Visual` / `Source` segmented switch
+ * and copyable source. Node labels may use `<br/>` for a muted mono second line, and `class X accent`
+ * marks a node as the highlighted step. External images and links are disabled to preserve Usagii's
  * zero-beacon security model.
  */
 export function GenUiDiagram(props: GenUiDiagramProps): JSX.Element {
@@ -64,31 +64,30 @@ export function GenUiDiagram(props: GenUiDiagramProps): JSX.Element {
   return (
     <EmbeddedSection
       title={props.title}
-      badge={<Badge tone="neutral">{kindLabel()}</Badge>}
       onQuote={props.onQuote}
+      leadingActions={
+        <Show when={canRenderVisual()}>
+          <SegmentedControl<'visual' | 'source'>
+            compact
+            ariaLabel={t('genui.diagram.viewMode')}
+            value={view()}
+            onChange={setView}
+            options={[
+              { value: 'visual', label: t('genui.diagram.viewVisual') },
+              { value: 'source', label: t('genui.diagram.viewSource') },
+            ]}
+          />
+        </Show>
+      }
       actions={
-        <>
-          <Show when={canRenderVisual()}>
-            <SegmentedControl<'visual' | 'source'>
-              compact
-              ariaLabel={t('genui.diagram.viewMode')}
-              value={view()}
-              onChange={setView}
-              options={[
-                { value: 'visual', label: t('genui.diagram.viewVisual') },
-                { value: 'source', label: t('genui.diagram.viewSource') },
-              ]}
-            />
-          </Show>
-          <Button size="xs" variant="ghost" onClick={handleCopy}>
-            {copied() ? (
-              <Check class="w-3 h-3 stroke-icon" aria-hidden="true" />
-            ) : (
-              <Copy class="w-3 h-3 stroke-icon" aria-hidden="true" />
-            )}
-            <span>{copied() ? t('genui.copied') : t('genui.copy')}</span>
-          </Button>
-        </>
+        <Button size="xs" variant="ghost" onClick={handleCopy}>
+          {copied() ? (
+            <Check class="w-3 h-3 stroke-icon" aria-hidden="true" />
+          ) : (
+            <Copy class="w-3 h-3 stroke-icon" aria-hidden="true" />
+          )}
+          <span>{copied() ? t('genui.copied') : t('genui.copy')}</span>
+        </Button>
       }
     >
       <Show

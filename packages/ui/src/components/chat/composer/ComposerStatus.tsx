@@ -27,7 +27,7 @@ function modelMarkId(turn: Pick<HydratedTurn, 'providerId' | 'model'>): string |
  * - "<model> is composing", held above the composer at its left edge for as long as a turn runs, wherever the chat is
  *   scrolled. Gone while the agent waits for the user: then it is not the model that is busy.
  * - The way back to the end of the chat sits at the right of the same line, over the chat, so it moves nothing.
- * - Opens and folds with `<Collapse />`, and keeps the last model's name while it folds.
+ * - Folds with `<Collapse fade={false} lazy>` so height animates without promoting an opacity backdrop-filter root over the glass pill.
  * @consumers `ChatWorkspace`, `SideChatPane`
  */
 export function ComposerStatus(props: {
@@ -43,7 +43,7 @@ export function ComposerStatus(props: {
   const active = () => open() !== undefined && !props.waitingForUser;
   return (
     <div class="ura-composer-status">
-      <Collapse open={active()} lazy class="ura-chat-column">
+      <Collapse open={active()} fade={false} lazy class="ura-chat-column">
         <Show when={running()}>
           {(turn) => (
             <LiveStatusPill

@@ -23,7 +23,7 @@ import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, Show, useContext } from 'solid-js';
 import { z } from 'zod';
 import { cn } from '../../lib/cn';
-import { Badge, Button, SegmentedControl } from '../../primitives';
+import { Button, SegmentedControl } from '../../primitives';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
 import {
   action,
@@ -1167,7 +1167,7 @@ export const OpenUiSegmentedComponent = defineComponent({
 export const OpenUiCalculatorComponent = defineComponent({
   name: 'Calculator',
   description:
-    'Live calculator frame: titled section with a Live badge whose children share $variables and recompute on every change without an LLM round-trip. It renders only Input, TextArea, Checkbox, Segmented, Slider, Stepper, DatePicker, ColorPicker, Badge, Progress, ActionButton and Tabs, laid out with Stack or Grid.',
+    'Live calculator frame: titled section whose children share $variables and recompute on every change without an LLM round-trip. It renders only Input, TextArea, Checkbox, Segmented, Slider, Stepper, DatePicker, ColorPicker, Badge, Progress, ActionButton and Tabs, laid out with Stack or Grid.',
   props: z.object({
     title: z.string(),
     children: z.array(z.any()),
@@ -1179,11 +1179,6 @@ export const OpenUiCalculatorComponent = defineComponent({
       <div data-openui-calculator="true">
         <EmbeddedSection
           title={ctx.props.title}
-          badge={
-            <Badge tone="info" size="xs" showIcon={false}>
-              {ctx.props.badge ?? 'Live'}
-            </Badge>
-          }
           onQuote={host.makeQuoteHandler?.('Calculator', ctx.props.title ?? 'Calculator')}
         >
           <EmbeddedSectionContext value={true}>

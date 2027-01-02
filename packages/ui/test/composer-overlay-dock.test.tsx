@@ -41,3 +41,49 @@ test('a blank session keeps the dock in the normal flow', () => {
     'false',
   );
 });
+
+test('thinking pill shares composer glass surface and jump button accepts pointer events', () => {
+  const dockCss = readFileSync(new URL('../src/styles/composer-dock.css', import.meta.url), 'utf8');
+  const view = render(() => (
+    <ComposerOverlayDock overlay onHeight={() => undefined}>
+      <div class="ura-composer-status">
+        <div class="ura-chat-column">
+          <div class="ura-live-status-pill" data-live-status-pill="true">
+            Thinking
+          </div>
+        </div>
+        <div class="ura-chat-column relative">
+          <button type="button" class="ura-chat-jump-btn">
+            Jump
+          </button>
+        </div>
+      </div>
+      <section class="ura-chat-composer">
+        <div class="ura-chat-column ura-chat-composer-shell">write</div>
+      </section>
+    </ComposerOverlayDock>
+  ));
+
+  const style = document.createElement('style');
+  style.textContent = dockCss;
+  document.head.append(style);
+  try {
+    const dock = view.container.querySelector('.ura-composer-overlay') as Element;
+    const shell = view.container.querySelector('.ura-chat-composer-shell') as Element;
+    const pill = view.container.querySelector('.ura-live-status-pill') as Element;
+    const jumpBtn = view.container.querySelector('.ura-chat-jump-btn') as Element;
+
+    const shellStyle = getComputedStyle(shell);
+    const pillStyle = getComputedStyle(pill);
+
+    expect(getComputedStyle(dock).pointerEvents).toBe('none');
+    expect(getComputedStyle(jumpBtn).pointerEvents).toBe('auto');
+    expect(pillStyle.backgroundColor).toBe(shellStyle.backgroundColor);
+    expect(pillStyle.backdropFilter).toBe(shellStyle.backdropFilter);
+    expect(pillStyle.backgroundClip).toBe('padding-box');
+    expect(dockCss).toContain('border-color: var(--ura-border-subtle);');
+    expect(dockCss).toContain('-webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))');
+  } finally {
+    style.remove();
+  }
+});

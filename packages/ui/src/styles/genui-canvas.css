@@ -140,3 +140,184 @@
   font-family: var(--ura-font-code);
   color: var(--ura-fg-muted);
 }
+
+/* ============================================================================
+ * Pele Diagram Host (GenUiDiagram & MarkdownStream ```mermaid fences)
+ * Direct CSS fill/stroke rules backed by --ura-* tokens so SVG elements never
+ * fall back to #000000 when inline --_* custom properties fail to resolve.
+ * ============================================================================ */
+
+.ura-genui-diagram-frame {
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+  overflow: hidden;
+}
+
+.ura-genui-diagram-viewport {
+  padding: var(--ura-space-3) 0;
+}
+
+.ura-genui-diagram-source {
+  margin: 0;
+  padding: var(--ura-space-3) var(--ura-space-4);
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.65;
+}
+
+.ura-genui-pele-host {
+  --ura-diagram-bg: var(--ura-bg-canvas);
+  display: flex;
+  justify-content: safe center;
+  padding: var(--ura-space-2);
+}
+
+.ura-genui-diagram-frame .ura-genui-pele-host {
+  --ura-diagram-bg: var(--ura-bg-subtle);
+}
+
+.ura-mermaid-block .ura-genui-pele-host {
+  --ura-diagram-bg: var(--ura-bg-card);
+}
+
+.ura-genui-pele-host .pele {
+  --ura-diagram-cluster-fill: color-mix(in srgb, var(--ura-bg-surface) 72%, var(--ura-bg-canvas));
+  --ura-diagram-node-stroke: color-mix(
+    in srgb,
+    var(--ura-border-strong) 45%,
+    var(--ura-border-subtle)
+  );
+  --pele-bg: var(--ura-diagram-bg);
+  --pele-fg: var(--ura-fg-primary);
+  --pele-muted: var(--ura-fg-muted);
+  --pele-line: var(--ura-border-strong);
+  --pele-surface: var(--ura-bg-elevated);
+  --pele-surface-alt: var(--ura-diagram-cluster-fill);
+  --pele-border: var(--ura-diagram-node-stroke);
+  --pele-accent: var(--ura-accent-fg);
+  --pele-font: var(--ura-font-ui);
+  --pele-font-mono: var(--ura-font-code);
+  --pele-radius: 10px;
+  display: block;
+  flex-shrink: 0;
+  height: auto;
+  color: var(--ura-fg-primary);
+  fill: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+}
+
+/* Map Pele's var(--_*) presentation attributes directly so markers, hollow glyphs,
+ * state dots, journey actor series colors, junctions, and dividers keep their intent
+ * even when inline --_* custom properties fail to resolve. */
+.ura-genui-pele-host .pele [fill="var(--_s)"] {
+  fill: var(--ura-bg-elevated);
+}
+
+.ura-genui-pele-host .pele [fill="var(--_a)"] {
+  fill: var(--ura-diagram-cluster-fill);
+}
+
+.ura-genui-pele-host .pele [fill="var(--_bg)"] {
+  fill: var(--ura-diagram-bg);
+}
+
+.ura-genui-pele-host .pele [fill="var(--_l)"] {
+  fill: var(--ura-border-strong);
+}
+
+.ura-genui-pele-host .pele [fill="var(--_m)"] {
+  fill: var(--ura-fg-muted);
+}
+
+.ura-genui-pele-host .pele [fill="var(--_fg)"] {
+  fill: var(--ura-fg-primary);
+}
+
+.ura-genui-pele-host .pele [fill="none"] {
+  fill: none;
+}
+
+.ura-genui-pele-host .pele [stroke="var(--_b)"] {
+  stroke: var(--ura-diagram-node-stroke);
+}
+
+.ura-genui-pele-host .pele [stroke="var(--_l)"] {
+  stroke: var(--ura-border-strong);
+}
+
+.ura-genui-pele-host .pele [stroke="var(--_a)"] {
+  stroke: var(--ura-border-subtle);
+}
+
+.ura-genui-pele-host .pele [stroke="var(--_fg)"] {
+  stroke: var(--ura-fg-primary);
+}
+
+.ura-genui-pele-host .pele [stroke="var(--_s)"] {
+  stroke: var(--ura-bg-elevated);
+}
+
+.ura-genui-pele-host .pele [stroke="none"] {
+  stroke: none;
+}
+
+.ura-genui-pele-host .pele-cluster > :is(rect, polygon, path) {
+  fill-opacity: 1;
+}
+
+.ura-genui-pele-host .pele-cluster > :is(rect, polygon, path)[stroke="var(--_b)"] {
+  stroke: var(--ura-border-subtle);
+  stroke-width: 1;
+}
+
+.ura-genui-pele-host .pele-cluster-label {
+  fill: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-genui-pele-host .pele-edge-label,
+.ura-genui-pele-host .pele-edge text {
+  fill: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+}
+
+/* Node label: first line is the name, any <br/> lines are a muted mono detail */
+.ura-genui-pele-host .pele-node .pele-label {
+  fill: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ura-genui-pele-host .pele-node .pele-label tspan:first-child {
+  fill: var(--ura-fg-primary);
+}
+
+.ura-genui-pele-host .pele-node .pele-label tspan + tspan {
+  font-family: var(--ura-font-code);
+  font-size: 11.5px;
+  font-weight: var(--ura-text-weight);
+  fill: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-genui-pele-host .pele :is(text, tspan) {
+  font-family: var(--ura-font-ui);
+}
+
+/* `class X accent` marks the highlighted flowchart/state/class/ER node shape */
+.ura-genui-pele-host
+  .pele-node.accent
+  > :is(rect, polygon, path, circle, ellipse)[fill="var(--_s)"] {
+  fill: var(--ura-accent-subtle);
+  stroke: var(--ura-accent-solid);
+  stroke-width: 1.25;
+}
+
+.ura-genui-pele-host .pele-node.accent .pele-label,
+.ura-genui-pele-host .pele-node.accent .pele-label tspan:first-child {
+  fill: var(--ura-accent-fg);
+}

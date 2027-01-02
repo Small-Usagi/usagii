@@ -90,7 +90,7 @@ const MCP_DESCRIPTIONS: Readonly<Record<string, string>> = {
   request_user_form:
     'Shows the user a form card (text|number|select|boolean fields) and blocks until they submit (or the turn is aborted). Returns {"values":{...}}.',
   render_diagram:
-    'Renders a flowchart, sequence or ER diagram (Mermaid code) inline for the user. Returns immediately.',
+    'Renders a flowchart, sequence or ER diagram (Mermaid code) inline for the user. Only for flows, sequences, or ER schemas — never for numeric graphs, charts, or trends (emit ```openui Chart instead). Returns immediately.',
 };
 
 export interface GenUiMcpToolDescriptor {
