@@ -28,7 +28,7 @@
   "packages/engine/src/devserver/dev-server-manager.ts": 547,
   "packages/engine/src/devserver/project-detector.ts": 614,
   "packages/engine/src/extensions/extension-host.ts": 608,
-  "packages/engine/src/genui/catalog-compiler.ts": 617,
+  "packages/engine/src/genui/catalog-compiler.ts": 615,
   "packages/engine/src/genui/elicitation-mapper.ts": 696,
   "packages/engine/src/genui/interaction-coordinator.ts": 915,
   "packages/engine/src/genui/stream-parser.ts": 618,

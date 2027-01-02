@@ -12,6 +12,7 @@ import { HandoffCompiler } from '../src/context/handoff-compiler';
 import { TokenCounter } from '../src/context/tokenizer';
 import {
   assembleStaticSystemPrefix,
+  buildGenUiMcpTools,
   compileGenerativeUiPrompt,
   compileGenUiCatalogBundle,
   measureGenUiBundleTokens,
@@ -645,13 +646,23 @@ describe('GenUI frozen catalog budgets', () => {
           expect(bundle.systemBlock.length).toBeGreaterThan(0);
         }
         if (!disabled && tier === 'frontier-spec') {
-          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (512 today).
+          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (492 after compact Chart signature).
           expect(
             new TokenCounter().countTokens(bundle.systemBlock, 'anthropic'),
           ).toBeLessThanOrEqual(530);
-          for (const macro of ['Diagram', 'Table', 'Choice', 'Form', 'Tabs', 'KeyValueCard']) {
+          for (const macro of [
+            'Chart(',
+            'Diagram',
+            'Table',
+            'Choice',
+            'Form',
+            'Tabs',
+            'KeyValueCard',
+          ]) {
             expect(bundle.systemBlock).toContain(macro);
           }
+          expect(bundle.systemBlock).toMatch(/Graphs\/charts\/trends: Chart\(/i);
+          expect(bundle.systemBlock).toMatch(/Flows\/seq\/ER only: Diagram/i);
         }
         const before = digest(bundle);
         for (let turn = 0; turn < 20; turn += 1) {
@@ -697,6 +708,11 @@ describe('GenUI frozen catalog budgets', () => {
     expect(bundle.systemBlock).toMatch(/choice|choose/i);
     expect(bundle.systemBlock).toMatch(/form|fields/i);
     expect(bundle.systemBlock).toMatch(/diagram/i);
+    expect(bundle.systemBlock).toContain('Chart(');
+    expect(bundle.systemBlock).toMatch(/never graphs\/charts/i);
+    const mcpDiagram = buildGenUiMcpTools(['render_diagram'])[0];
+    expect(mcpDiagram?.description).toMatch(/never for numeric graphs, charts, or trends/i);
+    expect(mcpDiagram?.description).toContain('Chart');
   });
 
   test('unbridged ACP never advertises tools that it cannot execute', () => {
