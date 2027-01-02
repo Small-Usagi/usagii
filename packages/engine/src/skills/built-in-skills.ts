@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { textField } from '../app/frontmatter';
 
@@ -162,6 +162,15 @@ export function writeBuiltInSkills(dir: string): ReadonlyMap<string, string> {
       writeFileSync(file, text, 'utf8');
     }
     files.set(skill.name, file);
+  }
+  try {
+    for (const entry of readdirSync(dir)) {
+      if (!files.has(entry)) {
+        rmSync(join(dir, entry), { recursive: true, force: true });
+      }
+    }
+  } catch {
+    // Directory may not exist if there are no built-in skills.
   }
   return files;
 }

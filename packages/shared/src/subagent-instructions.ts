@@ -1,13 +1,21 @@
-export const EXPLORE_TOOLS = ['read_file', 'grep_search', 'list_files', 'ast_outline'];
-export const IMPLEMENT_TOOLS = [
+/**
+ * @primitive DEFAULT_SUBAGENT_TOOLS
+ * @invariants Default allowed tool lists and built-in role instructions shared by
+ * `DEFAULT_SUBAGENT_PROFILES` (`packages/shared/src/subagents.ts`). Arrays are read-only
+ * constants; individual role arrays are kept module-private so callers use
+ * `DEFAULT_SUBAGENT_TOOLS.<role>`.
+ * @consumers `packages/shared/src/subagents.ts`, `packages/engine/src/db/subagent-store.ts` (via `DEFAULT_SUBAGENT_PROFILES`)
+ */
+const EXPLORE_TOOLS = ['read_file', 'grep_search', 'list_files', 'ast_outline'] as const;
+const IMPLEMENT_TOOLS = [
   'read_file',
   'write_file',
   'edit_file',
   'run_command',
   'grep_search',
-];
-export const REVIEW_TOOLS = ['read_file', 'grep_search', 'git_diff', 'git_log'];
-export const VERIFY_TOOLS = ['read_file', 'run_tests', 'typecheck', 'grep_search'];
+] as const;
+const REVIEW_TOOLS = ['read_file', 'grep_search', 'git_diff', 'git_log'] as const;
+const VERIFY_TOOLS = ['read_file', 'run_tests', 'typecheck', 'grep_search'] as const;
 
 export const REVIEW_SUBAGENT_INSTRUCTIONS = `# Review changes
 
