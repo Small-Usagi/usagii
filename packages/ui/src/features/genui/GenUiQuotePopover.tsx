@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
 import { isModKey } from '../../lib/platform';
-import { Badge, Button, Textarea } from '../../primitives';
+import { Button, Textarea } from '../../primitives';
 import { X } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import type { GenUiQuoteRequest } from './GenUiBlock';
@@ -39,7 +39,7 @@ export interface GenUiQuotePopoverProps {
 let nextQuoteSeq = 1;
 
 /**
- * Flat frosted `<GlassPopover />` comment box opened from any `<EmbeddedSection />` Quote button,
+ * Flat frosted `<GlassPopover />` comment box opened from any `<EmbeddedSection />` Comment button,
  * staging a {@link GenUiQuotedReference} into the composer's docked reference tray.
  */
 export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
@@ -75,7 +75,7 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
       open={props.request !== null}
       onClose={props.onClose}
       role="dialog"
-      ariaLabel="Quote block into composer"
+      ariaLabel="Comment on block"
       placement="down"
       align="end"
       anchorEl={() => props.request?.anchorEl}
@@ -84,17 +84,12 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
         {(req) => (
           <div class="ura-genui-quote-popover flex flex-col gap-2">
             <div class="ura-genui-quote-target">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <Badge tone="warning">{req().kind}</Badge>
-                <span class="text-caption font-heading text-fg-primary truncate">
-                  {req().title}
-                </span>
-              </div>
+              <span class="text-caption font-heading text-fg-primary truncate">{req().title}</span>
               <Button
                 size="xs"
                 variant="ghost"
                 iconOnly
-                ariaLabel="Close quote popover"
+                ariaLabel="Close comment popover"
                 onClick={props.onClose}
               >
                 <X class="w-3.5 h-3.5 stroke-icon" aria-hidden="true" />

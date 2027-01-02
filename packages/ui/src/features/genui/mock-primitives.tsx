@@ -19,7 +19,7 @@ import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
 import { createEffect, createSignal, For, Show, useContext } from 'solid-js';
 import { z } from 'zod';
-import { Badge, SegmentedControl } from '../../primitives';
+import { SegmentedControl } from '../../primitives';
 import { DeviceViewport } from '../../primitives/display';
 import { defineComponent, OpenUiLocalActionScope } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
@@ -101,12 +101,7 @@ function LegacyMockCanvas(props: LegacyMockCanvasProps): JSX.Element {
     <EmbeddedSection
       ariaLabel={`App mock preview: ${resolvedTitle()}`}
       title={resolvedTitle()}
-      badge={
-        <Badge tone="neutral" size="xs" showIcon={false}>
-          Mock
-        </Badge>
-      }
-      actions={
+      leadingActions={
         <SegmentedControl
           ariaLabel="Preview viewport"
           compact

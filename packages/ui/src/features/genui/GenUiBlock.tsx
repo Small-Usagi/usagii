@@ -3,7 +3,7 @@ import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
 import { type GenUiBlockState, resolveRootMacro } from '../../lib/genui-store';
 import { createOpenUiVarSaver, oversizeVarNames } from '../../lib/openui-var-saver';
-import { Badge, Button } from '../../primitives';
+import { Button } from '../../primitives';
 import { type OpenUiActionPayload, OpenUiRenderer } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import type {
@@ -297,10 +297,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
                 !props.payload.block.isComplete ? (
                   <GenUiSkeleton tier={props.payload.block.sourceTier} />
                 ) : (
-                  <EmbeddedSection
-                    title="OpenUI Source"
-                    badge={<Badge tone="neutral">{props.payload.block.sourceTier}</Badge>}
-                  >
+                  <EmbeddedSection title="OpenUI Source">
                     <pre class="ura-genui-code-block font-code text-caption text-fg-secondary">
                       {source()}
                     </pre>

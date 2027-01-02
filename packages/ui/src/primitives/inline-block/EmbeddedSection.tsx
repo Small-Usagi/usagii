@@ -16,6 +16,8 @@ export interface EmbeddedSectionProps {
   readonly title?: JSX.Element;
   readonly subtitle?: JSX.Element;
   readonly badge?: JSX.Element;
+  /** Controls placed on the left side of the header (e.g. Visual/Source or Desktop/Mobile switch). */
+  readonly leadingActions?: JSX.Element;
   readonly actions?: JSX.Element;
   readonly footer?: JSX.Element;
   readonly caption?: JSX.Element;
@@ -25,9 +27,9 @@ export interface EmbeddedSectionProps {
   readonly busy?: boolean;
   /** Explicit nested override; defaults to reading {@link EmbeddedSectionContext}. */
   readonly nested?: boolean;
-  /** Optional label for the quiet header Quote button (defaults to `"Quote"`). */
+  /** Optional label for the quiet header Comment button (defaults to `"Comment"`). */
   readonly quoteLabel?: string;
-  /** When provided, renders a quiet Quote action in the header that passes the trigger element. */
+  /** When provided, renders a quiet Comment action in the header that passes the trigger element. */
   readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
   /** Optional layout classes merged via `cn()`. */
   readonly class?: string;
@@ -39,28 +41,36 @@ export interface EmbeddedSectionProps {
  * @invariants
  * - Renders inline chat content flush with the prose column using `1px solid var(--ura-border-subtle)`
  *   top/bottom hairlines instead of heavy boxed card frames.
+ * - Supports `leadingActions` on the left of the header and trailing ghost `actions` + `Comment`
+ *   on the right, all sharing matched muted-to-primary contrast (`--ura-fg-muted` → `--ura-fg-primary`).
  * - Reads `EmbeddedSectionContext` (or `nested`) and sets `data-nested="true"` so nested
  *   compositions inside `Card` / `Grid` / `Stack` never produce double-bordered boxes-inside-boxes.
- * - A nested section hides its own Quote button; the enclosing `Card` / `Calculator` quotes it.
+ * - A nested section hides its own Comment button; the enclosing `Card` / `Calculator` comments on it.
  * - Uses `cn()` from `packages/ui/src/lib/cn.ts` exclusively (zero `classList`, zero feature/domain imports).
  * @consumers `GenUi*` components, `OpenUiCardComponent`, `AutoVerifyReceipt`
  */
 export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
   const inheritedNested = useContext(EmbeddedSectionContext);
   const isNested = (): boolean => props.nested ?? inheritedNested;
-  /** A nested section is quoted through its parent, so it shows no Quote button of its own. */
+  /** A nested section is referenced through its parent, so it shows no Comment button of its own. */
   const quote = () => (isNested() ? undefined : props.onQuote);
 
   const resolvedTitle = children(() => props.title);
   const resolvedSubtitle = children(() => props.subtitle);
   const resolvedBadge = children(() => props.badge);
+  const resolvedLeadingActions = children(() => props.leadingActions);
   const resolvedActions = children(() => props.actions);
   const resolvedFooter = children(() => props.footer);
   const resolvedCaption = children(() => props.caption);
 
   const hasHeader = (): boolean =>
     Boolean(
-      resolvedTitle() || resolvedSubtitle() || resolvedBadge() || resolvedActions() || quote(),
+      resolvedTitle() ||
+        resolvedSubtitle() ||
+        resolvedBadge() ||
+        resolvedLeadingActions() ||
+        resolvedActions() ||
+        quote(),
     );
 
   return (
@@ -80,6 +90,7 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
                 <h4 class="ura-embedded-title">{resolvedTitle()}</h4>
               </Show>
               {resolvedBadge()}
+              {resolvedLeadingActions()}
             </div>
             <Show when={resolvedSubtitle()}>
               <p class="ura-embedded-subtitle">{resolvedSubtitle()}</p>
@@ -98,7 +109,7 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
                     onClick={(event) => onQuote()(event.currentTarget)}
                   >
                     <MessageSquareQuote class="w-3 h-3 stroke-icon" aria-hidden="true" />
-                    <span>{props.quoteLabel ?? 'Quote'}</span>
+                    <span>{props.quoteLabel ?? 'Comment'}</span>
                   </Button>
                 )}
               </Show>

@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
-import { Badge } from '../../primitives';
 import { AttachmentChip } from '../../primitives/controls/AttachmentChip';
 import { MessageSquareQuote } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
@@ -149,10 +148,10 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
           {(ref) => (
             <div class="ura-chat-ref-popover-body">
               <div class="flex items-center gap-1.5 min-w-0">
-                <Badge tone="info">{ref().kind}</Badge>
                 <span class="text-caption font-heading text-fg-primary truncate">
                   {ref().title}
                 </span>
+                <span class="text-caption text-fg-muted shrink-0">{ref().kind}</span>
               </div>
               <Show
                 when={ref().comment.trim()}

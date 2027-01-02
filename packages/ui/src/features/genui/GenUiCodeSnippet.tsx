@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { copyText } from '../../lib/own-window';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
-import { Badge, Button } from '../../primitives';
+import { Button } from '../../primitives';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code/useShikiTokens';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
@@ -34,7 +34,7 @@ const MAX_HIGHLIGHT_CHARS = 100_000;
 /**
  * Embedded GenUI `CodeSnippet` for code composed inside GenUI layouts (`Tabs`, `Card`, `Grid`)
  * with filename/language header, theme-reactive Shiki syntax colors via the shared render worker,
- * optional highlighted lines, a wrap toggle (wrapped by default), one-click `Copy`, and `Quote`.
+ * optional highlighted lines, a wrap toggle (wrapped by default), one-click `Copy`, and `Comment`.
  */
 export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -76,18 +76,11 @@ export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
               <MiddleTruncate text={props.filename} />
             </span>
           </span>
+        ) : resolvedLang() ? (
+          <span class="ura-genui-snippet-lang font-code text-caption text-fg-muted">
+            {resolvedLang()}
+          </span>
         ) : undefined
-      }
-      badge={
-        <Show when={!props.filename && props.language}>
-          {(lang) => (
-            <span class="ura-genui-snippet-lang">
-              <Badge tone="neutral" size="sm">
-                {lang()}
-              </Badge>
-            </span>
-          )}
-        </Show>
       }
       onQuote={props.onQuote}
       actions={
