@@ -303,21 +303,6 @@
   max-inline-size: calc(100% - 36px);
   margin-block-start: var(--ura-space-2);
 }
-.ura-composer-overlay[data-overlay="true"] .ura-chat-composer-shell,
-.ura-composer-overlay[data-overlay="true"] .ura-live-status-pill {
-  background-color: color-mix(in srgb, var(--ura-glass-floating-bg) 78%, var(--ura-bg-elevated));
-  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))
-    saturate(var(--ura-glass-floating-saturation));
-  backdrop-filter: blur(var(--ura-glass-floating-blur))
-    saturate(var(--ura-glass-floating-saturation));
-}
-.ura-composer-overlay[data-overlay="true"] .ura-live-status-pill {
-  background-clip: padding-box;
-  border-color: var(--ura-border-subtle);
-}
-.ura-composer-overlay[data-overlay="true"] .ura-chat-jump-btn {
-  pointer-events: auto;
-}
 
 /* "Worked for 4m 12s": the line a finished turn's steps fold into. */
 .ura-work-fold {
