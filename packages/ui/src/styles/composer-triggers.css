@@ -186,13 +186,19 @@
   container-type: scroll-state;
 }
 
-/* The glass lets rows show through, so a heading gets a solid fill, but only while rows pass below it. */
+/* Match the popover surface while stuck and feather scrolling rows out beneath the heading. */
 @container scroll-state(stuck: top) {
   .ura-cmp-trigger-menu .ura-command-group-heading::before {
     position: absolute;
-    inset: 0;
+    inset: 0 0 calc(-1 * var(--ura-space-3)) 0;
     z-index: -1;
-    background: rgb(from var(--ura-glass-floating-bg) r g b / 1);
+    background: linear-gradient(
+      to bottom,
+      var(--ura-bg-canvas) 0%,
+      var(--ura-bg-canvas) 62%,
+      transparent 100%
+    );
+    pointer-events: none;
     content: "";
   }
 }

@@ -3,7 +3,7 @@ import type { JSX } from '@solidjs/web';
 import { createUniqueId, For, Show } from 'solid-js';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
 import { usePrimitiveTranslate } from '../../../primitives';
-import { Check, Lock, Plus } from '../../../primitives/icon';
+import { Check, Plus, SquareLock } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
 import { SpinnerIcon } from '../../../primitives/shared-icons';
 import type { HarnessOption } from './provider-data';
@@ -34,7 +34,7 @@ export function HarnessPicker(props: {
       <HarnessLogo harnessId={option.id} compact />
       <span class="ura-harness-select-label">{option.name}</span>
       <span class="ura-set-pick-mark" data-mark={mark(option.id)} aria-hidden="true">
-        <Show when={!props.locked} fallback={<Lock class="stroke-icon w-3.5 h-3.5" />}>
+        <Show when={!props.locked} fallback={<SquareLock class="stroke-icon w-3.5 h-3.5" />}>
           <span data-for="off">
             <Plus class="stroke-icon w-3.5 h-3.5" />
           </span>

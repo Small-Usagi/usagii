@@ -19,6 +19,8 @@ import {
   ReplayIcon,
   Share05Icon,
   SourceCodeCircleIcon,
+  SplitIcon,
+  SquareLock01Icon,
 } from '@hugeicons/core-free-icons';
 import { makeIcon } from './make-icon';
 
@@ -41,3 +43,5 @@ export const Replay = makeIcon(ReplayIcon);
 export const Share05 = makeIcon(Share05Icon);
 /** A session whose dev server is up. */
 export const SourceCodeCircle = makeIcon(SourceCodeCircleIcon);
+export const SquareLock = makeIcon(SquareLock01Icon);
+export const Split = makeIcon(SplitIcon);

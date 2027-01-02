@@ -332,12 +332,16 @@
   outline-offset: -2px;
 }
 
-/* The space under the line is inside what folds, so it goes along instead of dropping out at the end. */
-.ura-work-fold + [data-collapse-open] {
+/* Spacing lives inside each collapsing item so gaps fold along instead of dropping out at the end. */
+.ura-thinking-items {
+  gap: 0;
+}
+
+.ura-work-fold + .ura-thinking-items {
   margin-block-start: calc(var(--ura-space-2) * -1);
 }
 
-.ura-work-fold + [data-collapse-open] > .ura-thinking-stack {
+.ura-thinking-item {
   padding-block-start: var(--ura-space-2);
 }
 

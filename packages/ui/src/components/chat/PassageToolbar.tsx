@@ -111,11 +111,32 @@ export function PassageToolbar(props: {
   createEffect(
     () => undefined,
     () => {
+      let dragging = false;
       const reposition = () => {
         if (anchor()) refresh();
       };
+      const onSelectionChange = () => {
+        const selection = window.getSelection();
+        if (selection?.rangeCount !== 1 || selection.isCollapsed) {
+          dismiss();
+          return;
+        }
+        if (dragging) return;
+        refresh();
+      };
       const outside = (event: PointerEvent) => {
-        if (event.target instanceof Node && !toolbar?.contains(event.target)) dismiss();
+        if (event.target instanceof Node && !toolbar?.contains(event.target)) {
+          dragging = true;
+          dismiss();
+        }
+      };
+      const finishSelection = () => {
+        if (!dragging) return;
+        dragging = false;
+        refresh();
+      };
+      const cancelSelection = () => {
+        dragging = false;
       };
       const keydown = (event: KeyboardEvent) => {
         if (event.defaultPrevented || !anchor()) return;
@@ -133,14 +154,18 @@ export function PassageToolbar(props: {
         }
       };
       const viewport = props.viewport();
-      document.addEventListener('selectionchange', refresh);
+      document.addEventListener('selectionchange', onSelectionChange);
       document.addEventListener('pointerdown', outside);
+      document.addEventListener('pointerup', finishSelection);
+      document.addEventListener('pointercancel', cancelSelection);
       document.addEventListener('keydown', keydown);
       viewport?.addEventListener('scroll', reposition, { passive: true });
       window.addEventListener('resize', reposition);
       return () => {
-        document.removeEventListener('selectionchange', refresh);
+        document.removeEventListener('selectionchange', onSelectionChange);
         document.removeEventListener('pointerdown', outside);
+        document.removeEventListener('pointerup', finishSelection);
+        document.removeEventListener('pointercancel', cancelSelection);
         document.removeEventListener('keydown', keydown);
         viewport?.removeEventListener('scroll', reposition);
         window.removeEventListener('resize', reposition);

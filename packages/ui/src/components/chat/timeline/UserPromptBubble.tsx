@@ -6,7 +6,7 @@ import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
 import { sentReferences } from '../../../lib/sent-references';
 import { ChatBubble } from '../../../primitives/display/ChatBubble';
-import { Check, Copy } from '../../../primitives/icon';
+import { Check, Copy, History } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { SentPromptImages } from './SentImage';
 import { SentPromptBody } from './SentPromptBody';
@@ -23,6 +23,7 @@ export interface UserPromptBubbleProps {
   readonly expanded: boolean;
   readonly is12HourTime: boolean;
   readonly onToggleExpanded: () => void;
+  readonly onRewind?: () => void;
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
@@ -111,6 +112,21 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
             <Check class="ura-chat-action-icon" aria-hidden="true" />
           </Show>
         </button>
+        <Show when={props.onRewind}>
+          {(onRewind) => (
+            <button
+              type="button"
+              class="ura-chat-quiet-action ura-chat-icon-action"
+              aria-label={t('chat.timeline.rewind')}
+              aria-haspopup="dialog"
+              data-tooltip={t('chat.timeline.rewindTooltip')}
+              data-turn-rewind={props.turn.turnId}
+              onClick={() => onRewind()()}
+            >
+              <History class="ura-chat-action-icon" aria-hidden="true" />
+            </button>
+          )}
+        </Show>
       </div>
     </div>
   );
