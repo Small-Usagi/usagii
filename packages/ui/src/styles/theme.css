@@ -403,3 +403,52 @@ body,
     )
   );
 }
+
+/* Native translucent window backdrop (Windows 11 Mica Alt, macOS vibrancy).
+   Only outer chrome lets the OS material show through; inner canvas panels, cards, menus,
+   High Contrast, Forced Colors, and Reduced Transparency stay opaque. */
+html[data-translucent-window="true"]:not([data-reduced-transparency="true"]):not(
+  [data-mode="hc"]
+):not([data-forced-colors="true"]),
+html[data-translucent-window="true"]:not([data-reduced-transparency="true"]):not(
+    [data-mode="hc"]
+  ):not([data-forced-colors="true"])
+  body,
+html[data-translucent-window="true"]:not([data-reduced-transparency="true"]):not(
+    [data-mode="hc"]
+  ):not([data-forced-colors="true"])
+  #root {
+  background: transparent;
+}
+
+html[data-translucent-window="true"]:not([data-reduced-transparency="true"]):not(
+    [data-mode="hc"]
+  ):not([data-forced-colors="true"])
+  [data-workspace-shell] {
+  background: color-mix(in srgb, var(--ura-bg-surface) 76%, transparent);
+}
+
+html[data-translucent-window="true"]:not([data-reduced-transparency="true"]):not(
+    [data-mode="hc"]
+  ):not([data-forced-colors="true"])
+  [data-shell-topbar="true"],
+html[data-translucent-window="true"]:not([data-reduced-transparency="true"]):not(
+    [data-mode="hc"]
+  ):not([data-forced-colors="true"])
+  [data-activity-rail="true"] {
+  background: transparent;
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html[data-translucent-window="true"],
+  html[data-translucent-window="true"] body,
+  html[data-translucent-window="true"] #root {
+    background: var(--ura-bg-canvas);
+  }
+
+  html[data-translucent-window="true"] [data-workspace-shell],
+  html[data-translucent-window="true"] [data-shell-topbar="true"],
+  html[data-translucent-window="true"] [data-activity-rail="true"] {
+    background: var(--ura-bg-surface);
+  }
+}

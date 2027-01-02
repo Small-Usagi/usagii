@@ -45,6 +45,7 @@ mod tray;
 mod updater;
 pub mod user;
 pub mod webview2_bridge;
+pub mod window_backdrop;
 mod window_events;
 pub mod window_state;
 

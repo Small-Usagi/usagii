@@ -22,7 +22,7 @@
         "decorations": false,
         "alwaysOnTop": false,
         "visible": false,
-        "backgroundColor": "#11100e",
+        "transparent": true,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
       }
     ],

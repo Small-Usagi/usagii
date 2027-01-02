@@ -3,6 +3,9 @@ export const appearanceText = {
   en: {
     'appearance.increasedContrast.label': 'More contrast',
     'appearance.increasedContrast.info': 'Clearer borders and text in your theme.',
+    'appearance.translucentWindow.label': 'Translucent window',
+    'appearance.translucentWindow.info':
+      'Show your desktop subtly behind the window (Mica Alt on Windows 11, vibrancy on macOS).',
     'appearance.codeTheme.label': 'Code theme',
     'appearance.codeTheme.info': 'Code blocks, diffs and the terminal.',
     'appearance.browseCodeThemes': 'Browse code themes',
@@ -19,6 +22,9 @@ export const appearanceText = {
   ja: {
     'appearance.increasedContrast.label': 'コントラストを上げる',
     'appearance.increasedContrast.info': '今のテーマのまま、枠線と文字をはっきりさせます。',
+    'appearance.translucentWindow.label': '半透明のウィンドウ',
+    'appearance.translucentWindow.info':
+      'ウィンドウの背後にデスクトップをうっすら表示します（Windows 11 の Mica Alt、macOS のバイブランシー）。',
     'appearance.codeTheme.label': 'コードのテーマ',
     'appearance.codeTheme.info': 'コードブロック、差分、ターミナル。',
     'appearance.browseCodeThemes': 'コードのテーマを選ぶ',
@@ -35,6 +41,9 @@ export const appearanceText = {
   'zh-Hans': {
     'appearance.increasedContrast.label': '增强对比度',
     'appearance.increasedContrast.info': '让当前主题的边框和文字更清晰。',
+    'appearance.translucentWindow.label': '半透明窗口',
+    'appearance.translucentWindow.info':
+      '在窗口后方柔和透出桌面（Windows 11 的 Mica Alt，macOS 的毛玻璃效果）。',
     'appearance.codeTheme.label': '代码主题',
     'appearance.codeTheme.info': '代码块、差异和终端。',
     'appearance.browseCodeThemes': '浏览代码主题',
@@ -50,6 +59,9 @@ export const appearanceText = {
   'zh-Hant': {
     'appearance.increasedContrast.label': '增強對比',
     'appearance.increasedContrast.info': '讓目前佈景主題的邊框和文字更清晰。',
+    'appearance.translucentWindow.label': '半透明視窗',
+    'appearance.translucentWindow.info':
+      '在視窗後方柔和透出桌面（Windows 11 的 Mica Alt，macOS 的毛玻璃效果）。',
     'appearance.codeTheme.label': '程式碼佈景主題',
     'appearance.codeTheme.info': '程式碼區塊、差異和終端機。',
     'appearance.browseCodeThemes': '瀏覽程式碼佈景主題',
