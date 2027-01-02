@@ -12,6 +12,7 @@ import { HandoffCompiler } from '../src/context/handoff-compiler';
 import { TokenCounter } from '../src/context/tokenizer';
 import {
   assembleStaticSystemPrefix,
+  buildGenUiMcpTools,
   compileGenerativeUiPrompt,
   compileGenUiCatalogBundle,
   measureGenUiBundleTokens,
@@ -630,8 +631,9 @@ describe('GenUI frozen catalog budgets', () => {
         const toolTokens =
           bundle.tools.length === 0 ? 0 : encode(JSON.stringify(bundle.tools)).length;
         // Expanded 10-macro visual-first catalog with 1-line example fits under 380 BPE tokens
-        // (369 since the Calculator's live controls and read-outs joined the name list).
-        const budget = disabled ? 0 : 380;
+        // for frontier-spec (380 incl. Chart + KeyValueCard + typed children:any[] / def?:any)
+        // and 360 BPE tokens total for guided-tools (357 = 118 prompt + 239 tool schemas).
+        const budget = disabled ? 0 : tier === 'guided-tools' ? 360 : 380;
         expect(promptTokens + toolTokens).toBeLessThanOrEqual(budget);
         expect(measureGenUiBundleTokens(bundle)).toEqual({
           promptBpeTokens: promptTokens,
@@ -645,13 +647,25 @@ describe('GenUI frozen catalog budgets', () => {
           expect(bundle.systemBlock.length).toBeGreaterThan(0);
         }
         if (!disabled && tier === 'frontier-spec') {
-          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (512 today).
+          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (490 after compact Chart/KeyValueCard signatures).
           expect(
             new TokenCounter().countTokens(bundle.systemBlock, 'anthropic'),
           ).toBeLessThanOrEqual(530);
-          for (const macro of ['Diagram', 'Table', 'Choice', 'Form', 'Tabs', 'KeyValueCard']) {
+          for (const macro of [
+            'Chart(',
+            'Diagram',
+            'Table',
+            'Choice',
+            'Form',
+            'Tabs',
+            'KeyValueCard(',
+            'children:any[]',
+            'def?:any',
+          ]) {
             expect(bundle.systemBlock).toContain(macro);
           }
+          expect(bundle.systemBlock).toMatch(/Graphs\/charts\/trends: Chart\(/i);
+          expect(bundle.systemBlock).toMatch(/Flows\/seq\/ER only: Diagram/i);
         }
         const before = digest(bundle);
         for (let turn = 0; turn < 20; turn += 1) {
@@ -697,6 +711,13 @@ describe('GenUI frozen catalog budgets', () => {
     expect(bundle.systemBlock).toMatch(/choice|choose/i);
     expect(bundle.systemBlock).toMatch(/form|fields/i);
     expect(bundle.systemBlock).toMatch(/diagram/i);
+    expect(bundle.systemBlock).toContain(
+      'Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[],tone?}[])',
+    );
+    expect(bundle.systemBlock).toMatch(/never graphs\/charts/i);
+    const mcpDiagram = buildGenUiMcpTools(['render_diagram'])[0];
+    expect(mcpDiagram?.description).toMatch(/never for numeric graphs, charts, or trends/i);
+    expect(mcpDiagram?.description).toContain('Chart');
   });
 
   test('unbridged ACP never advertises tools that it cannot execute', () => {
