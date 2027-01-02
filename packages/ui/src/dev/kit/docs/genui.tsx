@@ -1375,11 +1375,11 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'Calm placeholder while a GenUI block streams its first complete element: title, tier badge and three soft pulsing lines.',
+      'Calm placeholder while a GenUI block streams its first complete element: title and three soft pulsing lines.',
     guidelines: {
       doUse: [
         'Let the host show it while a block streams its first complete element.',
-        'Keep it calm: one title, a badge and three lines.',
+        'Keep it calm: one title and three lines.',
       ],
       avoid: [
         'Showing it after the block has rendered.',
@@ -1389,10 +1389,8 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { GenUiSkeleton } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiSkeleton.tsx',
     keywords: ['genui', 'skeleton', 'loading', 'streaming', 'placeholder'],
-    props: [
-      { name: 'tier', type: 'string', description: 'Capability tier badge, e.g. "frontier-spec".' },
-    ],
-    playground: () => <GenUiSkeleton tier="frontier-spec" />,
+    props: [],
+    playground: () => <GenUiSkeleton />,
   },
   {
     id: 'genui-info-card-grid',

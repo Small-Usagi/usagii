@@ -355,8 +355,8 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     expect(updatedSrcdoc).toContain('padding: 24px; border-radius: 20px;');
     expect(updatedSrcdoc).toContain('<h2>Pricing Card</h2>');
 
-    // The standard Quote button triggers host quoting with blockId.
-    fireEvent.click(view.getByRole('button', { name: 'Quote' }));
+    // The standard Comment button triggers host quoting with blockId.
+    fireEvent.click(view.getByRole('button', { name: 'Comment' }));
     expect(quoted.length).toBe(1);
     expect(submitted).toEqual([]);
     expect(usagiiOpenUiLibrary.components.MockHtmlView).toBeDefined();

@@ -3,8 +3,8 @@
  * @invariants
  * - Enforces the Layer 1 / Tier 1 sandboxed mocking boundary:
  *   - Outer host chrome is the standard GenUI `<EmbeddedSection />` frame (`--ura-*` tokens,
- *     title, `Mock` `<Badge />`, Desktop/Mobile `<Button />` driving `<DeviceViewport />`, and
- *     the standard Quote action).
+ *     title, left-aligned Desktop/Mobile `<Button />` driving `<DeviceViewport />`, and Comment
+ *     button).
  *   - Inner preview renders inside a dual-layer sandboxed `<iframe sandbox="allow-scripts" />`
  *     with NO `allow-same-origin`, `allow-top-navigation`, or `allow-popups`.
  *   - When a loopback base URL is known, the iframe loads `${baseUrl}/__usagii/frame?r=<revision>`
@@ -25,7 +25,7 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { Badge, Button, InlineAlert } from '../../primitives';
+import { Button, InlineAlert } from '../../primitives';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { DeviceViewport } from '../../primitives/display';
 import { Monitor, Smartphone } from '../../primitives/icon';
@@ -289,12 +289,7 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
     <EmbeddedSection
       ariaLabel={`Component mock preview: ${resolvedTitle()}`}
       title={resolvedTitle()}
-      badge={
-        <Badge tone="neutral" size="xs" showIcon={false}>
-          Mock
-        </Badge>
-      }
-      actions={
+      leadingActions={
         <Button
           size="xs"
           variant="ghost"

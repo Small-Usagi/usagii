@@ -98,74 +98,6 @@
   flex-shrink: 0;
 }
 
-.ura-genui-diagram-frame {
-  border: var(--ura-hairline) solid var(--ura-edge-container);
-  border-radius: var(--ura-radius-control);
-  background: var(--ura-element-fill-rest);
-  overflow: hidden;
-}
-
-.ura-genui-diagram-viewport {
-  padding: var(--ura-space-3) 0;
-}
-
-.ura-genui-diagram-source {
-  margin: 0;
-  padding: var(--ura-space-3) var(--ura-space-4);
-  overflow-x: auto;
-  white-space: pre;
-  line-height: 1.65;
-}
-
-.ura-genui-pele-host {
-  display: flex;
-  justify-content: safe center;
-  padding: var(--ura-space-2);
-}
-
-.ura-genui-pele-host .pele {
-  --pele-bg: transparent;
-  --pele-fg: var(--ura-fg-primary);
-  --pele-muted: var(--ura-fg-muted);
-  --pele-line: var(--ura-border-strong);
-  --pele-surface: var(--ura-bg-elevated);
-  --pele-surface-alt: var(--ura-bg-elevated);
-  --pele-border: var(--ura-border-subtle);
-  --pele-accent: var(--ura-accent-fg);
-  --pele-font: var(--ura-font-ui);
-  --pele-font-mono: var(--ura-font-code);
-  --pele-radius: 10px;
-  display: block;
-  flex-shrink: 0;
-  height: auto;
-}
-
-/* Node label: first line is the name, any <br/> lines are a muted mono detail */
-.ura-genui-pele-host .pele-node .pele-label {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.ura-genui-pele-host .pele-node .pele-label tspan + tspan {
-  font-family: var(--ura-font-ui);
-  font-size: 11.5px;
-  font-weight: var(--ura-text-weight);
-  fill: var(--ura-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* `class X accent` marks the highlighted step */
-.ura-genui-pele-host .pele-node.accent > rect,
-.ura-genui-pele-host .pele-node.accent > polygon,
-.ura-genui-pele-host .pele-node.accent > path {
-  fill: color-mix(in srgb, var(--ura-accent-solid) 14%, var(--ura-bg-canvas));
-  stroke: var(--ura-accent-solid);
-}
-
-.ura-genui-pele-host .pele-node.accent .pele-label tspan:first-child {
-  fill: var(--ura-accent-fg);
-}
-
 .ura-genui-code-block {
   margin: 0;
   padding: var(--ura-space-3);
@@ -324,7 +256,7 @@
 }
 
 .ura-genui-arch-layer[data-tone="info"] {
-  background: color-mix(in srgb, #3b82f6 12%, var(--ura-bg-canvas));
+  background: color-mix(in srgb, var(--ura-status-info-border) 12%, var(--ura-bg-canvas));
 }
 .ura-genui-arch-layer[data-tone="accent"],
 .ura-genui-arch-layer[data-tone="warning"] {
@@ -334,7 +266,7 @@
   border-color: var(--ura-safety-warning-border);
 }
 .ura-genui-arch-layer[data-tone="success"] {
-  background: color-mix(in srgb, #22c55e 12%, var(--ura-bg-canvas));
+  background: color-mix(in srgb, var(--ura-status-success-border) 12%, var(--ura-bg-canvas));
 }
 .ura-genui-arch-layer[data-tone="error"] {
   background: color-mix(in srgb, var(--ura-status-danger-fg) 12%, var(--ura-bg-canvas));

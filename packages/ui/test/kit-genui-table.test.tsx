@@ -10,7 +10,7 @@ describe('kit GenUI Table page', () => {
     expect(doc).toBeDefined();
     if (!doc) throw new Error('missing genui-table page');
     const view = render(() => doc.playground());
-    expect(view.getByText('Sortable')).toBeTruthy();
+    expect(view.queryByText('Sortable')).toBeNull();
     expect(view.getByText('test:core')).toBeTruthy();
     expect(view.queryByText('test:engine')).toBeNull();
     fireEvent.click(view.getByRole('button', { name: /Duration/ }));

@@ -15,12 +15,13 @@ import { ProgressBar } from '../src/primitives/display';
 import { EmbeddedSection, EmbeddedSectionContext } from '../src/primitives/inline-block';
 
 describe('Slice 1–2 primitives: EmbeddedSection, ProgressBar, Pagination, DatePicker, ColorPicker', () => {
-  test('EmbeddedSection renders flush header/caption/quote and suppresses outer chrome when nested', () => {
+  test('EmbeddedSection renders flush header/caption/leadingActions/Comment and suppresses outer chrome when nested', () => {
     let quotedAnchor: HTMLButtonElement | null = null;
     const { container, getByRole, getByText } = render(() => (
       <EmbeddedSection
         title="Release Summary"
         caption="Measured with gpt-tokenizer"
+        leadingActions={<span>Leading Toggle</span>}
         onQuote={(el) => {
           quotedAnchor = el;
         }}
@@ -36,8 +37,11 @@ describe('Slice 1–2 primitives: EmbeddedSection, ProgressBar, Pagination, Date
     expect(sections[0]?.getAttribute('data-nested')).toBeNull();
     expect(sections[1]?.getAttribute('data-nested')).toBe('true');
     expect(getByText('Measured with gpt-tokenizer')).toBeTruthy();
+    expect(sections[0]?.querySelector('.ura-embedded-heading')?.textContent).toContain(
+      'Leading Toggle',
+    );
 
-    fireEvent.click(getByRole('button', { name: 'Quote' }));
+    fireEvent.click(getByRole('button', { name: 'Comment' }));
     expect(quotedAnchor).not.toBeNull();
   });
 

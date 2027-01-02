@@ -137,6 +137,11 @@ describe('GenUI frontend macro components', () => {
       }),
     );
     expect(view.getByText('GenUI Stream Pipeline')).toBeTruthy();
+    expect(view.queryByText('Flowchart')).toBeNull();
+    expect(view.container.querySelector('.ura-embedded-heading')?.textContent).toContain('Visual');
+    expect(view.container.querySelector('.ura-embedded-actions')?.textContent).not.toContain(
+      'Visual',
+    );
     expect(view.container.querySelector('.pele-node.accent')?.textContent).toContain(
       'ui_spec_patch',
     );
@@ -148,7 +153,33 @@ describe('GenUI frontend macro components', () => {
     );
   });
 
-  test('a streaming block with no root yet shows the calm skeleton with its tier', () => {
+  test('Diagram and EmbeddedSection styles derive colors from theme tokens with matched ghost contrast', () => {
+    const css = readStyles();
+    expect(css).not.toContain('.ura-embedded-quote-btn');
+    expect(css).toContain('.ura-embedded-header .ura-btn[data-variant="ghost"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [fill="var(--_s)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [fill="var(--_a)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [fill="var(--_bg)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [stroke="var(--_l)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [stroke="none"]');
+    expect(css).not.toContain('.ura-genui-pele-host .pele-marker');
+    expect(css).not.toContain(
+      '.ura-genui-pele-host .pele-node > :is(rect, polygon, path, circle, ellipse)',
+    );
+    expect(css).toContain('fill: var(--ura-accent-subtle);');
+    const archInfoStart = css.indexOf('.ura-genui-arch-layer[data-tone="info"]');
+    const archInfoEnd = css.indexOf('}', archInfoStart);
+    const archSuccessStart = css.indexOf('.ura-genui-arch-layer[data-tone="success"]');
+    const archSuccessEnd = css.indexOf('}', archSuccessStart);
+    expect(css.slice(archInfoStart, archInfoEnd + 1)).toContain('var(--ura-status-info-border)');
+    expect(css.slice(archInfoStart, archInfoEnd + 1)).not.toContain('#3b82f6');
+    expect(css.slice(archSuccessStart, archSuccessEnd + 1)).toContain(
+      'var(--ura-status-success-border)',
+    );
+    expect(css.slice(archSuccessStart, archSuccessEnd + 1)).not.toContain('#22c55e');
+  });
+
+  test('a streaming block with no root yet shows the calm skeleton without a tier pill', () => {
     const view = renderBlock(
       makeBlock(undefined as unknown as GenUiBlockState['elements'][string], {
         elements: {},
@@ -157,7 +188,7 @@ describe('GenUI frontend macro components', () => {
       }),
     );
     expect(view.getByText('Generating view…')).toBeTruthy();
-    expect(view.getByText('frontier-spec')).toBeTruthy();
+    expect(view.queryByText('frontier-spec')).toBeNull();
     expect(view.container.querySelectorAll('.ura-genui-streaming-skeleton').length).toBe(3);
   });
 
@@ -1006,7 +1037,10 @@ describe('Slice 5: Quote-to-Composer flow', () => {
       </PrimitiveI18nProvider>
     ));
 
-    fireEvent.click(view.getByRole('button', { name: 'Quote' }));
+    const commentBtn = view.getByRole('button', { name: 'Comment' });
+    expect(commentBtn.classList.contains('ura-embedded-quote-btn')).toBe(false);
+    fireEvent.click(commentBtn);
+    expect(view.getByRole('dialog', { name: 'Comment on block' }).textContent).toContain('StatRow');
     const commentBox = view.getByLabelText('Comment on referenced block') as HTMLTextAreaElement;
     fireEvent.input(commentBox, { target: { value: 'Break this down by region' } });
     fireEvent.click(view.getByRole('button', { name: 'Add to composer' }));

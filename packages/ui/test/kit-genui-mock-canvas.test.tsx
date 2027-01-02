@@ -20,15 +20,17 @@ function renderEntry(docs: readonly ComponentDocEntry[], id: string, example?: n
 }
 
 describe('kit MockCanvas pages', () => {
-  test('the component mock renders a sandboxed iframe with a viewport toggle and the standard Quote button', () => {
+  test('the component mock renders a sandboxed iframe with a left-aligned viewport toggle and the standard Comment button', () => {
     const view = renderEntry(genuiDocs, 'genui-mock-canvas');
     expect(view.getByText('Lumen KPI Card')).toBeTruthy();
+    expect(view.queryByText('Mock')).toBeNull();
     const iframe = view.container.querySelector('iframe.ura-mock-iframe');
     expect(iframe).toBeTruthy();
     expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts');
     expect(iframe?.getAttribute('srcdoc')).toContain('Lumen KPI');
-    expect(view.getByRole('button', { name: 'Quote' })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Comment' })).toBeTruthy();
     expect(view.getByText('Desktop')).toBeTruthy();
+    expect(view.container.querySelector('.ura-embedded-heading')?.textContent).toContain('Desktop');
     const stage = view.container.querySelector('.ura-device-viewport');
     expect(stage?.getAttribute('data-viewport')).toBe('desktop');
     fireEvent.click(view.getByRole('button', { name: 'Switch to mobile preview' }));
