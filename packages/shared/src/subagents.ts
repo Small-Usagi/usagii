@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { approvalModeSchema, sandboxPolicySchema } from './model-controls';
+import { DEFAULT_SUBAGENT_TOOLS, REVIEW_SUBAGENT_INSTRUCTIONS } from './subagent-instructions';
 
 /**
  * @primitive SubagentProfileSchema & SubagentRunStateSchema
@@ -537,11 +538,6 @@ export function strictToolPolicies(allowed: readonly string[]): Record<string, S
   return policies;
 }
 
-const EXPLORE_TOOLS = ['read_file', 'grep_search', 'list_files', 'ast_outline'];
-const IMPLEMENT_TOOLS = ['read_file', 'write_file', 'edit_file', 'run_command', 'grep_search'];
-const REVIEW_TOOLS = ['read_file', 'grep_search', 'git_diff', 'git_log'];
-const VERIFY_TOOLS = ['read_file', 'run_tests', 'typecheck', 'grep_search'];
-
 /**
  * Built-in role profiles (`explore`, `implement`, `review`, `verify`). All follow the chat's harness and
  * model, so they work whatever is installed; `modelId` only counts once a role gets its own harness.
@@ -560,7 +556,7 @@ export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
     modelId: 'google/gemini-2.5-flash',
     reasoningEffort: 'low',
     workspaceMode: 'read_only',
-    toolPolicies: strictToolPolicies(EXPLORE_TOOLS),
+    toolPolicies: strictToolPolicies(DEFAULT_SUBAGENT_TOOLS.explore),
     maxTurns: 8,
   },
   {
@@ -576,7 +572,7 @@ export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
     modelId: 'claude-sonnet-4-5',
     reasoningEffort: 'high',
     workspaceMode: 'worktree',
-    toolPolicies: strictToolPolicies(IMPLEMENT_TOOLS),
+    toolPolicies: strictToolPolicies(DEFAULT_SUBAGENT_TOOLS.implement),
     maxTurns: 16,
   },
   {
@@ -592,8 +588,9 @@ export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
     modelId: 'gpt-5',
     reasoningEffort: 'high',
     workspaceMode: 'read_only',
-    toolPolicies: strictToolPolicies(REVIEW_TOOLS),
+    toolPolicies: strictToolPolicies(DEFAULT_SUBAGENT_TOOLS.review),
     maxTurns: 8,
+    instructions: REVIEW_SUBAGENT_INSTRUCTIONS,
   },
   {
     id: 'verify',
@@ -608,7 +605,7 @@ export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
     modelId: 'gpt-4.1-mini',
     reasoningEffort: 'medium',
     workspaceMode: 'read_only',
-    toolPolicies: strictToolPolicies(VERIFY_TOOLS),
+    toolPolicies: strictToolPolicies(DEFAULT_SUBAGENT_TOOLS.verify),
     maxTurns: 10,
   },
 ];

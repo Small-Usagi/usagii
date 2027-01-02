@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import {
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+  DEFAULT_SUBAGENT_PROFILES,
   inferSubagentRoleKind,
   type SubagentOrchestrationSettings,
   type SubagentProfile,
@@ -103,13 +104,22 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
       }
       const parsed = subagentProfileSchema.safeParse(raw);
       if (parsed.success) {
-        profiles.push(parsed.data);
+        profiles.push(withDefaultInstructions(parsed.data));
       } else {
         console.warn(`[subagent-store] skipping corrupt subagent_profiles row "${row.profile_id}"`);
       }
     }
     return profiles;
   };
+
+  const defaultReviewInstructions = DEFAULT_SUBAGENT_PROFILES.find(
+    (profile) => profile.id === 'review',
+  )?.instructions;
+
+  const withDefaultInstructions = (profile: SubagentProfile): SubagentProfile =>
+    profile.id === 'review' && !profile.instructions?.trim() && defaultReviewInstructions
+      ? { ...profile, instructions: defaultReviewInstructions }
+      : profile;
 
   const cloneDefaultProfiles = (): SubagentProfile[] =>
     DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS.profiles.map((p) => ({
@@ -206,7 +216,9 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
     getProfile(profileId) {
       const row = getProfileStmt.get(profileId);
       if (!row) return null;
-      return subagentProfileSchema.parse(JSON.parse(row.profile_json) as unknown);
+      return withDefaultInstructions(
+        subagentProfileSchema.parse(JSON.parse(row.profile_json) as unknown),
+      );
     },
 
     listProfiles() {
