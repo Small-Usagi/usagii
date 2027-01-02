@@ -36,12 +36,18 @@ const TEXT: SkillText = {
   copies: 2,
 };
 
-function mount(options: { readonly skills?: SkillItem[]; readonly deleteFails?: boolean } = {}) {
+function mount(
+  options: {
+    readonly skills?: SkillItem[];
+    readonly text?: SkillText;
+    readonly deleteFails?: boolean;
+  } = {},
+) {
   let list = options.skills ?? [SKILL];
   const calls: Array<{ readonly method: string; readonly params: Record<string, unknown> }> = [];
   const settingSaves: unknown[] = [];
   const [groups, setGroups] = createSignal<Record<string, string>>({});
-  let text = { ...TEXT };
+  let text = { ...(options.text ?? TEXT) };
   let revision = 0;
   const rpc = {
     call: async (method: string, params: Record<string, unknown> = {}) => {
@@ -187,6 +193,12 @@ describe('SkillsPage', () => {
   test('built-in skills stand in their own group and can only be read', async () => {
     const page = mount({
       skills: [{ ...SKILL, name: 'change-settings', key: 'change-settings', scope: 'builtin' }],
+      text: {
+        ...TEXT,
+        name: 'change-settings',
+        description: "Reads and changes Usagii's settings.",
+        instructions: "# Change Usagii's settings\n\nNeeds the read and change tools.",
+      },
     });
     await settle();
     expect(page.view.container.textContent).toContain("Changes Usagii's settings for you");
@@ -194,7 +206,7 @@ describe('SkillsPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: /change-settings/ }));
     await settle();
     // It opens on the preview; the text behind it can only be read.
-    expect(page.view.getByRole('heading', { name: 'Code review' })).toBeTruthy();
+    expect(page.view.getByRole('heading', { name: "Change Usagii's settings" })).toBeTruthy();
     fireEvent.click(page.view.getByRole('button', { name: 'Text' }));
     await settle();
     expect((page.view.getByLabelText('Instructions') as HTMLTextAreaElement).readOnly).toBe(true);

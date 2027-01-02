@@ -371,6 +371,16 @@ test('two versions of a skill are one row in the $ menu: the one found first', (
   expect(firstOfEachName(found).map((skill) => skill.description)).toEqual(['First']);
 });
 
+test('writeBuiltInSkills prunes stale folders removed from BUILT_IN_SKILLS', () => {
+  const dir = join(tempDir('usagii-skill-prune-'), 'built-in');
+  const stale = join(dir, 'review-changes');
+  mkdirSync(stale, { recursive: true });
+  writeFileSync(join(stale, 'SKILL.md'), '# old skill\n', 'utf8');
+  const files = writeBuiltInSkills(dir);
+  expect(existsSync(stale)).toBe(false);
+  expect(files.has('change-settings')).toBe(true);
+});
+
 test('a skill written by another program is noticed', async () => {
   const dir = join(tempDir('usagii-skill-watch-'), 'skills');
   const { promise, resolve } = Promise.withResolvers<void>();
