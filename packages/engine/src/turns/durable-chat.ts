@@ -40,7 +40,6 @@ import {
   type Message,
   type MessagePartDescriptor,
   ownHarnessForSubscription,
-  type PendingApprovalItem,
   type PermissionLevel,
   PROTOCOL_VERSION,
   type ProjectOverrides,
@@ -78,7 +77,6 @@ import {
   type ApprovalMode,
   ApprovalPolicyEngine,
   type PendingApprovalRecord,
-  toPendingApprovalItem,
 } from '../acp/approvals';
 import { BackgroundCommands } from '../acp/background-commands';
 import { claudeToolRules } from '../acp/claude-rules';
@@ -301,6 +299,12 @@ import { workerLeaseClientIfSupported } from '../workers/lease-client';
 import { classifyPath, toWslUnc } from '../wsl/paths';
 import { type AgentSessionSlot, AgentSessions } from './agent-sessions';
 import {
+  type ApprovalCommandHost,
+  handleApprovalList,
+  handleApprovalRespond,
+  handleSetThreadPermission,
+} from './approval-commands';
+import {
   appendContextHandoffEvent,
   type ContextHandoffArgs,
   createContextUsageRecorder,
@@ -327,7 +331,7 @@ import {
 import { createSteerLog, steerAfterStep, takeSteer } from './steer-turn';
 import { SubagentApprovalScope, subagentPolicyNamesForCall } from './subagent-approval-scope';
 import { ThinkTagSplitter } from './think-splitter';
-import { enrichLiveThreadList, questionGateIds } from './thread-status';
+import { enrichLiveThreadList } from './thread-status';
 import { createShellArtifactSearchPort, toolOutputFields } from './tool-output-fields';
 import { toolInputPayload } from './tool-payload';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
@@ -936,6 +940,7 @@ export type DurableInboundMessage = Extract<
       | 'harness.switch'
       | 'approval.list'
       | 'approval.respond'
+      | 'thread.permission.set'
       | 'turn.rewind'
       | 'turn.rewind.undo'
       | 'turn.rewind.symbol'
@@ -1005,6 +1010,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'harness.switch',
   'approval.list',
   'approval.respond',
+  'thread.permission.set',
   'ui_interaction_submit',
   'turn.rewind',
   'turn.rewind.undo',
@@ -6103,69 +6109,14 @@ export class DurableChatService implements ContextChatDelegate {
         }
       }
 
-      case 'approval.list': {
-        const threadId = msg.payload.threadId;
-        const active = this.activeTurns.get(threadId);
-        const dispatchPending = [...(this.dispatchApprovals.get(threadId)?.values() ?? [])].flatMap(
-          (entry) => entry.engine.listPending(threadId),
-        );
-        const pending: PendingApprovalItem[] = [
-          ...(active?.approvals?.listPending(threadId) ?? []),
-          // User `/spawn:` dispatches have no parent turn; their prompts live in thread engines of their own.
-          ...dispatchPending,
-        ].map(toPendingApprovalItem);
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'approval.list.result',
-          payload: {
-            threadId: msg.payload.threadId,
-            pending,
-            pendingQuestionIds: questionGateIds(this.genUiCoordinator.listPending(threadId)),
-          },
-        };
-      }
+      case 'approval.list':
+        return handleApprovalList(this.approvalCommandHost(), msg.id, msg.payload.threadId);
 
-      case 'approval.respond': {
-        const { threadId, requestId, decision } = msg.payload;
-        const active = this.activeTurns.get(threadId);
-        const dispatchEngine = [...(this.dispatchApprovals.get(threadId)?.values() ?? [])].find(
-          (entry) =>
-            entry.engine.listPending(threadId).some((item) => item.requestId === requestId),
-        )?.engine;
-        const owner = dispatchEngine ?? active?.approvals;
-        if (!owner) {
-          return {
-            v: PROTOCOL_VERSION,
-            id: msg.id,
-            type: 'approval.resolved',
-            payload: { threadId, requestId, decision, applied: false },
-          };
-        }
-        const res = owner.resolveRequest(requestId, decision, threadId);
-        if (!res.ok) {
-          return {
-            v: PROTOCOL_VERSION,
-            id: msg.id,
-            type: 'approval.resolved',
-            payload: { threadId, requestId, decision, applied: false },
-          };
-        }
-        if (decision === 'allow_tool_in_thread') {
-          await this.worker.acpOp('grantToolInThread', {
-            profile: this.profileId,
-            threadId,
-            toolKey: res.record.toolKey,
-            principal: this.principalId,
-          });
-        }
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'approval.resolved',
-          payload: { threadId, requestId, decision, applied: true },
-        };
-      }
+      case 'approval.respond':
+        return handleApprovalRespond(this.approvalCommandHost(), msg.id, msg.payload);
+
+      case 'thread.permission.set':
+        return handleSetThreadPermission(this.approvalCommandHost(), msg.id, msg.payload);
 
       case 'ui_interaction_submit': {
         const { result, deliveredToWaiter, finishPersistence } =
@@ -7399,6 +7350,24 @@ export class DurableChatService implements ContextChatDelegate {
       presetId: meta.presetId,
       permission: meta.permission,
       ...(meta.activeSkillPaths ? { activeSkillPaths: meta.activeSkillPaths } : {}),
+    };
+  }
+
+  private approvalCommandHost(): ApprovalCommandHost {
+    return {
+      activeApprovals: (threadId) => this.activeTurns.get(threadId)?.approvals,
+      dispatchApprovals: (threadId) =>
+        [...(this.dispatchApprovals.get(threadId)?.values() ?? [])].map((entry) => entry.engine),
+      pendingQuestions: (threadId) => this.genUiCoordinator.listPending(threadId),
+      resolveApprovalMode: (permission) => approvalModeForPermission(permission, this.approvalMode),
+      persistThreadGrant: async (threadId, toolKey) => {
+        await this.worker.acpOp('grantToolInThread', {
+          profile: this.profileId,
+          threadId,
+          toolKey,
+          principal: this.principalId,
+        });
+      },
     };
   }
 

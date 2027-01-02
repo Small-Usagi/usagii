@@ -52,8 +52,9 @@ export function createComposerSelection(deps: {
   readonly ipc: ChatSessionIpc;
   readonly drafts: DraftsBridge;
   readonly options: ChatSessionOptions;
+  readonly onPermissionApplied?: (threadId: string) => void;
 }) {
-  const { ipc, options } = deps;
+  const { ipc, options, onPermissionApplied } = deps;
   const { activeThreadId, activeThread, captureError, life } = deps.state;
   const { draftKey, newSessionProjectId } = deps.drafts;
 
@@ -137,6 +138,16 @@ export function createComposerSelection(deps: {
     setChatPermissions((prev) =>
       new Map(prev).set(draftKey(), value ? chatPermission(value) : null),
     );
+    const threadId = activeThreadId();
+    if (!value || !threadId || !ipc.setThreadPermission) return;
+    void ipc
+      .setThreadPermission({ threadId, permission: value })
+      .then((res) => {
+        if (res.applied && !life.disposed) {
+          onPermissionApplied?.(threadId);
+        }
+      })
+      .catch(() => undefined);
   };
   const saveComposer = (next: ComposerPreferences): void => {
     setComposer(next);

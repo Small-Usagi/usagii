@@ -118,6 +118,9 @@ export interface ApprovalResolution {
 interface InternalPending {
   readonly record: PendingApprovalRecord;
   readonly resolve: (res: ApprovalResolution) => void;
+  readonly permissionCall?: PermissionToolCall;
+  readonly reads?: boolean;
+  readonly forceAsk?: boolean;
   timer?: ReturnType<typeof setTimeout>;
   settled: boolean;
 }
@@ -162,7 +165,7 @@ export interface ApprovalPolicyOptions {
  *   `DurableChatService`, `packages/engine/test/permission-rules.test.ts`
  */
 export class ApprovalPolicyEngine {
-  private readonly defaultMode: ApprovalMode;
+  private defaultMode: ApprovalMode;
   private readonly timeoutMs: number;
   private readonly threadToolGrants: Set<string>;
   private readonly pending = new Map<string, InternalPending>();
@@ -193,6 +196,46 @@ export class ApprovalPolicyEngine {
   /** True when this engine forbids every mutating call (a `read_only` turn). */
   get isReadOnly(): boolean {
     return this.defaultMode === 'deny';
+  }
+
+  /**
+   * Changes the turn's approval mode live and re-evaluates open prompts.
+   * Refuses to loosen a `read_only` (`deny`) ceiling. Never overrides `deny`/`ask` rules or `forceAsk`.
+   */
+  setDefaultMode(nextMode: ApprovalMode): { readonly applied: boolean; readonly settled: number } {
+    if (this.defaultMode === 'deny' && nextMode !== 'deny') {
+      return { applied: false, settled: 0 };
+    }
+    this.defaultMode = nextMode;
+    let settled = 0;
+    for (const [requestId, entry] of [...this.pending.entries()]) {
+      if (entry.settled) continue;
+      const verdict = entry.permissionCall ? this.evaluateOwnRules(entry.permissionCall) : null;
+      if (verdict?.decision === 'deny') continue;
+      const mutating =
+        !entry.reads &&
+        (entry.permissionCall ? isMutatingPermissionTool(entry.permissionCall.toolName) : true);
+      if (nextMode === 'deny') {
+        if (mutating || (!verdict?.decision && !entry.forceAsk)) {
+          if (this.settleInternal(requestId, 'reject_once', null, 'policy_deny')) settled += 1;
+        }
+        continue;
+      }
+      if (entry.forceAsk || verdict?.decision === 'ask') continue;
+      if (
+        nextMode === 'allow' ||
+        (nextMode === 'risky' &&
+          !isRiskyCall(entry.permissionCall, {
+            toolKind: entry.record.toolKind,
+            reads: entry.reads,
+          }))
+      ) {
+        if (this.settleInternal(requestId, 'allow_once', 'allow_once', 'policy_allow')) {
+          settled += 1;
+        }
+      }
+    }
+    return { applied: true, settled };
   }
 
   /**
@@ -305,6 +348,9 @@ export class ApprovalPolicyEngine {
     return new Promise<ApprovalResolution>((resolve) => {
       const entry: InternalPending = {
         record,
+        ...(call ? { permissionCall: call } : {}),
+        ...(input.reads !== undefined ? { reads: input.reads } : {}),
+        ...(input.forceAsk !== undefined ? { forceAsk: input.forceAsk } : {}),
         settled: false,
         resolve: (res) => {
           resolve(res);
