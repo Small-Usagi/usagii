@@ -39,10 +39,21 @@ const localRouteSchema = z
   })
   .strict();
 
+const directOAuthSchema = z
+  .object({
+    kind: z.literal('directOAuth'),
+    providerId: z.string().min(1),
+    credentialHandleId: z.string().min(1),
+    issuer: z.string().url(),
+    resource: z.string().url(),
+  })
+  .strict();
+
 const routeConfigSchema = z.discriminatedUnion('kind', [
   officialBinarySchema,
   directKeySchema,
   localRouteSchema,
+  directOAuthSchema,
 ]);
 
 export type OfficialBinaryRouteConfig = z.infer<typeof officialBinarySchema>;

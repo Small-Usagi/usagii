@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import type { HarnessManifest } from '@usagii/shared';
-import { windowsCmdExe } from '../process/windows-cmd';
+import type { AcpAuthMethod, HarnessManifest } from '@usagii/shared';
+import { hasUnsafeCmdArgs, windowsCmdExe } from '../process/windows-cmd';
 import { compareSemver } from './registry';
 import { attachProcessTreeGuard, terminateProcessTree } from './transport/process-tree';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+const AUTH_TIMEOUT_MS = 300_000;
 
 export interface AcpMcpCapabilities {
   readonly http?: boolean;
@@ -19,6 +20,8 @@ export interface AcpAnswer {
   readonly agentName?: string | null;
   /** `agentCapabilities.mcpCapabilities`, when advertised. */
   readonly mcpCapabilities?: AcpMcpCapabilities | null;
+  /** `authMethods` advertised during ACP `initialize` (bounded, sanitized metadata only). */
+  readonly authMethods?: readonly AcpAuthMethod[];
 }
 
 export interface ProbedMcpCapabilities {
@@ -152,6 +155,52 @@ function field(value: unknown, key: string): unknown {
 
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
+/**
+ * @primitive acpAuthenticate
+ * @invariants
+ * - Sends `initialize` followed by `authenticate({ methodId })` for a user-initiated sign-in, then stops the process.
+ * - Never sends prompts or opens a session. Resolves `false` on refusal, error, or timeout.
+ * @consumers `registerProvidersFeature` (`harnesses.authenticate`)
+ */
+export async function acpAuthenticate(target: AcpTarget, methodId: string): Promise<boolean> {
+  const authTimeout = target.timeoutMs ?? AUTH_TIMEOUT_MS;
+  const result = await converse({ ...target, timeoutMs: authTimeout }, async (request) => {
+    let initTimer: ReturnType<typeof setTimeout> | undefined;
+    const init = await Promise.race([
+      initialize(request),
+      new Promise<null>((resolve) => {
+        initTimer = setTimeout(() => resolve(null), DEFAULT_TIMEOUT_MS);
+      }),
+    ]).finally(() => clearTimeout(initTimer));
+    if (!init) return false;
+    if (!init.authMethods?.some((m) => m.id === methodId)) {
+      return false;
+    }
+    const reply = await request('authenticate', { methodId });
+    return reply !== undefined;
+  });
+  return result === true;
+}
+
+function parseAuthMethods(raw: unknown): readonly AcpAuthMethod[] {
+  if (!Array.isArray(raw)) return [];
+  const parsed: AcpAuthMethod[] = [];
+  for (const item of raw) {
+    if (parsed.length >= 16) break;
+    const id = field(item, 'id');
+    const name = field(item, 'name');
+    const description = field(item, 'description');
+    if (typeof id !== 'string' || !id.trim() || id.length > 128) continue;
+    const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 128) : id;
+    const cleanDesc =
+      typeof description === 'string' && description.trim()
+        ? description.trim().slice(0, 256)
+        : undefined;
+    parsed.push({ id, name: cleanName, ...(cleanDesc ? { description: cleanDesc } : {}) });
+  }
+  return parsed;
+}
+
 async function initialize(request: Request): Promise<AcpAnswer | null> {
   const result = await request('initialize', { protocolVersion: 1, clientCapabilities: {} });
   if (typeof field(result, 'protocolVersion') !== 'number') return null;
@@ -168,10 +217,12 @@ async function initialize(request: Request): Promise<AcpAnswer | null> {
           ...(typeof sse === 'boolean' ? { sse } : {}),
         }
       : null;
+  const authMethods = parseAuthMethods(field(result, 'authMethods'));
   return {
     version: typeof version === 'string' ? version : null,
     agentName: typeof name === 'string' ? name : null,
     mcpCapabilities,
+    authMethods,
   };
 }
 
@@ -182,6 +233,7 @@ async function converse<T>(
 ): Promise<T | null> {
   const { binaryPath, args } = target;
   const isCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
+  if (isCmdShim && hasUnsafeCmdArgs(args)) return null;
   const command = isCmdShim
     ? [windowsCmdExe(), '/d', '/c', binaryPath, ...args]
     : [binaryPath, ...args];
@@ -271,7 +323,10 @@ export function rememberAcpAnswers(file: string): void {
         if (!entry) answered.set(key, { ok: false, answer: null });
       } else if (typeof entry === 'object' && entry !== null && 'ok' in entry) {
         const rec = entry as { ok?: unknown; answer?: AcpAnswer | null };
-        answered.set(key, { ok: rec.ok === true, answer: rec.answer ?? null });
+        const ok = rec.ok === true;
+        // Pre-authMethods entries stay out of the cache so upgraded builds re-probe once.
+        if (ok && rec.answer?.authMethods === undefined) continue;
+        answered.set(key, { ok, answer: rec.answer ?? null });
       }
     }
   } catch {

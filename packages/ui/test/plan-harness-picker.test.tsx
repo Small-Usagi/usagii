@@ -244,9 +244,9 @@ describe('Use your plan in', () => {
     expect(claude.view.getByText(/This plan only runs in Claude Code/)).toBeTruthy();
     cleanup();
     claude.session.dispose();
-    const grok = await setup({ providerId: 'grok-subscription' });
-    expect(grok.group().queryAllByRole('button')).toEqual([]);
-    expect(grok.view.getByText(/Usagii only runs this plan in/)).toBeTruthy();
+    const gemini = await setup({ providerId: 'gemini-subscription' });
+    expect(gemini.group().queryAllByRole('button')).toEqual([]);
+    expect(gemini.view.getByText(/Usagii only runs this plan in/)).toBeTruthy();
   });
 
   test('a plan can be enabled through a signed-in partner when its own CLI is missing', async () => {

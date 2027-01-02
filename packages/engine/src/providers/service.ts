@@ -1,5 +1,4 @@
 import {
-  ACP_CERTIFIABLE_HARNESS_IDS,
   allowedHarnessesForSubscription,
   type CustomProviderUpsert,
   type EndpointModel,
@@ -29,7 +28,6 @@ import type { LocalCache } from '../cache/local-cache';
 import { DbError } from '../db/errors';
 import type { StoredHarnessCertificationRow } from '../db/provider-store';
 import type { SqliteWorkerClient } from '../db/worker-client';
-import { ADAPTER_MODE_BY_HARNESS } from './adapter-modes';
 import type { BackupLists } from './backup-lists';
 import {
   buildDiscoveryHeaders,
@@ -48,7 +46,9 @@ import {
 import { OPENROUTER_PROVIDER_ID, type ProviderKeyStore } from './key-store';
 import { listAddresses } from './list-addresses';
 import { ModelLists } from './model-lists';
+import { fetchModelsOrOAuth, type ProviderOAuthPort } from './oauth-models';
 import { PlanAccessService } from './plan-access';
+import { statusToErrorCode, TEST_TIMEOUT_MS, testFailure, toRosterEntry } from './roster';
 import { ProviderServiceError } from './service-error';
 
 export type ProviderInboundMessage = Extract<
@@ -114,44 +114,6 @@ const defaultTestFetch: ProviderTestFetchFn = async (url, init) => {
   return { ok: res.ok, status: res.status };
 };
 
-const TEST_TIMEOUT_MS = 15_000;
-
-const TEST_MESSAGES: Readonly<Record<string, string>> = {
-  key_required: 'Set an API key for this endpoint first.',
-  unknown_provider: 'This endpoint no longer exists.',
-  invalid_endpoint: 'The endpoint URL is not usable.',
-  unauthorized: 'The endpoint rejected the key.',
-  not_found: 'The endpoint or model was not found.',
-  rate_limited: 'The endpoint is rate limiting requests.',
-  server_error: 'The endpoint reported a server error.',
-  timeout: 'The endpoint did not answer in time.',
-  network: 'Could not reach the endpoint.',
-  unsupported: 'This endpoint cannot be tested.',
-  failed: 'The endpoint rejected the test request.',
-};
-
-function testFailure(
-  providerId: string,
-  errorCode: NonNullable<ProviderTestResult['errorCode']>,
-  latencyMs: number | null,
-): ProviderTestResult {
-  return {
-    providerId,
-    ok: false,
-    errorCode,
-    message: TEST_MESSAGES[errorCode] ?? null,
-    latencyMs,
-  };
-}
-
-function statusToErrorCode(status: number): NonNullable<ProviderTestResult['errorCode']> {
-  if (status === 401 || status === 403) return 'unauthorized';
-  if (status === 404) return 'not_found';
-  if (status === 429) return 'rate_limited';
-  if (status >= 500) return 'server_error';
-  return 'failed';
-}
-
 function toSafeWireError(error: unknown): { code: string; message: string } {
   if (error instanceof ProviderServiceError || error instanceof DbError) {
     return { code: error.code, message: error.code };
@@ -159,40 +121,12 @@ function toSafeWireError(error: unknown): { code: string; message: string } {
   return { code: 'worker_failed', message: 'provider registry operation failed' };
 }
 
-function adapterModeFor(harnessId: string): HarnessRosterEntry['adapterMode'] {
-  if (harnessId.startsWith('custom:')) {
-    return 'acp';
-  }
-  return ADAPTER_MODE_BY_HARNESS[harnessId] ?? 'pty';
-}
-
-function toRosterEntry(manifest: HarnessManifest, binaryPath: string | null): HarnessRosterEntry {
-  const osSupport: ('win32' | 'wsl')[] = [];
-  if (manifest.executableCandidates.win32.length > 0) osSupport.push('win32');
-  if (manifest.executableCandidates.wsl.length > 0) osSupport.push('wsl');
-  return {
-    manifest,
-    adapterMode: adapterModeFor(manifest.harnessId),
-    osSupport: osSupport.length > 0 ? osSupport : ['win32'],
-    binaryPath,
-    subscriptionLabel: ACP_CERTIFIABLE_HARNESS_IDS.has(manifest.harnessId)
-      ? 'Vendor-managed subscription (official binary)'
-      : 'Vendor-managed subscription (official binary pending)',
-  };
-}
-
 /**
- * Coordinates M6 SQLite provider/model registry persistence, explicit authenticated
- * model discovery, and 43-target official harness binary certification probing.
- *
- * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
- * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);
- * `provider.upsert` ignores `enabled` for built-ins and never changes their identity or base URL.
- * A failed write leaves the stored record untouched.
- *
+ * Coordinates M6 SQLite provider/model registry persistence, authenticated model discovery, and harness probing.
+ * `provider.enable` is the only path that changes built-in `enabled`; `provider.rename` changes `displayName`.
  * @primitive ProviderRegistryService
- * @invariants Built-in identity and base URL are fixed; `enabled` changes only via `provider.enable`; keys never enter a provider record.
- * @consumers Engine IPC provider handler; `DurableChatService` and `BackgroundCompactor` read the stored `enabled` value.
+ * @invariants Built-in identity/base URL are fixed; `enabled` changes only via `provider.enable`; keys never enter records.
+ * @consumers Engine IPC provider handler; `DurableChatService`, `BackgroundCompactor`, `registerProvidersFeature`
  */
 export class ProviderRegistryService {
   private readonly worker: SqliteWorkerClient;
@@ -205,24 +139,23 @@ export class ProviderRegistryService {
   private readonly binaryPaths = new Map<string, string | null>();
   private readonly now: () => number;
   private readonly planAccess: PlanAccessService;
-  /** Shared with the background refresh, so both keep to the same rules. */
   readonly lists: ModelLists;
   private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
   private readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
-
+  private oauth?: ProviderOAuthPort;
+  setOAuth(oauth: ProviderOAuthPort): void {
+    this.oauth = oauth;
+  }
   constructor(options: {
     readonly worker: SqliteWorkerClient;
     readonly registry: HarnessRegistry;
     readonly fetchFn?: DiscoveryFetchFn;
     readonly getCredential?: (providerId: string) => string | undefined;
-    /** Memory-only keys; supplies `hasKey` and the credential for discovery and tests. */
     readonly keyStore?: ProviderKeyStore;
-    /** Test seam for the `provider.test` probe request. */
     readonly testFetch?: ProviderTestFetchFn;
     readonly probeOptions?: ProbeHarnessesOptions;
     readonly now?: () => number;
     readonly localCache?: LocalCache;
-    /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
     readonly planAccess?: PlanAccessService;
     readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
     readonly backup?: BackupLists;
@@ -322,7 +255,15 @@ export class ProviderRegistryService {
               },
             }
           : m;
-      entries.push(toRosterEntry(mergedManifest, binaryPath));
+      entries.push(
+        toRosterEntry(
+          mergedManifest,
+          binaryPath,
+          this.registry.authMethods(id),
+          this.registry.customLoginCommand(id),
+          this.registry.authState(id),
+        ),
+      );
     }
     return entries;
   }
@@ -804,13 +745,17 @@ export class ProviderRegistryService {
         };
       }
 
-      case 'provider.models.fetch':
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'provider.models.fetch.result',
-          payload: await this.lists.fetch(msg.payload.providerId),
-        };
+      case 'provider.models.fetch': {
+        const id = msg.payload.providerId;
+        const payload = await fetchModelsOrOAuth(
+          this.oauth,
+          this.worker,
+          this.lists,
+          id,
+          this.now(),
+        );
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'provider.models.fetch.result', payload };
+      }
 
       case 'provider.model.update': {
         const updated = await this.worker.providerOp<ModelRouteRecord | null>('updateModelFlags', {

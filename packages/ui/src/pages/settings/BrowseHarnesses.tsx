@@ -22,7 +22,7 @@ import { Button, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch, SegmentedControl } from '../../primitives/controls';
 import { ChevronRight } from '../../primitives/icon';
 import type { HarnessRow } from './HarnessesPage';
-import { REPORTS_SIGN_IN, SETUP_GUIDES } from './HarnessSetupGuide';
+import { SETUP_GUIDES } from './HarnessSetupGuide';
 import { WSL_GUIDES } from './HarnessWslGuide';
 import { formatWebsiteHost } from './harnesses/HarnessFacts';
 import { createCards } from './shared/cards';
@@ -326,9 +326,11 @@ function WslCards(props: {
           script: commands.install?.startsWith('curl ') === true,
           guided: WSL_GUIDES.has(row.id),
           install: usable && !works ? run(commands.install) : undefined,
-          // Most harnesses can't say whether they are signed in, so the button stays.
+          // Only hide sign-in when availability strictly proves a vendor login succeeded; unknown stays actionable.
           signIn:
-            works && (signedOut || !REPORTS_SIGN_IN.has(row.id))
+            works &&
+            (signedOut ||
+              !BUILTIN_HARNESS_MANIFESTS.find((m) => m.harnessId === row.id)?.requiresVendorLogin)
               ? run(commands.connect)
               : undefined,
         };

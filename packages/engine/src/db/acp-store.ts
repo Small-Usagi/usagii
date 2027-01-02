@@ -380,13 +380,19 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
     upsertCustomHarness(input) {
       const parsed = customAcpHarnessSchema.parse(input);
       db.run(
-        `INSERT INTO custom_harness (harness_id, display_name, command, args_json, env_allowlist_json, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        `INSERT INTO custom_harness (
+           harness_id, display_name, command, args_json, env_allowlist_json,
+           login_command, status_args_json, saved_login_method, updated_at
+         )
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(harness_id) DO UPDATE SET
            display_name = excluded.display_name,
            command = excluded.command,
            args_json = excluded.args_json,
            env_allowlist_json = excluded.env_allowlist_json,
+           login_command = excluded.login_command,
+           status_args_json = excluded.status_args_json,
+           saved_login_method = excluded.saved_login_method,
            updated_at = excluded.updated_at`,
         [
           parsed.harnessId,
@@ -394,6 +400,9 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
           parsed.command,
           JSON.stringify(parsed.args),
           JSON.stringify(parsed.envAllowlist),
+          parsed.loginCommand ?? null,
+          parsed.statusArgs ? JSON.stringify(parsed.statusArgs) : null,
+          parsed.savedLoginMethod ?? null,
           now(),
         ],
       );
@@ -413,10 +422,15 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
             command: string;
             args_json: string;
             env_allowlist_json: string;
+            login_command: string | null;
+            status_args_json: string | null;
+            saved_login_method: string | null;
           },
           []
         >(
-          'SELECT harness_id, display_name, command, args_json, env_allowlist_json FROM custom_harness ORDER BY harness_id',
+          `SELECT harness_id, display_name, command, args_json, env_allowlist_json,
+                  login_command, status_args_json, saved_login_method
+           FROM custom_harness ORDER BY harness_id`,
         )
         .all();
       return rows.map((r) =>
@@ -426,6 +440,9 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
           command: r.command,
           args: JSON.parse(r.args_json),
           envAllowlist: JSON.parse(r.env_allowlist_json),
+          ...(r.login_command ? { loginCommand: r.login_command } : {}),
+          ...(r.status_args_json ? { statusArgs: JSON.parse(r.status_args_json) } : {}),
+          ...(r.saved_login_method ? { savedLoginMethod: r.saved_login_method } : {}),
         }),
       );
     },

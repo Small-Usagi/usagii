@@ -8,12 +8,13 @@ import {
   planLockReason,
   providerBindingsOf,
 } from '@usagii/shared';
-import { createMemo, createSignal, Match, onCleanup, Show, Switch as Switcher } from 'solid-js';
+import { createMemo, createSignal, Match, Show, Switch as Switcher } from 'solid-js';
 import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
 import { wslCommand } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { getRecordIcon } from '../../../lib/provider-icon-catalog';
+import type { ProviderOAuthClient } from '../../../lib/provider-oauth';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { Button, Switch, usePrimitiveTranslate } from '../../../primitives';
 import { InlineAlert } from '../../../primitives/controls/InlineAlert';
@@ -33,6 +34,7 @@ import { endpointError } from '../../CustomEndpoints';
 import { ProviderLogo } from '../../ProvidersPanel';
 import { InstallStatus } from '../shared/InstallStatus';
 import { FieldRow, isName, ResetSection, rowIcon, SignedIn } from '../shared/SettingsRows';
+import { DirectOAuthRow } from './DirectOAuthRow';
 import { HarnessPicker } from './HarnessPicker';
 import { fallbackHarness, SavedFormat } from './ProviderForms';
 import { ModelSection } from './ProviderModels';
@@ -43,6 +45,7 @@ import {
   canDuplicate,
   customModelsPath,
   harnessName,
+  hasInstalledPartner,
   keyHarnesses,
   pathError,
   planAccessOf,
@@ -57,10 +60,6 @@ import {
 } from './provider-data';
 
 const sectionId = (id: string) => `ura-set-provider-${id}`;
-
-/** How often, and how many times, a step the user finishes in the terminal is looked at again. */
-const CHECK_EVERY_MS = 5_000;
-const CHECKS = 36;
 
 /** The vendor's mark in the same tile every other setting row uses. */
 function ProviderTile(props: { readonly record: ProviderRecord }): JSX.Element {
@@ -80,6 +79,7 @@ export interface ProviderDetailProps {
   readonly added: boolean;
   readonly nameTaken: (name: string) => boolean;
   readonly installs: HarnessInstalls;
+  readonly oauth?: ProviderOAuthClient;
   readonly onRunCommand?: (command: string, distro?: string) => void;
   readonly onSwitch: (on: boolean) => Promise<boolean>;
   /** A way in works now: `plan` for the subscription, `record` for the key, endpoint or local server. */
@@ -286,13 +286,11 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
 /* ---------- Subscription ---------- */
 
 type Run = (work: Promise<unknown>) => Promise<boolean>;
-type Waiting = 'sign_in' | 'sign_out';
 
 function PlanRows(
   props: ProviderDetailProps & { readonly plan: ProviderRecord; readonly run: Run },
 ): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [waiting, setWaiting] = createSignal<Waiting>();
   const [saving, setSaving] = createSignal<string>();
   const own = () => planOwner(props.plan);
   const name = () => harnessName(props.session, own());
@@ -302,6 +300,7 @@ function PlanRows(
   const cloud = () => cloudHarness(props.plan.providerId) !== null;
   const options = createMemo(() => planHarnesses(props.session, props.plan));
   const picked = createMemo(() => planPicked(props.session, props.plan));
+  const partnerAvailable = createMemo(() => hasInstalledPartner(props.session, props.plan));
   const connecting = createMemo(() =>
     options()
       .map((option) => option.id)
@@ -311,50 +310,10 @@ function PlanRows(
       ),
   );
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let left = false;
-  onCleanup(() => {
-    left = true;
-    clearTimeout(timer);
-  });
-  const stop = () => {
-    clearTimeout(timer);
-    setWaiting(undefined);
-  };
-  /** Opens the harness's own command in the terminal and keeps looking until it has worked. */
-  const start = (
-    kind: Waiting,
-    command: string | undefined,
-    done: (state: PlanStateNow) => boolean,
-  ) => {
-    if (!command || !props.onRunCommand) return;
-    props.onRunCommand(command);
-    setWaiting(kind);
-    let checks = 0;
-    const look = async (): Promise<void> => {
-      await props.session.probeHarnesses();
-      await props.session.refreshPlanAccess();
-      if (left || waiting() !== kind) return;
-      if (done(planState(props.session, props.plan))) {
-        stop();
-        if (kind === 'sign_in') await props.onConnected('plan');
-        return;
-      }
-      checks += 1;
-      if (checks >= CHECKS) stop();
-      else timer = setTimeout(() => void look(), CHECK_EVERY_MS);
-    };
-    timer = setTimeout(() => void look(), CHECK_EVERY_MS);
-  };
-  const signIn = async (): Promise<void> => {
-    if (state() === 'unknown') {
-      // This harness never reports its sign-in, so there is no answer to wait for.
-      const command = commands().connect;
-      if (command) props.onRunCommand?.(command);
-      await props.onConnected('plan');
-      return;
-    }
-    start('sign_in', commands().connect, (now) => now === 'signed_in' || now === 'unknown');
+  const runCommand = (command: string | undefined): void => {
+    if (!command) return;
+    props.onRunCommand?.(command);
+    if (state() === 'unknown') void props.onConnected('plan');
   };
 
   const toggle = async (id: string): Promise<void> => {
@@ -383,10 +342,11 @@ function PlanRows(
   };
 
   const status = (): JSX.Element => {
-    if (waiting() === 'sign_in') return t('providersPage.plan.signingIn', { name: name() });
-    if (waiting() === 'sign_out') return t('providersPage.plan.signingOut', { name: name() });
     if (state() === 'not_installed') {
-      const needed = () => t('providersPage.plan.notInstalled', { name: name() });
+      const needed = () =>
+        partnerAvailable()
+          ? t('providersPage.plan.partnerHint')
+          : t('providersPage.plan.notInstalled', { name: name() });
       return (
         <Show when={install()} fallback={needed()}>
           {(now) => (
@@ -431,13 +391,13 @@ function PlanRows(
     }
     return t('providersPage.plan.includes');
   };
-  const busyLabel = () =>
-    waiting() === 'sign_out'
-      ? t('providersPage.plan.signingOutLabel')
-      : t('providersPage.plan.signingInLabel');
-
   return (
     <>
+      <DirectOAuthRow
+        providerId={props.plan.providerId}
+        oauth={props.oauth}
+        onSignedIn={() => void props.onConnected('plan')}
+      />
       <PropertyRow
         label={planWay(t, props.session, props.plan)}
         description={state() === 'not_installed' ? status() : <span role="status">{status()}</span>}
@@ -448,11 +408,6 @@ function PlanRows(
           </span>
         }
       >
-        <Show when={waiting()}>
-          <Button variant="ghost" onClick={stop}>
-            {t('providersPage.cancel')}
-          </Button>
-        </Show>
         <Switcher>
           <Match when={state() === 'not_installed'}>
             <Show when={install()}>
@@ -474,25 +429,13 @@ function PlanRows(
           </Match>
           <Match when={state() === 'signed_in'}>
             <Show when={commands().disconnect && props.onRunCommand}>
-              <Button
-                variant="secondary"
-                loading={waiting() !== undefined}
-                loadingLabel={busyLabel()}
-                onClick={() =>
-                  start('sign_out', commands().disconnect, (now) => now !== 'signed_in')
-                }
-              >
+              <Button variant="secondary" onClick={() => runCommand(commands().disconnect)}>
                 {t('providersPage.plan.signOut')}
               </Button>
             </Show>
           </Match>
           <Match when={commands().connect && props.onRunCommand}>
-            <Button
-              variant="secondary"
-              loading={waiting() !== undefined}
-              loadingLabel={busyLabel()}
-              onClick={() => void signIn()}
-            >
+            <Button variant="secondary" onClick={() => runCommand(commands().connect)}>
               {t('providersPage.plan.signInButton')}
             </Button>
           </Match>
@@ -501,8 +444,9 @@ function PlanRows(
       <HarnessPicker
         open={
           !cloud() &&
-          (state() === 'signed_in' || state() === 'unknown') &&
-          (props.added || props.plan.enabled)
+          (partnerAvailable() ||
+            ((state() === 'signed_in' || state() === 'unknown') &&
+              (props.added || props.plan.enabled)))
         }
         label={t('providers.plan.useIn')}
         options={options()}
@@ -514,8 +458,6 @@ function PlanRows(
     </>
   );
 }
-
-type PlanStateNow = ReturnType<typeof planState>;
 
 /* ---------- API key and local servers ---------- */
 
