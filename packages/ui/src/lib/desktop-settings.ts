@@ -4,6 +4,8 @@ export interface DesktopSettings {
   readonly openAtStartup: boolean;
   /** The close button hides the window; Quit in the tray menu closes the app. */
   readonly closeToTray: boolean;
+  /** Uses the OS translucent window backdrop (Mica Alt on Windows 11, vibrancy on macOS). */
+  readonly translucentWindow: boolean;
 }
 
 /** Reads and changes the host settings. Absent in a browser build, which has no tray and no startup entry. */
@@ -18,7 +20,11 @@ function parse(raw: unknown): DesktopSettings {
   if (typeof value?.openAtStartup !== 'boolean' || typeof value.closeToTray !== 'boolean') {
     throw new Error('desktop settings: unexpected answer');
   }
-  return { openAtStartup: value.openAtStartup, closeToTray: value.closeToTray };
+  return {
+    openAtStartup: value.openAtStartup,
+    closeToTray: value.closeToTray,
+    translucentWindow: typeof value.translucentWindow === 'boolean' ? value.translucentWindow : true,
+  };
 }
 
 /** The port over Tauri's `invoke`. */
