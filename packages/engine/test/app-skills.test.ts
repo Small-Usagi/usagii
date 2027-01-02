@@ -302,11 +302,11 @@ describe('when a skill is used', () => {
     const { router, find } = setup();
     const { skills } = await router.call('skills.list', {});
     expect(skills.slice(0, BUILT_IN_SKILLS.length).every((s) => s.scope === 'builtin')).toBe(true);
-    const { id } = await find('find-the-cause');
+    const { id } = await find('change-settings');
     await router.call('skills.setUse', { id, use: 'ask' });
-    expect((await find('find-the-cause')).use).toBe('ask');
+    expect((await find('change-settings')).use).toBe('ask');
     const { copies: _copies, ...text } = await router.call('skills.read', { id });
-    expect(text.instructions).toContain('# Find the cause');
+    expect(text.instructions).toContain("# Change Usagii's settings");
     await expect(router.call('skills.save', { ...text, name: 'mine' })).rejects.toThrow(
       new AppError('not_found'),
     );
@@ -328,7 +328,7 @@ describe('the skills an agent is told about', () => {
     const settings: SkillSettings = {
       enabled: { 'use-subagents': false },
       projectEnabled: {},
-      instructed: { 'make-a-skill': true },
+      instructed: { 'uraura-automations': true },
       groups: {},
     };
     const list = (harnessId: string, root: string | null = null) =>
@@ -340,27 +340,16 @@ describe('the skills an agent is told about', () => {
         builtInFiles: writeBuiltInSkills(join(home, 'built-in')),
       });
     const names = (text: string) => [...text.matchAll(/^- ([\w-]+):/gm)].map((m) => m[1]);
-    expect(names(list('claude-code'))).toEqual([
-      'notes',
-      'review-changes',
-      'find-the-cause',
-      'change-settings',
-      'uraura-automations',
-    ]);
-    expect(names(list('codex'))).toEqual([
-      'both',
-      'notes',
-      'review-changes',
-      'find-the-cause',
-      'change-settings',
-      'uraura-automations',
-    ]);
+    expect(names(list('claude-code'))).toEqual(['notes', 'change-settings']);
+    expect(names(list('codex'))).toEqual(['both', 'notes', 'change-settings']);
     expect(list('codex')).not.toContain('Secret steps');
     const line =
       list('codex')
         .split('\n')
-        .find((l) => l.startsWith('- find-the-cause')) ?? '';
-    expect(readFileSync(/\((.*)\)$/.exec(line)?.[1] ?? '', 'utf8')).toContain('# Find the cause');
+        .find((l) => l.startsWith('- change-settings')) ?? '';
+    expect(readFileSync(/\((.*)\)$/.exec(line)?.[1] ?? '', 'utf8')).toContain(
+      "# Change Usagii's settings",
+    );
     if (process.platform === 'win32') expect(list('codex', '/home/me/repo')).toContain('(/mnt/c/');
 
     // Past the limit it says how many are missing instead of dropping them silently.
@@ -368,7 +357,7 @@ describe('the skills an agent is told about', () => {
     for (let i = 0; i < AGENT_SKILLS_MAX; i += 1)
       writeSkill(usagii, `extra-${i}`, own(`extra-${i}`));
     expect(names(list('codex'))).toHaveLength(AGENT_SKILLS_MAX);
-    expect(list('codex')).toContain('Not listed for space: 6 more.');
+    expect(list('codex')).toContain('Not listed for space: 3 more.');
   });
 });
 

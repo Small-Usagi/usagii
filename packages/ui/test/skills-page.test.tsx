@@ -186,12 +186,12 @@ describe('SkillsPage', () => {
 
   test('built-in skills stand in their own group and can only be read', async () => {
     const page = mount({
-      skills: [{ ...SKILL, name: 'review-changes', key: 'review-changes', scope: 'builtin' }],
+      skills: [{ ...SKILL, name: 'change-settings', key: 'change-settings', scope: 'builtin' }],
     });
     await settle();
-    expect(page.view.container.textContent).toContain('Looks over your uncommitted changes');
+    expect(page.view.container.textContent).toContain("Changes Usagii's settings for you");
     expect(page.view.container.textContent).toContain('No skills yet.');
-    fireEvent.click(page.view.getByRole('button', { name: /review-changes/ }));
+    fireEvent.click(page.view.getByRole('button', { name: /change-settings/ }));
     await settle();
     // It opens on the preview; the text behind it can only be read.
     expect(page.view.getByRole('heading', { name: 'Code review' })).toBeTruthy();
