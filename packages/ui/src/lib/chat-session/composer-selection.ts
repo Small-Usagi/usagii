@@ -136,12 +136,15 @@ export function createComposerSelection(deps: {
   };
   const setPermission = (value: PermissionLevel | null): void => {
     setChatPermissions((prev) =>
-      new Map(prev).set(draftKey(), value ? chatPermission(value) : null),
+      value === null
+        ? withoutKey(prev, draftKey())
+        : new Map(prev).set(draftKey(), chatPermission(value)),
     );
     const threadId = activeThreadId();
-    if (!value || !threadId || !ipc.setThreadPermission) return;
+    const effective = value ?? permission();
+    if (!effective || !threadId || !ipc.setThreadPermission) return;
     void ipc
-      .setThreadPermission({ threadId, permission: value })
+      .setThreadPermission({ threadId, permission: effective })
       .then((res) => {
         if (res.applied && !life.disposed) {
           onPermissionApplied?.(threadId);
@@ -353,7 +356,7 @@ export function createComposerSelection(deps: {
   const applyMovedDraft = (projectId: string | null): void => {
     if (beforeProject || newSessionChoice(projectId)) applyDefaultNewSession(projectId);
   };
-  /** Forgets the agent and permission picked for a draft. */
+  /** Forgets the agent and permission picked for a blank draft (no active turn to notify). */
   const dropPicks = (key: string): void => {
     setAgentPicks((prev) => withoutKey(prev, key));
     setChatPermissions((prev) => withoutKey(prev, key));

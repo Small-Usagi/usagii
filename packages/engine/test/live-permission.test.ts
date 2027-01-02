@@ -78,12 +78,24 @@ describe('ApprovalPolicyEngine.setDefaultMode and handleSetThreadPermission', ()
     expect(await pending).toMatchObject({ decision: 'reject_once', reason: 'policy_deny' });
   });
 
-  test('handleSetThreadPermission updates only the active turn and reports applied: false when idle', async () => {
+  test('handleSetThreadPermission updates only the active turn, echoes effective mode, and syncs bridge sessions', async () => {
     const active = new ApprovalPolicyEngine({ defaultMode: 'ask' });
+    const ro = new ApprovalPolicyEngine({ defaultMode: 'deny' });
     const dispatch = new ApprovalPolicyEngine({ defaultMode: 'ask' });
+    const matchingBridge = {
+      threadId: 'active',
+      approvals: active,
+      permission: 'ask' as 'always' | 'ask' | 'risky' | 'full' | 'read_only' | null,
+    };
+    const otherBridge = {
+      threadId: 'other',
+      approvals: dispatch,
+      permission: 'ask' as 'always' | 'ask' | 'risky' | 'full' | 'read_only' | null,
+    };
     const host: ApprovalCommandHost = {
-      activeApprovals: (id) => (id === 'active' ? active : undefined),
+      activeApprovals: (id) => (id === 'active' ? active : id === 'ro' ? ro : undefined),
       dispatchApprovals: () => [dispatch],
+      bridgeSessions: () => [matchingBridge, otherBridge],
       pendingQuestions: () => [],
       resolveApprovalMode: (p) => (p === 'full' ? 'allow' : p === 'read_only' ? 'deny' : p),
       persistThreadGrant: async () => undefined,
@@ -91,12 +103,27 @@ describe('ApprovalPolicyEngine.setDefaultMode and handleSetThreadPermission', ()
 
     expect(
       handleSetThreadPermission(host, 'm1', { threadId: 'idle', permission: 'full' }),
-    ).toMatchObject({ type: 'thread.permission.result', payload: { applied: false } });
+    ).toMatchObject({
+      type: 'thread.permission.result',
+      payload: { permission: 'full', applied: false },
+    });
+
+    expect(
+      handleSetThreadPermission(host, 'm-ro', { threadId: 'ro', permission: 'full' }),
+    ).toMatchObject({
+      type: 'thread.permission.result',
+      payload: { permission: 'read_only', applied: false },
+    });
 
     const dispatchPending = dispatch.requestApproval(req('d1', 'Bash', 'git status'));
     expect(
       handleSetThreadPermission(host, 'm2', { threadId: 'active', permission: 'full' }),
-    ).toMatchObject({ type: 'thread.permission.result', payload: { applied: true } });
+    ).toMatchObject({
+      type: 'thread.permission.result',
+      payload: { permission: 'full', applied: true },
+    });
+    expect(matchingBridge.permission).toBe('full');
+    expect(otherBridge.permission).toBe('ask');
     expect(dispatch.listPending()).toHaveLength(1);
     dispatch.cancelAllPending('stop');
     await dispatchPending;

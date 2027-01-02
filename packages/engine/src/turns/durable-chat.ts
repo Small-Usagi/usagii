@@ -1327,7 +1327,7 @@ export class DurableChatService implements ContextChatDelegate {
       readonly parentHarnessId: string;
       readonly parentModelId?: string | null;
       readonly parentProviderId?: string | null;
-      readonly permission: PermissionLevel | null;
+      permission: PermissionLevel | null;
       readonly presetId: PresetId;
       readonly worktreeRoot: string;
       readonly distro?: string;
@@ -7356,17 +7356,14 @@ export class DurableChatService implements ContextChatDelegate {
   private approvalCommandHost(): ApprovalCommandHost {
     return {
       activeApprovals: (threadId) => this.activeTurns.get(threadId)?.approvals,
-      dispatchApprovals: (threadId) =>
-        [...(this.dispatchApprovals.get(threadId)?.values() ?? [])].map((entry) => entry.engine),
+      dispatchApprovals: (t) =>
+        [...(this.dispatchApprovals.get(t)?.values() ?? [])].map((e) => e.engine),
+      bridgeSessions: () => this.subagentBridgeSessions.values(),
       pendingQuestions: (threadId) => this.genUiCoordinator.listPending(threadId),
       resolveApprovalMode: (permission) => approvalModeForPermission(permission, this.approvalMode),
       persistThreadGrant: async (threadId, toolKey) => {
-        await this.worker.acpOp('grantToolInThread', {
-          profile: this.profileId,
-          threadId,
-          toolKey,
-          principal: this.principalId,
-        });
+        const p = { profile: this.profileId, threadId, toolKey, principal: this.principalId };
+        await this.worker.acpOp('grantToolInThread', p);
       },
     };
   }

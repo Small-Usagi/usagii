@@ -198,6 +198,11 @@ export class ApprovalPolicyEngine {
     return this.defaultMode === 'deny';
   }
 
+  /** Current effective approval mode (updates live via `setDefaultMode`). */
+  get currentMode(): ApprovalMode {
+    return this.defaultMode;
+  }
+
   /**
    * Changes the turn's approval mode live and re-evaluates open prompts.
    * Refuses to loosen a `read_only` (`deny`) ceiling. Never overrides `deny`/`ask` rules or `forceAsk`.

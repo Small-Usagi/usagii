@@ -9,6 +9,8 @@ import { pendingApprovalItemSchema } from './pending-approval';
  * @invariants
  * - Strict objects; `thread.permission.set` updates an active writable turn's `ApprovalPolicyEngine`
  *   mode without loosening `read_only` turns (`applied: false` when no writable active turn exists).
+ *   `thread.permission.result.permission` echoes the engine's effective `PermissionLevel` whenever
+ *   an active turn exists (or the requested value when idle).
  * @consumers `turn-protocol.ts`, `DurableChatService`, `approval-commands.ts`,
  *   `src-tauri/src/protocol.rs`, `packages/ui/src/lib/engine-ipc/chat.ts`, `composer-selection.ts`
  */
