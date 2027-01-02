@@ -75,6 +75,7 @@ export interface ProvidersPageProps {
   readonly initialProviderId?: string;
   readonly onConsumedInitialProvider?: () => void;
   readonly installs: HarnessInstalls;
+  readonly oauth?: import('../../lib/provider-oauth').ProviderOAuthClient;
   readonly onRunCommand?: (command: string, distro?: string) => void;
 }
 
@@ -328,6 +329,7 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
                 added={isMine(account())}
                 nameTaken={(name) => nameTaken(name, id)}
                 installs={props.installs}
+                oauth={props.oauth}
                 onRunCommand={props.onRunCommand}
                 onSwitch={(on) => switchAccount(account(), on)}
                 onConnected={(via) => connected(id, via)}

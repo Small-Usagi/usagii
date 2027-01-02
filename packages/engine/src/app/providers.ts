@@ -1,6 +1,12 @@
 import { subscriptionProviderForHarness } from '@usagii/shared';
+import { acpAuthenticate } from '../acp/handshake';
+import { probeInstalledHarnesses } from '../acp/probe';
+import { acpProgram } from '../bridges/launch';
+import { harnessEnv } from '../profiles/harness-accounts';
 import { ModelListRefresher } from '../providers/model-refresh';
+import { ProviderOAuthService } from '../providers/oauth';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { AppError } from './router';
 
 /** Model providers and harnesses. */
 export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
@@ -22,6 +28,10 @@ export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHand
     facts: ctx.modelFacts,
     onChange: () => router.emit('providers.modelsChanged', {}),
   });
+  const oauth = new ProviderOAuthService({
+    secrets: ctx.secrets,
+    onChange: (account) => router.emit('providers.oauth.changed', { account }),
+  });
   ctx.keyStore.onSet = (providerId) => refresher.keyArrived(providerId);
   router.handle('harnesses.installs', () => ({ installs: installer.list() }));
   router.handle('harnesses.install', ({ harnessId }) => {
@@ -36,8 +46,50 @@ export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHand
     await installer.uninstall(harnessId);
     return {};
   });
+  router.handle('harnesses.authenticate', async ({ harnessId, methodId }) => {
+    await ctx.registry.checked();
+    const manifest = ctx.registry.getManifest(harnessId);
+    const binaryPath =
+      ctx.registry.resolvedBinary(harnessId) ?? manifest?.executableCandidates.win32[0] ?? null;
+    if (!manifest || !binaryPath) throw new AppError('not_found');
+    const [program, args] = acpProgram(harnessId, binaryPath, manifest.acpArgs);
+    const ok = await acpAuthenticate(
+      {
+        binaryPath: program,
+        args,
+        env: { ...manifest.defaultEnv, ...harnessEnv(process.env, harnessId) },
+      },
+      methodId,
+    );
+    if (ok) {
+      await probeInstalledHarnesses(ctx.registry).catch(() => undefined);
+    }
+    return { ok };
+  });
+  router.handle('providers.oauth.status', async () => ({
+    accounts: await oauth.listStatuses(),
+  }));
+  router.handle('providers.oauth.start', async ({ providerId, mode }) => {
+    try {
+      return await oauth.startSignIn(providerId, mode);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'oauth_failed';
+      throw new AppError(code);
+    }
+  });
+  router.handle('providers.oauth.cancel', ({ providerId }) => {
+    oauth.cancelSignIn(providerId);
+    return {};
+  });
+  router.handle('providers.oauth.signOut', async ({ providerId }) => ({
+    account: await oauth.signOut(providerId),
+  }));
+  router.handle('providers.oauth.models', async ({ providerId }) => ({
+    models: await oauth.fetchModels(providerId),
+  }));
   return {
     dispose: () => {
+      oauth.dispose();
       refresher.dispose();
       return installer.dispose();
     },

@@ -25,7 +25,10 @@ describe('subscription harness allowlist', () => {
     expect(allowedHarnessesForSubscription('github-copilot')).toEqual(['copilot-cli', 'opencode']);
     expect(allowedHarnessesForSubscription('claude-subscription')).toEqual(['claude-code']);
     expect(allowedHarnessesForSubscription('gemini-subscription')).toEqual(['antigravity']);
-    expect(allowedHarnessesForSubscription('grok-subscription')).toEqual(['grok-build']);
+    expect(allowedHarnessesForSubscription('grok-subscription')).toEqual([
+      'grok-build',
+      'opencode',
+    ]);
     expect(allowedHarnessesForSubscription('muse-subscription')).toEqual(['muse-code']);
     expect(allowedHarnessesForSubscription('opencode-go')).toEqual(['opencode']);
     expect(allowedHarnessesForSubscription('kiro')).toEqual(['kiro-cli']);
@@ -105,7 +108,7 @@ describe('subscription harness allowlist', () => {
 
   test('plans without partners say why they are locked', () => {
     expect(planLockReason('claude-subscription')).toBe('vendor_own_apps_only');
-    expect(planLockReason('grok-subscription')).toBe('single_harness');
+    expect(planLockReason('grok-subscription')).toBeNull();
     expect(planLockReason('chatgpt-subscription')).toBeNull();
     expect(planHarnessEntries('chatgpt-subscription').map((e) => e.harnessId)).toContain('amp');
   });

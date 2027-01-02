@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { oauthAccountStatusSchema, oauthModelSchema } from '../provider-oauth';
 import { type AppEventMap, type AppMethodMap, type AppSettingMap, appMethod } from './contract';
 
 const harnessId = z.string().min(1).max(64);
+const providerId = z.string().min(1).max(64);
 
 export const harnessInstallErrorSchema = z.enum([
   /** Neither the vendor's download nor npm could be reached. */
@@ -47,6 +49,33 @@ export const PROVIDERS_METHODS = {
   'harnesses.cancelInstall': appMethod(z.strictObject({ harnessId }), z.strictObject({})),
   /** Deletes Usagii's copy; a copy the user installed stays. */
   'harnesses.uninstall': appMethod(z.strictObject({ harnessId }), z.strictObject({})),
+  /** Runs ACP `authenticate` for an advertised auth method on an installed harness. */
+  'harnesses.authenticate': appMethod(
+    z.strictObject({ harnessId, methodId: z.string().min(1).max(128) }),
+    z.strictObject({ ok: z.boolean() }),
+  ),
+  /** Lists safe status metadata for vendor-approved direct OAuth provider accounts. */
+  'providers.oauth.status': appMethod(
+    z.strictObject({}),
+    z.strictObject({ accounts: z.array(oauthAccountStatusSchema).max(16) }),
+  ),
+  /** Starts a browser PKCE direct OAuth flow and returns the vendor authorization URL. */
+  'providers.oauth.start': appMethod(
+    z.strictObject({ providerId, mode: z.enum(['new', 'reauth']).optional() }),
+    z.strictObject({ url: z.string().url().max(4096), account: oauthAccountStatusSchema }),
+  ),
+  /** Cancels an in-flight direct OAuth browser flow. */
+  'providers.oauth.cancel': appMethod(z.strictObject({ providerId }), z.strictObject({})),
+  /** Revokes and clears a direct OAuth session from `EngineSecretStore`. */
+  'providers.oauth.signOut': appMethod(
+    z.strictObject({ providerId }),
+    z.strictObject({ account: oauthAccountStatusSchema }),
+  ),
+  /** Refreshes the eligible model list for a signed-in direct OAuth provider. */
+  'providers.oauth.models': appMethod(
+    z.strictObject({ providerId }),
+    z.strictObject({ models: z.array(oauthModelSchema).max(256) }),
+  ),
 } as const satisfies AppMethodMap;
 
 export const PROVIDERS_EVENTS = {
@@ -57,6 +86,8 @@ export const PROVIDERS_EVENTS = {
   'providers.modelsChanged': z.strictObject({}),
   /** The harnesses inside a WSL distro were checked; read the harnesses again. */
   'harnesses.wslChanged': z.strictObject({}),
+  /** A direct OAuth account transitioned state (signing_in, signed_in, signed_out, error). */
+  'providers.oauth.changed': z.strictObject({ account: oauthAccountStatusSchema }),
 } as const satisfies AppEventMap;
 
 export const PROVIDERS_SETTINGS = {} as const satisfies AppSettingMap;

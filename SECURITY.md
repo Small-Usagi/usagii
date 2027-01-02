@@ -21,8 +21,9 @@ We aim to acknowledge reports within 5 business days and coordinate a fix and di
 
 Usagii is designed around strict process, credential, and UI isolation boundaries:
 
-1. **Locked Auth Boundary (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`):**
-   - Consumer subscriptions are authenticated exclusively inside the official installed vendor CLI binary. Usagii never reads, scrapes, stores, or proxies vendor OAuth/session credentials, and harness `envAllowlist` rules explicitly reject secret-like environment variable names.
+1. **Locked Auth Boundary (`OfficialBinaryRoute` vs. `DirectApiKeyRoute` vs. `DirectOAuthRoute`):**
+   - Consumer subscriptions without a public open-source OAuth program stay exclusively inside the official installed vendor CLI binary. Usagii never reads, scrapes, or harvests vendor CLI credential files, never impersonates vendor CLI OAuth client IDs, and harness `envAllowlist` rules explicitly reject secret-like environment variable names.
+   - Direct OAuth (`DirectOAuthRoute`) is enabled **only** for vendor-approved open-source OAuth flows with public dynamic registration (currently OpenAI Sign in with ChatGPT, `chatgpt-subscription`). Tokens, client registration, and PKCE artifacts stay exclusively inside `EngineSecretStore` (AES-256-GCM in SQLite with the master key in the OS credential store via `Bun.secrets`) — never sent to the renderer, never written to logs, and never placed in URLs except OpenAI's documented `id_token_hint` on reauthorization.
    - Direct API keys are typed into a password field in Settings, so a key is in the WebView's memory while you enter it. It goes to the desktop host through a dedicated Tauri command (`provider_key_store` in `src-tauri/src/commands/secrets.rs`), which only the main window may call. The host stores it in the Windows Credential Manager (`keyring`), hands it to the engine over a one-shot binary private pipe, and wipes its key buffers with volatile writes (never optimized away).
    - The native Win32 masked credential dialog (`src-tauri/src/native_key_prompt.rs`) is used for `SecretInput` in chats, not for provider keys.
 2. **No Secrets in IPC, SQLite, or Logs:**

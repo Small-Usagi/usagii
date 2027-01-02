@@ -1,7 +1,4 @@
-/**
- * Settings hub state, unsaved-changes leave guard, and `SettingsRegistry` builder.
- * @consumers `AppShell.tsx`, `registerShellModals.tsx`
- */
+/** Settings hub state, leave guard, and `SettingsRegistry` builder. */
 import { chatPermission } from '@usagii/shared';
 import { createEffect, createSignal, Show } from 'solid-js';
 import type { DesktopSettingsPort } from '../../lib/desktop-settings';
@@ -60,6 +57,7 @@ import {
 import { createSettingsRegistry, usageMeterRegistry } from '../../registries';
 import { APP_HOTKEY_I18N, APP_HOTKEY_IDS } from '../../registries/appHotkeys';
 import type { ShellSessions } from './createShellSessions';
+import { bindSettingsHarnessEffects } from './harness-focus-recheck';
 import type { SettingsTab } from './settings-tabs';
 import { createSettingsNavigation } from './settingsNavigation';
 
@@ -101,6 +99,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
     resolved,
     recheckHarnesses,
     harnessInstalls,
+    providerOAuth,
   } = sessions;
 
   const [settingsOpen, setSettingsOpen] = createSignal(false);
@@ -110,18 +109,15 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
   const [pendingLeave, setPendingLeave] = createSignal<PendingSettingsLeave | null>(null);
   const [leaveSaving, setLeaveSaving] = createSignal(false);
 
-  // An installer or sign-in ran in the terminal, so what Settings knew may be out of date when it opens again.
   let harnessCommandRan = false;
-  createEffect(settingsOpen, (open) => {
-    if (open && harnessCommandRan) void recheckHarnesses();
+  bindSettingsHarnessEffects({
+    settingsOpen,
+    settingsTab,
+    shouldRecheck: () => harnessCommandRan,
+    recheck: () => recheckHarnesses().then(() => providerSession.refreshPlanAccess()),
+    loadInstalls: () => harnessInstalls.load(),
+    loadOAuth: () => providerOAuth.load(),
   });
-  createEffect(
-    () => settingsOpen() && settingsTab() === 'harnesses',
-    (shown) => {
-      if (shown) void harnessInstalls.load();
-    },
-  );
-  // The page on screen loads first; the others follow one by one while the app is idle.
   createEffect(settingsOpen, (open) => (open ? preloadSettingsPages() : undefined));
 
   const { setSettingsGuard, leaveSettings, openSettingsOn } = createSettingsNavigation({
@@ -531,6 +527,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
           onConsumedInitialProvider={() => setPendingProviderId(null)}
           onRunCommand={runHarnessCommandInTerminal}
           installs={harnessInstalls}
+          oauth={providerOAuth}
         />
       ),
       get entries() {
@@ -559,6 +556,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
           onOpenProvider={openProviderPage}
           onRunCommand={runHarnessCommandInTerminal}
           installs={harnessInstalls}
+          oauth={providerOAuth}
           onAddCustomHarness={async (custom) => {
             await chatIpc.upsertCustomHarness(custom);
             await recheckHarnesses();

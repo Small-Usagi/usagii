@@ -50,3 +50,18 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'blackbox',
   'aider',
 ]);
+
+/**
+ * Built-in harnesses whose non-interactive vendor CLI reports sign-in status.
+ * Shared between engine auth probes (`auth-probes.ts`) and UI setup guides (`HarnessSetupGuide.tsx`).
+ */
+export const AUTH_CHECK_HARNESS_IDS: ReadonlySet<string> = new Set([
+  'claude-code',
+  'codex',
+  'opencode',
+  'kiro-cli',
+  'perch',
+  'devin',
+  'auggie',
+  'grok-build',
+]);

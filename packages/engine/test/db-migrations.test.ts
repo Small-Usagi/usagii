@@ -191,6 +191,7 @@ describe('runMigrations', () => {
       { version: 49, name: 'artifact-source-turn' },
       { version: 50, name: 'imported-role-sign-in' },
       { version: 51, name: 'subagent-ran-on' },
+      { version: 52, name: 'custom-harness-auth' },
     ]);
   });
 
@@ -204,9 +205,9 @@ describe('runMigrations', () => {
     expect(applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
       27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
-      50, 51,
+      50, 51, 52,
     ]);
-    expect(currentSchemaVersion(db)).toBe(51);
+    expect(currentSchemaVersion(db)).toBe(52);
     expect(versions(db)).toEqual([
       { version: 1, name: 'initial' },
       { version: 2, name: 'appearance-and-themes' },
@@ -259,8 +260,9 @@ describe('runMigrations', () => {
       { version: 49, name: 'artifact-source-turn' },
       { version: 50, name: 'imported-role-sign-in' },
       { version: 51, name: 'subagent-ran-on' },
+      { version: 52, name: 'custom-harness-auth' },
     ]);
-    expect(versions(db)).toHaveLength(51);
+    expect(versions(db)).toHaveLength(52);
   });
 
   test('an existing v1 database upgrades to v2 without disturbing profile_meta', () => {
@@ -562,7 +564,7 @@ describe('S2.11 v4 durable migration (RED until S2.15)', () => {
     expect(MIGRATIONS.map((m) => m.version)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
       27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
-      50, 51,
+      50, 51, 52,
     ]);
     expect(
       currentSchemaVersion(
@@ -572,7 +574,7 @@ describe('S2.11 v4 durable migration (RED until S2.15)', () => {
           return db;
         })(),
       ),
-    ).toBe(51);
+    ).toBe(52);
   });
 
   test('a fresh database applies migrations 1-16 and creates the durable projections', async () => {
@@ -581,12 +583,12 @@ describe('S2.11 v4 durable migration (RED until S2.15)', () => {
     expect(runMigrations(db, MIGRATIONS)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
       27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
-      50, 51,
+      50, 51, 52,
     ]);
     for (const table of ['thread', 'turn', 'checklist_item']) {
       expect(tableExists(db, table)).toBe(true);
     }
-    expect(currentSchemaVersion(db)).toBe(51);
+    expect(currentSchemaVersion(db)).toBe(52);
   });
 
   test('a seeded v3 database applies 4-16 with byte-identical journal rows, receipts and appearance sentinels', async () => {
@@ -603,6 +605,7 @@ describe('S2.11 v4 durable migration (RED until S2.15)', () => {
     expect(runMigrations(db, MIGRATIONS)).toEqual([
       4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
       29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
+      52,
     ]);
     expect(v3Data(db)).toEqual(before);
     expect(versions(db)).toEqual([
@@ -657,6 +660,7 @@ describe('S2.11 v4 durable migration (RED until S2.15)', () => {
       { version: 49, name: 'artifact-source-turn' },
       { version: 50, name: 'imported-role-sign-in' },
       { version: 51, name: 'subagent-ran-on' },
+      { version: 52, name: 'custom-harness-auth' },
     ]);
   });
 
@@ -691,7 +695,7 @@ describe('S2.11 v4 durable migration (RED until S2.15)', () => {
       expect(withV4.some((o) => (o as { name: string }).name === 'checklist_item')).toBe(true);
 
       m0004DurableTurns.down(copy);
-      expect(currentSchemaVersion(copy)).toBe(51);
+      expect(currentSchemaVersion(copy)).toBe(52);
       for (const table of ['thread', 'turn', 'checklist_item']) {
         expect(tableExists(copy, table)).toBe(false);
       }
@@ -749,7 +753,7 @@ describe('S2.27 v5 thread-op projections (RED until S2.34)', () => {
     expect(MIGRATIONS.map((m) => m.version)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
       27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
-      50, 51,
+      50, 51, 52,
     ]);
   });
 
@@ -759,9 +763,9 @@ describe('S2.27 v5 thread-op projections (RED until S2.34)', () => {
     expect(runMigrations(db, MIGRATIONS)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
       27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
-      50, 51,
+      50, 51, 52,
     ]);
-    expect(currentSchemaVersion(db)).toBe(51);
+    expect(currentSchemaVersion(db)).toBe(52);
     for (const object of v5Objects(db)) {
       expect(object.exists, `missing table ${object.name}`).toBe(true);
     }
@@ -835,9 +839,9 @@ describe('M3 v6 acp-runtime projections', () => {
     expect(runMigrations(db, MIGRATIONS)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
       27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
-      50, 51,
+      50, 51, 52,
     ]);
-    expect(currentSchemaVersion(db)).toBe(51);
+    expect(currentSchemaVersion(db)).toBe(52);
     expect(v6Tables(db).every((t) => t.exists)).toBe(true);
     const strict = db
       .query<{ name: string; strict: number }, []>(

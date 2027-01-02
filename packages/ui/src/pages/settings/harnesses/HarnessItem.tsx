@@ -52,6 +52,7 @@ export function HarnessItem(props: {
   readonly onInstall: () => void;
   readonly onCancelInstall: () => void;
   readonly onRunCommand?: (command: string) => void;
+  readonly onAuthenticate?: (methodId: string) => Promise<void>;
   readonly openLink?: (url: string) => void | Promise<boolean | void>;
   readonly onDrag?: (pointerY: number) => void;
   readonly onStep?: (by: -1 | 1) => void;
@@ -68,7 +69,11 @@ export function HarnessItem(props: {
   const row = (): HarnessRow => props.row;
   const needsSignIn = (): boolean =>
     row().installed && !row().usesKeys && row().statusKind === 'sign_in';
-  const signInCommand = (): string | undefined => props.commands.connect;
+  const signInCommand = (): string | undefined => row().loginCommand ?? props.commands.connect;
+  const firstAuthMethod = (): string | undefined => row().authMethods?.[0]?.id;
+  const showSignIn = (): boolean =>
+    needsSignIn() ||
+    Boolean(row().custom && row().installed && (signInCommand() || firstAuthMethod()));
   const updating = (): boolean => Boolean(props.install?.job);
   /** Removable: added by the user, or installed by Usagii. A copy the user installed is theirs. */
   const removable = (): boolean =>
@@ -136,7 +141,7 @@ export function HarnessItem(props: {
               </Show>
               <span role="status" hidden={updating()}>
                 <Show
-                  when={!row().custom && !row().usesKeys && needsSignIn()}
+                  when={!row().usesKeys && needsSignIn()}
                   fallback={
                     <Show
                       when={!row().custom && !row().usesKeys}
@@ -192,8 +197,24 @@ export function HarnessItem(props: {
                 {t('harnessesPage.install.cancel')}
               </Button>
             </Show>
-            <Show when={needsSignIn()}>
-              <Show when={signInCommand()}>
+            <Show when={showSignIn()}>
+              <Show
+                when={signInCommand()}
+                fallback={
+                  <Show when={firstAuthMethod() && props.onAuthenticate}>
+                    <Button
+                      variant="ghost"
+                      ariaLabel={t('harnessesPage.signInAria', { name: row().name })}
+                      onClick={() => {
+                        const methodId = firstAuthMethod();
+                        if (methodId) void props.onAuthenticate?.(methodId);
+                      }}
+                    >
+                      {t('harnessesPage.signIn')}
+                    </Button>
+                  </Show>
+                }
+              >
                 {(command) => (
                   <Button
                     variant="ghost"

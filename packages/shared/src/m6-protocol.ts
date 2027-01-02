@@ -1,11 +1,14 @@
 import { z } from 'zod';
-import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
+import { providerApiStyleSchema } from './acp-manifest';
 import { GATEWAY_MODELS } from './gateway-models';
 import { UiCapabilityTierSchema } from './generative-ui';
+import { type HarnessRosterEntry, harnessRosterEntrySchema } from './harness-roster';
 import { modelModalitySchema } from './model-controls';
 import { CATALOG_PROVIDERS, MAX_LIST_MODELS, MAX_MODEL_ROUTES } from './provider-catalog';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
+
+export { type HarnessRosterEntry, harnessRosterEntrySchema };
 
 const PROTOCOL_VERSION = 1 as const;
 
@@ -191,18 +194,6 @@ export const fetchModelsDiffSchema = z.strictObject({
   preservedWorkingList: z.boolean(),
 });
 export type FetchModelsDiff = z.infer<typeof fetchModelsDiffSchema>;
-
-export const harnessRosterEntrySchema = z.strictObject({
-  manifest: harnessManifestSchema,
-  adapterMode: z.enum(['acp', 'structured_cli', 'rpc', 'pty']),
-  osSupport: z
-    .array(z.enum(['win32', 'wsl']))
-    .min(1)
-    .max(2),
-  binaryPath: safeStr(512).nullable(),
-  subscriptionLabel: safeStr(80),
-});
-export type HarnessRosterEntry = z.infer<typeof harnessRosterEntrySchema>;
 
 export const normalizedUsageSchema = z.strictObject({
   billingClass: z.enum(['subscription', 'direct_api', 'local']),

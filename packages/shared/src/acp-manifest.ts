@@ -7,6 +7,11 @@ import {
   harnessSessionConfigSchema,
   MAX_HARNESS_MODELS,
 } from './model-controls';
+import {
+  customHarnessLoginCommandSchema,
+  customHarnessStatusArgsSchema,
+  savedLoginMethodIdSchema,
+} from './provider-oauth';
 import { VENDOR_MANIFESTS } from './vendor-manifests';
 
 const HARNESS_ID_RE = /^[a-z0-9][a-z0-9._-]{0,47}$/;
@@ -262,40 +267,29 @@ export const harnessManifestSchema = z.strictObject({
    * ACP sign-in method that only uses a login the CLI already saved. Sent as `authenticate` before the session opens,
    * when the harness offers it. Never name one that opens a browser: a chat start must not wait for that.
    */
-  savedLoginMethod: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i)
-    .optional(),
+  savedLoginMethod: savedLoginMethodIdSchema.optional(),
   capabilities: harnessCapabilitiesSchema,
   certification: harnessCertificationSchema,
   /** Declarative per-turn model/effort/read-only CLI args (Q2). Absent = ignored. */
   cliArgs: harnessCliArgsSchema.optional(),
-  /**
-   * Composer controls sent as ACP session config options (`session/set_config_option`) after the
-   * session opens, for adapters that ignore vendor CLI flags (`claude-agent-acp`, `codex-acp`).
-   */
+  /** Composer controls sent as ACP `session/set_config_option` after session open. */
   sessionConfig: harnessSessionConfigSchema.optional(),
   /** Built-in model catalog shown on this harness's picker tab (Q1). */
   models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
   /** How to route this harness through a user endpoint (D3). Absent = not offered. */
   customEndpoint: customEndpointSchema.optional(),
-  /**
-   * One-shot headless prompt args (e.g. Antigravity `agy -p {prompt}`), used only as a read-only
-   * subagent fallback when the ACP route fails to start. Must contain `{prompt}` exactly once as its
-   * own token. Absent = no headless fallback.
-   */
+  /** One-shot headless prompt args (contains `{prompt}` once) for read-only subagent fallback. */
   headlessPromptArgs: z
     .array(z.string().min(1).max(128))
     .min(1)
     .max(8)
-    .refine((tokens) => tokens.filter((t) => t === '{prompt}').length === 1, {
+    .refine((t) => t.filter((x) => x === '{prompt}').length === 1, {
       message: 'headlessPromptArgs must contain the {prompt} token exactly once',
     })
     .optional(),
 });
 export type HarnessManifest = z.infer<typeof harnessManifestSchema>;
 
-// User-entered custom harness args may carry absolute script paths; Windows command line caps at 32767.
 const CUSTOM_HARNESS_ARG_MAX = 4096;
 
 export const customAcpHarnessSchema = z.strictObject({
@@ -311,6 +305,9 @@ export const customAcpHarnessSchema = z.strictObject({
   /** May be empty for no-arg ACP adapter binaries, matching built-in `acpArgs`. */
   args: z.array(z.string().min(1).max(CUSTOM_HARNESS_ARG_MAX)).max(16),
   envAllowlist: z.array(envAllowlistEntrySchema).max(16),
+  loginCommand: customHarnessLoginCommandSchema.optional(),
+  statusArgs: customHarnessStatusArgsSchema.optional(),
+  savedLoginMethod: savedLoginMethodIdSchema.optional(),
 });
 export type CustomAcpHarness = z.infer<typeof customAcpHarnessSchema>;
 

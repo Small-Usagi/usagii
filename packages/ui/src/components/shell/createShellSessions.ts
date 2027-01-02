@@ -54,7 +54,6 @@ import {
   type ThreadTitleSettingsIpc,
   type WorkspaceSessionIpc,
 } from '../../lib/engine-ipc';
-import { createHarnessInstalls } from '../../lib/harness-installs';
 import { createActiveSubagentRuns } from '../../lib/harness-subagents';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from '../../lib/hotkey-settings';
 import { createImportSession } from '../../lib/import-session';
@@ -119,6 +118,7 @@ import { startThemeController } from '../../theme/apply-theme';
 import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queries';
 import { readStoredMap } from '../chat/sidebar/sidebar-prefs';
 import { createRewindFlow } from './createRewindFlow';
+import { createShellHarnessClients } from './harness-focus-recheck';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 import { createShellDevServerStore } from './shellDevServers';
 
@@ -770,14 +770,13 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     await providerSession.probeHarnesses();
     await chatSession.refreshHarnesses();
   };
-  // Installs run in the engine and may finish after Settings closed, so this lives as long as the shell.
-  const harnessInstalls = createHarnessInstalls(appRpc, () => {
-    void recheckHarnesses()
-      // A first install switches the harness's plan on.
-      .then(() => providerSession.load())
-      .then(() => providerSession.refreshPlanAccess());
+  const { harnessInstalls, providerOAuth } = createShellHarnessClients({
+    appRpc,
+    recheckHarnesses,
+    loadProviders: () => providerSession.load(),
+    refreshPlanAccess: () => providerSession.refreshPlanAccess(),
+    openExternal: (url) => previewIpc.openExternal?.(url),
   });
-  onCleanup(() => harnessInstalls.dispose());
   // Turned on once each, so a refused change can't repeat forever.
   const plansTurnedOn = new Set<string>();
   createEffect(
@@ -1201,6 +1200,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     resolved,
     recheckHarnesses,
     harnessInstalls,
+    providerOAuth,
     engineLink,
     engineReconnecting,
     ...rewindFlow,

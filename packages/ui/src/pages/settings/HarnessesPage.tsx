@@ -7,7 +7,6 @@ import type { JSX } from '@solidjs/web';
 import {
   BUILTIN_HARNESS_MANIFESTS,
   type CustomAcpHarness,
-  type HarnessRosterEntry,
   type ProviderRecord,
   providerBindingsOf,
   runsOnKeysOnly,
@@ -17,6 +16,7 @@ import type { CatalogKey } from '../../i18n/types';
 import type { ChatSession } from '../../lib/chat-session';
 import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
+import type { ProviderOAuthClient } from '../../lib/provider-oauth';
 import type { ProviderSession } from '../../lib/provider-session';
 import { Button, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
@@ -27,12 +27,15 @@ import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { CustomForm } from './harnesses/CustomHarnessForm';
 import { HarnessDetailPage } from './harnesses/HarnessDetailPage';
 import { HarnessItem } from './harnesses/HarnessItem';
+import { type HarnessRow, toRow } from './harnesses/harness-row';
 import { createOffList } from './harnesses/off-list';
 import { isBeingRemoved, removeWithUndo } from './harnesses/undoable-removal';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
 import { rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
+
+export type { HarnessRow };
 
 type View = 'list' | 'install' | 'custom' | 'guide' | 'detail';
 
@@ -44,77 +47,13 @@ const PAGES: Record<'install' | 'custom', { title: CatalogKey; description: Cata
   custom: { title: 'harnessesPage.custom.title', description: 'harnessesPage.custom.description' },
 };
 
-export interface HarnessRow {
-  readonly id: string;
-  readonly name: string;
-  readonly installed: boolean;
-  readonly command: string;
-  readonly args: string;
-  readonly version: string;
-  readonly custom: boolean;
-  readonly usesKeys: boolean;
-  /** It has no Windows build, so it runs only in projects inside WSL. */
-  readonly wslOnly: boolean;
-  readonly website?: string;
-  readonly statusKind: 'ready' | 'sign_in' | 'blocked' | 'not_installed';
-}
-
-function entryInstalled(entry: HarnessRosterEntry): boolean {
-  const { blocker } = entry.manifest.certification;
-  if (blocker === 'binary_not_found') return false;
-  // A copy that is broken or too old counts as missing, so the page offers a working one.
-  const replaceable = blocker === 'uncertified_build' || blocker === 'version_unsupported';
-  if (replaceable && !entry.manifest.harnessId.startsWith('custom:')) return false;
-  return (
-    entry.manifest.certification.state === 'available' ||
-    Boolean(entry.binaryPath) ||
-    Boolean(entry.manifest.certification.verifiedVersion)
-  );
-}
-
-function statusKindFor(entry: HarnessRosterEntry, installed: boolean): HarnessRow['statusKind'] {
-  if (entry.manifest.certification.state === 'available') return 'ready';
-  if (entry.manifest.certification.blocker === 'auth_required') return 'sign_in';
-  return installed ? 'blocked' : 'not_installed';
-}
-
-/**
- * `own`: Usagii installed it, so it stays listed (and removable) even when it stopped working.
- * `wslVersion`: set when it can be used in a project inside WSL. Only counts for one without a Windows build.
- */
-function toRow(
-  entry: HarnessRosterEntry,
-  own: boolean,
-  wslVersion: string | undefined,
-): HarnessRow {
-  const manifest = entry.manifest;
-  const { win32, wsl } = manifest.executableCandidates;
-  const wslOnly = win32.length === 0;
-  const inWsl = wslOnly && wslVersion !== undefined;
-  const installed = own || inWsl || entryInstalled(entry);
-  const custom = manifest.harnessId.startsWith('custom:');
-  return {
-    id: manifest.harnessId,
-    name: manifest.displayName,
-    installed,
-    command: entry.binaryPath ?? win32[0] ?? wsl[0] ?? '',
-    args: manifest.acpArgs.join(' '),
-    version: (inWsl ? wslVersion : manifest.certification.verifiedVersion) ?? '',
-    custom,
-    usesKeys: runsOnKeysOnly(manifest),
-    wslOnly,
-    ...(manifest.vendorDocsUrl ? { website: manifest.vendorDocsUrl } : {}),
-    statusKind: inWsl ? 'ready' : statusKindFor(entry, installed),
-  };
-}
-
 export interface HarnessesPageProps {
   readonly session: ProviderSession;
   readonly chat: ChatSession;
   readonly installs: HarnessInstalls;
+  readonly oauth?: ProviderOAuthClient;
   readonly openLink?: (url: string) => void | Promise<boolean | void>;
   readonly onOpenProvider?: (providerId: string) => void;
-  /** `distro`: run it inside WSL. */
   readonly onRunCommand?: (command: string, distro?: string) => void;
   readonly onAddCustomHarness?: (harness: CustomAcpHarness) => Promise<void>;
   readonly onRemoveCustomHarness?: (harnessId: string) => Promise<void>;
@@ -295,6 +234,13 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           onInstall={() => props.installs.install(id)}
           onCancelInstall={() => props.installs.cancel(id)}
           onRunCommand={props.onRunCommand}
+          onAuthenticate={
+            props.oauth
+              ? async (methodId) => {
+                  if (await props.oauth?.authenticateHarness(id, methodId)) await recheck();
+                }
+              : undefined
+          }
           openLink={props.openLink}
           onRemove={() => remove(row())}
           onTakeOffList={() => setListed(id, false)}

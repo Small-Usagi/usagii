@@ -1,4 +1,5 @@
 import {
+  type AcpAuthMethod,
   acceptsProvider,
   BUILTIN_HARNESS_MANIFESTS,
   type CustomAcpHarness,
@@ -66,6 +67,7 @@ export class HarnessRegistry {
   private readonly customs = new Map<string, CustomAcpHarness>();
   private readonly installedCopies = new Map<string, InstalledCopy>();
   private readonly models = new Map<string, readonly HarnessModel[]>();
+  private readonly authMethodsMap = new Map<string, readonly AcpAuthMethod[]>();
   private readonly capabilityOverrides = new Map<
     string,
     Partial<Pick<HarnessCapabilities, 'mcpTools' | 'mcpHttp'>>
@@ -115,6 +117,31 @@ export class HarnessRegistry {
 
   isSignedIn(harnessId: string): boolean {
     return this.signedIn.has(harnessId);
+  }
+
+  setAuthMethods(harnessId: string, methods: readonly AcpAuthMethod[]): void {
+    if (methods.length > 0) this.authMethodsMap.set(harnessId, methods.slice(0, 16));
+    else this.authMethodsMap.delete(harnessId);
+  }
+
+  authMethods(harnessId: string): readonly AcpAuthMethod[] {
+    return this.authMethodsMap.get(harnessId) ?? [];
+  }
+
+  customLoginCommand(harnessId: string): string | undefined {
+    return this.customs.get(harnessId)?.loginCommand;
+  }
+
+  customStatusArgs(harnessId: string): readonly string[] | undefined {
+    return this.customs.get(harnessId)?.statusArgs;
+  }
+
+  resolvedBinary(harnessId: string): string | null {
+    return (
+      this.installedCopies.get(harnessId)?.binaryPath ??
+      this.resolvedBinaries.get(harnessId) ??
+      null
+    );
   }
 
   setInstalledCopy(harnessId: string, copy: InstalledCopy | null): void {
@@ -192,6 +219,8 @@ export class HarnessRegistry {
     this.certifications.delete(harnessId);
     this.resolvedBinaries.delete(harnessId);
     this.endpointOnly.delete(harnessId);
+    this.signedIn.delete(harnessId);
+    this.authMethodsMap.delete(harnessId);
   }
 
   list(): HarnessManifest[] {
@@ -291,6 +320,7 @@ export class HarnessRegistry {
       },
       acpArgs: custom.args,
       envAllowlist: custom.envAllowlist,
+      ...(custom.savedLoginMethod ? { savedLoginMethod: custom.savedLoginMethod } : {}),
       authOwner: 'officialBinary',
       capabilities: {
         observableTurnEnd: true,

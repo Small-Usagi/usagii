@@ -1,6 +1,6 @@
 /** Settings → Harnesses → Browse → Set up: a harness that comes with its own Windows installer. */
 import type { JSX } from '@solidjs/web';
-import { type HarnessRosterEntry, runsOnKeysOnly } from '@usagii/shared';
+import { AUTH_CHECK_HARNESS_IDS, type HarnessRosterEntry, runsOnKeysOnly } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
 import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import { Button, usePrimitiveTranslate } from '../../primitives';
@@ -19,7 +19,7 @@ export const SETUP_GUIDES: Readonly<Record<string, number | null>> = {
 const BETA_INSTALLERS: ReadonlySet<string> = new Set(['step-code']);
 
 /** Harnesses whose own check tells whether they are signed in. */
-export const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
+export const REPORTS_SIGN_IN = AUTH_CHECK_HARNESS_IDS;
 
 /** The line under the guide's title. */
 export const setupDescription = (harnessId: string) =>

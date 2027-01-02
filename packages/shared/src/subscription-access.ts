@@ -100,7 +100,20 @@ export const SUBSCRIPTION_HARNESS_ENTRIES: Readonly<Record<string, readonly Plan
       chatGptPartner('kilo'),
     ],
     'gemini-subscription': [own('antigravity')],
-    'grok-subscription': [own('grok-build')],
+    'grok-subscription': [
+      own('grok-build'),
+      {
+        harnessId: 'opencode',
+        relation: 'partner',
+        sourceUrl: 'https://grok.com/news/grok-opencode',
+        checkedOn: '2027-01-02',
+        signIn: {
+          integrationId: 'xai',
+          modelPrefix: 'xai',
+          command: 'opencode auth login xai',
+        },
+      },
+    ],
     'muse-subscription': [own('muse-code')],
     'github-copilot': [
       own('copilot-cli'),
