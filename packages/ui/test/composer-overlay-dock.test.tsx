@@ -42,12 +42,8 @@ test('a blank session keeps the dock in the normal flow', () => {
   );
 });
 
-test('thinking pill matches composer glass tokens and jump button accepts pointer events', () => {
+test('thinking pill shares composer glass surface and jump button accepts pointer events', () => {
   const dockCss = readFileSync(new URL('../src/styles/composer-dock.css', import.meta.url), 'utf8');
-  const pillCss = readFileSync(
-    new URL('../src/styles/activity-indicators.css', import.meta.url),
-    'utf8',
-  );
   const view = render(() => (
     <ComposerOverlayDock overlay onHeight={() => undefined}>
       <div class="ura-composer-status">
@@ -69,24 +65,24 @@ test('thinking pill matches composer glass tokens and jump button accepts pointe
   ));
 
   const style = document.createElement('style');
-  style.textContent = `${dockCss}\n${pillCss}`;
+  style.textContent = dockCss;
   document.head.append(style);
   try {
     const dock = view.container.querySelector('.ura-composer-overlay') as Element;
+    const shell = view.container.querySelector('.ura-chat-composer-shell') as Element;
     const pill = view.container.querySelector('.ura-live-status-pill') as Element;
     const jumpBtn = view.container.querySelector('.ura-chat-jump-btn') as Element;
 
+    const shellStyle = getComputedStyle(shell);
+    const pillStyle = getComputedStyle(pill);
+
     expect(getComputedStyle(dock).pointerEvents).toBe('none');
     expect(getComputedStyle(jumpBtn).pointerEvents).toBe('auto');
-    expect(pill).toBeTruthy();
-
-    expect(pillCss).toContain(
-      '.ura-composer-overlay[data-overlay="true"] .ura-chat-composer-shell,',
-    );
-    expect(pillCss).toContain('.ura-composer-overlay[data-overlay="true"] .ura-live-status-pill');
-    expect(pillCss).toContain('-webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))');
-    expect(pillCss).toContain('backdrop-filter: blur(var(--ura-glass-floating-blur))');
-    expect(pillCss).toContain('border-color: var(--ura-border-subtle);');
+    expect(pillStyle.backgroundColor).toBe(shellStyle.backgroundColor);
+    expect(pillStyle.backdropFilter).toBe(shellStyle.backdropFilter);
+    expect(pillStyle.backgroundClip).toBe('padding-box');
+    expect(dockCss).toContain('border-color: var(--ura-border-subtle);');
+    expect(dockCss).toContain('-webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))');
   } finally {
     style.remove();
   }

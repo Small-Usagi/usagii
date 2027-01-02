@@ -1,7 +1,7 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import { flush } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { ComposerStatus } from '../src/components/chat/composer/ComposerStatus';
 import { Timeline } from '../src/components/chat/Timeline';
 import { createI18n } from '../src/i18n/catalog';
@@ -219,44 +219,143 @@ describe('opening a chat', () => {
 });
 
 describe('scroll-to-bottom jump button', () => {
-  test('clicking the jump button scrolls to the bottom, hides the button, and keeps auto-scroll pinned', () => {
-    const turns = chat('jump', 5);
-    const [thread] = createSyncedSignal({ threadId: 'jump', turns });
-    const [goToEnd, setGoToEnd] = createSyncedSignal<(() => void) | undefined>(undefined);
-    const session = makeFakeChatSession({
-      overrides: { activeThread: thread, activeThreadId: () => thread().threadId },
+  const withMockedSmoothScroll = (run: (advance: (ms: number) => void) => void): void => {
+    const origAnimate = Element.prototype.animate;
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancel = globalThis.cancelAnimationFrame;
+    const origNow = performance.now.bind(performance);
+    let now = 0;
+    let nextId = 1;
+    const queue = new Map<number, FrameRequestCallback>();
+
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      writable: true,
+      value: () => ({ cancel: () => undefined, finished: Promise.resolve() }),
     });
+    performance.now = () => now;
+    globalThis.requestAnimationFrame = (cb) => {
+      const id = nextId++;
+      queue.set(id, cb);
+      return id;
+    };
+    globalThis.cancelAnimationFrame = (id) => {
+      queue.delete(id);
+    };
+    const advance = (ms: number): void => {
+      now += ms;
+      const batch = [...queue.values()];
+      queue.clear();
+      for (const cb of batch) cb(now);
+      flush();
+    };
+    try {
+      run(advance);
+    } finally {
+      Object.defineProperty(Element.prototype, 'animate', {
+        configurable: true,
+        writable: true,
+        value: origAnimate,
+      });
+      performance.now = origNow;
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancel;
+    }
+  };
 
-    const { container } = render(() => (
-      <PrimitiveI18nProvider i18n={createI18n('en')}>
-        <Timeline session={session} onAwayFromEnd={(go) => setGoToEnd(() => go)} />
-        <ComposerStatus
-          turns={thread().turns}
-          waitingForUser={false}
-          modelName={() => 'Test model'}
-          onGoToEnd={goToEnd()}
-        />
-      </PrimitiveI18nProvider>
-    ));
+  test('smooth scroll keeps jump button hidden through mid-flight scroll events until settled', () => {
+    withMockedSmoothScroll((advance) => {
+      const turns = chat('jump-smooth', 5);
+      const [thread] = createSyncedSignal({ threadId: 'jump-smooth', turns });
+      const [goToEnd, setGoToEnd] = createSignal<(() => void) | undefined>(undefined);
+      const session = makeFakeChatSession({
+        overrides: { activeThread: thread, activeThreadId: () => thread().threadId },
+      });
 
-    const feed = container.querySelector('.ura-chat-feed') as HTMLElement;
-    expect(feed).toBeTruthy();
+      const { container } = render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <Timeline session={session} onAwayFromEnd={(go) => setGoToEnd(() => go)} />
+          <ComposerStatus
+            turns={thread().turns}
+            waitingForUser={false}
+            modelName={() => 'Test model'}
+            onGoToEnd={goToEnd()}
+          />
+        </PrimitiveI18nProvider>
+      ));
 
-    Object.defineProperty(feed, 'scrollHeight', { value: 2000, configurable: true });
-    Object.defineProperty(feed, 'clientHeight', { value: 500, configurable: true });
-    feed.scrollTop = 100;
-    fireEvent.scroll(feed);
-    flush();
+      const feed = container.querySelector('.ura-chat-feed') as HTMLElement;
+      Object.defineProperty(feed, 'scrollHeight', { value: 2000, configurable: true });
+      Object.defineProperty(feed, 'clientHeight', { value: 500, configurable: true });
+      feed.scrollTop = 100;
+      fireEvent.scroll(feed);
+      flush();
 
-    const jumpBtn = container.querySelector('.ura-chat-jump-btn') as HTMLButtonElement | null;
-    expect(jumpBtn).not.toBeNull();
+      const jumpBtn = container.querySelector('.ura-chat-jump-btn') as HTMLButtonElement | null;
+      expect(jumpBtn).not.toBeNull();
 
-    // Clicking the button scrolls to the bottom and hides it immediately.
-    fireEvent.click(jumpBtn as HTMLButtonElement);
-    flush();
+      fireEvent.click(jumpBtn as HTMLButtonElement);
+      flush();
+      expect(goToEnd()).toBeUndefined();
 
-    expect(feed.scrollTop).toBe(2000);
-    expect(goToEnd()).toBeUndefined();
-    expect(container.querySelector('.ura-chat-jump-btn')).toBeNull();
+      // Advance partway through the 360ms smooth scroll and fire a mid-flight scroll event.
+      advance(120);
+      expect(feed.scrollTop).toBeGreaterThan(100);
+      expect(feed.scrollTop).toBeLessThan(1500);
+      fireEvent.scroll(feed);
+      flush();
+      expect(goToEnd()).toBeUndefined();
+      expect(container.querySelector('.ura-chat-jump-btn')).toBeNull();
+
+      // Finish the animation.
+      advance(300);
+      expect(feed.scrollTop).toBeGreaterThanOrEqual(1500);
+      expect(goToEnd()).toBeUndefined();
+    });
+  });
+
+  test('interrupting smooth scroll with pointerdown recomputes tail state and restores the jump button', () => {
+    withMockedSmoothScroll((advance) => {
+      const turns = chat('jump-interrupt', 5);
+      const [thread] = createSyncedSignal({ threadId: 'jump-interrupt', turns });
+      const [goToEnd, setGoToEnd] = createSignal<(() => void) | undefined>(undefined);
+      const session = makeFakeChatSession({
+        overrides: { activeThread: thread, activeThreadId: () => thread().threadId },
+      });
+
+      const { container } = render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <Timeline session={session} onAwayFromEnd={(go) => setGoToEnd(() => go)} />
+          <ComposerStatus
+            turns={thread().turns}
+            waitingForUser={false}
+            modelName={() => 'Test model'}
+            onGoToEnd={goToEnd()}
+          />
+        </PrimitiveI18nProvider>
+      ));
+
+      const feed = container.querySelector('.ura-chat-feed') as HTMLElement;
+      Object.defineProperty(feed, 'scrollHeight', { value: 2000, configurable: true });
+      Object.defineProperty(feed, 'clientHeight', { value: 500, configurable: true });
+      feed.scrollTop = 100;
+      fireEvent.scroll(feed);
+      flush();
+
+      const jumpBtn = container.querySelector('.ura-chat-jump-btn') as HTMLButtonElement | null;
+      expect(jumpBtn).not.toBeNull();
+
+      fireEvent.click(jumpBtn as HTMLButtonElement);
+      flush();
+      advance(90);
+      expect(feed.scrollTop).toBeLessThan(1500);
+      expect(goToEnd()).toBeUndefined();
+
+      // Interrupt with pointerdown without emitting a scroll event.
+      fireEvent.pointerDown(feed);
+      flush();
+      expect(goToEnd()).toBeDefined();
+      expect(container.querySelector('.ura-chat-jump-btn')).not.toBeNull();
+    });
   });
 });
