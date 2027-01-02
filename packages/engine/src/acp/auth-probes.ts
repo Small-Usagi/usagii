@@ -1,4 +1,3 @@
-import { AUTH_CHECK_HARNESS_IDS } from '@usagii/shared';
 import type { CliCommandResult, HarnessAuthProbeState } from './probe';
 
 const VERSION_TIMEOUT_MS = 3_000;
@@ -9,8 +8,6 @@ const SIGNED_OUT_RE =
   /\b(?:not\s+(?:logged|signed)\s+in|(?:logged|signed)\s+out|unauthenticated|authentication\s+required)\b|please\s+run.*login/i;
 const SIGNED_IN_RE =
   /\b(?:signed\s+in\s+as|logged\s+in\s+as|authenticated\s+as)\b|\bstatus\s*:\s*(?:signed\s+in|logged\s+in|authenticated)\b/i;
-
-export { AUTH_CHECK_HARNESS_IDS };
 
 /**
  * Parses fail-closed auth status from a non-interactive CLI result.

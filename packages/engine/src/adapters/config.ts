@@ -59,7 +59,6 @@ const routeConfigSchema = z.discriminatedUnion('kind', [
 export type OfficialBinaryRouteConfig = z.infer<typeof officialBinarySchema>;
 export type DirectKeyRouteConfig = z.infer<typeof directKeySchema>;
 export type LocalRouteConfig = z.infer<typeof localRouteSchema>;
-export type DirectOAuthRouteConfig = z.infer<typeof directOAuthSchema>;
 export type RouteConfig = z.infer<typeof routeConfigSchema>;
 
 const FORBIDDEN_MIXED_KEYS = new Set([

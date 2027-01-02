@@ -222,9 +222,6 @@ function subscriptionIssueFor(
   const entry = harnesses.find((h) => h.manifest.harnessId === officialId);
   const harnessName = entry?.manifest.displayName ?? officialId;
   if (!isHarnessInstalledEntry(entry)) {
-    const ok = session.planAccess().find((p) => p.providerId === provider.providerId);
-    if (ok?.harnesses.some((h) => h.relation === 'partner' && !h.locked && h.installed))
-      return null;
     return {
       kind: 'not_installed',
       harnessId: officialId,

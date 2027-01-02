@@ -116,7 +116,7 @@
   "packages/ui/src/pages/CustomEndpoints.tsx": 1604,
   "packages/ui/src/pages/GitWorkspace.tsx": 1624,
   "packages/ui/src/pages/HarnessesPanel.tsx": 734,
-  "packages/ui/src/pages/ProvidersPanel.tsx": 2053,
+  "packages/ui/src/pages/ProvidersPanel.tsx": 2050,
   "packages/ui/src/pages/SubagentsSettingsPanel.tsx": 2036,
   "packages/ui/src/pages/settings/AgentsPage.tsx": 620,
   "packages/ui/src/pages/settings/CommandsPage.tsx": 526,
