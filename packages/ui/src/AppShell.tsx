@@ -46,6 +46,7 @@ import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
 import type { ShellIpcInput } from './lib/noop-ipc';
 import type { PreviewIpcPort } from './lib/preview-ipc';
 import { ProfileSessionContext } from './lib/profile-session';
+import { syncTranslucentWindow } from './lib/translucent-window';
 import type { PendingThreadDeleteStore } from './lib/undoable-thread-delete';
 import {
   type LayoutStoragePort,
@@ -145,7 +146,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   });
   shellLayoutRef = shellLayout;
-
+  syncTranslucentWindow(props.desktopSettings, props.themeRoot);
   const settings = registerShellSettings({
     pickFile: props.pickFile,
     pickDirectory: props.pickDirectory,
@@ -480,16 +481,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
                               !shellLayout.narrowWindow();
 
                             return (
-                              <>
-                                <Show when={canExpand}>
-                                  <ExpandSplitButton
-                                    expanded={shellLayout.splitExpanded()}
-                                    shortcut={sessions.shortcutLabelFor('layout.toggleSplitExpand')}
-                                    onToggle={shellLayout.toggleSplitExpand}
-                                    i18n={i18n}
-                                  />
-                                </Show>
-                              </>
+                              <Show when={canExpand}>
+                                <ExpandSplitButton
+                                  expanded={shellLayout.splitExpanded()}
+                                  shortcut={sessions.shortcutLabelFor('layout.toggleSplitExpand')}
+                                  onToggle={shellLayout.toggleSplitExpand}
+                                  i18n={i18n}
+                                />
+                              </Show>
                             );
                           }}
                         />
