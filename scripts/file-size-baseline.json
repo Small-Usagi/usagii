@@ -168,5 +168,9 @@
   "src-tauri/src/preview.rs": 1190,
   "src-tauri/src/preview_broker.rs": 1452,
   "src-tauri/src/preview_com.rs": 2004,
-  "packages/engine/src/app/agent-files.ts": 383
+  "src-tauri/src/preview_devtools_dock.rs": 670,
+  "src-tauri/src/preview_events.rs": 729,
+  "src-tauri/src/preview_tabs.rs": 813,
+  "src-tauri/src/supervisor.rs": 917,
+  "src-tauri/src/webview2_bridge.rs": 895
 }
