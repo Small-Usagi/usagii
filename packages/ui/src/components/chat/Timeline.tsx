@@ -44,7 +44,7 @@ import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import type { CommitGraphItem } from '../../primitives/display';
-import { Check, Copy, Ellipsis, History, RefreshCw, Split } from '../../primitives/icon';
+import { Check, Copy, Ellipsis, RefreshCw, Split } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
 import { canAnimate } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
@@ -74,7 +74,7 @@ import { MockPreviewReceipts } from './timeline/MockPreviewReceipts';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
 import { createPrependAnchor } from './timeline/prepend-anchor';
-import { copyReadable, copySource } from './timeline/reply-copy';
+import { copyReadable } from './timeline/reply-copy';
 import { TurnFooter, TurnNotice } from './timeline/TurnFooter';
 import { turnModelName } from './timeline/turn-model-name';
 import { createTurnNavigation } from './timeline/turn-navigation';
@@ -622,6 +622,27 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   expanded={isUserExpanded()}
                                   is12HourTime={is12HourTime()}
                                   readImage={props.session.readImage}
+                                  onRewind={
+                                    // Settled turns (completed or stopped): a stopped turn may
+                                    // have captured edits before it was stopped.
+                                    currentTurn.status !== 'open' &&
+                                    props.onRewindTurn &&
+                                    // Rewind refuses (thread_busy) while any turn runs.
+                                    !props.session
+                                      .activeThread()
+                                      ?.turns.some((turn) => turn.status === 'open') &&
+                                    (!props.checkpointTurnIds && !props.hasCheckpoint
+                                      ? true
+                                      : Boolean(
+                                          props.checkpointTurnIds?.has(currentTurn.turnId) ||
+                                            props.hasCheckpoint?.(currentTurn.turnId),
+                                        ))
+                                      ? () => {
+                                          // Confirmation is owned by the caller (ModalHost).
+                                          void props.onRewindTurn?.(currentTurn.turnId);
+                                        }
+                                      : undefined
+                                  }
                                   onToggleExpanded={() =>
                                     setExpandedUserTurns((prev) => ({
                                       ...prev,
@@ -889,39 +910,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         />
                                       </button>
                                     </Show>
-                                    <Show
-                                      when={
-                                        // Settled turns (completed or stopped): a stopped turn may
-                                        // have captured edits before it was stopped.
-                                        currentTurn.status !== 'open' &&
-                                        Boolean(props.onRewindTurn) &&
-                                        // Rewind refuses (thread_busy) while any turn runs.
-                                        !props.session
-                                          .activeThread()
-                                          ?.turns.some((turn) => turn.status === 'open') &&
-                                        (!props.checkpointTurnIds && !props.hasCheckpoint
-                                          ? true
-                                          : Boolean(
-                                              props.checkpointTurnIds?.has(currentTurn.turnId) ||
-                                                props.hasCheckpoint?.(currentTurn.turnId),
-                                            ))
-                                      }
-                                    >
-                                      <button
-                                        type="button"
-                                        class="ura-chat-quiet-action ura-chat-icon-action"
-                                        aria-label={t('chat.timeline.rewind')}
-                                        aria-haspopup="dialog"
-                                        data-tooltip={t('chat.timeline.rewindTooltip')}
-                                        data-turn-rewind={currentTurn.turnId}
-                                        onClick={() => {
-                                          // Confirmation is owned by the caller (ModalHost).
-                                          void props.onRewindTurn?.(currentTurn.turnId);
-                                        }}
-                                      >
-                                        <History class="ura-chat-action-icon" aria-hidden="true" />
-                                      </button>
-                                    </Show>
                                     <Show when={showInlineAssistantActions() && replyText().trim()}>
                                       <button
                                         type="button"
@@ -981,39 +969,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         }
                                         items={[
                                           {
-                                            id: 'comment',
-                                            label: t('chat.passage.comment'),
-                                            onSelect: () =>
-                                              useWholePassage(props.session.commentOnPassage),
-                                          },
-                                          {
-                                            id: 'side-chat',
-                                            label: t('chat.passage.byTheWay'),
-                                            onSelect: () =>
-                                              useWholePassage(props.session.openSideChat),
-                                          },
-                                          {
                                             id: 'notes',
                                             label: t('chat.passage.addToNotes'),
                                             onSelect: () =>
                                               useWholePassage(props.session.addPassageToNotes),
-                                          },
-                                          {
-                                            id: 'helpful',
-                                            label: t('chat.passage.thumbsUp'),
-                                            onSelect: () =>
-                                              props.session.togglePassageThumbsUp(
-                                                currentTurn.turnId,
-                                              ),
-                                          },
-                                          {
-                                            id: 'copy-source',
-                                            label: t('chat.timeline.copyRaw'),
-                                            onSelect: () =>
-                                              handleCopy(
-                                                currentTurn,
-                                                copySource(currentTurn.activity, replyText()),
-                                              ),
                                           },
                                         ]}
                                       />

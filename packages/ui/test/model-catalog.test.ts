@@ -557,6 +557,36 @@ describe('composer model catalog', () => {
     });
   });
 
+  test('subscription harness built-in models carry iconId without setting providerId', () => {
+    const claude = {
+      ...gemini,
+      harnessId: 'claude-code',
+      displayName: 'Claude Code',
+      models: [{ modelId: 'claude-sonnet-4-6', displayName: 'Sonnet 4.6', provider: 'Anthropic' }],
+    } satisfies HarnessSummary;
+    const [claudeRow] = modelCatalog({
+      route: 'acp',
+      harnessId: 'claude-code',
+      harnesses: [claude],
+    });
+    expect(claudeRow?.iconId).toBe('anthropic');
+    expect(claudeRow?.providerId).toBeUndefined();
+
+    const copilot = {
+      ...gemini,
+      harnessId: 'copilot-cli',
+      displayName: 'GitHub Copilot',
+      models: [{ modelId: 'gpt-5', displayName: 'GPT-5', provider: 'GitHub Copilot' }],
+    } satisfies HarnessSummary;
+    const [copilotRow] = modelCatalog({
+      route: 'acp',
+      harnessId: 'copilot-cli',
+      harnesses: [copilot],
+    });
+    expect(copilotRow?.iconId).toBe('github-copilot');
+    expect(copilotRow?.providerId).toBeUndefined();
+  });
+
   test('lists every ACP harness, including unavailable ones (never a test or direct route)', () => {
     expect(
       harnessTabs([gemini, { ...gemini, harnessId: 'other', availability: 'unavailable' }]),

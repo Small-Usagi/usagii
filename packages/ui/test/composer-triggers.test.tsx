@@ -955,7 +955,7 @@ describe('ComposerAttachMenu', () => {
     activeTurnId: null,
   });
 
-  test('+ attaches a file, references another session from the sub-list, and opens GitHub for either kind', async () => {
+  test('+ attaches a file, references another session from the sub-list, and opens the PR & Issue window', async () => {
     const calls: string[] = [];
     const i18n = createI18n('en');
     render(() => (
@@ -986,40 +986,12 @@ describe('ComposerAttachMenu', () => {
     expect(calls).toEqual(['file', 'session:t-2']);
 
     fireEvent.click(trigger);
-    const pr = await screen.findByRole('menuitem', { name: /Pull Request/ });
-    expect(pr.textContent).toContain('feat/x');
-    fireEvent.click(pr);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+    const github = await screen.findByRole('menuitem', { name: /PR & Issue/ });
+    expect(github.textContent).toContain('feat/x');
+    fireEvent.click(github);
     expect(calls).toEqual(['file', 'session:t-2', 'pr']);
-
-    fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Git Issue/ }));
-    expect(calls).toEqual(['file', 'session:t-2', 'pr', 'issue']);
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  test('+ has a row each for context and agents, skills and snippets, which types their sign', async () => {
-    const calls: string[] = [];
-    const i18n = createI18n('en');
-    render(() => (
-      <PrimitiveI18nProvider i18n={i18n}>
-        <ComposerAttachMenu
-          otherSessions={[]}
-          hasGitRepo
-          activeRepoBranch="feat/x"
-          onAttachFileClick={() => undefined}
-          onAttachSession={() => undefined}
-          onAttachGithub={() => undefined}
-          onInsertTrigger={(prefix) => calls.push(prefix)}
-        />
-      </PrimitiveI18nProvider>
-    ));
-    const trigger = screen.getByRole('button', { name: i18n.t('chat.composer.attachMenu') });
-    for (const group of ['context', 'skills', 'snippets'] as const) {
-      fireEvent.click(trigger);
-      const name = i18n.t(`composer.trigger.group.${group}`);
-      fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(name) }));
-    }
-    expect(calls).toEqual(['@', '$', '#']);
   });
 
   test('without other sessions or a repo those rows are disabled with a hint and do nothing', async () => {
@@ -1044,18 +1016,13 @@ describe('ComposerAttachMenu', () => {
     expect(session.getAttribute('aria-disabled')).toBe('true');
     expect(session.textContent).toContain(i18n.t('chat.composer.noOtherSessions'));
     fireEvent.click(session);
-    // No sub-list opens: the only menu items are the four top-level rows.
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+    // No sub-list opens: the only menu items are the three top-level rows.
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
 
-    const pr = screen.getByRole('menuitem', { name: /Pull Request/ });
-    expect(pr.getAttribute('aria-disabled')).toBe('true');
-    expect(pr.textContent).toContain(i18n.t('chat.composer.noRepo'));
-    fireEvent.click(pr);
-
-    const issue = screen.getByRole('menuitem', { name: /Git Issue/ });
-    expect(issue.getAttribute('aria-disabled')).toBe('true');
-    expect(issue.textContent).toContain(i18n.t('chat.composer.noRepo'));
-    fireEvent.click(issue);
+    const github = screen.getByRole('menuitem', { name: /PR & Issue/ });
+    expect(github.getAttribute('aria-disabled')).toBe('true');
+    expect(github.textContent).toContain(i18n.t('chat.composer.noRepo'));
+    fireEvent.click(github);
     expect(calls).toEqual([]);
   });
 
@@ -1078,35 +1045,32 @@ describe('ComposerAttachMenu', () => {
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     const file = await screen.findByRole('menuitem', { name: /Attach file/ });
     const session = screen.getByRole('menuitem', { name: /^Session/ });
-    const pr = screen.getByRole('menuitem', { name: /Pull Request/ });
-    const issue = screen.getByRole('menuitem', { name: /Git Issue/ });
+    const github = screen.getByRole('menuitem', { name: /PR & Issue/ });
     await waitFor(() => expect(document.activeElement).toBe(file));
-    for (const row of [file, session, pr, issue]) expect(row.getAttribute('tabindex')).toBe('-1');
+    for (const row of [file, session, github]) expect(row.getAttribute('tabindex')).toBe('-1');
 
-    // Attach file -> Session -> Pull Request -> Git Issue, wrapping.
+    // Attach file -> Session -> PR & Issue, wrapping.
     fireEvent.keyDown(file, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(session);
     fireEvent.keyDown(session, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(pr);
-    fireEvent.keyDown(pr, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(issue);
-    fireEvent.keyDown(issue, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(github);
+    fireEvent.keyDown(github, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(file);
     fireEvent.keyDown(file, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(issue);
-    fireEvent.keyDown(issue, { key: 'Home' });
+    expect(document.activeElement).toBe(github);
+    fireEvent.keyDown(github, { key: 'Home' });
     expect(document.activeElement).toBe(file);
     fireEvent.keyDown(file, { key: 'End' });
-    expect(document.activeElement).toBe(issue);
+    expect(document.activeElement).toBe(github);
 
-    fireEvent.keyDown(issue, { key: 'Escape' });
+    fireEvent.keyDown(github, { key: 'Escape' });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
 
     // ArrowUp on the trigger opens on the last enabled row; a click open focuses the first.
     fireEvent.keyDown(trigger, { key: 'ArrowUp' });
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Git Issue/ })),
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /PR & Issue/ })),
     );
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
     expect(document.activeElement).toBe(trigger);

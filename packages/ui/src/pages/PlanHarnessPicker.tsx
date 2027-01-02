@@ -12,7 +12,7 @@ import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
 import { Button } from '../primitives';
 import { InlineAlert } from '../primitives/controls';
-import { Check, Download, Lock, Plus } from '../primitives/icon';
+import { Check, Download, Plus, SquareLock } from '../primitives/icon';
 import { usePrimitiveTranslate } from '../primitives/shared';
 import { SpinnerIcon } from '../primitives/shared-icons';
 
@@ -232,7 +232,7 @@ export function PlanHarnessPicker(props: PlanHarnessPickerProps): JSX.Element {
           <Download class="stroke-icon w-3.5 h-3.5" />
         </span>
         <span data-for="locked">
-          <Lock class="stroke-icon w-3.5 h-3.5" />
+          <SquareLock class="stroke-icon w-3.5 h-3.5" />
         </span>
         <span data-for="busy">
           <Show when={markOf(id) === 'busy'}>

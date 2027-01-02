@@ -485,14 +485,13 @@
 }
 
 /* "Use your plan in": a harness card with its sign-in state, and a mark that turns from plus to check. */
-.ura-plan-harness-card[data-locked="true"] {
-  cursor: default;
-}
-
+.ura-harness-select-card[data-locked="true"],
+.ura-plan-harness-card[data-locked="true"],
 .ura-plan-harness-card[data-locked="true"]:hover {
-  border-color: var(--ura-edge-container);
+  border-color: transparent;
   background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
+  cursor: default;
 }
 
 .ura-plan-harness-card[data-selected="true"] {

@@ -404,7 +404,6 @@ export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
 export const Filter = makeIcon(FilterIcon);
 export const Smartphone = makeIcon(SmartPhone01Icon);
 export const Sparkles = makeIcon(SparklesIcon);
-export const Split = makeIcon(GitForkIcon);
 export const Square = makeIcon(SquareIcon);
 export const SquarePen = makeIcon(Edit02Icon);
 export const SquareTerminal = makeIcon(CommandLineIcon);

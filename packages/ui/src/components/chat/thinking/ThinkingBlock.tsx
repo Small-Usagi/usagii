@@ -100,39 +100,45 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
             <ChevronRight class="ura-work-arrow size-4 shrink-0" aria-hidden="true" />
           </button>
         </Show>
-        <div class="ura-thinking-stack" id={id}>
+        <div class="ura-thinking-stack ura-thinking-items" id={id}>
           <For keyed={false} each={blocks()}>
             {(block) => (
               <Show
                 when={block().kind === 'steer' ? block() : undefined}
                 fallback={
                   <Collapse open={busy() || unfolded()} lazy>
-                    <Show
-                      when={block().kind === 'group' ? block() : undefined}
-                      fallback={
-                        <MarkdownStream
-                          turnId={props.turnId}
-                          content={blockText(block())}
-                          class="ura-chat-markdown ura-work-message"
-                        />
-                      }
-                    >
-                      {(work) => (
-                        <WorkGroup
-                          group={work() as WorkGroupBlock}
-                          now={now()}
-                          only={!busy() && blocks().length === 1}
-                          onRespondApproval={props.onRespondApproval}
-                          asksEveryTime={props.asksEveryTime}
-                          onOpenFile={props.onOpenFile}
-                          onFetchToolOutput={props.onFetchToolOutput}
-                        />
-                      )}
-                    </Show>
+                    <div class="ura-thinking-item">
+                      <Show
+                        when={block().kind === 'group' ? block() : undefined}
+                        fallback={
+                          <MarkdownStream
+                            turnId={props.turnId}
+                            content={blockText(block())}
+                            class="ura-chat-markdown ura-work-message"
+                          />
+                        }
+                      >
+                        {(work) => (
+                          <WorkGroup
+                            group={work() as WorkGroupBlock}
+                            now={now()}
+                            only={!busy() && blocks().length === 1}
+                            onRespondApproval={props.onRespondApproval}
+                            asksEveryTime={props.asksEveryTime}
+                            onOpenFile={props.onOpenFile}
+                            onFetchToolOutput={props.onFetchToolOutput}
+                          />
+                        )}
+                      </Show>
+                    </div>
                   </Collapse>
                 }
               >
-                {(steer) => <SteerBubble prompt={blockText(steer())} />}
+                {(steer) => (
+                  <div class="ura-thinking-item">
+                    <SteerBubble prompt={blockText(steer())} />
+                  </div>
+                )}
               </Show>
             )}
           </For>
