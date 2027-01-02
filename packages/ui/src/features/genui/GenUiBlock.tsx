@@ -295,7 +295,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               onAction={handleOpenUiAction}
               fallback={
                 !props.payload.block.isComplete ? (
-                  <GenUiSkeleton tier={props.payload.block.sourceTier} />
+                  <GenUiSkeleton />
                 ) : (
                   <EmbeddedSection title="OpenUI Source">
                     <pre class="ura-genui-code-block font-code text-caption text-fg-secondary">
@@ -551,7 +551,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
         }
       </Match>
       <Match when={!macro() && !props.payload.block.isComplete}>
-        <GenUiSkeleton tier={props.payload.block.sourceTier} />
+        <GenUiSkeleton />
       </Match>
     </Switch>
   );

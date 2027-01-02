@@ -105,7 +105,6 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
                   <Button
                     size="xs"
                     variant="ghost"
-                    class="ura-embedded-quote-btn"
                     onClick={(event) => onQuote()(event.currentTarget)}
                   >
                     <MessageSquareQuote class="w-3 h-3 stroke-icon" aria-hidden="true" />

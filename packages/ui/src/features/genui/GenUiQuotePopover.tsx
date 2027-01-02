@@ -84,7 +84,12 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
         {(req) => (
           <div class="ura-genui-quote-popover flex flex-col gap-2">
             <div class="ura-genui-quote-target">
-              <span class="text-caption font-heading text-fg-primary truncate">{req().title}</span>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-caption font-heading text-fg-primary truncate">
+                  {req().title}
+                </span>
+                <span class="text-caption text-fg-muted shrink-0">{req().kind}</span>
+              </div>
               <Button
                 size="xs"
                 variant="ghost"

@@ -157,8 +157,13 @@ describe('GenUI frontend macro components', () => {
     const css = readStyles();
     expect(css).not.toContain('.ura-embedded-quote-btn');
     expect(css).toContain('.ura-embedded-header .ura-btn[data-variant="ghost"]');
-    expect(css).toContain('.ura-genui-pele-host .pele-cluster > :is(rect, polygon, path)');
-    expect(css).toContain(
+    expect(css).toContain('.ura-genui-pele-host .pele [fill="var(--_s)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [fill="var(--_a)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [fill="var(--_bg)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [stroke="var(--_l)"]');
+    expect(css).toContain('.ura-genui-pele-host .pele [stroke="none"]');
+    expect(css).not.toContain('.ura-genui-pele-host .pele-marker');
+    expect(css).not.toContain(
       '.ura-genui-pele-host .pele-node > :is(rect, polygon, path, circle, ellipse)',
     );
     expect(css).toContain('fill: var(--ura-accent-subtle);');
@@ -1032,7 +1037,10 @@ describe('Slice 5: Quote-to-Composer flow', () => {
       </PrimitiveI18nProvider>
     ));
 
-    fireEvent.click(view.getByRole('button', { name: 'Comment' }));
+    const commentBtn = view.getByRole('button', { name: 'Comment' });
+    expect(commentBtn.classList.contains('ura-embedded-quote-btn')).toBe(false);
+    fireEvent.click(commentBtn);
+    expect(view.getByRole('dialog', { name: 'Comment on block' }).textContent).toContain('StatRow');
     const commentBox = view.getByLabelText('Comment on referenced block') as HTMLTextAreaElement;
     fireEvent.input(commentBox, { target: { value: 'Break this down by region' } });
     fireEvent.click(view.getByRole('button', { name: 'Add to composer' }));
