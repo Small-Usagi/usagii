@@ -327,10 +327,20 @@ function applyToolRow(turn: MutableTurn, row: CommittedRow, payload: RowPayload)
     toolCallId,
     title: nextTitle,
     toolKind: typeof payload.toolKind === 'string' ? payload.toolKind : (prev?.toolKind ?? 'other'),
-    status:
-      typeof payload.status === 'string'
-        ? payload.status
-        : (prev?.status ?? (row.kind === 'tool.call' ? 'pending' : 'in_progress')),
+    status: (() => {
+      const prevTerminal = prev?.status === 'completed' || prev?.status === 'failed';
+      const incoming = typeof payload.status === 'string' ? payload.status : undefined;
+      if (row.kind === 'tool.update' && prevTerminal) {
+        return incoming === 'completed' || incoming === 'failed' ? incoming : prev.status;
+      }
+      if (
+        typeof payload.exitCode === 'number' &&
+        (!incoming || incoming === 'pending' || incoming === 'in_progress')
+      ) {
+        return payload.exitCode === 0 ? 'completed' : 'failed';
+      }
+      return incoming ?? prev?.status ?? (row.kind === 'tool.call' ? 'pending' : 'in_progress');
+    })(),
     summary: typeof payload.summary === 'string' ? payload.summary : prev?.summary,
     // Inline output supersedes any earlier ref; a new ref supersedes earlier inline output.
     // A later update carrying neither keeps the previous full output/ref (old payloads
