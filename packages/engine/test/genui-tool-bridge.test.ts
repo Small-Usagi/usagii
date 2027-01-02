@@ -657,7 +657,7 @@ describe('GenUI frozen catalog budgets', () => {
             'Choice',
             'Form',
             'Tabs',
-            'KeyValueCard',
+            'KeyValueCard(',
           ]) {
             expect(bundle.systemBlock).toContain(macro);
           }
@@ -708,7 +708,9 @@ describe('GenUI frozen catalog budgets', () => {
     expect(bundle.systemBlock).toMatch(/choice|choose/i);
     expect(bundle.systemBlock).toMatch(/form|fields/i);
     expect(bundle.systemBlock).toMatch(/diagram/i);
-    expect(bundle.systemBlock).toContain('Chart(');
+    expect(bundle.systemBlock).toContain(
+      'Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[],tone?}[])',
+    );
     expect(bundle.systemBlock).toMatch(/never graphs\/charts/i);
     const mcpDiagram = buildGenUiMcpTools(['render_diagram'])[0];
     expect(mcpDiagram?.description).toMatch(/never for numeric graphs, charts, or trends/i);

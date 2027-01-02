@@ -21,6 +21,7 @@ import { reactive } from '@openuidev/lang-core/runtime';
 import type { UiCapabilityTier, UiRenderMode } from '@usagii/shared';
 import { encode } from 'gpt-tokenizer';
 import { z } from 'zod';
+import { buildGenUiPrompts } from './catalog-prompt';
 import { GENUI_SEMANTIC_TOOLS, type SemanticUiTool } from './semantic-tool-schemas';
 
 export { buildGenUiMcpTools, type SemanticUiTool } from './semantic-tool-schemas';
@@ -523,29 +524,9 @@ export const OPENUI_GENUI_JSON_SCHEMA: LibraryJSONSchema = deepFreeze(
   OPENUI_GENUI_LIBRARY.toJSONSchema(),
 );
 
-const CORE_OPENUI_NAMES = ['Stack', 'Card', 'Choice', 'Form', 'Table', 'Tabs', 'Diagram'] as const;
-const OPENUI_SPEC_COMPONENTS = OPENUI_GENUI_LIBRARY.toSpec().components;
-const compactSig = (s: string) =>
-  s
-    .replaceAll(': string', ':str')
-    .replaceAll(': number', ':num')
-    .replaceAll(': boolean', ':bool')
-    .replaceAll(' | ', '|')
-    .replaceAll(', ', ',');
-const CORE_SIGNATURES = CORE_OPENUI_NAMES.map((n) => OPENUI_SPEC_COMPONENTS[n]?.signature)
-  .filter((s): s is string => Boolean(s))
-  .map(compactSig)
-  .join('; ');
-const EXTRA_NAMES = Object.keys(OPENUI_SPEC_COMPONENTS)
-  .filter((n) => n !== 'Chart' && !(CORE_OPENUI_NAMES as readonly string[]).includes(n))
-  .join(', ');
-const CHART_SIG =
-  'Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[],tone?}[])';
-const FRONTIER = `\`\`\`openui (no ASCII/HTML): root=Comp(...), $v=val. Graphs/charts/trends: ${CHART_SIG}. Flows/seq/ER only: Diagram. Compare: Table/Card. Ex: root=Choice("Q",[{id:"a",label:"A"}]). ${CORE_SIGNATURES}. More: ${EXTRA_NAMES}. Sparse badge: :badge[Txt]{tone}.`;
-// Tool names are referenced name-agnostically: on ACP harnesses the same tools arrive through the
-// `usagii-subagents` MCP server and the harness may prefix them (e.g. `mcp__usagii-subagents__`).
-const GUIDED =
-  'Must use ask_user_choice if a decision blocks; request_user_form for multi-input; render_diagram ONLY for flow/seq/ER (never graphs/charts). For graphs/charts/trends emit ```openui Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[]}[]), Table or Card. MCP prefix: usagii-subagents. No prose questions/ASCII/HTML. Choice/Form block; Diagram renders now. Stable IDs, named fields. Never invent answers.';
+const { frontier: FRONTIER, guided: GUIDED } = buildGenUiPrompts(
+  OPENUI_GENUI_LIBRARY.toSpec().components,
+);
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
