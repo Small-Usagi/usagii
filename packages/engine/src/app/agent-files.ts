@@ -1,7 +1,9 @@
 import {
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -23,7 +25,7 @@ import { editFrontmatter, textField } from './frontmatter';
 import { AppError } from './router';
 import { watchFolder } from './watch-folder';
 
-const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const sha256 = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex');
 
 export type AgentFileScope = 'builtin' | 'user' | 'project';
@@ -123,7 +125,24 @@ export function serializeAgentFile(fields: AgentFileEditableFields): string {
   return updateAgentFile('', fields);
 }
 
-function listMarkdownFiles(dir: string): string[] {
+function isInsideDir(rootReal: string, targetPath: string): boolean {
+  try {
+    const targetReal = realpathSync(targetPath);
+    return targetReal === rootReal || targetReal.startsWith(`${rootReal}${sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function listMarkdownFiles(dir: string, rootReal?: string): string[] {
+  let resolvedRoot = rootReal;
+  if (!resolvedRoot) {
+    try {
+      resolvedRoot = realpathSync(dir);
+    } catch {
+      return [];
+    }
+  }
   let entries: string[];
   try {
     entries = readdirSync(dir);
@@ -133,14 +152,17 @@ function listMarkdownFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of entries.sort()) {
     const fullPath = join(dir, entry);
-    let stats: ReturnType<typeof statSync>;
+    let stats: ReturnType<typeof lstatSync>;
     try {
-      stats = statSync(fullPath);
+      stats = lstatSync(fullPath);
     } catch {
       continue;
     }
+    if (stats.isSymbolicLink() || !isInsideDir(resolvedRoot, fullPath)) {
+      continue;
+    }
     if (stats.isDirectory()) {
-      files.push(...listMarkdownFiles(fullPath));
+      files.push(...listMarkdownFiles(fullPath, resolvedRoot));
     } else if (stats.isFile() && entry.toLowerCase().endsWith('.md')) {
       files.push(fullPath);
     }
@@ -182,9 +204,9 @@ export class AgentFileStore {
     const records: AgentFileRecord[] = [];
     const errors: AgentFileError[] = [];
     for (const filePath of listMarkdownFiles(dir)) {
-      let stats: ReturnType<typeof statSync>;
+      let stats: ReturnType<typeof lstatSync>;
       try {
-        stats = statSync(filePath);
+        stats = lstatSync(filePath);
       } catch (err) {
         errors.push({
           filePath,
@@ -225,12 +247,22 @@ export class AgentFileStore {
         continue;
       }
       const relPath = relative(dir, filePath).split(sep).join('/');
-      const candidate = normalizeRepoAgent({
-        sourceKind: 'usagii',
-        sourcePath: `.usagii/agents/${relPath}`,
-        frontmatter: parsed.frontmatter,
-        body: parsed.body,
-      });
+      let candidate: ReturnType<typeof normalizeRepoAgent>;
+      try {
+        candidate = normalizeRepoAgent({
+          sourceKind: 'usagii',
+          sourcePath: `.usagii/agents/${relPath}`,
+          frontmatter: parsed.frontmatter,
+          body: parsed.body,
+        });
+      } catch (err) {
+        errors.push({
+          filePath,
+          scope,
+          reason: `Invalid agent definition: ${err instanceof Error ? err.message : String(err)}.`,
+        });
+        continue;
+      }
       records.push({
         id: candidate.profile.id,
         name: candidate.profile.name,
@@ -310,6 +342,22 @@ export class AgentFileStore {
     if (!existing.filePath || existing.scope === 'builtin') {
       throw new AppError('not_found');
     }
+    const scopeDir =
+      existing.scope === 'project' && projectRoot
+        ? this.projectAgentsDir(projectRoot)
+        : this.userAgentsDir();
+    try {
+      const scopeReal = realpathSync(scopeDir);
+      if (
+        lstatSync(existing.filePath).isSymbolicLink() ||
+        !isInsideDir(scopeReal, existing.filePath)
+      ) {
+        throw new AppError('not_found');
+      }
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw new AppError('conflict');
+    }
     let raw: string;
     try {
       raw = readFileSync(existing.filePath, 'utf8');
@@ -327,6 +375,22 @@ export class AgentFileStore {
   delete(id: string, projectRoot?: string): void {
     const existing = this.read(id, projectRoot);
     if (!existing.filePath || existing.scope === 'builtin') {
+      throw new AppError('not_found');
+    }
+    const scopeDir =
+      existing.scope === 'project' && projectRoot
+        ? this.projectAgentsDir(projectRoot)
+        : this.userAgentsDir();
+    try {
+      const scopeReal = realpathSync(scopeDir);
+      if (
+        lstatSync(existing.filePath).isSymbolicLink() ||
+        !isInsideDir(scopeReal, existing.filePath)
+      ) {
+        throw new AppError('not_found');
+      }
+    } catch (err) {
+      if (err instanceof AppError) throw err;
       throw new AppError('not_found');
     }
     rmSync(existing.filePath, { force: true });
@@ -349,23 +413,28 @@ export class AgentFileStore {
     const exported: string[] = [];
     const skipped: string[] = [];
     for (const profile of profiles) {
-      if (builtInIds.has(profile.id) || existingIds.has(profile.id)) {
+      const id = profile.id.trim();
+      if (builtInIds.has(id) || existingIds.has(id) || !AGENT_ID_PATTERN.test(id)) {
         skipped.push(profile.id);
         continue;
       }
-      this.create({
-        id: profile.id,
-        name: profile.name,
-        description: profile.role,
-        instructions: profile.instructions ?? '',
-        harnessId: profile.harnessId,
-        providerId: profile.providerId,
-        modelId: profile.modelId,
-        reasoningEffort: profile.reasoningEffort,
-        workspaceMode: profile.workspaceMode,
-        maxTurns: profile.maxTurns,
-      });
-      exported.push(profile.id);
+      try {
+        this.create({
+          id,
+          name: profile.name,
+          description: profile.role,
+          instructions: profile.instructions ?? '',
+          harnessId: profile.harnessId,
+          providerId: profile.providerId,
+          modelId: profile.modelId,
+          reasoningEffort: profile.reasoningEffort,
+          workspaceMode: profile.workspaceMode,
+          maxTurns: profile.maxTurns,
+        });
+        exported.push(id);
+      } catch {
+        skipped.push(profile.id);
+      }
     }
     return { exported, skipped };
   }

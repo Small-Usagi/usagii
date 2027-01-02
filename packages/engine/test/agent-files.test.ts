@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_SUBAGENT_PROFILES } from '@usagii/shared';
@@ -159,6 +167,106 @@ describe('AgentFileStore', () => {
       expect(result.skipped).toEqual([builtIn.id, 'existing']);
       expect(store.read('existing').name).toBe('Existing');
       expect(store.read('docs-writer').profile.instructions).toBe('Keep docs concise.');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects dotted ids so create never writes an orphan file', () => {
+    const home = makeTempDir('usagii-agents-dotted-');
+    try {
+      const store = new AgentFileStore(home);
+      expect(() =>
+        store.create({
+          id: 'my.agent',
+          name: 'Dotted Agent',
+          description: 'Should fail validation.',
+          instructions: 'Do not write.',
+        }),
+      ).toThrow(new AppError('invalid_name'));
+      expect(existsSync(join(store.userAgentsDir(), 'my.agent.md'))).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('catches schema errors from normalizeRepoAgent without dropping valid agents', () => {
+    const home = makeTempDir('usagii-agents-schema-error-');
+    try {
+      const store = new AgentFileStore(home);
+      const userDir = store.userAgentsDir();
+      mkdirSync(userDir, { recursive: true });
+      // Empty file has no frontmatter and empty derived name, which makes normalizeRepoAgent throw.
+      writeFileSync(join(userDir, '.md'), '', 'utf8');
+      store.create({
+        id: 'valid',
+        name: 'Valid',
+        description: 'Works fine.',
+        instructions: 'Stay healthy.',
+      });
+
+      const result = store.list();
+      expect(result.agents.some((a) => a.id === 'valid')).toBe(true);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]?.reason).toContain('Invalid agent definition');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('ignores symlinked markdown files and symlinked directories', () => {
+    const home = makeTempDir('usagii-agents-symlink-home-');
+    const outside = makeTempDir('usagii-agents-symlink-outside-');
+    try {
+      const store = new AgentFileStore(home);
+      const userDir = store.userAgentsDir();
+      mkdirSync(userDir, { recursive: true });
+      const escapedFile = join(outside, 'escaped.md');
+      writeFileSync(
+        escapedFile,
+        serializeAgentFile({
+          id: 'escaped',
+          name: 'Escaped',
+          description: 'Outside agents dir.',
+          instructions: 'Should not load.',
+        }),
+        'utf8',
+      );
+      symlinkSync(escapedFile, join(userDir, 'escaped.md'));
+      symlinkSync(outside, join(userDir, 'linked-dir'));
+      store.create({
+        id: 'local',
+        name: 'Local',
+        description: 'Inside agents dir.',
+        instructions: 'Should load.',
+      });
+
+      const result = store.list();
+      expect(result.agents.some((a) => a.id === 'local')).toBe(true);
+      expect(result.agents.some((a) => a.id === 'escaped')).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  test('skips invalid ids and occupied malformed files during export without aborting', () => {
+    const home = makeTempDir('usagii-agents-export-skip-');
+    try {
+      const builtIn = DEFAULT_SUBAGENT_PROFILES[0];
+      if (!builtIn) throw new Error('expected at least one default subagent profile');
+      const store = new AgentFileStore(home);
+      mkdirSync(store.userAgentsDir(), { recursive: true });
+      writeFileSync(join(store.userAgentsDir(), 'occupied.md'), '---\n\tbad: tab\n---\n', 'utf8');
+
+      const result = store.exportMissingProfiles([
+        { ...builtIn, id: 'bad.id', name: 'Bad ID', role: 'Invalid id.' },
+        { ...builtIn, id: 'occupied', name: 'Occupied', role: 'Malformed file already on disk.' },
+        { ...builtIn, id: 'good-one', name: 'Good One', role: 'Should export.' },
+      ]);
+      expect(result.exported).toEqual(['good-one']);
+      expect(result.skipped).toEqual(['bad.id', 'occupied']);
+      expect(store.read('good-one').name).toBe('Good One');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
