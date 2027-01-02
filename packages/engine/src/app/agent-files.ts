@@ -25,7 +25,7 @@ import { editFrontmatter, textField } from './frontmatter';
 import { AppError } from './router';
 import { watchFolder } from './watch-folder';
 
-const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const AGENT_ID_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
 const sha256 = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex');
 
 export type AgentFileScope = 'builtin' | 'user' | 'project';
@@ -200,9 +200,21 @@ export class AgentFileStore {
   private readDir(
     dir: string,
     scope: Exclude<AgentFileScope, 'builtin'>,
+    containerRoot?: string,
   ): { readonly records: AgentFileRecord[]; readonly errors: AgentFileError[] } {
     const records: AgentFileRecord[] = [];
     const errors: AgentFileError[] = [];
+    try {
+      const dirStats = lstatSync(dir);
+      if (dirStats.isSymbolicLink() || !dirStats.isDirectory()) {
+        return { records, errors };
+      }
+      if (containerRoot && !isInsideDir(realpathSync(containerRoot), dir)) {
+        return { records, errors };
+      }
+    } catch {
+      return { records, errors };
+    }
     for (const filePath of listMarkdownFiles(dir)) {
       let stats: ReturnType<typeof lstatSync>;
       try {
@@ -302,7 +314,7 @@ export class AgentFileStore {
     for (const rec of user.records) byId.set(rec.id, rec);
 
     if (projectRoot) {
-      const project = this.readDir(this.projectAgentsDir(projectRoot), 'project');
+      const project = this.readDir(this.projectAgentsDir(projectRoot), 'project', projectRoot);
       errors.push(...project.errors);
       for (const rec of project.records) byId.set(rec.id, rec);
     }

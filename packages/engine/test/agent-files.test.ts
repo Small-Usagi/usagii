@@ -172,19 +172,29 @@ describe('AgentFileStore', () => {
     }
   });
 
-  test('rejects dotted ids so create never writes an orphan file', () => {
+  test('rejects dotted and trailing-hyphen/underscore ids so create never writes an orphan file', () => {
     const home = makeTempDir('usagii-agents-dotted-');
     try {
       const store = new AgentFileStore(home);
-      expect(() =>
+      for (const badId of ['my.agent', 'a-', 'a--', 'a_-']) {
+        expect(() =>
+          store.create({
+            id: badId,
+            name: 'Invalid Agent',
+            description: 'Should fail validation.',
+            instructions: 'Do not write.',
+          }),
+        ).toThrow(new AppError('invalid_name'));
+        expect(existsSync(join(store.userAgentsDir(), `${badId}.md`))).toBe(false);
+      }
+      expect(
         store.create({
-          id: 'my.agent',
-          name: 'Dotted Agent',
-          description: 'Should fail validation.',
-          instructions: 'Do not write.',
-        }),
-      ).toThrow(new AppError('invalid_name'));
-      expect(existsSync(join(store.userAgentsDir(), 'my.agent.md'))).toBe(false);
+          id: 'a',
+          name: 'Single Char',
+          description: 'Valid one-character id.',
+          instructions: 'Works fine.',
+        }).id,
+      ).toBe('a');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -214,41 +224,54 @@ describe('AgentFileStore', () => {
     }
   });
 
-  test('ignores symlinked markdown files and symlinked directories', () => {
-    const home = makeTempDir('usagii-agents-symlink-home-');
-    const outside = makeTempDir('usagii-agents-symlink-outside-');
-    try {
-      const store = new AgentFileStore(home);
-      const userDir = store.userAgentsDir();
-      mkdirSync(userDir, { recursive: true });
-      const escapedFile = join(outside, 'escaped.md');
-      writeFileSync(
-        escapedFile,
-        serializeAgentFile({
-          id: 'escaped',
-          name: 'Escaped',
-          description: 'Outside agents dir.',
-          instructions: 'Should not load.',
-        }),
-        'utf8',
-      );
-      symlinkSync(escapedFile, join(userDir, 'escaped.md'));
-      symlinkSync(outside, join(userDir, 'linked-dir'));
-      store.create({
-        id: 'local',
-        name: 'Local',
-        description: 'Inside agents dir.',
-        instructions: 'Should load.',
-      });
+  test.skipIf(process.platform === 'win32')(
+    'ignores symlinked markdown files, symlinked directories, and symlinked agents root',
+    () => {
+      const home = makeTempDir('usagii-agents-symlink-home-');
+      const outside = makeTempDir('usagii-agents-symlink-outside-');
+      try {
+        const store = new AgentFileStore(home);
+        const userDir = store.userAgentsDir();
+        mkdirSync(userDir, { recursive: true });
+        const escapedFile = join(outside, 'escaped.md');
+        writeFileSync(
+          escapedFile,
+          serializeAgentFile({
+            id: 'escaped',
+            name: 'Escaped',
+            description: 'Outside agents dir.',
+            instructions: 'Should not load.',
+          }),
+          'utf8',
+        );
+        symlinkSync(escapedFile, join(userDir, 'escaped.md'));
+        symlinkSync(outside, join(userDir, 'linked-dir'));
+        store.create({
+          id: 'local',
+          name: 'Local',
+          description: 'Inside agents dir.',
+          instructions: 'Should load.',
+        });
 
-      const result = store.list();
-      expect(result.agents.some((a) => a.id === 'local')).toBe(true);
-      expect(result.agents.some((a) => a.id === 'escaped')).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-      rmSync(outside, { recursive: true, force: true });
-    }
-  });
+        const result = store.list();
+        expect(result.agents.some((a) => a.id === 'local')).toBe(true);
+        expect(result.agents.some((a) => a.id === 'escaped')).toBe(false);
+
+        const repo = makeTempDir('usagii-agents-symlink-repo-');
+        try {
+          mkdirSync(join(repo, '.usagii'), { recursive: true });
+          symlinkSync(outside, join(repo, '.usagii', 'agents'));
+          const repoResult = store.list(repo);
+          expect(repoResult.agents.some((a) => a.id === 'escaped')).toBe(false);
+        } finally {
+          rmSync(repo, { recursive: true, force: true });
+        }
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+        rmSync(outside, { recursive: true, force: true });
+      }
+    },
+  );
 
   test('skips invalid ids and occupied malformed files during export without aborting', () => {
     const home = makeTempDir('usagii-agents-export-skip-');
