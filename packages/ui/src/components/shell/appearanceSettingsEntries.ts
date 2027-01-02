@@ -1,7 +1,7 @@
 import type { I18nInstance } from '../../i18n/catalog';
 
 /** Search index entries for Settings → Appearance. */
-export function appearanceSettingsEntries(i18n: I18nInstance) {
+export function appearanceSettingsEntries(i18n: I18nInstance, hasDesktopSettings = false) {
   return [
     { id: 'appearance.mode', label: i18n.t('appearance.mode.label') },
     // Slot pickers and theme files live on the Browse themes sub-page; search lands on the row that opens it.
@@ -46,9 +46,13 @@ export function appearanceSettingsEntries(i18n: I18nInstance) {
       id: 'appearance.reduceTransparency',
       label: i18n.t('appearance.reduceTransparency.label'),
     },
-    {
-      id: 'appearance.translucentWindow',
-      label: i18n.t('appearance.translucentWindow.label'),
-    },
+    ...(hasDesktopSettings
+      ? [
+          {
+            id: 'appearance.translucentWindow',
+            label: i18n.t('appearance.translucentWindow.label'),
+          },
+        ]
+      : []),
   ];
 }

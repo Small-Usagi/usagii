@@ -14,29 +14,18 @@ use tauri::WebviewWindow;
 
 /// Applies or clears the platform-native translucent backdrop on the given window.
 pub fn apply(window: &WebviewWindow, enabled: bool) {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     {
         use tauri::window::{Effect, EffectState, EffectsBuilder};
-        let result = if enabled {
-            let effects = EffectsBuilder::new()
-                .effect(Effect::Tabbed)
-                .state(EffectState::FollowsWindowActiveState)
-                .build();
-            window.set_effects(Some(effects))
-        } else {
-            window.set_effects(None)
-        };
-        if let Err(err) = result {
-            eprintln!("usagii: window backdrop not applied: {err}");
-        }
-    }
 
-    #[cfg(target_os = "macos")]
-    {
-        use tauri::window::{Effect, EffectState, EffectsBuilder};
+        #[cfg(target_os = "windows")]
+        let effect = Effect::Tabbed;
+        #[cfg(target_os = "macos")]
+        let effect = Effect::UnderWindowBackground;
+
         let result = if enabled {
             let effects = EffectsBuilder::new()
-                .effect(Effect::UnderWindowBackground)
+                .effect(effect)
                 .state(EffectState::FollowsWindowActiveState)
                 .build();
             window.set_effects(Some(effects))
@@ -50,6 +39,10 @@ pub fn apply(window: &WebviewWindow, enabled: bool) {
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let _ = (window, enabled);
+        let _ = enabled;
+        // Keep an opaque window background on platforms without a native backdrop effect.
+        if let Err(err) = window.set_background_color(Some(tauri::window::Color(17, 16, 14, 255))) {
+            eprintln!("usagii: fallback window background not applied: {err}");
+        }
     }
 }

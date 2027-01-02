@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { createI18n, translate } from '../src/i18n/catalog';
 import { createDesktopSettingsPort, type DesktopSettings } from '../src/lib/desktop-settings';
+import { applyTranslucentWindow, syncTranslucentWindow } from '../src/lib/translucent-window';
 import { DesktopSettingsSection } from '../src/pages/DesktopSettingsSection';
 import { TranslucentWindowRow } from '../src/pages/TranslucentWindowRow';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
@@ -101,6 +102,46 @@ describe('createDesktopSettingsPort', () => {
   });
 });
 
+describe('syncTranslucentWindow', () => {
+  test('ignores a stale boot load after a newer explicit toggle', async () => {
+    const root = document.createElement('div');
+    let resolveLoad!: (value: DesktopSettings) => void;
+    const port = {
+      load: () =>
+        new Promise<DesktopSettings>((resolve) => {
+          resolveLoad = resolve;
+        }),
+      update: async () => ({ openAtStartup: false, closeToTray: false, translucentWindow: false }),
+    };
+
+    syncTranslucentWindow(port, root);
+    // Stays opaque until the host read resolves.
+    expect(root.getAttribute('data-translucent-window')).toBeNull();
+
+    applyTranslucentWindow(root, true);
+    expect(root.getAttribute('data-translucent-window')).toBe('true');
+
+    resolveLoad({ openAtStartup: false, closeToTray: false, translucentWindow: false });
+    await flushMacrotasks();
+    expect(root.getAttribute('data-translucent-window')).toBe('true');
+  });
+
+  test('fails closed to opaque when the boot load rejects', async () => {
+    const root = document.createElement('div');
+    root.setAttribute('data-translucent-window', 'true');
+    const port = {
+      load: () => Promise.reject(new Error('host unavailable')),
+      update: async () => ({ openAtStartup: false, closeToTray: false, translucentWindow: false }),
+    };
+
+    syncTranslucentWindow(port, root);
+    expect(root.getAttribute('data-translucent-window')).toBeNull();
+
+    await flushMacrotasks();
+    expect(root.getAttribute('data-translucent-window')).toBeNull();
+  });
+});
+
 describe('TranslucentWindowRow', () => {
   test('mirrors the setting onto the theme root and reverts on save failure', async () => {
     const root = document.createElement('div');
@@ -131,5 +172,27 @@ describe('TranslucentWindowRow', () => {
     expect(isOn(toggle)).toBe(false);
     expect(root.getAttribute('data-translucent-window')).toBeNull();
     expect(view.container.textContent).toContain(translate('en', 'general.desktop.saveFailed'));
+  });
+
+  test('shows load failure and recovers on retry', async () => {
+    const root = document.createElement('div');
+    const host = fakeHost({ openAtStartup: false, closeToTray: false, translucentWindow: false });
+    host.fail = true;
+    const port = createDesktopSettingsPort(host.invoke);
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <TranslucentWindowRow port={port} themeRoot={root} />
+      </PrimitiveI18nProvider>
+    ));
+    await flushMacrotasks();
+    expect(view.container.textContent).toContain(translate('en', 'general.desktop.loadFailed'));
+
+    host.fail = false;
+    fireEvent.click(view.getByRole('button', { name: translate('en', 'appearance.retry') }));
+    await flushMacrotasks();
+    expect(view.container.textContent).not.toContain(translate('en', 'general.desktop.loadFailed'));
+    const toggle = view.getByRole('switch', { name: TRANSLUCENT }) as HTMLInputElement;
+    expect(isOn(toggle)).toBe(false);
+    expect(root.getAttribute('data-translucent-window')).toBeNull();
   });
 });
