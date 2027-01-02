@@ -116,7 +116,7 @@
 
 /* The composer floats over the feed, so the tail keeps its height clear. */
 [data-timeline-tail="true"] {
-  min-block-size: calc(var(--ura-composer-dock-h, 0px) + var(--ura-space-6));
+  padding-block-end: calc(var(--ura-composer-dock-h, 0px) + var(--ura-space-6));
 }
 
 .ura-chat-jump-btn:hover {
