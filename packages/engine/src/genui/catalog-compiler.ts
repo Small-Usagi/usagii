@@ -545,7 +545,7 @@ const FRONTIER = `\`\`\`openui (no ASCII/HTML): root=Comp(...), $v=val. Graphs/c
 // Tool names are referenced name-agnostically: on ACP harnesses the same tools arrive through the
 // `usagii-subagents` MCP server and the harness may prefix them (e.g. `mcp__usagii-subagents__`).
 const GUIDED =
-  'You must use ask_user_choice when a decision blocks progress; request_user_form for multiple inputs; render_diagram ONLY for flows, sequences or ER schemas (never graphs/charts). For graphs, charts, trends or comparisons emit ```openui Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[]}[]), Table or Card. Tools may carry MCP prefix (usagii-subagents). No prose questions, ASCII or HTML. Choice/Form block; Diagram renders immediately. Stable choice IDs, named fields, concise labels. Never invent answers.';
+  'Must use ask_user_choice if a decision blocks; request_user_form for multi-input; render_diagram ONLY for flow/seq/ER (never graphs/charts). For graphs/charts/trends emit ```openui Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[]}[]), Table or Card. MCP prefix: usagii-subagents. No prose questions/ASCII/HTML. Choice/Form block; Diagram renders now. Stable IDs, named fields. Never invent answers.';
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
