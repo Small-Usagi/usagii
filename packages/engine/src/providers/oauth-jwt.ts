@@ -1,3 +1,10 @@
+/**
+ * @primitive oauth-jwt (`verifyIdToken`)
+ * @invariants
+ * - Verifies RS256/ES256 ID tokens strictly with WebCrypto against fetched JWKS (allowlisted algorithms only; no `none` or HMAC).
+ * - Enforces `iss`, `aud`, `exp` (with bounded clock skew), `nonce`, and `sub` on re-authentication.
+ * @consumers `ProviderOAuthService`
+ */
 export interface JwkKey extends JsonWebKey {
   readonly kid?: string;
   readonly kty?: string;

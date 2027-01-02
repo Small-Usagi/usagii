@@ -8,6 +8,7 @@ import {
   MAX_HARNESS_MODELS,
 } from './model-controls';
 import {
+  customHarnessArgsSchema,
   customHarnessLoginCommandSchema,
   customHarnessStatusArgsSchema,
   savedLoginMethodIdSchema,
@@ -290,8 +291,6 @@ export const harnessManifestSchema = z.strictObject({
 });
 export type HarnessManifest = z.infer<typeof harnessManifestSchema>;
 
-const CUSTOM_HARNESS_ARG_MAX = 4096;
-
 export const customAcpHarnessSchema = z.strictObject({
   harnessId: z.string().regex(CUSTOM_HARNESS_ID_RE),
   displayName: z.string().min(1).max(64),
@@ -303,7 +302,7 @@ export const customAcpHarnessSchema = z.strictObject({
       message: 'custom binary path cannot contain shell metacharacters',
     }),
   /** May be empty for no-arg ACP adapter binaries, matching built-in `acpArgs`. */
-  args: z.array(z.string().min(1).max(CUSTOM_HARNESS_ARG_MAX)).max(16),
+  args: customHarnessArgsSchema,
   envAllowlist: z.array(envAllowlistEntrySchema).max(16),
   loginCommand: customHarnessLoginCommandSchema.optional(),
   statusArgs: customHarnessStatusArgsSchema.optional(),

@@ -8,7 +8,11 @@ export function supportsDirectOAuth(providerId: string): boolean {
   return DIRECT_OAUTH_PROVIDER_IDS.has(providerId);
 }
 
-/** One authentication method advertised by an ACP agent during `initialize`. */
+/**
+ * @primitive acpAuthMethodSchema
+ * @invariants Bounded metadata describing one authentication method advertised by an ACP agent during `initialize`.
+ * @consumers `acpHandshake`, `HarnessRegistry`, `harnessRosterEntrySchema`, `HarnessItem`
+ */
 export const acpAuthMethodSchema = z.strictObject({
   id: z.string().min(1).max(128),
   name: z.string().min(1).max(128),
@@ -16,11 +20,13 @@ export const acpAuthMethodSchema = z.strictObject({
 });
 export type AcpAuthMethod = z.infer<typeof acpAuthMethodSchema>;
 
+const CMD_ARG_META_RE = /[\0\r\n;&|`$<>%^!()"]/;
+
 export const customHarnessLoginCommandSchema = z
   .string()
   .min(1)
   .max(256)
-  .refine((c) => !/[\0\r\n;&|`$<>]/.test(c), {
+  .refine((c) => !CMD_ARG_META_RE.test(c), {
     message: 'custom login command cannot contain shell metacharacters',
   });
 
@@ -30,12 +36,24 @@ export const customHarnessStatusArgsSchema = z
       .string()
       .min(1)
       .max(256)
-      .refine((a) => !/[\0\r\n]/.test(a), {
-        message: 'custom status arg cannot contain control characters',
+      .refine((a) => !CMD_ARG_META_RE.test(a), {
+        message: 'custom status arg cannot contain shell metacharacters',
       }),
   )
   .min(1)
   .max(8);
+
+export const customHarnessArgsSchema = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .max(4096)
+      .refine((a) => !CMD_ARG_META_RE.test(a), {
+        message: 'custom arg cannot contain shell metacharacters',
+      }),
+  )
+  .max(16);
 
 export const savedLoginMethodIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i);
 
@@ -45,6 +63,11 @@ export const oauthModelSchema = z.strictObject({
 });
 export type OAuthModel = z.infer<typeof oauthModelSchema>;
 
+/**
+ * @primitive oauthSignInStateSchema
+ * @invariants Closed lifecycle states for vendor-approved direct OAuth connections.
+ * @consumers `oauthAccountStatusSchema`, `ProviderOAuthService`, `DirectOAuthRow`
+ */
 export const oauthSignInStateSchema = z.enum(['signed_out', 'signing_in', 'signed_in', 'error']);
 export type OAuthSignInState = z.infer<typeof oauthSignInStateSchema>;
 

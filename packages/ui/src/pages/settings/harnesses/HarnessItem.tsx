@@ -53,6 +53,8 @@ export function HarnessItem(props: {
   readonly onCancelInstall: () => void;
   readonly onRunCommand?: (command: string) => void;
   readonly onAuthenticate?: (methodId: string) => Promise<void>;
+  readonly authenticating?: boolean;
+  readonly authError?: string;
   readonly openLink?: (url: string) => void | Promise<boolean | void>;
   readonly onDrag?: (pointerY: number) => void;
   readonly onStep?: (by: -1 | 1) => void;
@@ -166,6 +168,14 @@ export function HarnessItem(props: {
                   <span class="ura-set-error-text">{t('harnessesPage.state.signedOut')}</span>{' '}
                   <SignInNote harnessId={row().id} />
                 </Show>
+                <Show when={props.authError}>
+                  {(err) => (
+                    <span role="alert" class="ura-set-error-text">
+                      {' '}
+                      {err()}
+                    </span>
+                  )}
+                </Show>
                 <Show when={props.install?.update}>
                   {(version) => (
                     <> · {t('harnessesPage.update.available', { version: version() })}</>
@@ -204,6 +214,8 @@ export function HarnessItem(props: {
                   <Show when={firstAuthMethod() && props.onAuthenticate}>
                     <Button
                       variant="ghost"
+                      loading={props.authenticating}
+                      disabled={props.authenticating}
                       ariaLabel={t('harnessesPage.signInAria', { name: row().name })}
                       onClick={() => {
                         const methodId = firstAuthMethod();

@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import type { AcpAuthMethod, HarnessManifest } from '@usagii/shared';
-import { windowsCmdExe } from '../process/windows-cmd';
+import { hasUnsafeCmdArgs, windowsCmdExe } from '../process/windows-cmd';
 import { compareSemver } from './registry';
 import { attachProcessTreeGuard, terminateProcessTree } from './transport/process-tree';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+const AUTH_TIMEOUT_MS = 300_000;
 
 export interface AcpMcpCapabilities {
   readonly http?: boolean;
@@ -162,18 +163,27 @@ const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? val
  * @consumers `registerProvidersFeature` (`harnesses.authenticate`)
  */
 export async function acpAuthenticate(target: AcpTarget, methodId: string): Promise<boolean> {
-  const result = await converse(target, async (request) => {
-    const init = await initialize(request);
+  const authTimeout = target.timeoutMs ?? AUTH_TIMEOUT_MS;
+  const result = await converse({ ...target, timeoutMs: authTimeout }, async (request) => {
+    let initTimer: ReturnType<typeof setTimeout> | undefined;
+    const init = await Promise.race([
+      initialize(request),
+      new Promise<null>((resolve) => {
+        initTimer = setTimeout(() => resolve(null), DEFAULT_TIMEOUT_MS);
+      }),
+    ]).finally(() => clearTimeout(initTimer));
     if (!init) return false;
-    if (init.authMethods && !init.authMethods.some((m) => m.id === methodId)) return false;
+    if (!init.authMethods?.some((m) => m.id === methodId)) {
+      return false;
+    }
     const reply = await request('authenticate', { methodId });
     return reply !== undefined;
   });
   return result === true;
 }
 
-function parseAuthMethods(raw: unknown): readonly AcpAuthMethod[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
+function parseAuthMethods(raw: unknown): readonly AcpAuthMethod[] {
+  if (!Array.isArray(raw)) return [];
   const parsed: AcpAuthMethod[] = [];
   for (const item of raw) {
     if (parsed.length >= 16) break;
@@ -188,7 +198,7 @@ function parseAuthMethods(raw: unknown): readonly AcpAuthMethod[] | undefined {
         : undefined;
     parsed.push({ id, name: cleanName, ...(cleanDesc ? { description: cleanDesc } : {}) });
   }
-  return parsed.length > 0 ? parsed : undefined;
+  return parsed;
 }
 
 async function initialize(request: Request): Promise<AcpAnswer | null> {
@@ -212,7 +222,7 @@ async function initialize(request: Request): Promise<AcpAnswer | null> {
     version: typeof version === 'string' ? version : null,
     agentName: typeof name === 'string' ? name : null,
     mcpCapabilities,
-    ...(authMethods ? { authMethods } : {}),
+    authMethods,
   };
 }
 
@@ -223,6 +233,7 @@ async function converse<T>(
 ): Promise<T | null> {
   const { binaryPath, args } = target;
   const isCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
+  if (isCmdShim && hasUnsafeCmdArgs(args)) return null;
   const command = isCmdShim
     ? [windowsCmdExe(), '/d', '/c', binaryPath, ...args]
     : [binaryPath, ...args];
@@ -334,7 +345,12 @@ export async function cachedAcpHandshake(
   const file = await stat(binaryPath).catch(() => null);
   const key = JSON.stringify([binaryPath, file?.mtimeMs, file?.size, args]);
   const known = answered.get(key);
-  if (known && (known.ok || keepFailure)) return known;
+  if (
+    known &&
+    ((known.ok && known.answer?.authMethods !== undefined) || (!known.ok && keepFailure))
+  ) {
+    return known;
+  }
   const answer = await handshake(binaryPath, args, keepFailure ? 5_000 : undefined);
   const ok = answer !== null;
   if (!ok && !keepFailure) return { ok: false, answer: null };

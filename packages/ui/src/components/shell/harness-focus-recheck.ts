@@ -4,8 +4,11 @@ import { createHarnessInstalls } from '../../lib/harness-installs';
 import { createProviderOAuthClient } from '../../lib/provider-oauth';
 
 /**
- * Schedules a debounced harness + plan-access re-probe whenever the user returns to the app
- * window after launching a CLI sign-in or installer command in the terminal.
+ * @primitive bindHarnessFocusRecheck
+ * @invariants
+ * - Schedules a debounced re-probe on window `focus`/`visibilitychange` only while `shouldRecheck()` is true.
+ * - Swallows rejected recheck promises so background focus listeners never trigger unhandled rejections.
+ * @consumers `bindSettingsHarnessEffects`, `registerShellSettings`, `provider-oauth-ui.test.tsx`
  */
 export function bindHarnessFocusRecheck(options: {
   readonly shouldRecheck: () => boolean;
@@ -19,7 +22,7 @@ export function bindHarnessFocusRecheck(options: {
     if (!options.shouldRecheck()) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      void options.recheck();
+      void options.recheck().catch(() => undefined);
     }, debounceMs);
   };
 
@@ -36,58 +39,91 @@ export function bindHarnessFocusRecheck(options: {
   };
 }
 
-/** Coordinates harness re-probing, install list loads, and direct OAuth status loads for Settings. */
+/** Tracks a one-shot recheck flag that clears automatically when `run()` fires. */
+export function createOnceRecheckFlag(run: () => Promise<void>) {
+  let pending = false;
+  return {
+    mark: (): void => {
+      pending = true;
+    },
+    should: (): boolean => pending,
+    run: (): Promise<void> => {
+      pending = false;
+      return run();
+    },
+  };
+}
+
+/** Coordinates one-shot harness re-probing, install loads, and direct OAuth loads for Settings. */
 export function bindSettingsHarnessEffects(options: {
   readonly settingsOpen: () => boolean;
   readonly settingsTab: () => string;
-  readonly shouldRecheck: () => boolean;
   readonly recheck: () => Promise<void>;
   readonly loadInstalls: () => Promise<void>;
   readonly loadOAuth: () => Promise<void>;
-}): void {
+}): { readonly markRan: () => void } {
+  const flag = createOnceRecheckFlag(options.recheck);
   createEffect(options.settingsOpen, (open) => {
-    if (open && options.shouldRecheck()) void options.recheck();
+    if (open && flag.should()) void flag.run().catch(() => undefined);
   });
   createEffect(
     () => options.settingsOpen() && options.settingsTab() === 'harnesses',
     (shown) => {
-      if (shown) void options.loadInstalls();
+      if (shown) void options.loadInstalls().catch(() => undefined);
     },
   );
   createEffect(
     () => options.settingsOpen() && options.settingsTab() === 'providers',
     (shown) => {
-      if (shown) void options.loadOAuth();
+      if (shown) void options.loadOAuth().catch(() => undefined);
     },
   );
-  onCleanup(
-    bindHarnessFocusRecheck({
-      shouldRecheck: options.shouldRecheck,
-      recheck: options.recheck,
-    }),
-  );
+  onCleanup(bindHarnessFocusRecheck({ shouldRecheck: flag.should, recheck: flag.run }));
+  return { markRan: flag.mark };
 }
 
 /** Instantiates shell-scoped harness install and direct OAuth AppRpc clients with shared disposal. */
-export function createShellHarnessClients(options: {
-  readonly appRpc: AppRpc;
-  readonly recheckHarnesses: () => Promise<void>;
-  readonly loadProviders: () => Promise<void>;
-  readonly refreshPlanAccess: () => Promise<void>;
-  readonly openExternal?: (url: string) => undefined | Promise<unknown>;
-}) {
-  const harnessInstalls = createHarnessInstalls(options.appRpc, () => {
-    void options
-      .recheckHarnesses()
-      .then(() => options.loadProviders())
-      .then(() => options.refreshPlanAccess());
+export function createShellHarnessClients(
+  appRpc: AppRpc,
+  providerSession: {
+    probeHarnesses(): Promise<unknown>;
+    load(): Promise<void>;
+    refreshPlanAccess(): Promise<void>;
+    fetchModels(id: string): Promise<unknown>;
+    setProviderEnabled(id: string, enabled: boolean): Promise<unknown>;
+  },
+  refreshChatHarnesses: () => Promise<void>,
+  openExternal?: (url: string) => undefined | Promise<unknown>,
+) {
+  const recheckHarnesses = async (): Promise<void> => {
+    await providerSession.probeHarnesses();
+    await refreshChatHarnesses();
+  };
+  const harnessInstalls = createHarnessInstalls(appRpc, () => {
+    void recheckHarnesses()
+      .then(() => providerSession.load())
+      .then(() => providerSession.refreshPlanAccess())
+      .catch(() => undefined);
   });
-  const providerOAuth = createProviderOAuthClient(options.appRpc, (url) => {
-    if (/^https?:\/\//i.test(url)) void options.openExternal?.(url);
-  });
+  const providerOAuth = createProviderOAuthClient(
+    appRpc,
+    async (url) => {
+      if (!/^https?:\/\//i.test(url) || !openExternal) return false;
+      return (await openExternal(url)) !== false;
+    },
+    (providerId) => {
+      void providerOAuth
+        .refreshModels(providerId)
+        .then(() => providerSession.fetchModels(providerId))
+        .then(() => providerSession.setProviderEnabled(providerId, true))
+        .then(() => providerSession.load())
+        .then(() => providerSession.refreshPlanAccess())
+        .catch(() => undefined);
+    },
+  );
   onCleanup(() => {
     harnessInstalls.dispose();
     providerOAuth.dispose();
   });
-  return { harnessInstalls, providerOAuth };
+  return { harnessInstalls, providerOAuth, recheckHarnesses };
 }

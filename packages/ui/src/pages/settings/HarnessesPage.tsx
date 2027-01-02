@@ -192,9 +192,38 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
     props.installs.install(id);
   };
 
+  const [authenticating, setAuthenticating] = createSignal<ReadonlySet<string>>(new Set());
+  const [authErrors, setAuthErrors] = createSignal<ReadonlyMap<string, string>>(new Map());
   const recheck = async (): Promise<void> => {
     await props.session.probeHarnesses();
     await props.chat.refreshHarnesses();
+  };
+  const authenticate = async (id: string, methodId: string): Promise<void> => {
+    if (!props.oauth || authenticating().has(id)) return;
+    setAuthenticating((prev) => new Set(prev).add(id));
+    setAuthErrors((prev) => {
+      const next = new Map(prev);
+      next.delete(id);
+      return next;
+    });
+    try {
+      const ok = await props.oauth.authenticateHarness(id, methodId);
+      if (ok) {
+        await recheck();
+        await props.session.refreshPlanAccess();
+        await props.session.load();
+      } else {
+        setAuthErrors((prev) => new Map(prev).set(id, t('harnessesPage.authFailed')));
+      }
+    } catch {
+      setAuthErrors((prev) => new Map(prev).set(id, t('harnessesPage.authFailed')));
+    } finally {
+      setAuthenticating((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
   };
   const remove = ({ id, name }: HarnessRow): void => {
     const { installs, onRemoveCustomHarness } = props;
@@ -234,13 +263,9 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           onInstall={() => props.installs.install(id)}
           onCancelInstall={() => props.installs.cancel(id)}
           onRunCommand={props.onRunCommand}
-          onAuthenticate={
-            props.oauth
-              ? async (methodId) => {
-                  if (await props.oauth?.authenticateHarness(id, methodId)) await recheck();
-                }
-              : undefined
-          }
+          onAuthenticate={props.oauth ? (methodId) => authenticate(id, methodId) : undefined}
+          authenticating={authenticating().has(id)}
+          authError={authErrors().get(id)}
           openLink={props.openLink}
           onRemove={() => remove(row())}
           onTakeOffList={() => setListed(id, false)}

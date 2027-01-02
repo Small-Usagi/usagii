@@ -1,6 +1,13 @@
 import type { OAuthModel } from '@usagii/shared';
 import type { JwkKey } from './oauth-jwt';
 
+/**
+ * @primitive oauth-openai
+ * @invariants
+ * - Pins official OpenAI Sign in with ChatGPT issuer, dynamic client registration id, scopes, and resource URL.
+ * - Rejects non-HTTPS discovery/JWKS URLs and redirects; filters models to `visibility === 'list'`; retries revocation up to 3 times.
+ * @consumers `ProviderOAuthService`
+ */
 export const OPENAI_PROVIDER_ID = 'chatgpt-subscription';
 export const OPENAI_ISSUER = 'https://auth.openai.com';
 export const OPENAI_DISCOVERY_URL = 'https://auth.openai.com/.well-known/openid-configuration';

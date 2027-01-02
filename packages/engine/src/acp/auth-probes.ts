@@ -5,14 +5,17 @@ const VERSION_TIMEOUT_MS = 3_000;
 const ADAPTER_AUTH_TIMEOUT_MS = 10_000;
 
 const SIGNED_OUT_RE =
-  /\b(?:not\s+(?:logged|signed)\s+in|(?:logged|signed)\s+out|unauthenticated|authentication\s+required)\b|please\s+run.*login/i;
+  /\b(?:not\s+(?:logged|signed)\s+in|not\s+authenticated|(?:logged|signed)\s+out|unauthenticated|authentication\s+required)\b|please\s+run.*login/i;
 const SIGNED_IN_RE =
   /\b(?:signed\s+in\s+as|logged\s+in\s+as|authenticated\s+as)\b|\bstatus\s*:\s*(?:signed\s+in|logged\s+in|authenticated)\b/i;
 
 /**
- * Parses fail-closed auth status from a non-interactive CLI result.
- * Never treats exit code 0 alone as signed in: requires explicit JSON boolean/account or
- * recognized signed-in text, and returns `'unknown'` on anything ambiguous.
+ * @primitive parseGenericAuthStatus
+ * @invariants
+ * - Parses fail-closed auth status from a non-interactive CLI result.
+ * - Requires exit code 0 for any positive JSON field or signed-in phrase; rejects `not authenticated` as signed out.
+ * - Never treats exit code 0 alone as authenticated; returns `'unknown'` on anything ambiguous.
+ * @consumers `createCheckAuth`, `checkCustomHarnessAuth`
  */
 export function parseGenericAuthStatus(res: CliCommandResult | null): HarnessAuthProbeState {
   if (!res) return 'unknown';
@@ -21,9 +24,6 @@ export function parseGenericAuthStatus(res: CliCommandResult | null): HarnessAut
   try {
     const parsed = JSON.parse(res.stdout) as Record<string, unknown>;
     if (parsed && typeof parsed === 'object') {
-      if (parsed.loggedIn === true || parsed.authenticated === true || parsed.signedIn === true) {
-        return 'authenticated';
-      }
       if (
         parsed.loggedIn === false ||
         parsed.authenticated === false ||
@@ -35,7 +35,10 @@ export function parseGenericAuthStatus(res: CliCommandResult | null): HarnessAut
       }
       if (
         res.exitCode === 0 &&
-        ((typeof parsed.email === 'string' && parsed.email.length > 0) ||
+        (parsed.loggedIn === true ||
+          parsed.authenticated === true ||
+          parsed.signedIn === true ||
+          (typeof parsed.email === 'string' && parsed.email.length > 0) ||
           (typeof parsed.username === 'string' && parsed.username.length > 0) ||
           (typeof parsed.account === 'string' && parsed.account.length > 0))
       ) {
@@ -133,9 +136,12 @@ export function createCheckAuth(where: {
         vendorCli ? VERSION_TIMEOUT_MS : ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (!res) return 'unknown';
-      if (res.exitCode === 0) return 'authenticated';
-      if (/not logged in|logged out|run\s+codex\s+login/i.test(`${res.stdout}\n${res.stderr}`)) {
+      const combined = `${res.stdout}\n${res.stderr}`;
+      if (SIGNED_OUT_RE.test(combined) || /run\s+codex\s+login/i.test(combined)) {
         return 'auth_required';
+      }
+      if (res.exitCode === 0 && /\b(?:logged|signed)\s+in\b|\bauthenticated\b/i.test(combined)) {
+        return 'authenticated';
       }
       return 'unknown';
     }
@@ -194,7 +200,13 @@ export function createCheckAuth(where: {
   };
 }
 
-/** Runs a user-configured non-interactive status command for a `custom:*` ACP harness. */
+/**
+ * @primitive checkCustomHarnessAuth
+ * @invariants
+ * - Runs a user-configured non-interactive status command for a `custom:*` ACP harness with bounded timeout.
+ * - Delegates output interpretation to `parseGenericAuthStatus` (fail-closed; never trusts exit 0 alone).
+ * @consumers `probeInstalledHarnesses`
+ */
 export async function checkCustomHarnessAuth(
   harnessId: string,
   binaryPath: string,

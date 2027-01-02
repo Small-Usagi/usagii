@@ -31,6 +31,16 @@ describe('parseGenericAuthStatus (fail-closed)', () => {
     expect(
       parseGenericAuthStatus({ exitCode: 0, stdout: 'Signed in as dev@example.com', stderr: '' }),
     ).toBe('authenticated');
+    expect(
+      parseGenericAuthStatus({
+        exitCode: 0,
+        stdout: 'Not authenticated as user@example.com',
+        stderr: '',
+      }),
+    ).toBe('auth_required');
+    expect(parseGenericAuthStatus({ exitCode: 1, stdout: '{"loggedIn":true}', stderr: '' })).toBe(
+      'unknown',
+    );
     expect(parseGenericAuthStatus({ exitCode: 0, stdout: 'OK', stderr: '' })).toBe('unknown');
     expect(parseGenericAuthStatus({ exitCode: 0, stdout: '', stderr: '' })).toBe('unknown');
     expect(parseGenericAuthStatus(null)).toBe('unknown');

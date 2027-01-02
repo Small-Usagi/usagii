@@ -22,6 +22,14 @@ export interface ProviderOAuthClient {
   dispose(): void;
 }
 
+/**
+ * @primitive createProviderOAuthClient
+ * @invariants
+ * - Mirrors the engine's `ProviderOAuthService` over `AppRpc` (`providers.oauth.*`).
+ * - Stores only renderer-safe status metadata (never access tokens, refresh tokens, or ID tokens).
+ * - Opens authorization URLs strictly via `openLink`; cancels the flow if opening the browser fails or returns `false`.
+ * @consumers `createShellHarnessClients`, `DirectOAuthRow`, `HarnessesPage`
+ */
 export function createProviderOAuthClient(
   rpc: AppRpc,
   openLink: (url: string) => unknown = () => undefined,
@@ -48,6 +56,18 @@ export function createProviderOAuthClient(
     }
   };
 
+  const cancel = async (providerId: string): Promise<void> => {
+    try {
+      const { account } = await rpc.call('providers.oauth.cancel', { providerId });
+      upsert(account);
+    } catch {
+      const current = byId().get(providerId);
+      if (current?.status === 'signing_in') {
+        upsert({ providerId, status: 'signed_out', models: current.models });
+      }
+    }
+  };
+
   const stopEvents = rpc.on('providers.oauth.changed', ({ account }) => upsert(account));
   const stopReconnect = rpc.onReconnect(() => void load());
 
@@ -61,11 +81,19 @@ export function createProviderOAuthClient(
         ...(mode ? { mode } : {}),
       });
       upsert(account);
-      await openLink(url);
+      let opened: unknown;
+      try {
+        opened = await openLink(url);
+      } catch (error) {
+        await cancel(providerId);
+        throw error;
+      }
+      if (opened === false) {
+        await cancel(providerId);
+        throw new Error('open_external_failed');
+      }
     },
-    cancel: async (providerId) => {
-      await rpc.call('providers.oauth.cancel', { providerId }).catch(() => undefined);
-    },
+    cancel,
     signOut: async (providerId) => {
       try {
         const { account } = await rpc.call('providers.oauth.signOut', { providerId });

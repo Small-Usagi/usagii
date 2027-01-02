@@ -766,17 +766,12 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   const [resolved, setResolved] = createSignal<ResolvedAppearance | null>(initialResolved);
   publishResolved = (next) => setResolved(next);
 
-  const recheckHarnesses = async (): Promise<void> => {
-    await providerSession.probeHarnesses();
-    await chatSession.refreshHarnesses();
-  };
-  const { harnessInstalls, providerOAuth } = createShellHarnessClients({
+  const { harnessInstalls, providerOAuth, recheckHarnesses } = createShellHarnessClients(
     appRpc,
-    recheckHarnesses,
-    loadProviders: () => providerSession.load(),
-    refreshPlanAccess: () => providerSession.refreshPlanAccess(),
-    openExternal: (url) => previewIpc.openExternal?.(url),
-  });
+    providerSession,
+    () => chatSession.refreshHarnesses(),
+    (url) => previewIpc.openExternal?.(url),
+  );
   // Turned on once each, so a refused change can't repeat forever.
   const plansTurnedOn = new Set<string>();
   createEffect(

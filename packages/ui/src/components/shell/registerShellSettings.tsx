@@ -1,4 +1,4 @@
-/** Settings hub state, leave guard, and `SettingsRegistry` builder. */
+/** Settings hub state, unsaved-changes leave guard, and `SettingsRegistry` builder. @consumers `AppShell.tsx`, `registerShellModals.tsx` */
 import { chatPermission } from '@usagii/shared';
 import { createEffect, createSignal, Show } from 'solid-js';
 import type { DesktopSettingsPort } from '../../lib/desktop-settings';
@@ -109,11 +109,9 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
   const [pendingLeave, setPendingLeave] = createSignal<PendingSettingsLeave | null>(null);
   const [leaveSaving, setLeaveSaving] = createSignal(false);
 
-  let harnessCommandRan = false;
-  bindSettingsHarnessEffects({
+  const { markRan } = bindSettingsHarnessEffects({
     settingsOpen,
     settingsTab,
-    shouldRecheck: () => harnessCommandRan,
     recheck: () => recheckHarnesses().then(() => providerSession.refreshPlanAccess()),
     loadInstalls: () => harnessInstalls.load(),
     loadOAuth: () => providerOAuth.load(),
@@ -130,7 +128,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
     setSettingsTab('providers');
   };
   const runHarnessCommandInTerminal = (command: string, distro?: string): void => {
-    harnessCommandRan = true;
+    markRan();
     leaveSettings(() => {
       setSettingsOpen(false);
       args.openTerminalForCommand(command, distro);

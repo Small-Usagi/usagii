@@ -3,6 +3,18 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### New
+
+- **Direct Sign in with ChatGPT (OAuth).** Connect ChatGPT via OpenAI's official open-source dynamic-registration PKCE flow without installing Codex first, with model list discovery over `providers.oauth.models`.
+- **Grok subscriptions in OpenCode.** Added `opencode` (`opencode auth login xai`) as an official partner harness for Grok subscriptions.
+- **Custom ACP sign-in settings.** Custom ACP harnesses can configure optional login commands, non-interactive status args, and advertised ACP `authenticate` actions with pending/error feedback.
+
+### Fixed
+
+- **Provider login status stays accurate.** Auth probes for Perch, Devin, Auggie, Grok Build, Codex, and custom harnesses fail closed (`unknown` stays signed out with sign-in available); window focus re-probes once after terminal sign-in commands; and OAuth cancel, reauth, and refresh errors no longer leave stale or stuck states.
+
 ## 0.1.1 - 2027-01-01
 
 ### Better

@@ -7,7 +7,6 @@ import {
   type ProviderRecord,
   planLockReason,
   providerBindingsOf,
-  supportsDirectOAuth,
 } from '@usagii/shared';
 import { createMemo, createSignal, Match, Show, Switch as Switcher } from 'solid-js';
 import { SignInNote } from '../../../features/profiles/SignInNote';
@@ -311,9 +310,10 @@ function PlanRows(
       ),
   );
 
-  // Settings closes when a terminal command starts; window focus re-probes auth status on return.
   const runCommand = (command: string | undefined): void => {
-    if (command) props.onRunCommand?.(command);
+    if (!command) return;
+    props.onRunCommand?.(command);
+    if (state() === 'unknown') void props.onConnected('plan');
   };
 
   const toggle = async (id: string): Promise<void> => {
@@ -391,14 +391,13 @@ function PlanRows(
     }
     return t('providersPage.plan.includes');
   };
-
   return (
     <>
-      <Show
-        when={props.oauth && supportsDirectOAuth(props.plan.providerId) ? props.oauth : undefined}
-      >
-        {(oauth) => <DirectOAuthRow providerId={props.plan.providerId} oauth={oauth()} />}
-      </Show>
+      <DirectOAuthRow
+        providerId={props.plan.providerId}
+        oauth={props.oauth}
+        onSignedIn={() => void props.onConnected('plan')}
+      />
       <PropertyRow
         label={planWay(t, props.session, props.plan)}
         description={state() === 'not_installed' ? status() : <span role="status">{status()}</span>}

@@ -32,6 +32,7 @@ export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHand
     secrets: ctx.secrets,
     onChange: (account) => router.emit('providers.oauth.changed', { account }),
   });
+  ctx.providers.setOAuth(oauth);
   ctx.keyStore.onSet = (providerId) => refresher.keyArrived(providerId);
   router.handle('harnesses.installs', () => ({ installs: installer.list() }));
   router.handle('harnesses.install', ({ harnessId }) => {
@@ -77,10 +78,9 @@ export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHand
       throw new AppError(code);
     }
   });
-  router.handle('providers.oauth.cancel', ({ providerId }) => {
-    oauth.cancelSignIn(providerId);
-    return {};
-  });
+  router.handle('providers.oauth.cancel', async ({ providerId }) => ({
+    account: await oauth.cancelSignIn(providerId),
+  }));
   router.handle('providers.oauth.signOut', async ({ providerId }) => ({
     account: await oauth.signOut(providerId),
   }));

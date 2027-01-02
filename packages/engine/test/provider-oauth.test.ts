@@ -282,4 +282,52 @@ describe('ProviderOAuthService (OpenAI SIWC)', () => {
     expect(events).toContain('signed_in');
     service.dispose();
   });
+
+  test('cancelSignIn emits and returns settled status and refresh failure persists error', async () => {
+    const store = new Map<string, string>();
+    const secrets = {
+      get: async (k: string) => store.get(k) ?? null,
+      set: async (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+    const events: string[] = [];
+    const service = new ProviderOAuthService({
+      secrets,
+      onChange: (account) => events.push(account.status),
+      fetchFn: (async (url: string | URL | Request) => {
+        const href = String(url);
+        if (href.includes('openid-configuration')) {
+          return Response.json({
+            issuer: 'https://auth.openai.com',
+            authorization_endpoint: 'https://auth.openai.com/api/accounts/authorize',
+            token_endpoint: 'https://auth.openai.com/api/accounts/oauth/token',
+            jwks_uri: 'https://auth.openai.com/.well-known/jwks.json',
+          });
+        }
+        throw new Error('offline');
+      }) as typeof fetch,
+    });
+    await service.startSignIn('chatgpt-subscription', 'new');
+    const cancelled = await service.cancelSignIn('chatgpt-subscription');
+    expect(cancelled.status).toBe('signed_out');
+    expect(events.at(-1)).toBe('signed_out');
+
+    store.set(
+      'provider-oauth:chatgpt-subscription',
+      JSON.stringify({
+        extAgentHostId: 'urn:uuid:host-1',
+        clientId: 'oaiapp_1',
+        email: 'dev@example.com',
+        accessToken: 'expired',
+        refreshToken: 'rt_1',
+        expiresAt: 1,
+      }),
+    );
+    expect(await service.getAccessToken('chatgpt-subscription')).toBeNull();
+    const after = await service.getStatus('chatgpt-subscription');
+    expect(after.status).toBe('error');
+    expect(after.errorCode).toBe('refresh_failed');
+    service.dispose();
+  });
 });

@@ -126,6 +126,51 @@ describe('DirectOAuthRow', () => {
     expect(calls).toContain('signOut:chatgpt-subscription');
     expect(host.textContent).toContain('Remote revocation was not confirmed');
   });
+
+  test('surfaces start errors inline and triggers onSignedIn on transition', async () => {
+    const [status, setStatus] = createSignal<OAuthAccountStatus>({
+      providerId: 'chatgpt-subscription',
+      status: 'signed_out',
+      models: [],
+    });
+    let signedInCalls = 0;
+    const oauth: ProviderOAuthClient = {
+      of: () => status(),
+      loaded: () => true,
+      load: async () => undefined,
+      start: async () => {
+        throw new Error('open_external_failed');
+      },
+      cancel: async () => undefined,
+      signOut: async () => null,
+      refreshModels: async () => undefined,
+      authenticateHarness: async () => false,
+      dispose: () => undefined,
+    };
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <DirectOAuthRow
+          providerId="chatgpt-subscription"
+          oauth={oauth}
+          onSignedIn={() => {
+            signedInCalls += 1;
+          }}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    cleanup = view.unmount;
+    flush();
+    const btn = view.container.querySelector('button');
+    if (!btn) throw new Error('expected sign-in button');
+    fireEvent.click(btn);
+    await Promise.resolve();
+    flush();
+    expect(view.container.textContent).toContain('open_external_failed');
+
+    setStatus({ providerId: 'chatgpt-subscription', status: 'signed_in', models: [] });
+    flush();
+    expect(signedInCalls).toBe(1);
+  });
 });
 
 describe('partner harness readiness without own CLI', () => {

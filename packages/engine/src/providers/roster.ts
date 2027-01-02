@@ -57,6 +57,7 @@ export function toRosterEntry(
   binaryPath: string | null,
   authMethods?: readonly AcpAuthMethod[],
   loginCommand?: string,
+  authState?: HarnessRosterEntry['authState'],
 ): HarnessRosterEntry {
   const osSupport: ('win32' | 'wsl')[] = [];
   if (manifest.executableCandidates.win32.length > 0) osSupport.push('win32');
@@ -69,6 +70,7 @@ export function toRosterEntry(
     subscriptionLabel: ACP_CERTIFIABLE_HARNESS_IDS.has(manifest.harnessId)
       ? 'Vendor-managed subscription (official binary)'
       : 'Vendor-managed subscription (official binary pending)',
+    ...(authState ? { authState } : {}),
     ...(authMethods?.length ? { authMethods: [...authMethods] } : {}),
     ...(loginCommand ? { loginCommand } : {}),
   };

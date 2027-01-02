@@ -119,6 +119,16 @@ export class HarnessRegistry {
     return this.signedIn.has(harnessId);
   }
 
+  private readonly authStates = new Map<string, 'authenticated' | 'auth_required' | 'unknown'>();
+
+  setAuthState(harnessId: string, state: 'authenticated' | 'auth_required' | 'unknown'): void {
+    this.authStates.set(harnessId, state);
+  }
+
+  authState(harnessId: string): 'authenticated' | 'auth_required' | 'unknown' | undefined {
+    return this.authStates.get(harnessId);
+  }
+
   setAuthMethods(harnessId: string, methods: readonly AcpAuthMethod[]): void {
     if (methods.length > 0) this.authMethodsMap.set(harnessId, methods.slice(0, 16));
     else this.authMethodsMap.delete(harnessId);
@@ -220,6 +230,7 @@ export class HarnessRegistry {
     this.resolvedBinaries.delete(harnessId);
     this.endpointOnly.delete(harnessId);
     this.signedIn.delete(harnessId);
+    this.authStates.delete(harnessId);
     this.authMethodsMap.delete(harnessId);
   }
 

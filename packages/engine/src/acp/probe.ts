@@ -6,7 +6,7 @@ import {
 } from '@usagii/shared';
 import { acpProgram } from '../bridges/launch';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
-import { windowsCmdExe } from '../process/windows-cmd';
+import { hasUnsafeCmdArgs, windowsCmdExe } from '../process/windows-cmd';
 import { harnessEnv } from '../profiles/harness-accounts';
 import {
   type AuthCliRunner,
@@ -97,6 +97,7 @@ export async function runCliCommand(
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const isCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
+    if (isCmdShim && hasUnsafeCmdArgs(cliArgs)) return null;
     const cmd = isCmdShim ? windowsCmdExe() : binaryPath;
     const args = isCmdShim ? ['/d', '/c', binaryPath, ...cliArgs] : [...cliArgs];
     const proc = Bun.spawn([cmd, ...args], {
@@ -260,39 +261,41 @@ export async function probeInstalledHarnesses(
       let parsedVersion = rawVersion ? extractSemver(rawVersion) : null;
       const isCertifiable = ACP_CERTIFIABLE_HARNESS_IDS.has(manifest.harnessId) || isCustom;
 
-      // Custom ACP binaries may omit semver on `--version`; fall back to ACP `initialize`.
+      // Every custom harness must answer ACP `initialize` (captures authMethods and version fallback).
       let customAcpVerified = false;
-      if (isCustom && !parsedVersion) {
-        const ok = await checkAcp(resolvedPath, manifest.acpArgs, true, manifest.defaultEnv);
-        if (ok) {
+      const shouldCheckAcp =
+        isCustom ||
+        ((parsedVersion || !isCertifiable) && manifest.versionProbe !== 'acpInitialize');
+      if (shouldCheckAcp) {
+        const ok = await checkAcp(
+          resolvedPath,
+          manifest.acpArgs,
+          isCertifiable,
+          manifest.defaultEnv,
+        );
+        if (isCustom && ok) {
           customAcpVerified = true;
-          const answerVersion = (acpAnswer as AcpAnswer | null)?.version;
-          parsedVersion = (answerVersion ? extractSemver(answerVersion) : null) ?? '0.0.0';
+          if (!parsedVersion) {
+            const answerVersion = (acpAnswer as AcpAnswer | null)?.version;
+            parsedVersion = (answerVersion ? extractSemver(answerVersion) : null) ?? '0.0.0';
+          }
+        } else if (!ok) {
+          registry.setProbedCapabilities(manifest.harnessId, null);
+          registry.setAuthMethods(manifest.harnessId, []);
+          registry.setCertification(manifest.harnessId, {
+            state: 'unavailable',
+            blocker: 'uncertified_build',
+            verifiedVersion: null,
+            capabilityTestDate: null,
+          });
+          return {
+            harnessId: manifest.harnessId,
+            state: 'unavailable',
+            blocker: 'uncertified_build',
+            verifiedVersion: null,
+            binaryPath: null,
+          };
         }
-      }
-
-      // A program that merely has the right name is not a harness: it must speak ACP.
-      if (
-        (parsedVersion || !isCertifiable) &&
-        manifest.versionProbe !== 'acpInitialize' &&
-        !isCustom &&
-        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable, manifest.defaultEnv))
-      ) {
-        registry.setProbedCapabilities(manifest.harnessId, null);
-        registry.setAuthMethods(manifest.harnessId, []);
-        registry.setCertification(manifest.harnessId, {
-          state: 'unavailable',
-          blocker: 'uncertified_build',
-          verifiedVersion: null,
-          capabilityTestDate: null,
-        });
-        return {
-          harnessId: manifest.harnessId,
-          state: 'unavailable',
-          blocker: 'uncertified_build',
-          verifiedVersion: null,
-          binaryPath: null,
-        };
       }
 
       const answer = acpAnswer as AcpAnswer | null;
@@ -344,6 +347,7 @@ export async function probeInstalledHarnesses(
           ? await checkCustomHarnessAuth(manifest.harnessId, resolvedPath, customStatusArgs, runCli)
           : await checkAuth(manifest.harnessId, resolvedPath);
       registry.setSignedIn(manifest.harnessId, authState === 'authenticated');
+      registry.setAuthState(manifest.harnessId, authState);
       // An adapter for a vendor-owned login is certified only on a confirmed vendor CLI login.
       if (
         authState === 'auth_required' ||

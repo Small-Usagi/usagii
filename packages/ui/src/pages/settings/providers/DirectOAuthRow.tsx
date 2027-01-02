@@ -1,10 +1,13 @@
 /**
- * Direct vendor-approved OAuth connection row inside a provider's detail page (e.g. OpenAI SIWC).
- * Renders safe metadata only; never handles tokens or raw authorization URLs in component state.
+ * @primitive DirectOAuthRow
+ * @invariants
+ * - Renders safe metadata only for vendor-approved direct OAuth accounts (never tokens or raw authorization URLs).
+ * - Catches and displays start/open-browser failures inline and fires `onSignedIn` once per transition to `'signed_in'`.
+ * @consumers `ProviderDetail`, `provider-oauth-ui.test.tsx`
  */
 import type { JSX } from '@solidjs/web';
-import type { OAuthAccountStatus } from '@usagii/shared';
-import { createSignal, Show } from 'solid-js';
+import { type OAuthAccountStatus, supportsDirectOAuth } from '@usagii/shared';
+import { createEffect, createSignal, Show } from 'solid-js';
 import type { ProviderOAuthClient } from '../../../lib/provider-oauth';
 import { Button, usePrimitiveTranslate } from '../../../primitives';
 import { PropertyRow } from '../../../primitives/form';
@@ -13,19 +16,53 @@ import { rowIcon, SignedIn } from '../shared/SettingsRows';
 
 export function DirectOAuthRow(props: {
   readonly providerId: string;
+  readonly oauth?: ProviderOAuthClient;
+  readonly onSignedIn?: () => void;
+}): JSX.Element {
+  return (
+    <Show when={supportsDirectOAuth(props.providerId) ? props.oauth : undefined}>
+      {(oauth) => (
+        <DirectOAuthRowBody
+          providerId={props.providerId}
+          oauth={oauth()}
+          onSignedIn={props.onSignedIn}
+        />
+      )}
+    </Show>
+  );
+}
+
+function DirectOAuthRowBody(props: {
+  readonly providerId: string;
   readonly oauth: ProviderOAuthClient;
   readonly onSignedIn?: () => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [busy, setBusy] = createSignal(false);
+  const [startError, setStartError] = createSignal<string>();
   const account = (): OAuthAccountStatus | undefined => props.oauth.of(props.providerId);
   const status = () => account()?.status ?? 'signed_out';
+  let lastStatus = status();
+
+  createEffect(status, (next) => {
+    if (lastStatus !== 'signed_in' && next === 'signed_in') {
+      props.onSignedIn?.();
+    }
+    lastStatus = next;
+  });
 
   const start = async (mode: 'new' | 'reauth'): Promise<void> => {
     if (busy()) return;
     setBusy(true);
+    setStartError(undefined);
     try {
       await props.oauth.start(props.providerId, mode);
+    } catch (error) {
+      const code =
+        error instanceof Error && /^[a-z0-9_:-]+$/i.test(error.message)
+          ? error.message
+          : 'oauth_failed';
+      setStartError(code);
     } finally {
       setBusy(false);
     }
@@ -34,6 +71,7 @@ export function DirectOAuthRow(props: {
   const signOut = async (): Promise<void> => {
     if (busy()) return;
     setBusy(true);
+    setStartError(undefined);
     try {
       await props.oauth.signOut(props.providerId);
     } finally {
@@ -57,11 +95,10 @@ export function DirectOAuthRow(props: {
         </span>
       );
     }
-    if (status() === 'error') {
+    const err = startError() ?? (status() === 'error' ? current?.errorCode : undefined);
+    if (err) {
       return (
-        <span class="ura-set-error-text">
-          {t('providersPage.oauth.error', { code: current?.errorCode ?? 'oauth_failed' })}
-        </span>
+        <span class="ura-set-error-text">{t('providersPage.oauth.error', { code: err })}</span>
       );
     }
     if (current?.remoteRevocationConfirmed === false) {

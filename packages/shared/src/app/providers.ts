@@ -64,8 +64,11 @@ export const PROVIDERS_METHODS = {
     z.strictObject({ providerId, mode: z.enum(['new', 'reauth']).optional() }),
     z.strictObject({ url: z.string().url().max(4096), account: oauthAccountStatusSchema }),
   ),
-  /** Cancels an in-flight direct OAuth browser flow. */
-  'providers.oauth.cancel': appMethod(z.strictObject({ providerId }), z.strictObject({})),
+  /** Cancels an in-flight direct OAuth browser flow and returns the settled account status. */
+  'providers.oauth.cancel': appMethod(
+    z.strictObject({ providerId }),
+    z.strictObject({ account: oauthAccountStatusSchema }),
+  ),
   /** Revokes and clears a direct OAuth session from `EngineSecretStore`. */
   'providers.oauth.signOut': appMethod(
     z.strictObject({ providerId }),

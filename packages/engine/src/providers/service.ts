@@ -46,6 +46,7 @@ import {
 import { OPENROUTER_PROVIDER_ID, type ProviderKeyStore } from './key-store';
 import { listAddresses } from './list-addresses';
 import { ModelLists } from './model-lists';
+import { fetchModelsOrOAuth, type ProviderOAuthPort } from './oauth-models';
 import { PlanAccessService } from './plan-access';
 import { statusToErrorCode, TEST_TIMEOUT_MS, testFailure, toRosterEntry } from './roster';
 import { ProviderServiceError } from './service-error';
@@ -121,17 +122,11 @@ function toSafeWireError(error: unknown): { code: string; message: string } {
 }
 
 /**
- * Coordinates M6 SQLite provider/model registry persistence, explicit authenticated
- * model discovery, and official harness binary certification probing.
- *
- * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
- * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);
- * `provider.upsert` ignores `enabled` for built-ins and never changes their identity or base URL.
- * A failed write leaves the stored record untouched.
- *
+ * Coordinates M6 SQLite provider/model registry persistence, authenticated model discovery, and harness probing.
+ * `provider.enable` is the only path that changes built-in `enabled`; `provider.rename` changes `displayName`.
  * @primitive ProviderRegistryService
- * @invariants Built-in identity and base URL are fixed; `enabled` changes only via `provider.enable`; keys never enter a provider record.
- * @consumers Engine IPC provider handler; `DurableChatService` and `BackgroundCompactor` read the stored `enabled` value.
+ * @invariants Built-in identity/base URL are fixed; `enabled` changes only via `provider.enable`; keys never enter records.
+ * @consumers Engine IPC provider handler; `DurableChatService`, `BackgroundCompactor`, `registerProvidersFeature`
  */
 export class ProviderRegistryService {
   private readonly worker: SqliteWorkerClient;
@@ -144,24 +139,23 @@ export class ProviderRegistryService {
   private readonly binaryPaths = new Map<string, string | null>();
   private readonly now: () => number;
   private readonly planAccess: PlanAccessService;
-  /** Shared with the background refresh, so both keep to the same rules. */
   readonly lists: ModelLists;
   private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
   private readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
-
+  private oauth?: ProviderOAuthPort;
+  setOAuth(oauth: ProviderOAuthPort): void {
+    this.oauth = oauth;
+  }
   constructor(options: {
     readonly worker: SqliteWorkerClient;
     readonly registry: HarnessRegistry;
     readonly fetchFn?: DiscoveryFetchFn;
     readonly getCredential?: (providerId: string) => string | undefined;
-    /** Memory-only keys; supplies `hasKey` and the credential for discovery and tests. */
     readonly keyStore?: ProviderKeyStore;
-    /** Test seam for the `provider.test` probe request. */
     readonly testFetch?: ProviderTestFetchFn;
     readonly probeOptions?: ProbeHarnessesOptions;
     readonly now?: () => number;
     readonly localCache?: LocalCache;
-    /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
     readonly planAccess?: PlanAccessService;
     readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
     readonly backup?: BackupLists;
@@ -267,6 +261,7 @@ export class ProviderRegistryService {
           binaryPath,
           this.registry.authMethods(id),
           this.registry.customLoginCommand(id),
+          this.registry.authState(id),
         ),
       );
     }
@@ -750,13 +745,17 @@ export class ProviderRegistryService {
         };
       }
 
-      case 'provider.models.fetch':
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'provider.models.fetch.result',
-          payload: await this.lists.fetch(msg.payload.providerId),
-        };
+      case 'provider.models.fetch': {
+        const id = msg.payload.providerId;
+        const payload = await fetchModelsOrOAuth(
+          this.oauth,
+          this.worker,
+          this.lists,
+          id,
+          this.now(),
+        );
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'provider.models.fetch.result', payload };
+      }
 
       case 'provider.model.update': {
         const updated = await this.worker.providerOp<ModelRouteRecord | null>('updateModelFlags', {

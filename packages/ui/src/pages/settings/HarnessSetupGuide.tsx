@@ -42,7 +42,7 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
     const certification = manifest?.certification;
     const works = certification?.state === 'available';
     return {
-      signedIn: works && REPORTS_SIGN_IN.has(props.harnessId),
+      signedIn: works && props.entry?.authState === 'authenticated',
       installed: works || certification?.blocker === 'auth_required',
       outdated: certification?.blocker === 'version_unsupported',
       version: certification?.verifiedVersion ?? '',
