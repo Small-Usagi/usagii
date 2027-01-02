@@ -11,7 +11,7 @@ use crate::supervisor::Supervisor;
 use crate::tray::build_tray;
 use crate::{
     attention, desktop_settings, detached_pane, host_bridge, hotkey, preview_com, preview_events,
-    preview_tabs, secrets, supervisor, window_state,
+    preview_tabs, secrets, supervisor, window_backdrop, window_state,
 };
 
 /// What the setup hook needs from `run()`.
@@ -77,10 +77,13 @@ pub(crate) fn run(
         .path()
         .app_data_dir()
         .unwrap_or_else(|_| std::env::temp_dir().join("usagii"));
-    app.manage(desktop_settings::DesktopSettings::new(&state_dir));
+    let desktop = desktop_settings::DesktopSettings::new(&state_dir);
+    let translucent_window = desktop.translucent_window();
+    app.manage(desktop);
     let win_state = std::sync::Arc::new(window_state::WindowStateManager::new(state_dir));
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_always_on_top(false);
+        window_backdrop::apply(&window, translucent_window);
         win_state.restore_bounds(&window);
     }
     app.manage(win_state);
