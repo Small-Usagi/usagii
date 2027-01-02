@@ -519,24 +519,25 @@ opened on the production WebView2.
   `packages/engine/src/genui/baml_client/` are unmodified upstream-generated
   implementation details excluded narrowly from Biome lint in `biome.json`.
   Regenerate in `packages/engine` with `bun run baml-cli generate`.
-- **Frozen tier catalog** — `packages/engine/src/genui/catalog-compiler.ts`, engine service.
+- **Frozen tier catalog** — `packages/engine/src/genui/catalog-compiler.ts` & `catalog-prompt.ts`, engine service.
   Public contract: `compileGenerativeUiPrompt(tier, renderMode)`,
   `compileGenUiCatalogBundle(tier, renderMode, { routeSupportsSemanticTools? })`,
-  `measureGenUiBundleTokens(bundle)`, and
-  `assembleStaticSystemPrefix(instructions, bundle)`.
+  `measureGenUiBundleTokens(bundle)`,
+  `assembleStaticSystemPrefix(instructions, bundle)`, and `buildGenUiPrompts(components)`.
   Invariants: deeply frozen static prompt/tool bytes; no turn interpolation;
   static base/AGENTS/SKILL instructions precede GenUI, dynamic context follows.
   Budget basis is `gpt-tokenizer` BPE over system text plus canonical serialized
   tool schemas, not an exact guarantee across proprietary vendor tokenizers.
-  Tier 1 `<=380` (revised from 175 for the 10-macro visual-first catalog, then from 360 for the live Calculator controls); Tier 2 **`<=360` total** (explicitly revised from 240 after complete
-  schemas alone measured 238); `markdown-only`/`text-only` `0`. Unbridged ACP guided
+  Tier 1 `<=380` (revised from 175 for the 10-macro visual-first catalog, then from 360 for the live Calculator controls; measured `380` BPE / `490` Anthropic including compact `CHART_SIG`, `KeyValueCard`, and typed `children:any[]` / `def?:any`); Tier 2 **`<=360` total** (explicitly revised from 240 after complete
+  schemas alone measured 238; measured `357` = `118` prompt + `239` tools); `markdown-only`/`text-only` `0`. Both `FRONTIER` and `GUIDED` interpolate the shared `CHART_SIG` (`Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[],tone?}[])`) and route numeric graphs/charts/trends to ```` ```openui Chart(...) ```` while reserving `Diagram` / `render_diagram` strictly for flow/seq/ER schemas. Unbridged ACP guided
   turns return `frontier-spec` with `degradedReason: 'acp_guided_tools_unbridged'` and `0` tools.
   The `guided-tools` tools are the shared deep-frozen `GENUI_SEMANTIC_TOOLS`
   (`packages/engine/src/genui/semantic-tool-schemas.ts`, dependency-free, also projected onto MCP
   `tools/list` by `buildGenUiMcpTools`), so the catalog and the `usagii-subagents` MCP bridge never
-  drift. The `GUIDED` block names the tools name-agnostically ("Tool names may carry an MCP prefix
-  (usagii-subagents)") because ACP harnesses list them as e.g. `mcp__usagii-subagents__ask_user_choice`
-  (341 BPE tokens total).
+  drift. The MCP-only `render_diagram` description restricts it to flows, sequences, or ER schemas —
+  never numeric graphs, charts, or trends (emit ```` ```openui Chart ```` instead). The `GUIDED` block
+  names the tools name-agnostically ("MCP prefix: usagii-subagents") because ACP harnesses list them
+  as e.g. `mcp__usagii-subagents__ask_user_choice`.
   Consumers: `HandoffCompiler`, `DurableChatService`, `GenUiToolBridge`, `mcp-spawn-bridge.ts`, `genui.test.ts`, `genui-harness-bridge.test.ts`.
 - **Deterministic patch dependency** — exact `@json-render/core@0.23.2`:
   only deterministic RFC 6902/SpecStream utilities (`createSpecStreamCompiler`); zero experimental composer/evaluator.
