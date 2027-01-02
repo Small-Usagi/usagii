@@ -14,6 +14,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import type { CatalogKey } from '../i18n/types';
 import { useAppRpc } from '../lib/app-rpc';
 import type { AppearanceSession, SlotTarget, ThemeScanEntry } from '../lib/appearance-session';
+import type { DesktopSettingsPort } from '../lib/desktop-settings';
 import type { FilePickerFn } from '../lib/file-picker';
 import {
   Badge,
@@ -46,7 +47,6 @@ import {
   SquareTerminal,
   Sun,
   TextBold,
-  Transparency,
   Type,
   Zap,
 } from '../primitives/icon';
@@ -57,12 +57,14 @@ import { AppearanceLoadError, AppearanceToggle } from './AppearanceControls';
 import { AppearancePreview } from './AppearancePreview';
 import { type AppearanceFields, createAppearanceFields } from './appearance-fields';
 import { themePalette } from './appearance-palette';
+import { AppearanceTransparencyRows } from './TranslucentWindowRow';
 
 /** Props for {@link AppearancePanel}; all ports are injected so tests and the shell share one session. */
 export interface AppearancePanelProps {
   readonly session: AppearanceSession;
   readonly resolved: ResolvedAppearance;
   readonly pickFile: FilePickerFn;
+  readonly desktop?: DesktopSettingsPort;
 }
 
 /** Allo's character options, in the order the settings list them. */
@@ -536,14 +538,7 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                     onChange={(motion) => save('reduceMotion', motion)}
                   />
                 </PropertyRow>
-                <AppearanceToggle
-                  fields={fields}
-                  name="reduceTransparency"
-                  glyph={Transparency}
-                  settingId="appearance.reduceTransparency"
-                  label={t('appearance.reduceTransparency.label')}
-                  description={t('appearance.reduceTransparency.info')}
-                />
+                <AppearanceTransparencyRows fields={fields} desktop={props.desktop} />
                 <AppearanceToggle
                   fields={fields}
                   name="buttonRipple"
