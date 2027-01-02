@@ -3,7 +3,7 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
-## Unreleased
+## 0.1.2 - 2027-01-02
 
 ### New
 
