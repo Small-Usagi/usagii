@@ -65,6 +65,7 @@ export interface AppearancePanelProps {
   readonly resolved: ResolvedAppearance;
   readonly pickFile: FilePickerFn;
   readonly desktop?: DesktopSettingsPort;
+  readonly themeRoot?: HTMLElement;
 }
 
 /** Allo's character options, in the order the settings list them. */
@@ -538,7 +539,11 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                     onChange={(motion) => save('reduceMotion', motion)}
                   />
                 </PropertyRow>
-                <AppearanceTransparencyRows fields={fields} desktop={props.desktop} />
+                <AppearanceTransparencyRows
+                  fields={fields}
+                  desktop={props.desktop}
+                  themeRoot={props.themeRoot}
+                />
                 <AppearanceToggle
                   fields={fields}
                   name="buttonRipple"

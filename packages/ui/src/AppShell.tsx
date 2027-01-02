@@ -151,6 +151,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     pickFile: props.pickFile,
     pickDirectory: props.pickDirectory,
     desktopSettings: props.desktopSettings,
+    themeRoot: props.themeRoot,
     sessions,
     openTerminalForCommand: shellLayout.openTerminalForCommand,
   });
