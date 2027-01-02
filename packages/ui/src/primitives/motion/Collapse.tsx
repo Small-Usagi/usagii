@@ -134,10 +134,12 @@ export function Collapse(props: CollapseProps): JSX.Element {
 
     const animation = open
       ? node.animate(
-          [
-            { height: `${startHeight}px`, opacity: String(fromOpacity) },
-            { height: `${endHeight}px`, opacity: '1' },
-          ],
+          fade
+            ? [
+                { height: `${startHeight}px`, opacity: String(fromOpacity) },
+                { height: `${endHeight}px`, opacity: '1' },
+              ]
+            : [{ height: `${startHeight}px` }, { height: `${endHeight}px` }],
           {
             duration: msForOpen(props.spring ?? 'expand'),
             easing: ACCORDION_EASE,
@@ -145,10 +147,12 @@ export function Collapse(props: CollapseProps): JSX.Element {
           },
         )
       : node.animate(
-          [
-            { height: `${startHeight}px`, opacity: String(fromOpacity) },
-            { height: '0px', opacity: fade ? '0' : '1' },
-          ],
+          fade
+            ? [
+                { height: `${startHeight}px`, opacity: String(fromOpacity) },
+                { height: '0px', opacity: '0' },
+              ]
+            : [{ height: `${startHeight}px` }, { height: '0px' }],
           {
             duration: msForClose(),
             easing: ACCORDION_EASE,

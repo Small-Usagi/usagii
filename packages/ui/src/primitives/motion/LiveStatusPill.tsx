@@ -22,7 +22,7 @@ export interface LiveStatusPillProps {
  *
  * @primitive LiveStatusPill
  * @invariants
- * - Uses `9999px` pill geometry (`--ura-radius-pill`) on `--ura-element-fill-rest` with an `--ura-edge-container` edge.
+ * - Uses `9999px` pill geometry (`--ura-radius-pill`) on `--ura-element-fill-rest` with an `--ura-edge-container` edge; inside `<ComposerOverlayDock overlay>` matches the composer shell's frosted glass tokens (`--ura-glass-floating-*`, `--ura-border-subtle`).
  * - Announces live status updates politely via `role="status"` and `aria-live="polite"`.
  * - Stops both dot bounce and text shimmer when `active` is `false` or under reduced motion.
  * - Zero `features/*`, `adapters/*`, or domain schema imports.
