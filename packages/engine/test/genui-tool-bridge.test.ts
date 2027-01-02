@@ -631,8 +631,9 @@ describe('GenUI frozen catalog budgets', () => {
         const toolTokens =
           bundle.tools.length === 0 ? 0 : encode(JSON.stringify(bundle.tools)).length;
         // Expanded 10-macro visual-first catalog with 1-line example fits under 380 BPE tokens
-        // (369 since the Calculator's live controls and read-outs joined the name list).
-        const budget = disabled ? 0 : 380;
+        // for frontier-spec (380 incl. Chart + KeyValueCard + typed children:any[] / def?:any)
+        // and 360 BPE tokens total for guided-tools (357 = 118 prompt + 239 tool schemas).
+        const budget = disabled ? 0 : tier === 'guided-tools' ? 360 : 380;
         expect(promptTokens + toolTokens).toBeLessThanOrEqual(budget);
         expect(measureGenUiBundleTokens(bundle)).toEqual({
           promptBpeTokens: promptTokens,
@@ -646,7 +647,7 @@ describe('GenUI frozen catalog budgets', () => {
           expect(bundle.systemBlock.length).toBeGreaterThan(0);
         }
         if (!disabled && tier === 'frontier-spec') {
-          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (492 after compact Chart signature).
+          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (490 after compact Chart/KeyValueCard signatures).
           expect(
             new TokenCounter().countTokens(bundle.systemBlock, 'anthropic'),
           ).toBeLessThanOrEqual(530);
@@ -658,6 +659,8 @@ describe('GenUI frozen catalog budgets', () => {
             'Form',
             'Tabs',
             'KeyValueCard(',
+            'children:any[]',
+            'def?:any',
           ]) {
             expect(bundle.systemBlock).toContain(macro);
           }

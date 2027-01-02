@@ -30,9 +30,7 @@ const compactSig = (s: string) =>
     .replaceAll(': boolean', ':bool')
     .replaceAll(' | ', '|')
     .replaceAll(', ', ',')
-    .replaceAll(': ', ':')
-    .replaceAll(':any[]', '')
-    .replaceAll(':any', '');
+    .replaceAll(': ', ':');
 
 /** Build frozen `FRONTIER` and `GUIDED` catalog prompt blocks from OpenUI spec components. */
 export function buildGenUiPrompts(
@@ -44,7 +42,7 @@ export function buildGenUiPrompts(
     .join(';');
   const extraNames = Object.keys(components)
     .filter((n) => n !== 'Chart' && !(CORE_OPENUI_NAMES as readonly string[]).includes(n))
-    .join(', ');
+    .join(',');
   const frontier = `\`\`\`openui (no ASCII/HTML): root=Comp(...), $v=val. Graphs/charts/trends: ${CHART_SIG}. Flows/seq/ER only: Diagram. Compare: Table/Card. Ex: root=Choice("Q",[{id:"a",label:"A"}]). ${coreSignatures}. More: ${extraNames}. Sparse badge: :badge[Txt]{tone}.`;
   // Tool names are referenced name-agnostically: on ACP harnesses the same tools arrive through the
   // `usagii-subagents` MCP server and the harness may prefix them (e.g. `mcp__usagii-subagents__`).

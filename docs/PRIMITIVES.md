@@ -528,7 +528,7 @@ opened on the production WebView2.
   static base/AGENTS/SKILL instructions precede GenUI, dynamic context follows.
   Budget basis is `gpt-tokenizer` BPE over system text plus canonical serialized
   tool schemas, not an exact guarantee across proprietary vendor tokenizers.
-  Tier 1 `<=380` (revised from 175 for the 10-macro visual-first catalog, then from 360 for the live Calculator controls; measured `377` BPE / `492` Anthropic including compact `CHART_SIG` and `KeyValueCard`); Tier 2 **`<=360` total** (explicitly revised from 240 after complete
+  Tier 1 `<=380` (revised from 175 for the 10-macro visual-first catalog, then from 360 for the live Calculator controls; measured `380` BPE / `490` Anthropic including compact `CHART_SIG`, `KeyValueCard`, and typed `children:any[]` / `def?:any`); Tier 2 **`<=360` total** (explicitly revised from 240 after complete
   schemas alone measured 238; measured `357` = `118` prompt + `239` tools); `markdown-only`/`text-only` `0`. Both `FRONTIER` and `GUIDED` interpolate the shared `CHART_SIG` (`Chart(title?:str,kind:"bar"|"line"|"donut"|"radar",labels:str[],series:{name:str,values:num[],tone?}[])`) and route numeric graphs/charts/trends to ```` ```openui Chart(...) ```` while reserving `Diagram` / `render_diagram` strictly for flow/seq/ER schemas. Unbridged ACP guided
   turns return `frontier-spec` with `degradedReason: 'acp_guided_tools_unbridged'` and `0` tools.
   The `guided-tools` tools are the shared deep-frozen `GENUI_SEMANTIC_TOOLS`
