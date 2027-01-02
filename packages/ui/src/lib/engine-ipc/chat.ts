@@ -5,6 +5,7 @@ import type {
   SendQueueMode,
   ThreadFilter,
 } from '@usagii/shared';
+import { type ApprovalIpc, createApprovalIpc } from './approvals';
 import { type BrowserOverlayIpc, createBrowserOverlayIpc } from './browser-overlay';
 import { type PushFrameBus, subscribeReplaySafe } from './push-bus';
 import { createRewindIpc, type RewindIpc } from './rewind';
@@ -17,7 +18,7 @@ import {
   type PayloadOf,
 } from './transport';
 
-export interface ChatSessionIpc extends BrowserOverlayIpc, RewindIpc, ThreadOpenIpc {
+export interface ChatSessionIpc extends ApprovalIpc, BrowserOverlayIpc, RewindIpc, ThreadOpenIpc {
   /** `side` opens an ephemeral side-chat thread (out of the list and search) beside `parentThreadId`. */
   createThread(
     title: string,
@@ -101,9 +102,6 @@ export interface ChatSessionIpc extends BrowserOverlayIpc, RewindIpc, ThreadOpen
     rootPath: string,
   ): Promise<PayloadOf<'thread.worktree.result'>>;
   switchHarness(input: PayloadOf<'harness.switch'>): Promise<PayloadOf<'harness.switched'>>;
-  listApprovals(threadId: string): Promise<PayloadOf<'approval.list.result'>['pending']>;
-  listPendingQuestions?(threadId: string): Promise<readonly string[] | undefined>;
-  respondApproval(input: PayloadOf<'approval.respond'>): Promise<PayloadOf<'approval.resolved'>>;
   submitUiInteraction?(
     input: PayloadOf<'ui_interaction_submit'>,
   ): Promise<PayloadOf<'ui_action_result'>>;
@@ -374,14 +372,7 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
       return request('harness.switch', input, 'harness.switched');
     },
 
-    listApprovals: async (threadId: string) =>
-      (await request('approval.list', { threadId }, 'approval.list.result')).pending,
-    listPendingQuestions: async (threadId: string) =>
-      (await request('approval.list', { threadId }, 'approval.list.result')).pendingQuestionIds,
-
-    respondApproval(input: PayloadOf<'approval.respond'>): Promise<PayloadOf<'approval.resolved'>> {
-      return request('approval.respond', input, 'approval.resolved');
-    },
+    ...createApprovalIpc(request),
 
     submitUiInteraction(
       input: PayloadOf<'ui_interaction_submit'>,

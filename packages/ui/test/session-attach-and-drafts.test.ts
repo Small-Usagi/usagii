@@ -204,6 +204,33 @@ describe('unsent new sessions are kept as drafts', () => {
     }
   });
 
+  test('changing or clearing permission on an active thread syncs the effective level live', async () => {
+    const calls: Array<{ threadId: string; permission: string }> = [];
+    const threadId = '11111111-1111-4111-8111-111111111111';
+    const ipc: ReturnType<typeof createNoopChatIpc> = {
+      ...createNoopChatIpc(),
+      setThreadPermission: async (input) => {
+        calls.push(input);
+        return { ...input, applied: true };
+      },
+      createThread: async () => ({ threadId, turnId: null, firstSeq: '0', lastSeq: '0' }),
+    };
+    const session = createChatSession(ipc, {
+      projectPermission: () => 'risky',
+    });
+    try {
+      await session.createAndOpenThread('live');
+      session.setPermission('full');
+      session.setPermission(null);
+      expect(calls).toEqual([
+        { threadId, permission: 'full' },
+        { threadId, permission: 'risky' },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('every kind of attachment fits the saved form, and new parts get their own ids', () => {
     const parts: DraftPart[] = [
       { id: 'text-1', kind: 'text', text: 'Look at ' },

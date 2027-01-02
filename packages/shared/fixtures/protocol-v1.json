@@ -69,6 +69,8 @@
     "approval.list.result",
     "approval.respond",
     "approval.resolved",
+    "thread.permission.set",
+    "thread.permission.result",
     "project.import",
     "project.create",
     "project.worktree.create",

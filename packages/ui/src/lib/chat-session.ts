@@ -58,7 +58,15 @@ export function createChatSession(
   const state = createChatState();
   const { life } = state;
   const drafts = createDraftsBridge({ state, ipc, draftStorage: options.draftStorage });
-  const composer = createComposerSelection({ state, ipc, drafts, options });
+  const composer = createComposerSelection({
+    state,
+    ipc,
+    drafts,
+    options,
+    onPermissionApplied: (threadId) => {
+      void actions.refreshApprovals(threadId);
+    },
+  });
   const queue = createFollowUpQueue({ state, ipc });
   const streaming = createStreaming({
     state,
